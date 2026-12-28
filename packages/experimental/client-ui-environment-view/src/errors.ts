@@ -8,6 +8,7 @@ export type EnvironmentViewErrorCode =
   | 'VIEW_TAKEOVER_ACTIVE'
   | 'VIEW_NO_TAKEOVER'
   | 'VIEW_CONNECT'
+  | 'VIEW_SCREEN_SILENT'
   | 'VIEW_CLOSED'
   | 'VIEW_INVALID_INPUT'
   | 'VIEW_INPUT_RELEASE_FAILED'

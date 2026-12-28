@@ -219,7 +219,7 @@ describe('WorkspacePicker', () => {
     await waitFor(() => {
       expect(screen.getByRole('dialog', { name: '无法打开文件夹' })).toBeTruthy()
     })
-    expect(screen.getByRole('alert').textContent).toBe('permission denied')
+    expect(screen.getByRole('alert').textContent).toBe('无法打开所选文件夹，请选择其他文件夹后重试')
     expect(screen.getByRole('alert').querySelector('button')).toBeNull()
     expect(b.probe.owner!.open).toBe(false)
     fireEvent.click(screen.getByRole('button', { name: '重新选择' }))
@@ -249,7 +249,7 @@ describe('WorkspacePicker', () => {
     const b = mount([workspace('alpha', 'Alpha')])
     chooseAdd()
     act(() => { b.probe.owner!.onError('no chooser installed') })
-    expect(screen.getByRole('alert').textContent).toBe('no chooser installed')
+    expect(screen.getByRole('alert').textContent).toBe('无法打开所选文件夹，请选择其他文件夹后重试')
     expect(screen.queryByTestId('directory-flow')).toBeNull()
     expect(b.createWorkspace).not.toHaveBeenCalled()
   })

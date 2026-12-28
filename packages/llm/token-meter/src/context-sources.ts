@@ -8,7 +8,7 @@
 
 import type { Message } from '@moonweaveai/orsus-llm'
 import type { EpochHeader } from '@moonweaveai/orsus-session'
-import { CHARS_PER_TOKEN, estimateToolTokens } from './estimate.ts'
+import { estimateTextTokens, estimateToolTokens } from './estimate.ts'
 import type { ContextEntry } from './projection.ts'
 
 /** The heading each instruction-file section of a workspace-instructions message starts with. */
@@ -45,7 +45,7 @@ function instructionFiles(text: string): ContextEntry[] {
   const headings = [...text.matchAll(INSTRUCTION_HEADING)]
   return headings.map((heading, index) => ({
     name: String(heading[1]),
-    tokens: Math.ceil(((headings[index + 1]?.index ?? text.length) - heading.index) / CHARS_PER_TOKEN),
+    tokens: estimateTextTokens(text.slice(heading.index, headings[index + 1]?.index ?? text.length)),
   }))
 }
 
@@ -56,26 +56,44 @@ function catalogEntries(source: object): ContextEntry[] {
   return entries.flatMap((entry: unknown) => (
     typeof entry === 'object' && entry !== null && 'name' in entry && typeof entry.name === 'string'
       && 'description' in entry && typeof entry.description === 'string'
-      ? [{ name: entry.name, tokens: Math.ceil((entry.name.length + entry.description.length) / CHARS_PER_TOKEN) }]
+      ? [{ name: entry.name, tokens: estimateTextTokens(entry.name + entry.description) }]
       : []
   ))
 }
 
+/** The text of the memory sections a runtime-context snapshot records. */
+function memorySections(source: object): string {
+  const sections: unknown = 'sections' in source ? source.sections : undefined
+  if (!Array.isArray(sections)) return ''
+  return sections.map((section: unknown) => (
+    typeof section === 'object' && section !== null && 'name' in section && typeof section.name === 'string'
+      && section.name.startsWith('memory') && 'text' in section && typeof section.text === 'string'
+      ? section.text
+      : ''
+  )).join('')
+}
+
 /**
- * Attribute one surface message to skills or instruction files.
+ * Attribute one surface message to skills, memory, or instruction files.
  * @param message - model-visible message.
- * @returns its kind and named shares, or undefined for conversation content.
+ * @returns its kind and named shares, or undefined for conversation content. `tokens` is set when only
+ *   part of the message belongs to the kind; otherwise the whole message does.
  */
 export function attributeMessage(
   message: Message,
-): { kind: 'skills' | 'memory'; entries: ContextEntry[] } | undefined {
+): { kind: 'skills' | 'memory'; entries: ContextEntry[]; tokens?: number } | undefined {
   if (message.role !== 'user') return undefined
   const source: { kind: string } = message.source
   const text = message.content.map(block => (block.type === 'text' ? block.text : '')).join('\n')
   if (source.kind === 'skill-catalog') return { kind: 'skills', entries: catalogEntries(source) }
   if (source.kind === 'skill-invocation' && 'name' in source && typeof source.name === 'string') {
-    return { kind: 'skills', entries: [{ name: source.name, tokens: Math.ceil(text.length / CHARS_PER_TOKEN) }] }
+    return { kind: 'skills', entries: [{ name: source.name, tokens: estimateTextTokens(text) }] }
   }
   if (source.kind === 'agent-instructions') return { kind: 'memory', entries: instructionFiles(text) }
+  if (source.kind === 'memory-recall') return { kind: 'memory', entries: [] }
+  if (source.kind === 'runtime-context') {
+    const memory = memorySections(source)
+    return memory === '' ? undefined : { kind: 'memory', entries: [], tokens: estimateTextTokens(memory) }
+  }
   return undefined
 }

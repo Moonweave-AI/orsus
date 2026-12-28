@@ -61,7 +61,7 @@ it('keeps one model catalog request in flight and reports a failure that is not 
   await act(async () => { store.show('agent') })
   render(<StrictMode><SpacePage {...props} /></StrictMode>)
   await waitFor(() => { expect(loadModels).toHaveBeenCalled() })
-  await waitFor(() => { expect(screen.getByRole('dialog', { name: en['agent.new'] }).textContent).toContain('catalog offline') })
+  await waitFor(() => { expect(screen.getByRole('dialog', { name: en['agent.new'] }).textContent).toContain(en['space.actionError']) })
   expect(loadModels).toHaveBeenCalledTimes(1)
 })
 
@@ -167,7 +167,7 @@ it('offers the retry of a failed first load and keeps the title of a missing ref
   void store
   mount()
   expect(screen.getByRole('heading', { name: en['space.loadFailed'] })).toBeTruthy()
-  expect(screen.getByRole('alert').textContent).toContain('Could not load')
+  expect(screen.getByRole('alert').textContent).toContain(en['space.actionError'])
   await click(byName(en['editor.retry']))
   expect(refresh).toHaveBeenCalled()
 })

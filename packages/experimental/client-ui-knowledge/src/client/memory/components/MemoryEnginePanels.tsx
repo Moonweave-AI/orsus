@@ -289,6 +289,7 @@ function EngineControls({
         )}
         {actionError?.action === 'settings' && <ErrorBar>{actionError.message}</ErrorBar>}
         <p className={css.inspSub}>{t('memory.settings.llmNoKeysNote')}</p>
+        <MemoryUseControls t={t} status={status} busy={busy} modelRoutes={modelRoutes} onUpdate={onUpdateEngineSettings} />
         <dl className={css.propList}>
           <div className={css.propRow}>
             <dt className={css.propKey}>{t(useFirst ? 'memory.settings.llmCatalogFallback' : 'memory.settings.llmDefaultLabel')}</dt>
@@ -945,5 +946,80 @@ export function MemoryBackupPanel({
         </>
       )}
     </section>
+  )
+}
+
+const HOURLY_CHOICES = [0, 500, 1500, 3000, 10_000]
+const RECALL_SIZES = ['auto', 'small', 'medium', 'large'] as const
+const MEMORY_ROLES = ['router', 'writer', 'resolver', 'judge', 'answer'] as const
+const USE_GROUPS = {
+  organise: ['extract_window', 'reconcile_state'],
+  summarise: ['synthesize_community'],
+  understand: ['resolve_query_time', 'assess_evidence_gap'],
+  check: ['answer_citations'],
+} as const
+
+/** The three choices that decide what memory costs: how often it asks a model, which model, and how much it recalls. */
+function MemoryUseControls({ t, status, busy, modelRoutes, onUpdate }: {
+  readonly t: KnowledgeTranslate
+  readonly status: MemoryExplorerEngineStatus
+  readonly busy: boolean
+  readonly modelRoutes: ReadonlyMap<string, string>
+  readonly onUpdate: MemoryEngineSettings['onUpdateEngineSettings']
+}): ReactElement {
+  const { modelUse } = status
+  const limit = modelUse?.limit
+  const chosen = new Set(MEMORY_ROLES.map(role => status.llm.roleOverrides[role] ?? ''))
+  const [only] = chosen
+  const model = chosen.size === 1 ? only ?? '' : 'mixed'
+  const used = modelUse === undefined ? [] : Object.entries(USE_GROUPS).flatMap(([group, tasks]) => {
+    const count = tasks.reduce((sum, task) => sum + (modelUse.byTask[task] ?? 0), 0)
+    return count === 0 ? [] : [t(`memory.settings.use.${group as keyof typeof USE_GROUPS}`, { count })]
+  })
+  const choice = (label: string, value: string, options: readonly { id: string; label: string }[],
+    onChange: (value: string) => void): ReactElement => (
+    <div className={css.formField}>
+      <span className={css.filterLabel}>{label}</span>
+      <kit.SelectMenu
+        size="sm" triggerWidth="full" ariaLabel={label} value={value}
+        options={options.map(option => ({ ...option, disabled: busy }))}
+        onChange={onChange}
+      />
+    </div>
+  )
+  return (
+    <div data-memory-use="">
+      <p className={css.inspSub}>{t('memory.settings.costNote')}</p>
+      <div className={css.formRow2}>
+        {limit !== undefined && choice(t('memory.settings.hourlyLimit'), String(limit), [
+          ...[...new Set([...HOURLY_CHOICES, limit])].sort((a, b) => a - b).map(count => ({
+            id: String(count),
+            label: count === 0 ? t('memory.settings.noLimit') : t('memory.settings.perHour', { count }),
+          })),
+        ], (value) => { void onUpdate({ modelCallsPerHour: Number(value) }) })}
+        {modelRoutes.size > 0 && choice(t('memory.settings.memoryModel'), model, [
+          { id: '', label: t('memory.settings.llmUseDefault') },
+          ...(model === 'mixed' ? [{ id: 'mixed', label: t('memory.settings.modelPerTask') }] : []),
+          ...Array.from(modelRoutes, ([id, label]) => ({ id, label })),
+        ], (value) => {
+          if (value === 'mixed') return
+          void onUpdate({
+            llmRoleOverrides: value === '' ? {} : Object.fromEntries(MEMORY_ROLES.map(role => [role, value])),
+          })
+        })}
+        {status.recallSize !== undefined && choice(t('memory.settings.recallSize'), status.recallSize,
+          RECALL_SIZES.map(size => ({ id: size, label: t(`memory.settings.recallSize.${size}`) })),
+          (value) => {
+            const size = RECALL_SIZES.find(item => item === value)
+            if (size !== undefined) void onUpdate({ recallSize: size })
+          })}
+      </div>
+      {modelUse !== undefined && (
+        <p className={css.inspSub}>
+          {t('memory.settings.lastHour', { count: modelUse.requests })}
+          {used.length === 0 ? '' : ` ${used.join(' · ')}`}
+        </p>
+      )}
+    </div>
   )
 }

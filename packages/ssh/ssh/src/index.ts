@@ -20,6 +20,7 @@ import {
 } from './reconnect.ts'
 import { SshTransport, type SshStrictHostKeyChecking } from './transport.ts'
 import type { SshSecretResolver } from './askpass.ts'
+import type { PreparedSshSession } from './session.ts'
 
 export {
   SshTransport,
@@ -43,6 +44,9 @@ export {
   type SshSecretResolver,
 } from './askpass.ts'
 export { readHostKey } from './host-key.ts'
+export { sshEnvironment } from './transport.ts'
+export { diagnoseSshRoute, preferredAddressArgs, reachSshServer, resolveSshRoute, type SshNetwork, type SshReach, type SshRoute } from './route.ts'
+export { SshSession, SshSessionPool, type PreparedSshSession, type SshHandedSession, type SshSessionSpawn } from './session.ts'
 export {
   buildProbeCommand,
   execSshCommand,
@@ -111,7 +115,7 @@ export interface Config {
   strictHostKeyChecking?: SshStrictHostKeyChecking
   /** Whether to forward the local SSH agent; defaults to `false`. */
   forwardAgent?: boolean
-  /** Keepalive interval in seconds (`ServerAliveInterval`); defaults to `10`. */
+  /** Keepalive interval in seconds (`ServerAliveInterval`); defaults to `5`. */
   keepaliveSeconds?: number
   /** Maximum missed keepalives (`ServerAliveCountMax`); defaults to `3`. */
   keepaliveCountMax?: number
@@ -147,6 +151,8 @@ export interface Config {
   platform?: NodeJS.Platform
   /** Optional OpenSSH client binary override. */
   sshBinary?: string
+  /** Gives the signed-in session that prepared the server (same-process only). */
+  takeSession?: () => Promise<PreparedSshSession | undefined>
 }
 
 declare module '@moonweaveai/cordis' {
@@ -202,6 +208,7 @@ const configValidationSchema = z.object({
   resolveSecret: z.custom<SshSecretResolver>(value => typeof value === 'function').optional(),
   platform: z.string().optional(),
   sshBinary: z.string().min(1).optional(),
+  takeSession: z.custom<() => Promise<PreparedSshSession | undefined>>(value => typeof value === 'function').optional(),
 }).strict()
 
 /** Cross-platform OpenSSH session supporting optional exponential-backoff auto-reconnect. */
@@ -278,6 +285,7 @@ export class SshConnection extends Service implements RemoteHelperConnection {
         launch,
         helper: validated.helper,
         requestTimeoutMs: validated.requestTimeoutMs,
+        takeSession: validated.takeSession,
       })
       return new RemoteHelperClient(transport, {
         launch,

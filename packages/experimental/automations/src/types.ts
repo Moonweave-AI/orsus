@@ -170,8 +170,11 @@ export type AutomationAction =
     readonly instruction: string
     /** Title of the page the agent writes its result to. Items the page already holds are not added again. */
     readonly page?: string | undefined
+    /** Stored level of the step, kept with the rule; a run works under `permission`. */
     readonly autonomyCap: AutonomyLevel
     readonly budgetCap: number
+    /** What the run may do, as chosen by the person: ask for approval, approve for me (default), or full access. */
+    readonly permission?: 'ask' | 'auto' | 'full' | undefined
   }
   | { readonly kind: 'mcp-call'; readonly server: string; readonly tool: string; readonly args: { readonly [key: string]: JsonValue } }
   | { readonly kind: 'http'; readonly method: (typeof HTTP_METHODS)[number]; readonly url: string; readonly body?: string | undefined }
@@ -313,8 +316,8 @@ export interface AutomationRuleView extends Omit<AutomationRule, 'origin'> {
   readonly spaceId?: string | undefined
   /** Why a rule that uses a connected app cannot run now; absent when nothing prevents it. */
   readonly unavailable?: string | undefined
-  /** The agent step asks the person first: because of the rule's own limit, or because of the agent's level. */
-  readonly holds?: 'rule' | 'agent' | undefined
+  /** The agent step asks the person before what leaves the workspace, because the rule says "Ask for approval". */
+  readonly holds?: 'rule' | undefined
   /**
    * Automation runs the agent of the step took today, and the most it takes in a day. `own` marks the limit of the
    * agent's own duty.
@@ -424,6 +427,8 @@ export interface ActionReceipt {
   readonly sessionId?: string | undefined
   /** Record a `create-record` action created. */
   readonly createdPageId?: string | undefined
+  /** The step states "Full access", which the rule's authorizer may not give, so it ran as "Approve for me". */
+  readonly fullAccessRefused?: boolean | undefined
 }
 
 /** Overall result of a run. */
@@ -564,6 +569,14 @@ export interface AutomationSpacePort {
    * @returns active owners; empty when the page does not exist.
    */
   owners(pageId: string): readonly PrincipalId[]
+  /**
+   * Whether a person may give a step "Full access": the owner of this computer, or an owner or admin of the Space that
+   * holds the page.
+   * @param pageId - the rule's scope page.
+   * @param principal - the person.
+   * @returns whether that person may.
+   */
+  mayGrantFullAccess(pageId: string, principal: PrincipalId): boolean
   /**
    * List Space property automations and button triggers, for adaptation into rules.
    * @returns every stored legacy trigger.

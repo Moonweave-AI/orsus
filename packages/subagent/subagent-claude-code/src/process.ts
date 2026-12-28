@@ -10,7 +10,7 @@ import type {
   SpawnedProcess,
   SpawnOptions,
 } from '@anthropic-ai/claude-agent-sdk'
-import { hostArgv } from '@moonweaveai/orsus-subagent'
+import { hostArgv, type HarnessPlatform } from '@moonweaveai/orsus-subagent'
 import {
   scrubbedParentEnv,
   type SubprocessHandle,
@@ -42,18 +42,22 @@ export function sdkEnvironmentOverlay(
  * Translate one official SDK spawn request to the shared process owner.
  * @param options - command, arguments, workspace, environment, and forwarded signal from the SDK.
  * @param graceMs - managed-range termination grace.
+ * @param at - platform facts; this process by default.
  * @returns the fully explicit shared subprocess request.
  */
 export function claudeSpawnSpec(
   options: SpawnOptions,
   graceMs: number,
+  at?: HarnessPlatform,
 ): SubprocessSpawnSpec {
   if (options.cwd === undefined || options.cwd.length === 0) {
     throw new Error('subagent-claude-code: SDK spawn request omitted its workspace')
   }
   return {
-    // A Windows `.cmd` shim is started through the program it names.
-    argv: process.platform === 'win32' ? hostArgv(options.command, options.args) : [options.command, ...options.args],
+    // A Windows `.cmd`/`.ps1` shim is started through the program it names.
+    argv: (at?.platform ?? process.platform) === 'win32'
+      ? hostArgv(options.command, options.args, at)
+      : [options.command, ...options.args],
     cwd: options.cwd,
     stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' },
     graceMs,

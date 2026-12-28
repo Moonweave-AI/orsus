@@ -31,7 +31,7 @@
 .iconButton, .add { place-content: center; flex: none; width: 26px; height: 26px; padding: 0; color: var(--dsw-text-3); }
 .branch { justify-content: center; flex: none; width: 18px; height: 18px; padding: 0; color: var(--dsw-text-3); }
 .switcher {
-  gap: 10px;
+  gap: 8px;
   width: 100%;
   height: 32px;
   padding: 0 8px;
@@ -54,7 +54,7 @@
 .switcherText { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .switcherText strong { font-weight: inherit; }
 .switcherText span { color: var(--dsw-text-3); font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); }
-.switcherMenu { width: 264px; }
+.switcherMenu { width: 264px; max-width: calc(100vw - 24px); }
 .menuLabel { padding: 4px 8px; color: var(--dsw-text-3); font-size: var(--dsw-font-size-11); font-weight: 500; }
 .menuSep { height: 1px; margin: 4px 0; background: var(--dsw-border-subtle); }
 .spaceCard {
@@ -71,7 +71,6 @@
   text-align: left;
   cursor: pointer;
 }
-.spaceCard:hover { background: var(--dsw-state-hover); }
 .spaceCard[data-active] { background: var(--dsw-state-selected); }
 .spaceCardBody { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .spaceCardName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--dsw-font-size-13); font-weight: 500; color: var(--dsw-text-1); }
@@ -79,11 +78,14 @@
 .menuCheck { display: flex; flex: none; align-items: center; margin-left: auto; color: var(--dsw-text-2); }
 .sections button:focus-visible, .switcher:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color); outline-offset: -2px; }
 .entry[aria-current='page'], .switcher[aria-expanded='true'] { background: var(--dsw-specific-sidebar-nav-item-hover); color: var(--dsw-text-1); }
+.switcher > span:first-child, .spaceCard > span:first-child { color: var(--dsw-text-2); }
+.switcher[aria-expanded='true'] > span:first-child, .spaceCard[data-active] > span:first-child { color: var(--dsw-text-1); }
 @media (hover: hover) {
+  .spaceCard:hover { background: var(--dsw-state-hover); }
+  .spaceCard:hover > span:first-child, .switcher:hover > span:first-child { color: var(--dsw-text-1); }
   .treeToggle:hover, .entry:hover, .iconButton:hover, .branch:hover, .add:hover, .switcher:hover { background: var(--dsw-specific-sidebar-nav-item-hover); }
   .treeToggle:hover, .entry:hover { color: var(--dsw-text-1); }
   .iconButton, .add { opacity: 0; }
   .section:hover .iconButton, .section:focus-within .iconButton { opacity: 1; }
   .item:hover .add, .item:focus-within .add { opacity: 1; }
 }
-.switcher > span:first-child { inline-size: 20px; block-size: 20px; background: var(--space-identity-fill, var(--dsw-accent)); color: var(--dsw-accent-fg); }

@@ -43,6 +43,11 @@ export type RemoteStreamFailureMapper = (error: unknown) => RemoteStreamFailure
 export interface RemoteStreamHeartbeatLimits {
   /** Unanswered Ping intervals after which a socket is terminated. */
   readonly missedBeats: number
+  /**
+   * The same for a peer connected from this computer; omission uses {@link missedBeats}. The operating system reports
+   * the exit of such a peer at once, so missed answers mean that it, or this computer, is busy.
+   */
+  readonly localMissedBeats?: number
   /** A heartbeat tick later than this means the Host was busy, so that interval counts as no miss. */
   readonly stallToleranceMs: number
 }
@@ -52,6 +57,7 @@ export class RemoteStreamMuxServer {
   private readonly server = new WebSocketServer({ noServer: true })
   private readonly connections = new Set<Promise<void>>()
   private readonly missedHeartbeats = new WeakMap<WebSocket, number>()
+  private readonly localSockets = new WeakSet<WebSocket>()
   private heartbeatTimer: NodeJS.Timeout | undefined
 
   /**
@@ -82,6 +88,7 @@ export class RemoteStreamMuxServer {
     this.server.handleUpgrade(req, socket, head, (websocket) => {
       const release = bindPeer(websocket, peer)
       if (release === undefined) return
+      if (isLoopbackAddress(req.socket.remoteAddress)) this.localSockets.add(websocket)
       const alive = (): void => { this.missedHeartbeats.set(websocket, 0) }
       alive()
       this.startHeartbeat()
@@ -119,7 +126,7 @@ export class RemoteStreamMuxServer {
    */
   private startHeartbeat(): void {
     if (this.heartbeatTimer !== undefined) return
-    const { missedBeats, stallToleranceMs } = this.limits
+    const { missedBeats, localMissedBeats = missedBeats, stallToleranceMs } = this.limits
     let lastTickAt = performance.now()
     this.heartbeatTimer = setInterval(() => {
       const now = performance.now()
@@ -132,9 +139,10 @@ export class RemoteStreamMuxServer {
           socket.ping()
           continue
         }
-        if (missed >= missedBeats) {
+        const allowed = this.localSockets.has(socket) ? localMissedBeats : missedBeats
+        if (missed >= allowed) {
           setImmediate(() => {
-            if ((this.missedHeartbeats.get(socket) as number) >= missedBeats) {
+            if ((this.missedHeartbeats.get(socket) as number) >= allowed) {
               socket.terminate()
             }
           })
@@ -445,6 +453,10 @@ class UplinkInbox implements AsyncIterable<unknown>, AsyncIterator<unknown> {
     this.wake = undefined
     wake?.()
   }
+}
+
+function isLoopbackAddress(address: string | undefined): boolean {
+  return address === '::1' || /^(?:::ffff:)?127\./.test(address ?? '')
 }
 
 /**

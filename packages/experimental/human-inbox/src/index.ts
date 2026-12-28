@@ -216,7 +216,9 @@ async function start(ctx: Context, config: Config, options: HumanInboxPluginOpti
         || (type === 'permission/preset' && 'preset' in data && data.preset === 'danger-full-access')
         || (type === 'approval/policy' && 'policy' in data && data.policy === 'never'
           && (!('source' in data) || data.source !== 'delegation'))
-      if (!widened) return
+      // A rule that starts switches the Session for its own work; only a person's switch answers open requests.
+      const automation = ctx.get('autonomy' as string) as { appliesPermission?(session: Session): boolean } | undefined
+      if (!widened || automation?.appliesPermission?.(session) === true) return
       void provider.approveOpenMatching(
         item => item.toolCall !== undefined && isSessionOrDescendant(item.toolCall.sessionId, session.id),
         'session permissions widened to full access',

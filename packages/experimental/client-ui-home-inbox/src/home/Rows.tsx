@@ -91,8 +91,11 @@ export interface AgendaItemProps {
 export function AgendaItem({ t, row, now, onToggle, menu, locked }: AgendaItemProps): ReactNode {
   const status = row.running ? 'running' : row.done ? 'done' : undefined
   const showCheckbox = row.type === 'task' && !row.running && onToggle !== undefined
+  const hasMenu = menu !== undefined && menu.length > 0
   return (
-    <div className={css.today} role="listitem" data-status={status}>
+    <div className={css.today} role="listitem" data-status={status}
+      data-has-menu={hasMenu ? '' : undefined}
+      data-has-check={showCheckbox ? '' : undefined}>
       <span className={`${css.time} ${css.uiReg} ${css.tnum}`}>{timeText(t, row, now)}</span>
       <kit.PersonAvatar id={row.who?.id} kind={row.who?.kind ?? 'human'} name={row.who?.name ?? '?'} size={20} />
       <span className={css.col} style={{ flex: 1 }}>

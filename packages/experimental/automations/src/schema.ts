@@ -138,6 +138,7 @@ export const actionSchema: z.ZodType<AutomationAction> = z.discriminatedUnion('k
     page: name.optional(),
     autonomyCap: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
     budgetCap: z.number().min(0),
+    permission: z.enum(['ask', 'auto', 'full']).optional(),
   }).strict(),
   mcpCallSchema,
   httpSchema,
@@ -178,6 +179,7 @@ const receipt = z.object({
   durationMs: z.number().int().nonnegative().optional(),
   sessionId: z.string().min(1).optional(),
   createdPageId: z.string().min(1).optional(),
+  fullAccessRefused: z.boolean().optional(),
 }).strict()
 
 /** Schema of a stored {@link AutomationRun}. */

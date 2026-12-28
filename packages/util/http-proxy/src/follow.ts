@@ -9,7 +9,8 @@ import * as childProcess from 'node:child_process'
 import type { Socket } from 'node:net'
 import type { buildConnector, Dispatcher } from 'undici'
 import { readPacFile, singlePacProxy, type ReadPac } from './pac.ts'
-import { bypassesProxy, isLoopbackHost, PROXY_ENV_NAMES } from './policy.ts'
+import { bypassesProxy, isLoopbackHost, PROXY_ENV_NAMES, withLoopback } from './policy.ts'
+import { recoverConnections, refusedPort } from './recovery.ts'
 import { socksConnect } from './socks.ts'
 import { systemRouteEnv } from './system-proxy.ts'
 
@@ -23,6 +24,12 @@ const PROXY_QUERIES = {
 
 /** How long one reading of the settings serves requests before the next one reads them again. */
 const FRESH_MS = 3000
+/** Longest wait of one request for a new reading; a slow settings command must not hold up every request. */
+const READ_WAIT_MS = 250
+/** How long requests avoid a proxy of this computer after its port refused a connection. */
+const STOPPED_MS = 15_000
+/** Longest time an unused connection through a proxy is kept: proxy apps drop idle tunnels without notice. */
+const IDLE_TUNNEL_MS = 4000
 /** Longest wait for a SOCKS proxy to open a connection. */
 const SOCKS_TIMEOUT_MS = 10_000
 
@@ -39,6 +46,8 @@ export interface SystemRouteOptions {
   readonly readPac?: ReadPac
   /** Age after which the settings are read again. */
   readonly freshMs?: number
+  /** How long requests avoid a stopped proxy app. */
+  readonly stoppedMs?: number
 }
 
 const runProxyQuery: ProxyQuery = async (file, args) => (await new Promise<string>((resolve, reject) => {
@@ -75,6 +84,7 @@ export class SystemRoute {
   #readAt = Number.NEGATIVE_INFINITY
   #pending: Promise<void> | undefined
   #reported: string | undefined
+  readonly #stopped = new Map<string, number>()
 
   /**
    * @param platform - platform whose settings are read.
@@ -101,6 +111,18 @@ export class SystemRoute {
       this.#readAt = Date.now()
       this.#pending = undefined
     })
+  }
+
+  /** Read the settings again, but wait only briefly when an earlier reading can serve. */
+  async settle(): Promise<void> {
+    const reading = this.refresh()
+    if (this.#readAt === Number.NEGATIVE_INFINITY) {
+      await reading
+      return
+    }
+    let timer: NodeJS.Timeout | undefined
+    await Promise.race([reading, new Promise<void>((resolve) => { timer = setTimeout(resolve, READ_WAIT_MS) })])
+    clearTimeout(timer)
   }
 
   private async load(): Promise<void> {
@@ -134,7 +156,26 @@ export class SystemRoute {
     const http = env['HTTP_PROXY'] ?? env['ALL_PROXY']
     const value = url.protocol === 'https:' || url.protocol === 'wss:' ? env['HTTPS_PROXY'] ?? env['ALL_PROXY'] ?? http : http
     if (value === undefined || isLoopbackHost(url.hostname) || bypassesProxy(env['NO_PROXY'] ?? '', url)) return undefined
-    return value
+    return (this.#stopped.get(value) ?? 0) > Date.now() ? undefined : value
+  }
+
+  /**
+   * Learn that a request failed; the next one reads the settings again. When the proxy app of this computer no longer
+   * listens on its port, requests connect directly for a while instead of failing one after the other. A proxy on
+   * another computer is never passed by.
+   * @param url - address of the failed request.
+   * @param error - the failure.
+   * @returns whether the next attempt takes another route.
+   */
+  failed(url: URL, error: Error): boolean {
+    const proxy = this.proxyFor(url)
+    this.#readAt = Math.min(this.#readAt, 0)
+    if (proxy === undefined) return false
+    const { hostname, port, protocol } = new URL(proxy)
+    if (!isLoopbackHost(hostname) || refusedPort(error) !== Number(port || (protocol === 'https:' ? 443 : 80))) return false
+    this.#stopped.set(proxy, Date.now() + (this.options.stoppedMs ?? STOPPED_MS))
+    this.warn(`The system proxy ${hostname}:${port} is not running; connecting directly until it is.`)
+    return true
   }
 
   /**
@@ -147,18 +188,22 @@ export class SystemRoute {
 
   /**
    * The variables a child process needs to use the same route. Every other proxy name is removed, so a child does not
-   * keep a proxy this process inherited at launch and the person has since switched off.
+   * keep a proxy this process inherited at launch and the person has since switched off. With a proxy, this computer's
+   * own addresses are always exempt: the operating system's list need not name them.
    * @returns names to apply, where `undefined` means remove.
    */
   childEnvironment(): Readonly<Record<string, string | undefined>> {
     const env = this.#env
     const overlay: Record<string, string | undefined> = Object.fromEntries(PROXY_ENV_NAMES.map(name => [name, undefined]))
-    for (const name of ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY']) {
-      const value = env[name]
-      if (value === undefined) continue
+    const set = (name: string, value: string): void => {
       overlay[name] = value
       overlay[name.toLowerCase()] = value
     }
+    for (const name of ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY']) {
+      const value = env[name]
+      if (value !== undefined) set(name, value)
+    }
+    if (this.proxies().size > 0) set('NO_PROXY', withLoopback(env['NO_PROXY']))
     // Node reads only HTTP(S) values under this flag and exits on any other.
     if (env['ALL_PROXY'] === undefined && (env['HTTP_PROXY'] ?? env['HTTPS_PROXY']) !== undefined) {
       overlay['NODE_USE_ENV_PROXY'] = '1'
@@ -196,10 +241,15 @@ export async function createFollowingDispatcher(
   const retired: Promise<void>[] = []
   const create = (proxy: string): Dispatcher => {
     if (proxy === '') return new undici.Agent()
-    if (proxy.startsWith('socks')) return new undici.Agent({ connect: socksConnector(new URL(proxy), tls) })
-    return new undici.ProxyAgent({ uri: proxy })
+    if (proxy.startsWith('socks')) {
+      return new undici.Agent({
+        connect: socksConnector(new URL(proxy), tls), keepAliveTimeout: IDLE_TUNNEL_MS, keepAliveMaxTimeout: IDLE_TUNNEL_MS,
+      })
+    }
+    return new undici.ProxyAgent({ uri: proxy, keepAliveTimeout: IDLE_TUNNEL_MS, keepAliveMaxTimeout: IDLE_TUNNEL_MS })
   }
   const base = new undici.Agent()
+  const recovery = recoverConnections({ onFailure: (error, origin) => system.failed(new URL(origin), error) })
   const dispatcher = base.compose(() => (options, handler) => {
     const send = (): boolean => {
       const proxy = system.proxyFor(new URL(String(options.origin))) ?? ''
@@ -219,11 +269,11 @@ export async function createFollowingDispatcher(
     }
     if (system.fresh()) return send()
     // `handler` learns of a failure to start exactly as of a failed connection.
-    void system.refresh().then(send).catch((error: unknown) => {
+    void system.settle().then(send).catch((error: unknown) => {
       handler.onResponseError?.(null as never, error instanceof Error ? error : new Error(String(error)))
     })
     return true
-  })
+  }, recovery)
   return {
     dispatcher,
     close: async () => {

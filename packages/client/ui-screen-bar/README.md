@@ -77,6 +77,7 @@ None.
 
 <a id="known-limitations-and-deferred-work"></a>
 
+- When the bar cannot do what was asked it shows one sentence, one action and the technical text behind "Details", from the table in `src/notices.ts`. While screen control or the Host is still starting it says so and goes on by itself; `screenReadyWaitMs` (default 30000) bounds that wait. `agentReadyWaitMs` (default 20000) bounds how long the agent for this computer may take to get ready, and a Host that never starts is reported after a minute. Only a missing macOS permission is called a permission.
 - Screen control requires a registered display provider. Voice input also requires a streaming speech provider and microphone access.
 
 -----

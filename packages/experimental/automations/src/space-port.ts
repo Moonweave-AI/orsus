@@ -14,7 +14,7 @@ import type {
 /** The Space registry methods the port calls. Tests may supply a narrower object. */
 export type SpaceFacade = Pick<SpaceRegistry,
   'recordSnapshot' | 'assertPageAction' | 'setProperty' | 'movePage' | 'updatePage' | 'createPage' | 'listSpaces' | 'listPropertyTriggers'
-  | 'listPages' | 'listRevisions' | 'listMembers'>
+  | 'listPages' | 'listRevisions' | 'listMembers'> & Partial<Pick<SpaceRegistry, 'isLocalOwnerPrincipal'>>
 
 function snapshot(record: SpaceRecordSnapshot): RecordSnapshot {
   const due = record.dueAt === null ? Number.NaN : Date.parse(record.dueAt)
@@ -133,6 +133,12 @@ export function createSpacePort(space: SpaceFacade): AutomationSpacePort {
       const spaceId = space.recordSnapshot(pageId)?.spaceId ?? findSpace(pageId)?.id
       return spaceId === undefined ? [] : space.listMembers(spaceId)
         .filter(member => member.status === 'active' && member.role === 'owner').map(member => member.principalId)
+    },
+    mayGrantFullAccess(pageId, principal) {
+      if (principal === 'owner' || space.isLocalOwnerPrincipal?.(principal) === true) return true
+      const spaceId = space.recordSnapshot(pageId)?.spaceId ?? findSpace(pageId)?.id
+      return spaceId !== undefined && space.listMembers(spaceId).some(member =>
+        member.principalId === principal && member.status === 'active' && (member.role === 'owner' || member.role === 'admin'))
     },
     legacyTriggers() {
       const triggers: LegacyTrigger[] = []

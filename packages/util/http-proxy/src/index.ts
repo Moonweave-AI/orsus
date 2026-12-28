@@ -27,6 +27,7 @@ export {
 export { readSystemProxy, type ProxyQuery, type SystemRouteOptions } from './follow.ts'
 export { readPacFile, singlePacProxy, type ReadPac } from './pac.ts'
 export { encodeIpv6Bytes, socksConnect } from './socks.ts'
+export { proxiedSocket } from './tunnel.ts'
 export {
   detectSystemProxyEnv,
   systemRouteEnv,

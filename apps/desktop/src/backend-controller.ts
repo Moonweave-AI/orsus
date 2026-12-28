@@ -155,3 +155,67 @@ export class DesktopBackendController<Host extends DesktopBackendHost> {
     }
   }
 }
+
+/** Restarts allowed within {@link HOST_RESTART_WINDOW_MS} before the failure is shown to the person. */
+const HOST_RESTART_LIMIT = 3
+const HOST_RESTART_WINDOW_MS = 10 * 60_000
+
+/** What {@link DesktopHostRestarts} needs from the shell. */
+export interface DesktopHostRestartOperations {
+  /** Whether a lost Host may be replaced now; false while quitting or installing an update. */
+  allowed(): boolean
+  /** Keep the reason of one exit where the person can send it. */
+  record(failure: unknown): void
+  /** Start the replacement. */
+  start(): Promise<void>
+  /** Load the window against the replacement, whose address and credential differ. */
+  resume(): Promise<void>
+  /** Every allowed restart is used up, or none is allowed. */
+  giveUp(failure: unknown): void
+}
+
+/** Replaces a Host process that ended while the application was in use, a bounded number of times. */
+export class DesktopHostRestarts {
+  private restarts: number[] = []
+  private running = false
+
+  /**
+   * @param operations - shell actions for one replacement.
+   * @param now - clock in milliseconds.
+   */
+  constructor(private readonly operations: DesktopHostRestartOperations, private readonly now: () => number = Date.now) {}
+
+  /**
+   * Handle one backend failure. A failure reported while a replacement is under way belongs to that replacement.
+   * @param failure - why the Host ended or did not start.
+   * @returns completion of the replacement, or of giving up.
+   */
+  async failed(failure: unknown): Promise<void> {
+    if (this.running) return
+    this.running = true
+    try {
+      let reason = failure
+      while (this.operations.allowed() && this.take()) {
+        this.operations.record(reason)
+        try {
+          await this.operations.start()
+          await this.operations.resume()
+          return
+        } catch (error) {
+          reason = error
+        }
+      }
+      this.operations.giveUp(reason)
+    } finally {
+      this.running = false
+    }
+  }
+
+  private take(): boolean {
+    const now = this.now()
+    this.restarts = this.restarts.filter(at => now - at < HOST_RESTART_WINDOW_MS)
+    if (this.restarts.length >= HOST_RESTART_LIMIT) return false
+    this.restarts.push(now)
+    return true
+  }
+}

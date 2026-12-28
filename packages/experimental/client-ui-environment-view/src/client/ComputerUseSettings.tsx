@@ -12,6 +12,7 @@ import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { InjectFace, PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type {
+  ComputerUseCheckStep,
   BrowserModeSetting,
   BrowserSitePolicyModeSetting,
   ComputerUseSettingsPatch,
@@ -214,6 +215,8 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
   const [recordingShortcut, setRecordingShortcut] = useState(false)
   const [clearingKey, setClearingKey] = useState<string | null>(null)
   const [reprobing, setReprobing] = useState(false)
+  const [checking, setChecking] = useState(false)
+  const [checkSteps, setCheckSteps] = useState<readonly ComputerUseCheckStep[]>()
   const [pendingRemoveAgent, setPendingRemoveAgent] = useState<{
     readonly residentId: string
     readonly name: string
@@ -372,6 +375,22 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
       await onTryFullScreen()
     } catch (error) {
       setErrorNotice(error instanceof Error && error.message !== '' ? error.message : t('dockSize.fullScreenUnavailable'))
+    }
+  }
+
+  const handleCheck = async (): Promise<void> => {
+    if (remote.checkComputerUse === undefined || checking) return
+    setChecking(true)
+    setCheckSteps(undefined)
+    setErrorNotice(null)
+    try {
+      const res = await remote.checkComputerUse(await resolveSessionId(), new AbortController().signal)
+      if (res.ok) setCheckSteps(res.value)
+      else setErrorNotice(t('settings.fullScreen.checkFailed'))
+    } catch {
+      setErrorNotice(t('settings.fullScreen.checkFailed'))
+    } finally {
+      setChecking(false)
     }
   }
 
@@ -783,6 +802,38 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
               })}
             </div>
           </div>
+          {remote.checkComputerUse !== undefined && (
+            <SettingItem
+              className={css.flatRow}
+              label={t('settings.fullScreen.checkLabel')}
+              description={t('settings.fullScreen.checkDesc')}
+              control={(
+                <Button size="sm" variant="ghost" disabled={checking} data-cu-check="" onClick={() => { void handleCheck() }}>
+                  {t(checking ? 'settings.fullScreen.checking' : 'settings.fullScreen.check')}
+                </Button>
+              )}
+            />
+          )}
+          {checkSteps !== undefined && (
+            <ul className={css.settingsPermList} data-cu-check-result="">
+              {checkSteps.map(step => (
+                <li key={step.id} className={css.settingsPermRow} data-check-step={step.id} data-ok={step.ok ? '' : undefined}>
+                  <span className={css.settingsPermName}>{t(`settings.fullScreen.checkStep.${step.id}`)}</span>
+                  <span>
+                    {step.ok || step.screenState === undefined || step.screenState === 'HOST_SCREEN_READY'
+                      ? t(step.ok ? 'settings.fullScreen.checkPassed' : 'settings.fullScreen.checkFailed')
+                      : t(HOST_DESKTOP_NOTICES[step.screenState])}
+                    {step.detail !== undefined && (
+                      <details>
+                        <summary>{t('settings.fullScreen.checkDetails')}</summary>
+                        {step.detail}
+                      </details>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
           {onTryFullScreen !== undefined && (
             <SettingItem
               className={css.flatRow}

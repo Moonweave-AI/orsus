@@ -33,7 +33,7 @@ An answer requires exactly one active Knowledge Assistant in the asker's Space w
 
 When Memory is empty, use **Add memory** in the page header. Summary keeps search available and shows recent changes only when there are entries. Map keeps its filters and announces graph counts and keyboard controls to screen readers.
 
-When some conversation messages were saved but not organised, because the model kept answering wrongly, the workspace says how many and offers **Organise again**. When memory's hourly model limit is used up, it says in how many minutes work resumes.
+When some conversation messages were saved but not organised, because the model kept answering wrongly, the workspace says how many and offers **Organise again**. When memory's hourly model limit is used up, it says in how many minutes work resumes and links to the limit. The notice can be closed until what it reports changes. Memory settings choose the hourly limit (including none), the model for memory work, and how much memory each request carries, and show what used the last hour's calls. A failed summary refresh names its cause.
 
 The history picker, list filter and detail timestamps use local time. Selecting an instant in the inspector shows the version known and in effect at that time, including a single earlier version. The edit controls still apply to the current fact.
 

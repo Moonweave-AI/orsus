@@ -6,6 +6,8 @@ export interface FakeClient extends RemoteHelperConnection {
   readonly transport: HelperTransport
   readonly config: RemoteHelperConnectionConfig
   disposals: number
+  /** Ends the session as a slept machine or a restarted engine does. */
+  lose(): void
 }
 
 export interface FakeHelpers {
@@ -53,7 +55,10 @@ export function createFakeHelpers(): FakeHelpers {
       })()
       // The provider awaits `ready` itself; an unobserved rejection here must not fail the test process.
       ready.catch(() => undefined)
-      const client: FakeClient = {
+      const closed: (() => void)[] = []
+      const client: FakeClient & { onClose(listener: () => void): void } = {
+        onClose: (listener) => { closed.push(listener) },
+        lose: () => { for (const listener of closed.splice(0)) listener() },
         transport,
         config,
         disposals: 0,

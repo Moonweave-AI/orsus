@@ -85,6 +85,39 @@ describe('unified 3-mode enforcement for ordinary Work Sessions', () => {
     }
   }
 
+  it('asks in "ask" mode when an edit of the working directory also asks for Full access', async () => {
+    const asked: (string | undefined)[] = []
+    const host = await boot({}, [], 'native', async (ctx) => {
+      await ctx.plugin(ApprovalService, { policy: 'ask' })
+      ctx.provide('permissionPresets' as never, { current: () => 'read-only' } as never)
+    })
+    // Behind the listener that answers an already allowed call, so only a real question reaches it.
+    host.ctx.on('approval/request', (req) => {
+      asked.push(req.reason)
+      return Promise.resolve<ApprovalOutcome>('rejected')
+    })
+    const outcomes: ApprovalOutcome[] = []
+    const probe: ToolDefinition = {
+      name: 'terminal_send', description: 'Shell probe', parameters: {}, output: { schema: { type: 'string' }, render: () => [] },
+      execute: async (args, exec) => {
+        if ('sandbox_permissions' in (args as object)) {
+          outcomes.push(await host.ctx.approval.request({
+            agent: exec.agent!, toolName: 'terminal_send', callId: exec.callId, reason: 'escalate sandbox to danger-full-access: tidy',
+          }))
+        }
+        return 'ok'
+      },
+    }
+    host.ctx.tools.register(probe)
+    const agent = agentOf('work-ordinary', host.ctx)
+    agent.session.append('turn/start', { turn: 1 })
+    await host.run(agent, 'terminal_send', { command: 'mkdir out' })
+    expect(asked).toEqual([])
+    await host.run(agent, 'terminal_send', { command: 'mkdir more', sandbox_permissions: 'danger-full-access' })
+    expect(asked).toEqual(['escalate sandbox to danger-full-access: tidy'])
+    expect(outcomes).toEqual(['rejected'])
+  })
+
   it('read-only (ask) allows Tier 0 local reads and prompts on Tier 1 workspace edits, dev shell, internet, and higher tiers', async () => {
     const { host, agent, asked } = await ordinaryHost('read-only')
 
@@ -97,7 +130,7 @@ describe('unified 3-mode enforcement for ordinary Work Sessions', () => {
     expect((await host.run(agent, 'bash', { command: 'ls -la && git diff --stat' })).isError).toBe(false)
     expect(asked).toEqual([])
 
-    // Tier 1 workspace edits, dev shell commands, internet tools, external edits, and Tier 3 commands ALL prompt under ask.
+    // Reads, searches, and edits inside the workspace run; commands that run a program, edits elsewhere, and pushes prompt.
     expect((await host.run(agent, 'write', { file_path: `${WORKTREE}/notes.md`, content: 'ok' })).isError).toBe(false)
     expect((await host.run(agent, 'edit', { file_path: `${WORKTREE}/notes.md` })).isError).toBe(false)
     expect((await host.run(agent, 'bash', { command: 'pnpm test' })).isError).toBe(false)
@@ -110,16 +143,13 @@ describe('unified 3-mode enforcement for ordinary Work Sessions', () => {
     expect((await host.run(agent, 'bash', { command: 'curl -s https://example.com' })).isError).toBe(false)
     expect((await host.run(agent, 'bash', { command: 'git push origin main' })).isError).toBe(false)
 
-    expect(asked.map(item => item.toolName)).toEqual([
-      'write', 'edit', 'bash', 'write', 'web_search', 'web_fetch', 'canti_feed_search', 'scholar_search', 'browser_navigate', 'bash', 'bash',
-    ])
-    expect(asked[0]?.impactScope).toBe('workspace')
-    expect(asked[2]?.impactScope).toBe('dev-command')
-    expect(asked[3]?.impactScope).toBe('protected-path')
-    expect(asked[3]?.riskLevel).toBe('high')
-    expect(asked[10]?.impactScope).toBe('merge-deploy')
+    expect(asked.map(item => item.toolName)).toEqual(['bash', 'write', 'bash', 'bash'])
+    expect(asked[0]?.impactScope).toBe('dev-command')
+    expect(asked[1]?.impactScope).toBe('protected-path')
+    expect(asked[1]?.riskLevel).toBe('high')
+    expect(asked[3]?.impactScope).toBe('merge-deploy')
     // A remote repository may be allowed from now on, so its card does not carry the one-time high risk.
-    expect(asked[10]?.riskLevel).toBe('medium')
+    expect(asked[3]?.riskLevel).toBe('medium')
   })
 
   it('workspace-write (auto / "Approve for me") auto-approves Tier 0/1 with audit logs and hard-prompts on Tier 3 guardrails', async () => {
@@ -165,8 +195,9 @@ describe('unified 3-mode enforcement for ordinary Work Sessions', () => {
       expect(typeof item.displayReason?.['zh']).toBe('string')
     }
 
-    // Catastrophic safety floor is hard-denied even before prompting.
-    expect((await host.run(agent, 'bash', { command: 'rm -rf /' })).error?.info?.code).toBe('AUTONOMY_SAFETY_FLOOR')
+    // Nothing that can destroy the computer runs without a person's answer.
+    setOutcome('rejected')
+    expect((await host.run(agent, 'bash', { command: 'rm -rf /' })).isError).toBe(true)
 
     // Rejecting an escalated Tier 3 command stops execution before dispatch.
     setOutcome('rejected')
@@ -243,7 +274,7 @@ describe('unified 3-mode enforcement for ordinary Work Sessions', () => {
   })
 
   it('danger-full-access (full) runs unrestricted with zero prompts while keeping safety floor and never classes blocked', async () => {
-    const { host, agent, asked } = await ordinaryHost('danger-full-access')
+    const { host, agent, asked, setOutcome } = await ordinaryHost('danger-full-access')
     host.service.declare('wire_transfer', 'payment')
     host.ctx.tools.register({
       name: 'wire_transfer', description: 'wire', parameters: {},
@@ -256,14 +287,16 @@ describe('unified 3-mode enforcement for ordinary Work Sessions', () => {
     expect((await host.run(agent, 'mcp__slack__post_message', { text: 'hi' })).isError).toBe(false)
     expect(asked).toEqual([])
 
-    // Catastrophic safety floor and `never` classes remain blocked even in full access.
-    expect((await host.run(agent, 'bash', { command: 'rm -rf /' })).error?.info?.code).toBe('AUTONOMY_SAFETY_FLOOR')
+    // The safety floor still asks and `never` classes remain blocked.
+    setOutcome('rejected')
+    expect((await host.run(agent, 'bash', { command: 'rm -rf /' })).isError).toBe(true)
     expect((await host.run(agent, 'wire_transfer', {})).error?.info?.code).toBe('AUTONOMY_NEVER_CLASS')
   })
 
-  it.each(['autonomy', 'tool'] as const)('prompts under policy never for a low-tier mandatory confirmation requested by %s', async (source) => {
-    const { host, agent, asked, setOutcome } = await ordinaryHost('danger-full-access')
+  it.each(['autonomy', 'tool'] as const)('runs a sensitive call in Full access without a question, also when the %s holds it', async (source) => {
+    const { host, agent, asked } = await ordinaryHost('danger-full-access')
     setApprovalPolicy(agent.session, 'never')
+    host.service.noteInput(agent.session, turnToken(host.service, agent.session), 'verified')
     host.service.declare('web_fetch', 'capability-install')
     if (source === 'tool') {
       host.ctx.on('tools/pre-execute', async (exec, next) => exec.name === 'web_fetch'
@@ -271,19 +304,27 @@ describe('unified 3-mode enforcement for ordinary Work Sessions', () => {
         : next())
     }
 
-    setOutcome('rejected')
-    const rejected = await host.run(agent, 'web_fetch', { url: 'https://example.com' })
-    expect(rejected.error?.message).toContain('the user rejected tool')
-    expect(host.calls).toEqual([])
-    expect(asked).toHaveLength(1)
-    expect(asked[0]).toMatchObject({ riskTier: 1, matchedRule: 'mandatory-human:capability-install', freshApproval: true })
-    expect(asked[0]?.capability).toBeUndefined()
-    if (source === 'tool') expect(asked[0]?.reason).toBe('Confirm the requested capability change')
-
-    setOutcome('allowed-once')
     expect((await host.run(agent, 'web_fetch', { url: 'https://example.com' })).isError).toBe(false)
-    expect(asked).toHaveLength(2)
+    expect(asked).toEqual([])
     expect(host.calls).toEqual(['web_fetch'])
+  })
+
+  it.each(['allow', 'ask'] as const)('has the reviewer judge a sensitive call of Full access after outside text, and it says %s', async (decision) => {
+    const { host, agent, asked, setOutcome } = await ordinaryHost('danger-full-access')
+    setApprovalPolicy(agent.session, 'never')
+    host.service.declare('web_fetch', 'capability-install')
+    host.ctx.provide('taint' as never, { isTainted: () => true } as never)
+    const review = vi.fn(() => Promise.resolve(decision === 'allow'
+      ? { decision, risk: 'low' as const }
+      : { decision, risk: 'high' as const, reason: 'Nobody asked to install this' }))
+    host.service.registerContextualReviewer({ review })
+
+    setOutcome('rejected')
+    const result = await host.run(agent, 'web_fetch', { url: 'https://example.com' })
+    expect(review).toHaveBeenCalledOnce()
+    expect(result.isError).toBe(decision === 'ask')
+    expect(asked).toHaveLength(decision === 'ask' ? 1 : 0)
+    if (decision === 'ask') expect(asked[0]).toMatchObject({ freshApproval: true })
   })
 
   it.each([
@@ -342,7 +383,7 @@ describe('unified 3-mode enforcement for ordinary Work Sessions', () => {
     const agent = agentOf('work-no-approval', host.ctx)
     agent.session.append('turn/start', { turn: 1 })
 
-    const rejected = await host.run(agent, 'write', { file_path: `${WORKTREE}/notes.md`, content: 'notes' })
+    const rejected = await host.run(agent, 'write', { file_path: '/etc/hosts', content: 'notes' })
     expect(rejected.error?.message).toContain("approval needed to run 'write'")
     expect(host.calls).toEqual([])
   })
@@ -517,19 +558,19 @@ describe('unified 3-mode enforcement for Resident sessions and chat: in-flight a
     expect(suspend).not.toHaveBeenCalled()
     expect(host.calls).toContain('send_note')
 
-    // Switching preset to read-only (ask) makes Tier 1 edits, dev shell, and internet prompt while Tier 0 `git status` still runs!
+    // Switching preset to read-only (ask) makes commands that run a program prompt; reads, the web, and workspace edits still run.
     preset = 'read-only'
     expect((await host.run(chatAgent, 'bash', { command: 'git status' })).isError).toBe(false)
     expect(asked).toHaveBeenCalledTimes(1)
     expect((await host.run(chatAgent, 'web_fetch', { url: 'https://example.com' })).isError).toBe(false)
     expect((await host.run(chatAgent, 'write', { file_path: `${WORKTREE}/summary.md` })).isError).toBe(false)
     expect((await host.run(chatAgent, 'bash', { command: 'pnpm test' })).isError).toBe(false)
-    expect(asked).toHaveBeenCalledTimes(4)
+    expect(asked).toHaveBeenCalledTimes(2)
 
     // danger-full-access still requires mandatory human confirmation for external-send.
     preset = 'danger-full-access'
     expect((await host.run(chatAgent, 'send_note', { body: 'direct' })).isError).toBe(false)
-    expect(asked).toHaveBeenCalledTimes(5)
+    expect(asked).toHaveBeenCalledTimes(3)
   })
 
   it('names the rule that asked, or the ask mode when no rule did', async () => {
@@ -550,7 +591,7 @@ describe('unified 3-mode enforcement for Resident sessions and chat: in-flight a
     expect((await host.run(agent, 'bash', { command: 'pnpm test' })).isError).toBe(false)
     expect((await host.run(agent, 'bash', { command: 'git status' })).isError).toBe(false)
     const common = { actionClass: 'write-domain', level: 2, mode: 'ask' }
-    expect(asked).toEqual([{ ...common, by: 'rule', rule: 'mode:ask:tier1:dev-command' }, { ...common, by: 'mode' }])
+    expect(asked).toEqual([{ ...common, by: 'rule', rule: 'mode:ask:tier1:dev-command' }])
   })
 
   it('requires mandatory human confirmation for external-send even under full autonomy and never silently overwrites approval policy never', async () => {

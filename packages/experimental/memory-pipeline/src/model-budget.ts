@@ -4,10 +4,11 @@
  * @module @moonweaveai/orsus-experimental-memory-pipeline/src/model-budget
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import { HOURLY_LIMIT_REASON, MemoryPipelineError, RECALL_ENDED_REASON } from './errors.ts'
 import type { MemoryModelPort } from './ports.ts'
-import { estimateTokensConservative, sha256Hex } from './utils.ts'
+import { estimateTokensConservative, isLlmNotConfiguredError, isTransientModelError, sha256Hex } from './utils.ts'
 
 type ModelRequest = Parameters<MemoryModelPort['generateJson']>[0]
 type ModelAnswer = Awaited<ReturnType<MemoryModelPort['generateJson']>>
@@ -23,10 +24,30 @@ function bound(target: MemoryModelPort, property: string | symbol): unknown {
   return method
 }
 
-/** Requests and tokens memory may spend in any sixty minutes. */
+/** Requests and tokens memory may spend in any sixty minutes; zero means no limit. */
 export interface ModelHourlyLimits {
   readonly requestsPerHour: number
   readonly tokensPerHour: number
+}
+
+/**
+ * Limits for the number of requests a person chose; the configured tokens change in the same proportion, so that the
+ * token limit does not stop memory long before the chosen number.
+ */
+function chosenLimits(base: ModelHourlyLimits, requestsPerHour: number | undefined): ModelHourlyLimits {
+  if (requestsPerHour === undefined) return base
+  const tokensPerRequest = base.requestsPerHour === 0 ? 0 : base.tokensPerHour / base.requestsPerHour
+  return { requestsPerHour, tokensPerHour: Math.ceil(requestsPerHour * tokensPerRequest) }
+}
+
+/** What memory asked its models for in the last sixty minutes. */
+export interface ModelHourlyUse {
+  /** Limit on requests in force; zero means no limit. */
+  readonly limit: number
+  readonly requests: number
+  readonly tokens: number
+  /** Requests by the task they served, such as `retain_window` or `synthesize_community`. */
+  readonly byTask: Readonly<Record<string, number>>
 }
 
 interface InFlight {
@@ -36,24 +57,43 @@ interface InFlight {
 
 interface Spent {
   readonly at: number
+  readonly task: string
   requests: number
   tokens: number
 }
 
+function isDeadline(error: unknown): boolean {
+  return error instanceof MemoryPipelineError && error.code === 'DEADLINE_EXCEEDED'
+}
+
 /** Admits model requests within the hourly limit and joins identical requests that are in flight. */
 export class ModelRequestGate {
-  readonly #limits: ModelHourlyLimits
+  readonly #baseLimits: () => ModelHourlyLimits
+  #chosen: number | undefined
+  readonly #person = new AsyncLocalStorage<boolean>()
   readonly #now: () => number
   #spent: Spent[] = []
   readonly #inFlight = new Map<string, InFlight>()
 
   /**
-   * @param limits - requests and tokens allowed in any sixty minutes.
+   * @param limits - requests and tokens allowed in any sixty minutes, read again for every request.
    * @param now - clock in epoch milliseconds.
    */
-  constructor(limits: ModelHourlyLimits, now: () => number = () => Date.now()) {
-    this.#limits = limits
+  constructor(limits: ModelHourlyLimits | (() => ModelHourlyLimits), now: () => number = () => Date.now()) {
+    this.#baseLimits = typeof limits === 'function' ? limits : () => limits
     this.#now = now
+  }
+
+  /**
+   * Set the person's own number of requests per hour in place of the configured one.
+   * @param requestsPerHour - zero removes both limits; undefined returns to the configured limits.
+   */
+  choose(requestsPerHour: number | undefined): void {
+    this.#chosen = requestsPerHour
+  }
+
+  #limits(): ModelHourlyLimits {
+    return chosenLimits(this.#baseLimits(), this.#chosen)
   }
 
   /**
@@ -61,18 +101,54 @@ export class ModelRequestGate {
    * @returns zero when a request may be sent now.
    */
   blockedForMs(): number {
-    const now = this.#now()
-    this.#spent = this.#spent.filter(entry => entry.at + HOUR_MS > now)
+    const now = this.#recent()
+    const { requestsPerHour, tokensPerHour } = this.#limits()
+    const maxRequests = requestsPerHour === 0 ? Infinity : requestsPerHour
+    const maxTokens = tokensPerHour === 0 ? Infinity : tokensPerHour
     let requests = this.#spent.reduce((sum, entry) => sum + entry.requests, 0)
     let tokens = this.#spent.reduce((sum, entry) => sum + entry.tokens, 0)
     let waitMs = 0
     for (const entry of this.#spent) {
-      if (requests < this.#limits.requestsPerHour && tokens < this.#limits.tokensPerHour) break
+      if (requests < maxRequests && tokens < maxTokens) break
       requests -= entry.requests
       tokens -= entry.tokens
       waitMs = entry.at + HOUR_MS - now
     }
     return waitMs
+  }
+
+  /**
+   * Run work a person asked for and is waiting on. Its model requests are sent even while the hourly limit
+   * is used up; they still count towards it.
+   * @param work - the requested operation.
+   * @returns what `work` returns.
+   */
+  forPerson<T>(work: () => Promise<T>): Promise<T> {
+    return this.#person.run(true, work)
+  }
+
+  /**
+   * What was asked of the models in the last sixty minutes.
+   * @returns the limit in force and the requests and tokens spent, by task.
+   */
+  usage(): ModelHourlyUse {
+    this.#recent()
+    const byTask: Record<string, number> = {}
+    let requests = 0
+    let tokens = 0
+    for (const entry of this.#spent) {
+      byTask[entry.task] = (byTask[entry.task] ?? 0) + entry.requests
+      requests += entry.requests
+      tokens += entry.tokens
+    }
+    return { limit: this.#limits().requestsPerHour, requests, tokens, byTask }
+  }
+
+  /** Forget requests older than an hour and return the current time. */
+  #recent(): number {
+    const now = this.#now()
+    this.#spent = this.#spent.filter(entry => entry.at + HOUR_MS > now)
+    return now
   }
 
   /**
@@ -108,16 +184,18 @@ export class ModelRequestGate {
         },
       }
     }
-    const waitMs = this.blockedForMs()
+    const waitMs = this.#person.getStore() === true ? 0 : this.blockedForMs()
     if (waitMs > 0) {
       throw new MemoryPipelineError({
         code: 'RATE_LIMITED',
-        message: `Memory used up its hourly model limit (${String(this.#limits.requestsPerHour)} requests or ${String(this.#limits.tokensPerHour)} tokens). The messages are saved and are organised when the limit frees up in about ${String(Math.ceil(waitMs / 60_000))} minutes. Raise runtime.model_requests_per_hour or runtime.model_tokens_per_hour to change it.`,
+        message: `Memory used up its hourly model limit (${String(this.#limits().requestsPerHour)} requests). The messages are saved and are organised when the limit frees up in about ${String(Math.ceil(waitMs / 60_000))} minutes. The limit can be raised or removed in Memory settings.`,
         retryAfterMs: waitMs,
         details: { reason: HOURLY_LIMIT_REASON, repeat_later: true },
       })
     }
-    const entry: Spent = { at: this.#now(), requests: 1, tokens: estimateTokensConservative(`${request.system}${request.user}`) }
+    const entry: Spent = {
+      at: this.#now(), task: request.task_type, requests: 1, tokens: estimateTokensConservative(`${request.system}${request.user}`),
+    }
     this.#spent.push(entry)
     const sent = dispatch().then((answer) => {
       const { usage, attempt } = answer.model_run
@@ -128,6 +206,10 @@ export class ModelRequestGate {
       // A rejected answer was still paid for, including the adapter's one repair request.
       const attempts = error instanceof MemoryPipelineError ? error.details?.['attempts'] : undefined
       if (typeof attempts === 'number') entry.requests = attempts
+      // Without an answer nothing was produced, so the try does not use up the allowance.
+      else if (isLlmNotConfiguredError(error) || (isTransientModelError(error) && !isDeadline(error))) {
+        this.#spent = this.#spent.filter(spent => spent !== entry)
+      }
       throw error
     }).finally(() => { this.#inFlight.delete(key) })
     this.#inFlight.set(key, { answer: sent, signal: request.signal })
@@ -176,16 +258,16 @@ export function boundModelPort(models: MemoryModelPort, signal: AbortSignal): Me
  * Build the gate for one resolved configuration.
  * @param config - runtime limits of the resolved pipeline config.
  * @param now - clock in epoch milliseconds.
+ * @param chosenRequests - the person's own requests per hour, when set; zero removes both limits.
  * @returns a gate with an unused hourly allowance.
  */
 export function createModelGate(
   config: { readonly runtime: { readonly model_requests_per_hour: number; readonly model_tokens_per_hour: number } },
   now?: () => number,
+  chosenRequests?: () => number | undefined,
 ): ModelRequestGate {
-  return new ModelRequestGate({
-    requestsPerHour: config.runtime.model_requests_per_hour,
-    tokensPerHour: config.runtime.model_tokens_per_hour,
-  }, now)
+  const configured = { requestsPerHour: config.runtime.model_requests_per_hour, tokensPerHour: config.runtime.model_tokens_per_hour }
+  return new ModelRequestGate(() => chosenLimits(configured, chosenRequests?.()), now)
 }
 
 /**

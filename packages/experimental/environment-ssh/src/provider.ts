@@ -147,6 +147,17 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
   }
 
   /**
+   * Close every connection to a saved host that was changed or removed, including one kept for a next use.
+   * @param alias - SSH alias of the profile.
+   * @param profileId - profile identifier.
+   * @returns resolution once the connections are closed.
+   */
+  async forgetProfile(alias: string, profileId: string): Promise<void> {
+    await this.releaseAlias(alias)
+    await this.profileLinks?.forget?.(profileId)
+  }
+
+  /**
    * Inspect the current link state of a configured alias or dynamic profile.
    * @param alias - SSH alias name.
    * @returns current lifecycle state (`'disconnected'` when no link is active).
@@ -417,6 +428,7 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
     this.disposed = true
     const outcomes = await Promise.allSettled([...this.instances.values()].map(instance => this.release(instance)))
     this.instances.clear()
+    await this.profileLinks?.close?.()
     this.connectionStates.clear()
     this.setupSteps.clear()
     this.limits.clear()

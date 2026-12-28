@@ -1,12 +1,12 @@
 /**
  * `workspace` namespace dictionaries: the browsing region (section header,
- * search, tree rows, dialogs) and the pick/add flow. Runtime failure
- * messages (wire error strings) pass through untranslated by policy.
+ * search, tree rows, dialogs) and the pick/add flow.
  */
 
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
   'hierarchy.retry': '重试',
+  'hierarchy.failed': '无法加载工作会话列表，请重试',
   'problems.summary': '有 {count} 个会话无法读取',
   'problems.intro': '这些会话没有显示在列表中。Orsus 不会自动删除或修改它们的文件。',
   'problems.ownerOnly': '只有本机所有者可以查看是哪些会话以及文件位置。请联系所有者处理。',
@@ -52,7 +52,6 @@ export const zh = {
   'opening.title': '正在打开会话…',
   'opening.failed.title': '无法打开会话',
   'opening.failed.body': '会话没有打开。请重试',
-  'opening.failed.detail': '{detail}。请重试',
   'opening.failed.action': '重试',
   'session.returnTo': '返回{source}',
   'shortcut.palette': '命令面板',
@@ -124,13 +123,17 @@ export const zh = {
   'picker.loading': '正在加载工作区…',
   'conflict.named': '已存在名为“{name}”的工作区。',
   'folderError.title': '无法打开文件夹',
+  'folderError.failed': '无法打开所选文件夹，请选择其他文件夹后重试',
   'folderError.retry': '重新选择',
   'rename': '重命名',
   'rename.workspace.title': '重命名工作区',
+  'rename.workspace.failed': '无法重命名工作区，请重试',
   'rename.session.title': '重命名会话',
+  'rename.session.failed': '无法重命名会话，请重试',
   'field.workspaceName': '工作区名称',
   'field.sessionName': '会话名称',
   'delete.workspace': '删除工作区',
+  'delete.workspace.failed': '无法删除工作区，请重试',
   'delete.desc': '将把“{name}”从工作区列表中移除。文件夹与会话记录会保留，其会话将显示在“未分组”下。',
   'delete.pending': '正在删除工作区…',
   'delete.session.title': '删除会话？',
@@ -215,6 +218,7 @@ export type WorkspaceKey = keyof typeof zh
 /** English dictionary, checked complete against the zh key set. */
 export const en = {
   'hierarchy.retry': 'Retry',
+  'hierarchy.failed': 'Could not load the work session list. Try again.',
   'problems.summary': 'Sessions that could not be read: {count}',
   'problems.intro': 'These sessions are not in the list. Orsus does not delete or change their files by itself.',
   'problems.ownerOnly': 'Only the owner of this computer can see which sessions these are and where their files are. Ask the owner to check.',
@@ -260,7 +264,6 @@ export const en = {
   'opening.title': 'Opening the session…',
   'opening.failed.title': 'The session could not be opened',
   'opening.failed.body': 'The session was not opened. Try again.',
-  'opening.failed.detail': '{detail}. Try again.',
   'opening.failed.action': 'Try again',
   'session.returnTo': 'Return to {source}',
   'shortcut.palette': 'Command palette',
@@ -332,13 +335,17 @@ export const en = {
   'picker.loading': 'Loading workspaces…',
   'conflict.named': 'A workspace named “{name}” already exists.',
   'folderError.title': 'Couldn’t open folder',
+  'folderError.failed': 'The selected folder could not be opened. Choose another folder and try again.',
   'folderError.retry': 'Choose again',
   'rename': 'Rename',
   'rename.workspace.title': 'Rename workspace',
+  'rename.workspace.failed': 'Could not rename the workspace. Try again.',
   'rename.session.title': 'Rename session',
+  'rename.session.failed': 'Could not rename the session. Try again.',
   'field.workspaceName': 'Workspace name',
   'field.sessionName': 'Session name',
   'delete.workspace': 'Delete workspace',
+  'delete.workspace.failed': 'Could not remove the workspace. Try again.',
   'delete.desc': 'This removes “{name}” from the workspace list. The folder and session logs will be kept. Its sessions will appear under Ungrouped.',
   'delete.pending': 'Deleting workspace…',
   'delete.session.title': 'Delete session?',

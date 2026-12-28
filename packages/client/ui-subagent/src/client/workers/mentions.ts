@@ -24,10 +24,15 @@ export function cliReference(agent: Pick<HarnessDescriptor, 'id' | 'displayName'
  * @param agent - a CLI agent.
  * @returns why it cannot be asked, or `undefined` when it can.
  */
-export function agentProblem(agent: HarnessDescriptor): 'missing' | 'unauthenticated' | 'off' | undefined {
-  if (!agent.installed) return 'missing'
+export function agentProblem(
+  agent: HarnessDescriptor,
+): 'missing' | 'wslOnly' | 'unauthenticated' | 'needsUpdate' | 'degraded' | 'off' | undefined {
+  if (!agent.installed) return agent.readiness === 'wsl-only' ? 'wslOnly' : 'missing'
   if (!agent.enabled) return 'off'
-  return agent.health === 'unauthenticated' ? 'unauthenticated' : undefined
+  if (agent.readiness === 'needs-update' || agent.needsUpdate === true) return 'needsUpdate'
+  if (agent.health === 'unauthenticated' || agent.readiness === 'needs-sign-in') return 'unauthenticated'
+  if (agent.health === 'degraded' || agent.readiness === 'degraded') return 'degraded'
+  return undefined
 }
 
 /**

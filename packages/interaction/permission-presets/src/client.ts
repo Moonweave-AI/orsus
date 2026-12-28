@@ -46,7 +46,7 @@ export const permissionPresetDefaultLabels: Readonly<Record<PermissionPresetLabe
 
 /** Default English descriptions for the three unified permission modes. */
 export const permissionPresetDefaultDescriptions: Readonly<Record<PermissionPresetDescriptionKey, string>> = {
-  'preset.readOnly.description': 'Always ask when editing external files or using the internet',
+  'preset.readOnly.description': 'Reading, searching, and work in the workspace run; you are asked about the rest',
   'preset.workspaceWrite.description': 'Agent judges and approves on its own, asking only when risky actions are detected',
   'preset.fullAccess.description': 'Unrestricted access to the internet and any file on your computer',
 }

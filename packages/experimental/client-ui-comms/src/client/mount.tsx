@@ -617,6 +617,7 @@ export function apply(ctx: ClientContext): void {
       },
       railState,
       act: messages.act,
+      reload: messages.reload,
       cards,
       panelId: MESSAGES_PANEL,
       self: self(),

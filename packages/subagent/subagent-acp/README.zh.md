@@ -73,7 +73,7 @@ spawn、初始化或新建会话失败会在发布前拒绝，通常先证明 ma
 
 ### 安全诊断
 
-通用诊断使用固定的一行：`Subagent failure (provider: ACP; stage: <stage>; category: <category>; ...)`。可选的停止原因、退出码与信号只来自封闭协议或受管进程事实。启动失败归为 `not-installed`、`too-old`、`sign-in`、`process-start`（附操作系统的 `code`）、`process-exit`、`protocol`、`time-limit`（在 `startTimeoutMs` 内没有建立会话，默认 120000 毫秒）或 `transport`。启动失败或提前退出会附上子进程错误输出的至多八行并替换其中的密钥，被拒绝的请求还会附上代理的回应消息。异常文本、任务内容、工具输入、环境值与协议载荷绝不会进入诊断；代理以 ACP 代码 `-32000`（需要登录）回应时，类别为 `sign-in`；共享结果边界把诊断限制在 4096 个 UTF-8 字节内。请求过权限且未完成的运行可以增加一行固定的策略、工具种类与决定。成功运行和本地取消不包含该行。
+通用诊断使用固定的一行：`Subagent failure (provider: ACP; stage: <stage>; category: <category>; ...)`。可选的停止原因、退出码与信号只来自封闭协议或受管进程事实。启动失败归为 `not-installed`、`too-old`、`sign-in`、`proxy`、`script-blocked`（Windows 拒绝运行 PowerShell 脚本）、`process-start`（附操作系统的 `code`）、`process-exit`、`protocol`、`time-limit`（在 `startTimeoutMs` 内没有建立会话，默认 120000 毫秒）`transport` 或 `other`（未观测到上述任何情况；提供方不认识的停止原因或退出也归此类）。首条 JSON-RPC 帧之前在 stdout 上输出的非 JSON 警告行会在协议帧解析时跳过，并在进程提前退出时保留为启动诊断。启动失败或提前退出会附上子进程错误输出的至多八行（去掉颜色代码并替换密钥），被拒绝的请求还会附上代理的回应消息。异常文本、任务内容、工具输入、环境值与协议载荷绝不会进入诊断；代理以 ACP 代码 `-32000`（需要登录）回应时，类别为 `sign-in`；共享结果边界把诊断限制在 4096 个 UTF-8 字节内。请求过权限且未完成的运行可以增加一行固定的策略、工具种类与决定。成功运行和本地取消不包含该行。
 
 -----
 

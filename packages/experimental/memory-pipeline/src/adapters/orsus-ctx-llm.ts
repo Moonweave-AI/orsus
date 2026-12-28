@@ -300,9 +300,13 @@ function toMemoryError(error: unknown, signal: AbortSignal): MemoryPipelineError
   }
   if (error instanceof MemoryPipelineError) return error
   if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'NO_ADAPTER') return unavailableLlm()
+  const code = typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string'
+    ? error.code
+    : undefined
   return new MemoryPipelineError({
     code: 'DEPENDENCY_UNAVAILABLE',
     message: 'The configured Orsus model could not complete the memory request.',
+    ...(code === undefined ? {} : { details: { provider_code: code } }),
     cause: error,
   })
 }

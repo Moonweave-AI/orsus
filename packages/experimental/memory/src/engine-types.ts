@@ -546,9 +546,26 @@ export interface EngineStatusSnapshot {
   readonly tokenUsage?: EngineTokenUsageStats | undefined
   readonly migration?: EngineMigrationStatus | undefined
   readonly llm: EngineLlmStatus
+  /** Model requests of the last hour and the limit in force. */
+  readonly modelUse?: EngineModelUse | undefined
+  /** Chosen size of the memory block added to a request. */
+  readonly recallSize?: RecallSize | undefined
   readonly localModel: EngineLocalModelStatus
   readonly doctor: EngineDoctorReport
   readonly experimental?: EngineExperimentalFlags | undefined
+}
+
+/** How much recalled memory one request may carry; `auto` follows the model's context window. */
+export type RecallSize = 'auto' | 'small' | 'medium' | 'large'
+
+/** What memory asked its models for in the last sixty minutes. */
+export interface EngineModelUse {
+  /** Requests allowed per hour; zero means no limit. */
+  readonly limit: number
+  readonly requests: number
+  readonly tokens: number
+  /** Requests by the task they served. */
+  readonly byTask: Readonly<Record<string, number>>
 }
 
 /** Mutable Memory Settings patch (zero separate API keys; LLM binds to Orsus Settings). */
@@ -558,6 +575,10 @@ export interface EngineSettingsPatch {
   /** Replaces role overrides when supplied. Omit one role to restore its default route. */
   readonly llmRoleOverrides?: EngineLlmRoleOverrides | undefined
   readonly experimental?: EngineExperimentalFlags | undefined
+  /** Model requests memory may make per hour; zero removes the limit. */
+  readonly modelCallsPerHour?: number | undefined
+  /** Size of the memory block added to a request. */
+  readonly recallSize?: RecallSize | undefined
 }
 
 /** Receipt returned after creating a consistent local SQLite backup snapshot. */

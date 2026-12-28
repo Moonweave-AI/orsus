@@ -697,6 +697,20 @@ describe('sandbox escalation through ctx.approval', () => {
     expect(schema.parameters.properties).not.toHaveProperty('sandbox_permissions')
   })
 
+  it.each(['read-only', 'workspace-write', 'danger-full-access'] as const)(
+    'runs a %s request that repeats the mode with an empty justification', async (mode) => {
+      const { ctx, bash } = await setupSandboxed()
+      const args = { command: 'Get-ChildItem', description: 'list', sandbox_permissions: mode, justification: '' }
+      const result = await call(ctx, 'pwsh', args, sandboxAgent(mode))
+      if (mode === 'read-only') {
+        // The schema offers no escalation to read-only.
+        expect(result.isError).toBe(true)
+        return
+      }
+      expect(result.isError).toBe(false)
+      expect(bash.modes).toEqual([mode])
+    })
+
   it('rejects injected escalation without a sandbox and narrower escalation without prompting', async () => {
     const plain = await setup()
     expect(text(await call(plain.ctx, 'pwsh', escalate))).toContain('not available in this composition')

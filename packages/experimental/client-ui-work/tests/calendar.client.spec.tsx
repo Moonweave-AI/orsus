@@ -331,11 +331,11 @@ describe('Calendar page', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Import' }))
       vi.stubEnv('TZ', 'America/New_York')
       fireEvent.change(screen.getByLabelText('.ics'), { target: { value: 'NOT AN ICS EVENT' } })
-      expect(screen.getByRole('alert').textContent).toContain('No VEVENT')
+      expect(screen.getByRole('alert').textContent).toContain('No calendar events')
       fireEvent.change(screen.getByLabelText('.ics'), {
         target: { value: 'BEGIN:VEVENT\nDTSTART;TZID=America/New_York:20261214T100000\nDTEND;TZID=America/New_York:20261214T110000\nSUMMARY:Planning\nEND:VEVENT\nBEGIN:VEVENT\nSUMMARY:Bad\nEND:VEVENT' },
       })
-      expect(screen.getByText(/bad DTSTART/)).toBeTruthy()
+      expect(screen.getByText(/start time could not be read/i)).toBeTruthy()
       props.act.mockResolvedValueOnce({ ok: false, status: 'forbidden', reason: { key: 'act.viewer' } })
       fireEvent.click(screen.getByRole('button', { name: 'Import 1' }))
       await waitFor(() => { expect(screen.getByRole('alert').textContent).toContain('permission') })
@@ -400,7 +400,7 @@ describe('calendar helpers, dialog edge cases, sessions, and week-start reactivi
     expect(text).toContain('RRULE:FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR')
     expect(parseIcs(text, TODAY)[0]).toMatchObject({ summary: 'A', day: 1, from: 9, to: 10.5 })
     const bad = parseIcs('BEGIN:VEVENT\nSUMMARY:x\nDTSTART:20261214T100000\nDTEND:20261215T100000\nEND:VEVENT\nBEGIN:VEVENT\nSUMMARY:y\nDTSTART:20261214T110000\nDTEND:20261214T100000\nEND:VEVENT\nBEGIN:VEVENT\nSUMMARY:z\nDTSTART:20261214T030000\nDTEND:20261214T040000\nEND:VEVENT\nBEGIN:VEVENT\nSUMMARY:w\nDTSTART:20261214T090000\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261214T090000\nDTEND:20261214T100000\nEND:VEVENT', TODAY)
-    expect(bad.map(e => e.error)).toEqual(['spans several days', 'ends before it starts', 'outside 08:00-20:30', 'bad DTEND', 'no SUMMARY'])
+    expect(bad.map(e => e.error)).toEqual(['multi-day', 'end-before-start', 'outside-hours', 'invalid-end', 'missing-title'])
   })
 
   it('covers CalendarBlockDialog stale/overlap/history banners, Run now & open session, and human-readable Session titles', async () => {
@@ -622,7 +622,7 @@ describe('ICS times in other zones', () => {
     expect(parse('DTSTART;TZID="America/New_York":20261213T210000', 'DTEND;TZID=America/New_York:20261213T220000'))
       .toMatchObject({ day: 0, from: 10, to: 11 })
     expect(parse('DTSTART:20261214T100000', 'DTEND;TZID=Europe/London:20261214T030000')).toMatchObject({ day: 0, from: 10, to: 11 })
-    expect(parse('DTSTART:20261214T100000', 'DTEND:20261215T030000Z')).toMatchObject({ error: 'spans several days' })
+    expect(parse('DTSTART:20261214T100000', 'DTEND:20261215T030000Z')).toMatchObject({ error: 'multi-day' })
   })
 
   it('follows daylight-saving changes of the named zone', () => {
@@ -635,9 +635,9 @@ describe('ICS times in other zones', () => {
     vi.stubEnv('TZ', 'America/Los_Angeles')
     expect(parse('DTSTART;TZID=America/Los_An', ' geles:20261214T090000', 'DURATION:PT1H30M', 'BEGIN:VALARM', 'DURATION:PT5M', 'END:VALARM'))
       .toMatchObject({ day: 0, from: 9, to: 10.5 })
-    expect(parse('DTSTART:20261214T090000', 'DURATION:P1D')).toMatchObject({ error: 'spans several days' })
+    expect(parse('DTSTART:20261214T090000', 'DURATION:P1D')).toMatchObject({ error: 'multi-day' })
     expect(parse('DTSTART:20261214T090000', 'DTEND:20261214T100000')).toMatchObject({ day: 0, from: 9, to: 10 })
-    expect(parse('DTSTART:20261214T090000')).toMatchObject({ error: 'bad DTEND' })
+    expect(parse('DTSTART:20261214T090000')).toMatchObject({ error: 'invalid-end' })
   })
 
   it('reads an unknown zone name as local time and names it', () => {

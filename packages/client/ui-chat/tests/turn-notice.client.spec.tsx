@@ -75,6 +75,7 @@ interface Options {
   readonly allowed?: boolean
   readonly agent?: string
   readonly archived?: boolean
+  readonly openModelSettings?: () => void
 }
 
 function show(kind: 'turn-stopped' | 'turn-error', snapshot: ChatSnapshot, options: Options = {}, turn = 1) {
@@ -85,7 +86,7 @@ function show(kind: 'turn-stopped' | 'turn-error', snapshot: ChatSnapshot, optio
   const useAccess = vi.fn(() => options.allowed ?? true)
   const View = (kind === 'turn-stopped' ? TurnStoppedNodeView : TurnErrorNodeView) as never as
     React.ComponentType<Record<string, unknown>>
-  const view = render(<View node={node} resume={resume} t={t} useAccess={useAccess}
+  const view = render(<View node={node} resume={resume} openModelSettings={options.openModelSettings} t={t} useAccess={useAccess}
     useChat={bindSnapshotSelector(createSnapshotStore(snapshot))}
     useSession={bindSnapshotSelector(createSnapshotStore({ running: options.running ?? false, removed: false, subagent: null }))}
     useArchived={bindSnapshotSelector(createSnapshotStore(options.archived ?? false))}
@@ -167,9 +168,26 @@ describe('stopped-Turn notice', () => {
 describe('failed-Turn notice', () => {
   const failed = () => ended({ kind: 'error', error: { code: 'TRANSPORT', message: 'connection lost' } })
 
+  it('offers model settings for a key failure and keeps the provider answer behind details', () => {
+    const openModelSettings = vi.fn()
+    const raw = '402 {"error":{"message":"no credit"}}'
+    const view = show('turn-error', ended({ kind: 'error', error: { code: 'QUOTA', message: raw } }), { openModelSettings })
+    expect(view.getByRole('alert').querySelector('details code')?.textContent).toBe(`QUOTA · ${raw}`)
+    fireEvent.click(view.getByRole('button', { name: '模型设置' }))
+    expect(openModelSettings).toHaveBeenCalledTimes(1)
+  })
+
+  it('says in plain words that the conversation is too long for the model', () => {
+    const view = show('turn-error', ended({ kind: 'error', error: { code: 'CONTEXT_WINDOW_EXCEEDED', message: "400 This model's maximum context length is 1" } }))
+    expect(view.getByRole('alert').textContent).toContain('对话太长')
+    expect(view.queryByRole('button', { name: '模型设置' })).toBeNull()
+  })
+
   it('announces the failure and lets the latest idle Turn continue', () => {
     const view = show('turn-error', failed())
-    expect(view.getByRole('alert').textContent).toBe('本轮运行失败connection lostTRANSPORT继续')
+    expect(view.getByRole('alert').textContent)
+      .toBe('本轮运行失败连不上模型服务，请检查网络或代理后继续。详情TRANSPORT · connection lost继续')
+    expect(view.getByRole('alert').querySelector('details')?.open).toBe(false)
     fireEvent.click(view.getByRole('button', { name: '继续' }))
     expect(view.resume).toHaveBeenCalledTimes(1)
   })
@@ -179,7 +197,7 @@ describe('failed-Turn notice', () => {
     ['the Session does not allow a prompt', { allowed: false }],
   ])('keeps the failure but offers no way to continue while %s', (_label, options) => {
     const view = show('turn-error', failed(), options)
-    expect(view.getByRole('alert').textContent).toContain('connection lost')
+    expect(view.getByRole('alert').textContent).toContain('连不上模型服务')
     expect(view.queryByRole('button')).toBeNull()
   })
 })

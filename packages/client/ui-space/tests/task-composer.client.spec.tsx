@@ -14,7 +14,9 @@ afterEach(async () => {
   cleanup()
   for (const host of resources.splice(0)) await host.host.dispose()
 })
-function translate(key: SpaceKey): string { return en[key] }
+function translate(key: SpaceKey, params?: Readonly<Record<string, unknown>>): string {
+  return en[key].replace(/\{(\w+)\}/gu, (match, name: string) => params === undefined ? match : String(params[name]))
+}
 async function setup() {
   const resource = await taskComposerFixture()
   resources.push(resource)
@@ -59,7 +61,7 @@ it('shows a real preparation failure inside the composer without dropping instru
   fireEvent.click(screen.getByRole('button', { name: en['execution.session'] }))
   fireEvent.click(await screen.findByRole('menuitem', { name: en['execution.newSession'] }))
   fireEvent.click(screen.getByRole('button', { name: en['execution.review'] }))
-  await within(screen.getByRole('dialog')).findByText('record execution requires an assigned AI member and permission presets')
+  await within(screen.getByRole('dialog')).findByText('record execution requires an assigned AI member and permission presets', { exact: false })
   expect(instruction.value).toBe('Retain this explicit instruction.')
   expect(screen.getByRole<HTMLButtonElement>('button', { name: en['execution.review'] }).disabled).toBe(false)
 })

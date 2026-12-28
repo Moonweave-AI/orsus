@@ -136,7 +136,9 @@ async function query<T>(
   text: string,
   variables: Readonly<Record<string, JsonValue>>,
 ): Promise<T> {
-  return scope.http.json(schema, { method: 'POST', path: 'graphql', json: { query: text, variables: { ...variables } } })
+  return scope.http.json(schema, {
+    method: 'POST', reads: text.startsWith('query'), path: 'graphql', json: { query: text, variables: { ...variables } },
+  })
 }
 
 const THREADS_QUERY = 'query($owner:String!,$repo:String!,$number:Int!){'

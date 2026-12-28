@@ -27,6 +27,7 @@ import { useDueText } from './cells.tsx'
 import { G } from './icons.tsx'
 import {
   actions,
+  primitiveLocaleHint,
   useDo,
   useFmtDate,
   useName,
@@ -189,11 +190,11 @@ export function ProjectPeek({
       .map(entry => ({
         id: entry.personId,
         mark: <Who id={entry.personId} size={18} />,
-        name: name(personOf(entry.personId)) || formatUiPrimitiveText('gone.person'),
+        name: name(personOf(entry.personId)) || formatUiPrimitiveText('gone.person', undefined, primitiveLocaleHint(work.locale)),
         value: entry.count,
         text: amountFmt.format(entry.count),
       }))
-  ), [summary.activeTasks, work.runs, name, personOf, amountFmt])
+  ), [summary.activeTasks, work.runs, name, personOf, amountFmt, work.locale])
 
   const archived = project.status === 'archived'
   const Icon = projectIcon(project.id)
@@ -436,7 +437,7 @@ export function ProjectPeek({
                 />
               </section>
 
-              <div className={css['pj-pd-pair']}>
+              <div className={css['pj-pd-pair']} data-cols={stateParts.length > 0 && finisherRows.length > 0 ? '2' : undefined}>
                 {stateParts.length > 0 && (
                   <TrayCard icon={<ListChecks size={16} />} title={t('proj.tasksByState')}>
                     <SplitBar

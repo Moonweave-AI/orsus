@@ -1,8 +1,9 @@
 .frame {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px 8px;
   margin: 0 24px 20px;
   min-height: 54px;
   padding: 10px 16px;
@@ -15,6 +16,14 @@
 }
 
 .frame strong {
+  flex-shrink: 0;
   color: var(--dsw-text-1);
   font-weight: 500;
+}
+
+@media (max-width: 480px) {
+  .frame {
+    justify-content: flex-start;
+    margin-inline: 12px;
+  }
 }

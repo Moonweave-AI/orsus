@@ -20,21 +20,28 @@ describe('summaryFacts', () => {
     expect(summaryFacts([])).toEqual(EMPTY_FACTS)
   })
 
-  it('lists each attached file once and keeps the latest command with its outcome', () => {
+  it('lists each attached file once and keeps the latest command with its tool name, description and outcome', () => {
     const facts = summaryFacts([
       message('a.txt', 'b.txt'),
       message('a.txt'),
-      call('1', '{"command":"pnpm test"}', 100),
+      call('1', '{"command":"pnpm test","description":"Run unit tests"}', 100),
       result('1', ' ok ', 250),
       call('2', '{"command":', 300),
       result('2', 'boom', 400, true),
     ])
     expect(facts.attachments).toEqual(['a.txt', 'b.txt'])
-    expect(facts.output).toEqual({ command: 'bash', text: 'boom', failed: true, durationMs: 100 })
+    expect(facts.output).toEqual({ toolName: 'bash', command: 'bash', text: 'boom', failed: true, durationMs: 100 })
+    const described = summaryFacts([
+      call('1', '{"command":"pnpm test","description":"  Run unit tests  "}', 100),
+      result('1', 'ok', 250),
+    ])
+    expect(described.output).toEqual({
+      toolName: 'bash', command: 'pnpm test', description: 'Run unit tests', text: 'ok', failed: false, durationMs: 150,
+    })
   })
 
   it('reports no duration when the call left the loaded window', () => {
-    expect(summaryFacts([result('gone', 'x', 5)]).output).toEqual({ command: '', text: 'x', failed: false, durationMs: undefined })
+    expect(summaryFacts([result('gone', 'x', 5)]).output).toEqual({ toolName: '', command: '', text: 'x', failed: false, durationMs: undefined })
   })
 })
 
@@ -61,7 +68,7 @@ describe('summaryFacts content that is not a file or text', () => {
       entry('user/message', { content: [{ type: 'text', text: 'see' }] }),
       entry('tool/result', { effectKind: 'run', message: { toolCallId: 'x', content: [{ type: 'image' }, { type: 'text', text: 'ok' }] } }),
     ])
-    expect(facts).toEqual({ attachments: [], output: { command: '', text: 'ok', failed: false, durationMs: undefined } })
+    expect(facts).toEqual({ attachments: [], output: { toolName: '', command: '', text: 'ok', failed: false, durationMs: undefined } })
   })
 
   it('reads an unchanged window once', () => {

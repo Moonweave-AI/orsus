@@ -11,6 +11,7 @@ import z from '@moonweaveai/schemastery'
 import { MAX_TIMER_DELAY_MS } from '@moonweaveai/orsus-timeout'
 import {
   assertPositiveFinite,
+  DEFAULT_START_TIMEOUT_MS,
   forwardHarnessApproval,
   NO_START_CAPABILITIES,
   assertUsableCwd,
@@ -62,6 +63,8 @@ export interface Config {
   permissionMode?: ClaudeCodePermissionMode
   /** Grace in milliseconds between Claude Code managed-range termination tiers. */
   disposeGraceMs?: number
+  /** Time in milliseconds allowed for Claude Code to emit its first SDK message (default 120000). */
+  startTimeoutMs?: number
   /** Forward tool permission prompts through Orsus `ctx.approval` instead of unattended deny. */
   forwardApprovals?: boolean
 }
@@ -73,6 +76,7 @@ export const Config: z<Config> = z.object({
   permissionMode: z.union([...CLAUDE_CODE_PERMISSION_MODES])
     .default(DEFAULT_CLAUDE_CODE_PERMISSION_MODE),
   disposeGraceMs: z.number().default(DEFAULT_DISPOSE_GRACE_MS),
+  startTimeoutMs: z.number().default(DEFAULT_START_TIMEOUT_MS),
   forwardApprovals: z.boolean().default(false),
 })
 
@@ -115,6 +119,7 @@ class ClaudeCodeProvider implements SubagentProvider {
       permissionMode: this.config.permissionMode,
       env: this.config.env,
       disposeGraceMs: this.config.disposeGraceMs,
+      startTimeoutMs: this.config.startTimeoutMs,
       harnessId: 'claude-code',
       spawn: spawnSpec => this.ctx.subprocess.spawn(spawnSpec),
       ...this.config.forwardApprovals
@@ -155,7 +160,12 @@ export function apply(ctx: Context, config: Config): void {
     env: config.env as Record<string, string>,
     permissionMode: config.permissionMode ?? DEFAULT_CLAUDE_CODE_PERMISSION_MODE,
     disposeGraceMs: config.disposeGraceMs as number,
+    startTimeoutMs: config.startTimeoutMs ?? DEFAULT_START_TIMEOUT_MS,
     forwardApprovals: config.forwardApprovals ?? false,
+  }
+  assertPositiveFinite('subagent-claude-code', 'startTimeoutMs', resolved.startTimeoutMs)
+  if (resolved.startTimeoutMs > MAX_TIMER_DELAY_MS) {
+    throw new Error(`subagent-claude-code: startTimeoutMs must be no greater than ${MAX_TIMER_DELAY_MS}`)
   }
   assertPositiveFinite(
     'subagent-claude-code',
@@ -202,6 +212,7 @@ export function apply(ctx: Context, config: Config): void {
           permissionMode: resolved.permissionMode === 'dontAsk' ? 'default' : resolved.permissionMode,
           env: { ...resolved.env, ...(request.env ?? {}) },
           disposeGraceMs: resolved.disposeGraceMs,
+          startTimeoutMs: resolved.startTimeoutMs,
           harnessId: request.descriptor.id,
           runId: request.runId,
           spawn: spawnSpec => scope.subprocess.spawn(spawnSpec),

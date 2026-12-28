@@ -59,8 +59,9 @@ child.wait()
         if pidfile.is_file():
             try:
                 os.killpg(int(pidfile.read_text()), signal.SIGKILL)
-            except ProcessLookupError as error:
-                # The successful interruption path already terminated this group.
+            except (ProcessLookupError, PermissionError):
+                # The successful interruption path already terminated this group; macOS answers EPERM for it until its
+                # last member has been collected.
                 pass
         if process.poll() is None:
             process.kill()

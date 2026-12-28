@@ -4,7 +4,7 @@ import type { NativeMessageEpoch } from '@moonweaveai/orsus-experimental-message
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { QQSection } from '../src/client/QQSection.tsx'
-import { en } from '../src/client/locales.ts'
+import { en, zh } from '../src/client/locales.ts'
 import { invalidQQ, newQQ, qqValue } from '../src/client/qq-form.ts'
 import { edits, readDraft } from '../src/client/form.ts'
 const epoch = '00000000-0000-4000-8000-000000000002' as NativeMessageEpoch
@@ -35,4 +35,30 @@ it('masks credentials, clears a failed write, and does not treat process startup
   fireEvent.click(screen.getByRole('button', { name: en['qqAction.start'] }))
   await waitFor(() => { expect(run).toHaveBeenCalledWith('10001', epoch, 'start') })
   expect(screen.getByText(en['qqState.running'], { exact: false })).toBeTruthy()
+})
+it('keeps user-facing copy free of token or mixed English provider/profile jargon and resets overridden QQ fields', () => {
+  for (const val of Object.values(en)) expect(val).not.toMatch(/\btoken\b/iu)
+  for (const val of Object.values(zh)) {
+    expect(val).not.toMatch(/\btoken\b/iu)
+    expect(val).not.toMatch(/\b(?:provider|profile)\b/iu)
+  }
+  const accepted = { ...newQQ(), account: '10001', web_port: '6099' }
+  const edited = { ...accepted, web_port: '7099' }
+  const edit = vi.fn()
+  render(
+    <QQSection
+      epoch={epoch}
+      value={edited}
+      accounts={['10001']}
+      disabled={false}
+      ready
+      health={undefined}
+      edit={edit}
+      actions={{ run: async () => {}, authorize: async () => {} }}
+      t={key => en[key]}
+      {...({ accepted } as Record<string, unknown>)}
+    />,
+  )
+  fireEvent.click(screen.getByRole('button', { name: en.reset }))
+  expect(edit).toHaveBeenCalledWith({ ...edited, web_port: '6099' })
 })

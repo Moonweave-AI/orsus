@@ -13,7 +13,7 @@ import { Peek } from './projects/Peek.tsx'
 import { ProjectsPage } from './projects/Projects.tsx'
 import type { WorkTab } from './projects/Workspace.tsx'
 import { WorkProvider, actions, buildModel, useDo, usePersonOf, useT, useWork, type Call, type Task, type WorkModel } from './projects/model.tsx'
-import type { PageState, WorkNavigationProps } from './types.ts'
+import type { BoardPager, PageState, WorkNavigationProps } from './types.ts'
 import entityCss from './entity-cards.module.css'
 
 /** Props both containers receive: the store state through the renderer's `hooks` compartment, plus bound callbacks. */
@@ -66,6 +66,18 @@ export interface ContainerProps extends WorkNavigationProps {
   readonly useWeekStartsOnSunday?: SnapshotSelectorHook<boolean> | undefined
   /** Optional reactive selector hook reading whether the shell is showing its own connection bar. */
   readonly useHostBanner?: SnapshotSelectorHook<boolean> | undefined
+  /** Optional page-by-page workspace query capability for Board server counts and column paging. */
+  readonly boardPager?: BoardPager | undefined
+}
+
+function readStoredTaskView(): string {
+  if (typeof localStorage === 'undefined') return 'list'
+  try {
+    return localStorage.getItem('orsus.work.taskView') ?? 'list'
+  } catch (error) {
+    void error /* unavailable storage falls back to default list view */
+    return 'list'
+  }
 }
 
 function readDocumentWeekStartsSunday(): boolean {
@@ -166,17 +178,70 @@ function useWorkModel(props: ContainerProps, snapshot: Parameters<typeof buildMo
  * @returns the workspace page.
  */
 export function ProjectsContainer(props: ContainerProps) {
+  const { act: rawAct, undo: rawUndo, refetch: rawRefetch, boardPager } = props
   const snapshot = props.useSnapshot(state => state)
+  const tab = props.useWorkTab?.(value => value)
+  const effectiveInitialTab = tab ?? props.initialTab ?? 'tasks'
+  const [boardMode, setBoardMode] = useState<boolean>(
+    () => boardPager !== undefined && effectiveInitialTab === 'tasks' && readStoredTaskView() === 'board',
+  )
+  const [allTasksWanted, setAllTasksWanted] = useState(false)
+  const requestAllTasks = useCallback((): void => { setAllTasksWanted(true) }, [])
+  const [mutationEpoch, setMutationEpoch] = useState(0)
+  const bumpEpoch = useCallback((): void => { setMutationEpoch(n => n + 1) }, [])
+  const wrappedAct = useCallback<ContainerProps['act']>(
+    async (name, input, options) => {
+      const res = await rawAct(name, input, options)
+      if (res.ok) bumpEpoch()
+      return res
+    },
+    [rawAct, bumpEpoch],
+  )
+  const wrappedUndo = useCallback<ContainerProps['undo']>(
+    async (id) => {
+      const res = await rawUndo(id)
+      if (res.ok) bumpEpoch()
+      return res
+    },
+    [rawUndo, bumpEpoch],
+  )
+  const wrappedRefetch = useCallback((): void => {
+    rawRefetch()
+    bumpEpoch()
+  }, [rawRefetch, bumpEpoch])
+  const skipFullTaskLoad = boardPager !== undefined && boardMode
+  // The board reads pages. The whole list is read only when an action needs every task, without blocking the page.
+  const { load } = props
+  useEffect(() => { if (skipFullTaskLoad && allTasksWanted) load('task') }, [skipFullTaskLoad, allTasksWanted, load])
+  const taskStatus = snapshot.kinds.task?.status
+  const allTasks: PageState = taskStatus === 'ready' ? 'ready' : taskStatus === 'error' ? 'error' : 'loading'
   const state = useKinds(
     props,
     snapshot,
-    ['project', 'task', 'label', 'view', 'milestone', 'person'],
+    skipFullTaskLoad
+      ? ['project', 'label', 'view', 'milestone', 'person']
+      : ['project', 'task', 'label', 'view', 'milestone', 'person'],
     ['comment', 'attachment', 'run', 'inbox', 'doc', 'goal', 'block', 'schedule', 'automation'],
   )
-  const calendarState = useKinds(props, snapshot, ['block', 'task', 'project', 'label', 'milestone', 'person'], ['inbox', 'run', 'comment', 'attachment', 'doc', 'goal', 'schedule'])
+  const calendarState = useKinds(
+    props,
+    snapshot,
+    skipFullTaskLoad
+      ? ['block', 'project', 'label', 'milestone', 'person']
+      : ['block', 'task', 'project', 'label', 'milestone', 'person'],
+    ['inbox', 'run', 'comment', 'attachment', 'doc', 'goal', 'schedule'],
+  )
   const goalsComponent = props.useGoalsEmbed?.(value => value.component) ?? null
-  const tab = props.useWorkTab?.(value => value)
-  const model = useWorkModel(props, snapshot)
+  const model = useWorkModel({ ...props, act: wrappedAct, undo: wrappedUndo, refetch: wrappedRefetch }, snapshot)
+  // Both numbers only grow; the board merges changes that arrive close together into one refresh.
+  const boardRefreshToken = mutationEpoch + (snapshot.kinds.work_task_board?.items[0]?.rev ?? 0)
+  const handleSurfaceModeChange = useCallback(
+    (activeTab: WorkTab, activeView: 'list' | 'board' | 'timeline'): void => {
+      const next = boardPager !== undefined && activeTab === 'tasks' && activeView === 'board'
+      setBoardMode(prev => (prev === next ? prev : next))
+    },
+    [boardPager],
+  )
   return (
     <WorkProvider model={model}>
       <ProjectsPage
@@ -185,7 +250,7 @@ export function ProjectsContainer(props: ContainerProps) {
         initialTab={props.initialTab}
         tab={tab}
         onTabChange={props.onTabChange}
-        onRetry={props.refetch}
+        onRetry={wrappedRefetch}
         onCreateRequest={props.onCreateRequest}
         onFocusTask={props.onFocusTask}
         onFocusProject={props.onFocusProject}
@@ -193,6 +258,11 @@ export function ProjectsContainer(props: ContainerProps) {
         onClearPeek={props.onClearPeek}
         onProjectCrumb={props.onProjectCrumb}
         openDoc={props.openDoc}
+        boardPager={props.boardPager}
+        allTasks={allTasks}
+        requestAllTasks={requestAllTasks}
+        boardRefreshToken={boardRefreshToken}
+        onSurfaceModeChange={handleSurfaceModeChange}
         renderGoals={goalsComponent === null ? undefined : (toolbarHost, peekHost) =>
           createElement(goalsComponent, { toolbarHost, peekHost })}
       />

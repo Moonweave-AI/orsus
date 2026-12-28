@@ -133,7 +133,7 @@ const helperMain = fileURLToPath(new URL('./fake-helper-main.ts', import.meta.ur
 
 /**
  * SSH carrier: the real {@link SshTransport} spawning a fake `ssh` executable that runs the fake helper in a
- * child interpreter and satisfies `-O forward` by linking the forwarded Unix socket.
+ * child interpreter.
  */
 export async function createSshHarness(): Promise<TransportHarness & { restore(): void }> {
   const directory = await privateDirectory()
@@ -143,21 +143,11 @@ export async function createSshHarness(): Promise<TransportHarness & { restore()
   await Promise.all([mkdir(bin), mkdir(helperRoot)])
   const script = `#!${process.execPath}
 const { spawn } = require('node:child_process')
-const { symlinkSync } = require('node:fs')
 const args = process.argv.slice(2)
-const control = args.indexOf('-O')
-if (control >= 0) {
-  if (args[control + 1] === 'forward') {
-    const spec = args[args.indexOf('-L') + 1]
-    const split = spec.indexOf(':')
-    symlinkSync(spec.slice(split + 1), spec.slice(0, split))
-  }
-  process.exit(0)
-}
-// The server's shell prints the start marker before it starts the helper.
+// The server's shell prints the start marker before it starts the helper, which carries every stream itself.
 const marker = /^echo (orsus-start-[0-9a-f]+); /.exec(args.at(-1))
 if (marker !== null) process.stdout.write(marker[1] + '\\n')
-const child = spawn(process.execPath, ['--import', 'tsx/esm', ${JSON.stringify(helperMain)}], { stdio: 'inherit', cwd: ${JSON.stringify(repositoryRoot)} })
+const child = spawn(process.execPath, ['--import', 'tsx/esm', ${JSON.stringify(helperMain)}, ...(args.at(-1).endsWith(' mux') ? ['mux'] : [])], { stdio: 'inherit', cwd: ${JSON.stringify(repositoryRoot)} })
 process.on('SIGTERM', () => { child.kill('SIGTERM') })
 child.on('exit', (code) => { process.exit(code === null ? 1 : code) })
 `

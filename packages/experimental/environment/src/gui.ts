@@ -39,7 +39,15 @@ export interface GuiControllerDeps {
   readonly track: (operation: Promise<unknown>) => void
   /** Logs a contained failure. */
   readonly warn: (message: string, error: unknown) => void
+  /** Times a service is started before its early exit counts; absent starts it once. */
+  readonly startAttempts?: number | undefined
 }
+
+/**
+ * Services the screen works without: the browser (a person can close its last window, and a profile left behind by an
+ * earlier computer refuses to start) and the web viewer, which the view does not use. Their exit leaves the screen up.
+ */
+const SPARE_SERVICES: ReadonlySet<string> = new Set(['browser', 'novnc'])
 
 interface LaunchedService {
   readonly name: string
@@ -183,11 +191,7 @@ export class GuiController {
           { environmentId: id },
         )
       }
-      for (const service of services) {
-        const handle = launcher.spawn({ name: service.name, argv: service.argv })
-        entry.launched.push({ name: service.name, handle })
-        await this.settle(id, service, handle, signal)
-      }
+      for (const service of services) await this.launch(id, entry, launcher, service, signal)
       // A stop that aborted after the last settle must not be overwritten by `running`.
       if (signal.aborted) throw abortErrorOf(signal)
     } catch (error: unknown) {
@@ -200,6 +204,37 @@ export class GuiController {
     this.armIdle(id, entry)
     this.deps.emit(id, { kind: 'gui-started', services: entry.launched.map(service => service.name) })
     return statusOf(entry)
+  }
+
+  /** Starts one service; an early exit is retried, since an earlier service may not yet accept connections. */
+  private async launch(
+    id: EnvironmentId,
+    entry: GuiEntry,
+    launcher: NonNullable<ReturnType<EnvironmentProcessLauncherResolver>>,
+    service: EnvironmentLazyService,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const attempts = this.deps.startAttempts ?? 1
+    for (let attempt = 1; ; attempt += 1) {
+      const handle = launcher.spawn({ name: service.name, argv: service.argv })
+      const launched = { name: service.name, handle }
+      entry.launched.push(launched)
+      try {
+        await this.settle(id, service, handle, signal)
+        return
+      } catch (error: unknown) {
+        if (signal.aborted) throw error
+        // A process that ran and left may start on the next try; a launcher that refused it will refuse again.
+        if (attempt < attempts && await handle.done.then(() => true, (_refused: unknown) => false)) {
+          entry.launched.splice(entry.launched.indexOf(launched), 1)
+          continue
+        }
+        if (!SPARE_SERVICES.has(service.name)) throw error
+        entry.launched.splice(entry.launched.indexOf(launched), 1)
+        this.deps.warn(`The screen of environment '${id}' starts without '${service.name}'.`, error)
+        return
+      }
+    }
   }
 
   private launcherFor(lease: EnvironmentLease): ReturnType<EnvironmentProcessLauncherResolver> {
@@ -239,6 +274,11 @@ export class GuiController {
   private watchExit(id: EnvironmentId, entry: GuiEntry, name: string, handle: EnvironmentProcessHandle): void {
     const onExit = (): void => {
       if (entry.phase !== 'running') return
+      if (SPARE_SERVICES.has(name)) {
+        entry.launched = entry.launched.filter(service => service.handle !== handle)
+        this.deps.warn(`On-demand service '${name}' of environment '${id}' exited; the screen stays up.`, undefined)
+        return
+      }
       this.deps.warn(`On-demand service '${name}' of environment '${id}' exited; stopping the others.`, undefined)
       this.deps.track(this.stop(id, 'service-exited'))
     }

@@ -83,7 +83,7 @@ Bundle 将 `tool-subagent-codex` 作为 Host 条目插入，因此 `subagent_cod
 
 ### 失败与恢复
 
-启动失败会给出一个类别：`not-installed`（找不到 `codex` 程序，或磁盘上的 `@openai/codex` 包没有适用于本机的程序，桌面安装包即如此）、`too-old`（程序不接受 `app-server --stdio`）、`sign-in`、`process-start`（附操作系统的 `code`）、`process-exit`（附退出状态）、`protocol`（app-server 拒绝请求或回应不符合预期）、`time-limit`（在 `startTimeoutMs` 内没有建立线程，默认 120000 毫秒）或 `configuration`（工作目录不可访问）。只有上述事实都未观测到时才保留 `unknown`。失败信息末尾附上程序错误输出的最后几行（至多八行），其中的密钥会被替换；非 UTF-8 的输出按 GBK 读取，即中文 Windows 上 `cmd.exe` 使用的代码页。完整的错误输出同时写入 Host stderr。Orsus 不会把名称像密钥或令牌的环境变量传给该程序，因此请用 `codex login` 登录。被取消的运行以 `aborted` 结算。
+启动失败会给出一个类别：`not-installed`（找不到 `codex` 程序，或磁盘上的 `@openai/codex` 包没有适用于本机的程序，桌面安装包即如此）、`too-old`（程序没有 `app-server` 模式；信息中给出已安装版本与更新命令）、`sign-in`、`proxy`（Codex 无法通过代理访问网络）、`script-blocked`（Windows 拒绝运行安装所用的 PowerShell 脚本）、`process-start`（附操作系统的 `code`）、`process-exit`（附退出状态）、`transport`、`protocol`（app-server 拒绝请求或回应不符合预期）、`time-limit`（在 `startTimeoutMs` 内没有建立线程，默认 120000 毫秒）、`configuration`（工作目录不可访问）或 `other`（未观测到上述任何情况）。失败信息末尾附上程序错误输出的最后几行（至多八行），其中去掉颜色代码并替换密钥；非 UTF-8 的输出按 GBK 读取，即中文 Windows 上 `cmd.exe` 使用的代码页。完整的错误输出同时写入 Host stderr。程序会收到 Orsus 自身正在使用的代理设置（包括只在操作系统里设置的代理），但不会收到名称像密钥或令牌的环境变量，因此请用 `codex login` 登录。被取消的运行以 `aborted` 结算。
 
 -----
 
@@ -112,7 +112,7 @@ Bundle 将 `tool-subagent-codex` 作为 Host 条目插入，因此 `subagent_cod
 
 ### 运行流程
 
-一次启动只接受非空的文本块序列，并使用子代理服务选择的子级 cwd。它经子进程 seam spawn 固定命令，完成 `initialize` → `initialized` 握手，把 Profile 选择的模式与可选模型映射为官方 `thread/start` 字段并与 `{ cwd, ephemeral: true }` 一起发送，且仅在 Codex 返回有效的临时线程后发布运行。已发布的结果恰好启动一个轮次，只接受与此次运行的线程和轮次匹配的通知，并等待权威的 `turn/completed` 终态。以最后一条 `phase: "final_answer"` 的 `agentMessage` 为准；若没有，则选最后一条 `phase: "partial_answer"` 的消息（稳定的回答文本，其后仍可能有助手输出或工具调用）；若 Codex 两种明确的回答阶段都没有发出，则以最后一条 `phase: null` 的消息作为兼容性回退。`commentary` 消息绝不会被选中，其它任何阶段都会使运行失败。成功完成的轮次若没有非空白答案，结果也会判为错误。失败轮次使用粗粒度类别 `limit`、`access-policy`、`service`、`transport`、`sign-in`（`unauthorized` 或 HTTP 401）、`product-error`、`invalid-result` 或 `unknown`；app-server 提前退出使用 `process`，适用的连接与 stream 失败保留数值 `httpStatusCode`。
+一次启动只接受非空的文本块序列，并使用子代理服务选择的子级 cwd。它向程序询问 `--version` 和 `app-server --help` 且不阻塞 Host，在程序文件未变时保留回答，仅当帮助文本提供时才以 `--stdio` 或 `--listen stdio://` 启动 `app-server`（否则直接用 `app-server`）。随后它完成 `initialize` → `initialized` 握手，把 Profile 选择的模式与可选模型映射为官方 `thread/start` 字段并与 `{ cwd, ephemeral: true }` 一起发送，且仅在 Codex 返回线程后发布运行（报告自身不是临时线程的会使启动失败；旧版本不返回该字段）。已发布的结果恰好启动一个轮次，只接受与此次运行的线程和轮次匹配的通知，并等待权威的 `turn/completed` 终态。以最后一条 `phase: "final_answer"` 的 `agentMessage` 为准；若没有，则选最后一条 `phase: "partial_answer"` 的消息（稳定的回答文本，其后仍可能有助手输出或工具调用）；若 Codex 两种明确的回答阶段都没有发出，则以最后一条 `phase: null` 的消息作为兼容性回退。`commentary` 消息绝不会被选中，其它任何阶段都会使运行失败。成功完成的轮次若没有非空白答案，结果也会判为错误。失败轮次使用粗粒度类别 `limit`、`access-policy`、`service`、`transport`、`sign-in`（`unauthorized` 或 HTTP 401）、`product-error`、`invalid-result`、`protocol` 或 `other`；app-server 提前退出使用 `process`，适用的连接与 stream 失败保留数值 `httpStatusCode`。
 
 </details>
 

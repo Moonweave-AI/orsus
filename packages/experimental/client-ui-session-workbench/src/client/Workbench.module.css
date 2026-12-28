@@ -26,6 +26,7 @@
 
 .toolbarGroup {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -40,6 +41,7 @@
 /* ── Review Layout & Diff Viewer ─────────────────────────────────────────── */
 
 .reviewBody {
+  container: review / inline-size;
   display: flex;
   flex: 1;
   min-height: 0;
@@ -76,8 +78,10 @@
   position: relative;
 }
 
-.fileRow:hover {
-  background: var(--dsw-state-hover);
+@media (hover: hover) {
+  .fileRow:hover {
+    background: var(--dsw-state-hover);
+  }
 }
 
 .fileRow[data-selected='true'] {
@@ -186,8 +190,10 @@
   cursor: pointer;
 }
 
-.diffRow:hover {
-  filter: brightness(0.97);
+@media (hover: hover) {
+  .diffRow:hover {
+    filter: brightness(0.97);
+  }
 }
 
 .diffRowAdd {
@@ -246,6 +252,7 @@
 
 .commentHeader {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -253,7 +260,16 @@
   color: var(--dsw-text-3);
 }
 
+.commentHeader > span:first-child {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .commentTarget {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-family: var(--dsw-font-mono);
 }
 
@@ -268,6 +284,22 @@
 .commentInput {
   flex: 1 1 180px;
   min-width: 0;
+}
+
+@container review (max-width: 570px) {
+  .reviewBody {
+    flex-direction: column;
+  }
+
+  .fileSidebar {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    max-height: 38%;
+    border-right: 0;
+    border-bottom: 1px solid var(--dsw-border-subtle);
+    box-sizing: border-box;
+  }
 }
 
 /* ── Workspace Files Editor ──────────────────────────────────────────────── */
@@ -290,19 +322,19 @@
   border-inline-start: 1px solid var(--dsw-border-subtle);
 }
 
-.treePane:has(.folderEmpty) {
+.treePane[data-folder-empty] {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
 }
 
-.filesBody[data-has-file='false']:has(.folderEmpty) .treePane {
+.filesBody[data-has-file='false'][data-folder-empty] .treePane {
   flex: 1;
   width: 100%;
   border: 0;
 }
 
-.filesBody[data-has-file='false']:has(.folderEmpty) .editorPane {
+.filesBody[data-has-file='false'][data-folder-empty] .editorPane {
   display: none;
 }
 
@@ -343,9 +375,15 @@
 
 .createBar {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
   padding: 8px 16px;
   border-bottom: 1px solid var(--dsw-border-subtle);
+}
+
+.treePane .createBar {
+  padding: 6px 0;
 }
 
 .treeNote {
@@ -373,9 +411,11 @@
   transition: background var(--dsw-dur-color), color var(--dsw-dur-color);
 }
 
-.treeItem:hover {
-  background: var(--dsw-state-hover);
-  color: var(--dsw-text-1);
+@media (hover: hover) {
+  .treeItem:hover {
+    background: var(--dsw-state-hover);
+    color: var(--dsw-text-1);
+  }
 }
 
 .treeItem[aria-current='true'] {
@@ -720,6 +760,6 @@
 }
 
 .filterInput {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 120px;
+  min-width: 110px;
 }

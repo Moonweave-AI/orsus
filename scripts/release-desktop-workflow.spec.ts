@@ -155,6 +155,12 @@ describe('release-desktop workflow', () => {
     expect(linuxStep?.run).toContain('--prebuilt-core --fast-smoke')
   })
 
+  it('keeps window titles and user names of the packaged screen check out of the release log', () => {
+    const script = readFileSync(new URL('../apps/desktop/scripts/smoke-packaged-window.mjs', import.meta.url), 'utf8')
+    expect(script).not.toContain('step.detail')
+    expect(script).toContain('withoutUser(load?.detail)')
+  })
+
   it('clears older runs but lets a check of the default branch that still runs finish', async () => {
     const step = workflow.jobs.preflight!.steps.find(({ name }) => name === 'Cancel and delete superseded workflow runs')
     const code = /node -e '\n([\s\S]*)\n'/u.exec(step?.run ?? '')?.[1]

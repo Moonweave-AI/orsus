@@ -11,5 +11,7 @@ import type { EnvironmentTranslate } from './SshProfileModal.tsx'
 export function deskTitle(desk: DeskItem, t: EnvironmentTranslate): string {
   if (desk.place === 'mine') return t('strip.thisComputer')
   if (desk.place === 'tab') return desk.title?.trim() || t('strip.browserTab')
-  return desk.agentName ? t('strip.agentComputer', { agent: desk.agentName }) : desk.label || t('targetPill.container')
+  if (desk.agentName) return t('strip.agentComputer', { agent: desk.agentName })
+  if (desk.label) return desk.label
+  return desk.ordinal === undefined ? t('targetPill.container') : t('strip.computerNumbered', { number: desk.ordinal })
 }

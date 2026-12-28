@@ -204,7 +204,7 @@ describe('work client entry', () => {
     fireEvent.click(gate.getByRole('button', { name: t('noAccess.signIn') }))
     expect(openSignIn).toHaveBeenCalledOnce()
     gate.unmount()
-    hostApply()
+    hostApply(new Context())
   })
 
   it('openTaskSession selects exact sessionId and creates & persists a fresh session when absent without reusing unrelated currentId', async () => {

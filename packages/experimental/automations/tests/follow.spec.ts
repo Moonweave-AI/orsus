@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DutyId, ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { SessionId } from '@moonweaveai/orsus-session'
-import { foldAgentWork, type AgentLog, type AgentWorkState } from '../src/follow.ts'
+import { foldAgentWork, judgeAgentWork, type AgentLog, type AgentWorkState } from '../src/follow.ts'
 import type { AutomationAction } from '../src/index.ts'
 import { ada, bootEngine, contexts, createRule, FakeSpace, MINUTE, SCOPE, START, type EngineHarness } from './harness.ts'
 
@@ -200,11 +200,11 @@ it('stores a dispatched run later when the write of its result fails', async () 
 })
 
 it('says what holds a rule and pauses it at the daily limit', async () => {
-  const h = await bootEngine({ agentLevel: () => 4 })
+  const h = await bootEngine()
   h.duties.service.automationUseToday = () => ({ used: 3, limit: 3 })
   h.duties.decide = event => ({ decision: 'dropped', eventId: event.id, reason: 'daily-cap' })
   const rule = await createRule(h, {
-    trigger: { kind: 'schedule', everyMinutes: 1 }, actions: [{ ...ask, autonomyCap: 2 }], scopePage: SCOPE,
+    trigger: { kind: 'schedule', everyMinutes: 1 }, actions: [{ ...ask, permission: 'ask' }], scopePage: SCOPE,
   })
   expect(h.engine.get(rule.id)).toMatchObject({ holds: 'rule', today: { used: 3, limit: 3 } })
   h.engine.arm()
@@ -231,4 +231,27 @@ it('keeps a run held for quiet hours open, then follows it once the request arri
   agent.end()
   await settle(h)
   expect(h.engine.runs().find(run => run.id === first.id)).toMatchObject({ outcome: 'succeeded', receipts: [{ status: 'done' }] })
+})
+
+it('calls a run whose question a restart cut off interrupted, not expired', () => {
+  const judge = (end: string) => judgeAgentWork({
+    log: { working: false, works: [{ trigger: 't', open: false, asks: [], resumedAt: 0, end: { kind: end } }] },
+    trigger: 't', held: { id: 'i', state: 'expired' }, now: 10, startedAt: 0, graceMs: 1, resultMissing: () => false,
+  })
+  expect(judge('interrupted')).toEqual({ state: 'failed', detail: 'interrupted' })
+  expect(judge('completed')).toEqual({ state: 'failed', detail: 'request-expired' })
+})
+
+it.each([
+  ['automation-token-limit', 'token-limit'],
+  ['automation-refusals', 'refused-repeatedly'],
+  ['anything else', 'stopped'],
+])('says why a guard ended the run, for the cause "%s"', (cause, detail) => {
+  const state = [
+    { type: 'user/message', time: 0, data: { source: { kind: 'duty-trigger', eventId: 't' } } },
+    { type: 'turn/end', time: 1, data: { reason: { kind: 'aborted', reason: { kind: 'hook', reason: cause } } } },
+  ].reduce<AgentWorkState>(foldAgentWork, [])
+  expect(judgeAgentWork({
+    log: { working: false, works: state }, trigger: 't', now: 10, startedAt: 0, graceMs: 1, resultMissing: () => false,
+  })).toEqual({ state: 'failed', detail })
 })

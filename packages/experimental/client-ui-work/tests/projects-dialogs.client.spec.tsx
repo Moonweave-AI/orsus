@@ -115,7 +115,7 @@ describe('More menu dialogs', () => {
     expect(within(dialog).getByLabelText('Preview').textContent).toContain('CAN-1,Write copy,todo')
     fireEvent.click(within(dialog).getByRole('button', { name: 'JSON' }))
     expect(within(dialog).getByLabelText('Preview').textContent).toContain('"title": "Write copy"')
-    for (const column of ['id', 'title', 'status', 'priority', 'assignee', 'project', 'labels', 'due']) fireEvent.click(within(dialog).getByRole('button', { name: column }))
+    for (const column of ['ID', 'Title', 'Status', 'Priority', 'Assignee', 'Project', 'Labels', 'Due date']) fireEvent.click(within(dialog).getByRole('button', { name: column }))
     expect(within(dialog).getByText('Pick at least one column.')).toBeTruthy()
   })
 

@@ -27,35 +27,41 @@ function folderName(path: string): string {
   return path.split(/[\\/]/u).filter(Boolean).at(-1) ?? path
 }
 
-function Failure({ text, name, onSignIn, t }: {
+function Failure({ text, name, onSignIn, onUpdate, t }: {
   readonly text: string
   readonly name: string
   readonly onSignIn?: (() => void) | undefined
+  readonly onUpdate?: (() => void) | undefined
   readonly t: TranslateNS<typeof NS>
 }) {
   const words = cliFailureWords(text, name, t)
-  if (words === undefined) return <div className={css.failure} role="alert">{text}</div>
+  const summary = words?.text ?? t('worker.failedPlain', { name })
+  const showUpdate = onUpdate !== undefined && text.includes('category: too-old')
   return (
     <div className={css.failure} role="alert">
-      {words.text}
-      {words.signIn && onSignIn !== undefined && (
+      {summary}
+      {words?.signIn === true && onSignIn !== undefined && (
         <div className={css.failureAction}><Button size="sm" variant="secondary" onClick={onSignIn}>{t('worker.signIn')}</Button></div>
+      )}
+      {showUpdate && (
+        <div className={css.failureAction}><Button size="sm" variant="secondary" onClick={onUpdate}>{t('worker.update')}</Button></div>
       )}
       <details className={css.failureDetails}><summary>{t('worker.failure.details')}</summary>{text}</details>
     </div>
   )
 }
 
-function Entry({ item, name, onSignIn, t }: {
+function Entry({ item, name, onSignIn, onUpdate, t }: {
   readonly item: HarnessTranscriptItem
   readonly name: string
   readonly onSignIn?: (() => void) | undefined
+  readonly onUpdate?: (() => void) | undefined
   readonly t: TranslateNS<typeof NS>
 }) {
   switch (item.kind) {
     case 'user': return <div className={css.said}>{item.text}</div>
     case 'text': return <div className={css.answer}>{item.text}</div>
-    case 'error': return <Failure text={item.text} name={name} onSignIn={onSignIn} t={t} />
+    case 'error': return <Failure text={item.text} name={name} onSignIn={onSignIn} onUpdate={onUpdate} t={t} />
     case 'read': return <div className={css.note}>{t('worker.read.done', { count: String(item.messages) })}</div>
     case 'thinking': return (
       <details className={css.step}>
@@ -144,7 +150,8 @@ export function WorkerTab({
       }}>
         {items?.map((item, index) => (
           <Entry key={index} item={item} name={name} t={t}
-            onSignIn={agent?.signInCommand === undefined ? undefined : () => { signIn(agent.signInCommand ?? '') }} />
+            onSignIn={agent?.signInCommand === undefined ? undefined : () => { signIn(agent.signInCommand ?? '') }}
+            onUpdate={agent?.updateCommand === undefined ? undefined : () => { signIn(agent.updateCommand ?? '') }} />
         ))}
         {asking.map(question => (
           <div key={question.approvalId} className={css.question} role="group" aria-label={t('worker.state.asking')}>

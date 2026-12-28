@@ -107,7 +107,7 @@ export function resolveConfig(config: BasicCompactionConfig = {}): ResolvedConfi
     summarizationModel: config.summarizationModel ?? '',
     maxTokens,
     compactionRetries: config.compactionRetries ?? 1,
-    maxOverflowRetries: config.maxOverflowRetries ?? 1,
+    maxOverflowRetries: config.maxOverflowRetries ?? 3,
     modelPolicies,
     thresholdChoices: resolveThresholdChoices(config.thresholdChoices),
     auto: config.auto ?? true,

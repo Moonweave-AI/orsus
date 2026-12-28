@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
-import { Button, IconCloseCircleFillRegular, IconPlanOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, IconCloseCircleFillRegular, IconCloseOutlineRegular, IconPlanOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 // Type-only: pulls the ui-conversation SlotMap merge (the input.plan seat and
 // its {locked} owner share).
 import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
@@ -20,7 +20,8 @@ export type PlanChipProps =
 export function PlanChip({ useProjection, locked, setPlanMode, t }: PlanChipProps) {
   const plan = useProjection('plan')
   const [switching, setSwitching] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  // Cause of the last refused change, shown as a tooltip of the plain sentence.
+  const [cause, setCause] = useState<string | null>(null)
   const aliveRef = useRef(true)
 
   useEffect(() => {
@@ -34,15 +35,15 @@ export function PlanChip({ useProjection, locked, setPlanMode, t }: PlanChipProp
   const target = plan.pending ? !plan.active : plan.active
   const toggle = (): void => {
     setSwitching(true)
-    setError(null)
+    setCause(null)
     void setPlanMode(!target).then((failure) => {
       if (!aliveRef.current) return
       setSwitching(false)
-      setError(failure)
+      setCause(failure)
     }, (reason: unknown) => {
       if (!aliveRef.current) return
       setSwitching(false)
-      setError(reason instanceof Error ? reason.message : String(reason))
+      setCause(reason instanceof Error ? reason.message : String(reason))
     })
   }
 
@@ -51,7 +52,7 @@ export function PlanChip({ useProjection, locked, setPlanMode, t }: PlanChipProp
       <Button variant="ghost" size="sm"
         className={css.chip}
         aria-label={t(target ? 'chip.on.aria' : 'chip.off.aria')}
-        title={t(target ? 'chip.on.title' : 'chip.off.aria')}
+        title={t(target ? 'chip.on.title' : 'chip.off.title')}
         aria-pressed={target}
         disabled={locked || switching}
         onClick={toggle}
@@ -62,7 +63,19 @@ export function PlanChip({ useProjection, locked, setPlanMode, t }: PlanChipProp
         </span>
         {t('chip.label')}
       </Button>
-      {error !== null && <span className={css.error} role="status" title={error}>{t(target ? 'chip.exitFailed' : 'chip.enterFailed')}</span>}
+      {cause !== null && (
+        <span className={css.error} role="status" title={cause}>
+          <span>{t(target ? 'chip.exitFailed' : 'chip.enterFailed')}</span>
+          <button
+            type="button"
+            className={css.dismiss}
+            aria-label={t('chip.dismissError')}
+            onClick={() => { setCause(null) }}
+          >
+            <IconCloseOutlineRegular size={12} />
+          </button>
+        </span>
+      )}
     </span>
   )
 }

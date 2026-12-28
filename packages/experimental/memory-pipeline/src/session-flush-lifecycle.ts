@@ -53,6 +53,8 @@ export interface SessionFlushLifecycleOptions {
   readonly flushDeadlineMs: number
   /** Delay in milliseconds before repeating a flush the model could not serve; it doubles with each further failure. */
   readonly retryMs: number
+  /** Time until the hourly model limit admits another request; zero when it does now. */
+  readonly modelBlockedForMs?: (() => number) | undefined
   /** Bounded capacity for tracked sessions and health diagnostics (from `config.retain.session_hint_capacity`). */
   readonly maxTrackedSessions: number
   /** Execute one `flushSession` call for the resolved resident, session, and scope. */
@@ -149,7 +151,11 @@ export class SessionFlushLifecycleController {
   private readonly inFlight = new Map<string, Promise<void>>()
   private readonly dirtyWhileInFlight = new Map<string, { readonly target: RetainFlushTarget; readonly sessionId: string }>()
   private readonly failures = new Map<string, RetainFlushFailureRecord>()
-  private readonly retries = new Map<string, { readonly handle: RetainFlushTimerHandle; readonly delayMs: number }>()
+  private readonly retries = new Map<string, {
+    readonly handle: RetainFlushTimerHandle
+    readonly delayMs: number
+    readonly run: () => void
+  }>()
   private lastSuccessAt: string | undefined
   private accepting = true
   private stopListeners: readonly (() => void)[] = []
@@ -540,13 +546,24 @@ export class SessionFlushLifecycleController {
     if (!this.accepting) return
     const previousMs = this.retries.get(targetKey)?.delayMs
     this.clearRetry(targetKey)
+    const blockedMs = this.options.modelBlockedForMs?.() ?? 0
     const delayMs = Math.min(previousMs === undefined ? this.options.retryMs : previousMs * 2, MAX_TIMER_DELAY_MS)
-    const handle = this.timerHost.setTimeout(() => {
+    const run = (): void => {
       // An active turn or a running flush derives the same interval when it ends.
       if (!this.accepting || this.activeTurnSessions.has(sessionId) || this.inFlight.has(targetKey)) return
       this.launchTargetFlush(targetKey, target, sessionId, 'retry')
-    }, delayMs)
-    setBounded(this.retries, targetKey, { handle, delayMs }, this.options.maxTrackedSessions)
+    }
+    // While the hourly limit is used up, the retry waits for exactly that and no longer.
+    const handle = this.timerHost.setTimeout(run, blockedMs > 0 ? Math.min(blockedMs, MAX_TIMER_DELAY_MS) : delayMs)
+    setBounded(this.retries, targetKey, { handle, delayMs, run }, this.options.maxTrackedSessions)
+  }
+
+  /** Start every waiting retry now, for example after the person raised the hourly limit. */
+  retryNow(): void {
+    for (const [targetKey, retry] of [...this.retries]) {
+      this.clearRetry(targetKey)
+      retry.run()
+    }
   }
 
   private reportFlushFailure(

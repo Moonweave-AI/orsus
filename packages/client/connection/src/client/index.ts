@@ -221,13 +221,30 @@ interface BrowserNetworkTarget {
 /** Longest pause between two looks at the clock that tell sleep apart from running. */
 const WAKE_TICK_MS = 5000
 
-function watchBrowserNetwork(controller: ConnectionController, wakeGapMs: number): () => void {
+/**
+ * The browser's network state describes the way to other computers, and changes whenever a VPN, a virtual adapter, or
+ * Wi-Fi comes or goes. For a Host on this computer it is at most a hint.
+ * @param hostStillThere - omitted for a Host on another computer, whose connection `offline` ends; otherwise the
+ *   connection is ended only when this resolves false.
+ */
+function watchBrowserNetwork(
+  controller: ConnectionController, wakeGapMs: number, hostStillThere?: () => Promise<boolean>,
+): () => void {
   const browser = (globalThis as { readonly window?: BrowserNetworkTarget }).window
   const initiallyAvailable = browser?.navigator?.onLine
   if (browser === undefined || initiallyAvailable === undefined) return () => {}
   const online = (): void => { controller.resume() }
-  const offline = (): void => { controller.setNetworkAvailable(false) }
-  controller.setNetworkAvailable(initiallyAvailable)
+  let stopped = false
+  const offline = (): void => {
+    if (hostStillThere === undefined) {
+      controller.setNetworkAvailable(false)
+      return
+    }
+    void hostStillThere().then((there) => {
+      if (!there && !stopped && browser.navigator?.onLine === false) controller.setNetworkAvailable(false)
+    })
+  }
+  if (hostStillThere === undefined) controller.setNetworkAvailable(initiallyAvailable)
   browser.addEventListener('online', online)
   browser.addEventListener('offline', offline)
   let seen = Date.now()
@@ -239,6 +256,7 @@ function watchBrowserNetwork(controller: ConnectionController, wakeGapMs: number
     if (slept) controller.reconnect()
   }, Math.min(WAKE_TICK_MS, Math.ceil(wakeGapMs / 2)))
   return () => {
+    stopped = true
     clearInterval(wake)
     browser.removeEventListener('online', online)
     browser.removeEventListener('offline', offline)
@@ -405,11 +423,17 @@ export function installConnection(ctx: Context, options: ConnectionInstallOption
           sinks.onStateChange?.(state)
         },
       }, timing)
-      const current = { token, source, controller, stopNetworkWatch: watchBrowserNetwork(controller, wakeGapMs) }
+      // A shell's own Host process needs no asking: the shell watches it.
+      const hostStillThere = transport?.ownsHost === true ? () => Promise.resolve(true)
+        : pageLocation !== undefined && isLoopbackHostname(pageLocation.hostname) ? () => requests.reachable()
+          : undefined
+      const current = { token, source, controller, stopNetworkWatch: watchBrowserNetwork(controller, wakeGapMs, hostStillThere) }
       owner = current
       // A worker-local carrier has no network connection that could go silent.
       if (transport?.openStream === undefined && transport?.rpc === undefined) {
-        limits = { stallMs: requestStallMs, checkTimeoutMs: requestCheckTimeoutMs }
+        limits = {
+          stallMs: requestStallMs, checkTimeoutMs: requestCheckTimeoutMs, ownHost: transport?.ownsHost === true,
+        }
       }
       controller.start()
       return {

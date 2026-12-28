@@ -74,6 +74,13 @@ export class FakeSpace implements AutomationSpacePort {
     return []
   }
 
+  /** People who may not give "Full access". */
+  readonly notManagers = new Set<PrincipalId>()
+
+  mayGrantFullAccess(_pageId: string, principal: PrincipalId): boolean {
+    return !this.notManagers.has(principal)
+  }
+
   dueRecords(_scopePage: string, beforeMs: number): readonly RecordSnapshot[] {
     return this.dueList.filter(item => item.dueAt === null || item.dueAt <= beforeMs)
   }

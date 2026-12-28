@@ -26,6 +26,7 @@ import {
   type CuaBeforeActionTarget,
   annotateWithoutInput,
   boundResidentOfAgent,
+  screenModelFor,
   cuaCallerFields,
   declaredActionFields,
   type CuaPointerModifier,
@@ -58,6 +59,8 @@ import { mountCuaApprovalPolicy } from './approval-policy.ts'
 import {
   HostScreenDriverError,
   type CropFrameOptions,
+  type DriverWindowText,
+  type HostScreenSelfTestStep,
   type CropRect,
   type DisplayChangeEvent,
   type DisplayChangeHandler,
@@ -132,6 +135,58 @@ function screenSessionServiceOf(ctx: Context): ScreenSessionService | undefined 
 function agentDisplayName(agent: Agent): string {
   const maybeOptions = (agent as { readonly options?: { readonly name?: string } }).options
   return maybeOptions?.name ?? 'Orsus'
+}
+
+/**
+ * Try the parts of screen control one after the other, without sending input. A failed step does not stop the
+ * later ones, so one report names everything that is wrong.
+ * @param driver - the platform driver.
+ * @param config - capture format and quality.
+ * @param signal - cancels the test.
+ * @returns every step with its result.
+ */
+export async function selfTestHostScreen(
+  driver: HostScreenDriver,
+  config: ResolvedConfig,
+  signal?: AbortSignal,
+): Promise<readonly HostScreenSelfTestStep[]> {
+  const steps: HostScreenSelfTestStep[] = []
+  const step = async (id: HostScreenSelfTestStep['id'], run: () => Promise<{ code: string; message: string } | undefined>) => {
+    try {
+      const problem = await run()
+      steps.push(problem === undefined ? { id, ok: true } : { id, ok: false, code: problem.code, detail: problem.message })
+    } catch (error) {
+      signal?.throwIfAborted()
+      const code = error instanceof HostScreenDriverError ? error.code : 'HELPER_UNAVAILABLE'
+      steps.push({ id, ok: false, code, detail: error instanceof Error ? error.message : String(error) })
+    }
+  }
+  await step('load', async () => {
+    const { problem } = await driver.checkPermissions(signal)
+    return problem?.stopsCapture === true ? problem : undefined
+  })
+  await step('displays', async () => (await driver.listDisplays(signal)).length > 0
+    ? undefined
+    : { code: 'DISPLAY_UNAVAILABLE', message: 'No display was listed.' })
+  await step('picture', async () => {
+    await driver.captureDisplay({
+      format: config.captureFormat, quality: config.captureQuality, maxCachedFrames: config.maxCachedFrames,
+      ...(config.orsusProcessPids === undefined ? {} : { excludedPids: config.orsusProcessPids }),
+      signal,
+    })
+    return undefined
+  })
+  await step('pointer', async () => {
+    await driver.displayUnderPointer(signal)
+    return undefined
+  })
+  await step('input', async () => {
+    const state = await driver.checkPermissions(signal)
+    return state.accessibility && state.listenEvent
+      ? undefined
+      : { code: state.problem?.code ?? 'PERMISSION_DENIED', message: state.problem?.message ?? 'Control input is not available.' }
+  })
+  return steps
 }
 
 /**
@@ -488,11 +543,54 @@ export async function mountHostScreenProvider(
     return { receipt, interruptedByTakeover }
   }
 
+  const windowTexts = new WeakMap<Agent, { readonly snapshotId: string; readonly text: DriverWindowText }>()
+  let windowTextCount = 0
+
+  const describeFrontWindow = async (agent: Agent, model: string, signal: AbortSignal): Promise<JsonValue> => {
+    const read = driver.readFrontWindow?.bind(driver)
+    const text = read === undefined ? undefined : await runDriverOp(() => read(signal), { duringInput: false, signal })
+    if (text === undefined) {
+      throw new Error(`No configured model can see pictures, and "${model}" cannot. Use getState on the application to work from its `
+        + 'text, and tell the person a model with image input would do better.')
+    }
+    const snapshotId = `window-text-${String(++windowTextCount)}`
+    windowTexts.set(agent, { snapshotId, text })
+    return {
+      note: 'No configured model can see pictures, so this is the window in front as text. Act on an element with appHandle "screen", '
+        + 'this snapshotId and its number as elementIndex. Tell the person a model with image input would do better.',
+      appHandle: 'screen',
+      snapshotId,
+      displayId: String(text.displayId),
+      elements: text.elements.map((item, index) => `${String(index)} ${item.role} ${JSON.stringify(item.name)}`),
+    }
+  }
+
+  /** The same action aimed at the middle of a numbered element, or `undefined` when it names none. */
+  const elementPoint = (agent: Agent, request: CuaOperation): CuaOperation | undefined => {
+    const params = request.params as Record<string, unknown>
+    if (params.appHandle !== 'screen' || typeof params.elementIndex !== 'number') return undefined
+    const held = windowTexts.get(agent)
+    const item = held?.snapshotId === params.snapshotId ? held?.text.elements[params.elementIndex] : undefined
+    if (held === undefined || item === undefined) {
+      throw new HostScreenDriverError('INVALID_ARGUMENT', 'That element is not in the latest window text. Take a new screenshot.')
+    }
+    const { appHandle: _app, snapshotId: _snapshot, elementIndex: _index, ...rest } = params
+    return Request.parse({
+      method: request.method,
+      params: {
+        ...rest,
+        x: item.x + Math.floor(item.width / 2),
+        y: item.y + Math.floor(item.height / 2),
+        displayId: String(held.text.displayId),
+      },
+    })
+  }
+
   const executeHostScreen = async (
     args: Record<string, unknown>,
     execution: Parameters<Parameters<typeof ctx.tools.register>[0]['execute']>[1],
   ): Promise<JsonValue> => {
-    const request: CuaOperation = Request.parse(args)
+    let request: CuaOperation = Request.parse(args)
     const agent = execution.agent
     if (agent === undefined) {
       throw new Error('computer-use-host-screen requires an agent-owned execution')
@@ -538,6 +636,10 @@ export async function mountHostScreenProvider(
       }
     }
 
+    // Element numbers of the window text stand for points; app providers never see them.
+    const element = elementPoint(agent, request)
+    if (element !== undefined) request = element
+
     if (!isDisplayScopedOperation(request)) {
       const fallback = findFallbackAppHostProvider()
       if (fallback !== undefined && fallback.execute !== undefined) {
@@ -556,8 +658,10 @@ export async function mountHostScreenProvider(
       : undefined
 
     if (request.method === 'screenshot') {
+      const route = await screenModelFor(ctx, agent, signal)
+      if (!route.seesImages) return await describeFrontWindow(agent, route.model, signal)
       const capture = await captureAndCache(requestedDisplayId, [agent.id], signal)
-      const prepared = await prepareModelScreenshotFrame(ctx, agent, capture, config, signal)
+      const prepared = await prepareModelScreenshotFrame(ctx, route, capture, config, signal)
       signal.throwIfAborted()
       if (agentCoordinates.get(agent) !== coords) {
         throw new HostScreenDriverError('DISPLAY_UNAVAILABLE', 'Display changed during capture. Take a new screenshot.')
@@ -614,11 +718,13 @@ export async function mountHostScreenProvider(
         },
         coordinateSpace: 'screenshot-pixels',
         attachment: { ...prepared.attachment },
+        ...(route.note === undefined ? {} : { note: route.note }),
       }
     }
 
     // Display-scoped input action: click, drag, scroll, hover, typeText, pressKey.
-    const converted = coords.parameters(request)
+    // An element's point is already in logical display points, not screenshot pixels.
+    const converted = element === undefined ? coords.parameters(request) : request.params as Record<string, JsonValue>
     const targetDisplayId = requestedDisplayId ?? agentLastDisplayId.get(agent) ?? cachedPointerDisplay?.id
     const inspectX = typeof converted.x === 'number'
       ? converted.x
@@ -747,6 +853,7 @@ export async function mountHostScreenProvider(
       dispatched: receipt.dispatched,
       verified: receipt.verified,
       ...(interruptedByTakeover ? { interruptedByTakeover: true } : {}),
+      ...(receipt.note === undefined ? {} : { note: receipt.note }),
       meta,
     }
   }
@@ -754,6 +861,8 @@ export async function mountHostScreenProvider(
   const displayProvider: ScreenDisplayProvider = {
     name: HOST_SCREEN_PROVIDER_NAME,
     prepareDisplays: async (signal?: AbortSignal): Promise<void> => {
+      // A new job starts with its full restart budget, so an earlier crash does not outlast it.
+      helperRestartCount = 0
       const combined = signal === undefined ? lifetime.signal : AbortSignal.any([lifetime.signal, signal])
       await runDriverOp(() => refreshDisplays(combined), { duringInput: false, signal: combined })
     },
@@ -846,6 +955,7 @@ export async function mountHostScreenProvider(
     checkPermissions: async (signal?: AbortSignal) => {
       return await runDriverOp(() => driver.checkPermissions(signal), { duringInput: false, signal })
     },
+    selfTest: signal => selfTestHostScreen(driver, config, signal),
   }
 
   const lookAgain = new CuaLookAgainGate()

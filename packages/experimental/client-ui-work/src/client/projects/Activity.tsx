@@ -6,7 +6,7 @@ import { Button, Dialog, EmptyState, EntityRichText, ErrorState, kit, SkeletonRo
 import type { ActivityEntry } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { Translate } from '../locales.ts'
 import { Who } from './parts.tsx'
-import { storeResultError, useName, usePersonOf, useT, useWithdrawUndo, useWork, type Id } from './model.tsx'
+import { primitiveLocaleHint, storeResultError, useName, usePersonOf, useT, useWithdrawUndo, useWork, type Id } from './model.tsx'
 import css from './projects.module.css'
 
 const { cx } = kit
@@ -17,6 +17,7 @@ const { cx } = kit
  */
 export function useActivityAuthor() {
   const t = useT()
+  const work = useWork()
   const personOf = usePersonOf()
   const name = useName()
   return (actor: ActivityEntry['actor'], size: number) => {
@@ -25,7 +26,7 @@ export function useActivityAuthor() {
       if (memberId === undefined || memberId === '') return undefined
       const member = personOf(memberId)
       const label = name(member)
-      return label !== '' ? label : formatUiPrimitiveText('gone.person')
+      return label !== '' ? label : formatUiPrimitiveText('gone.person', undefined, primitiveLocaleHint(work.locale))
     }
     if (actor.kind === 'agent' && person?.kind !== 'agent') {
       const forName = resolveMemberName(actor.forMember)
@@ -56,12 +57,12 @@ export function ActorName({
   readonly agentAuthored?: boolean | undefined
   readonly forMember?: Id | undefined
 }) {
-  const t = useT(); const name = useName(); const personOf = usePersonOf()
+  const t = useT(); const work = useWork(); const name = useName(); const personOf = usePersonOf()
   const person = id === undefined ? undefined : personOf(id)
   const isUnboundAgent = agentAuthored === true && person?.kind !== 'agent'
   const isAgent = isUnboundAgent || person?.kind === 'agent'
   const displayName = isUnboundAgent ? t('agent') : (person === undefined ? t('agent') : name(person))
-  const forName = isAgent && forMember !== undefined && forMember !== '' ? (name(personOf(forMember)) || formatUiPrimitiveText('gone.person')) : undefined
+  const forName = isAgent && forMember !== undefined && forMember !== '' ? (name(personOf(forMember)) || formatUiPrimitiveText('gone.person', undefined, primitiveLocaleHint(work.locale))) : undefined
   return (
     <span className={cx(css['row'], css['gap1'])} style={{ display: 'inline-flex', flexWrap: 'wrap' }}>
       {isUnboundAgent ? <kit.PersonAvatar name={t('agent')} kind="agent" size={14} /> : <Who id={id ?? null} size={14} />}

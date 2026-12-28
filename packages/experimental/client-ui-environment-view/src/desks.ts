@@ -606,6 +606,7 @@ export class DeskCoordinator {
     }
 
     // Also include isolated container/remote environments not bound to a resident record.
+    let unnamed = 0
     for (const rec of records) {
       if (seenEnvIds.has(rec.id) || rec.provider === 'host' || rec.isolation === 'same-world' || rec.state === 'destroyed') continue
       const deskId = `vm:${rec.id}`
@@ -619,10 +620,15 @@ export class DeskCoordinator {
       const recResources = (rec as { readonly resources?: { readonly cpus?: number; readonly memoryMiB?: number } }).resources
       const recPreset = recResources?.cpus !== undefined ? inferPresetFromResources(recResources) : undefined
       const cachedThumb = this.thumbnailCache.get(rec.id)
+      // An archived member's computer keeps the member's name.
+      const owner = rec.owner.kind === 'resident' ? residentsService?.get(rec.owner.id) : undefined
+      const ownerName = owner?.name?.trim() || owner?.charter.name?.trim()
+      const alias = sshAliasOfImage(rec.image)
       desks.push({
         id: deskId,
         place: 'own',
-        label: sshAliasOfImage(rec.image) ?? '',
+        label: alias ?? '',
+        ...(ownerName ? { agentName: ownerName } : alias === undefined ? { ordinal: ++unnamed } : {}),
         environmentId: rec.id,
         ...(binding?.data.environmentId === rec.id ? { activeSessionId: agent.id } : {}),
         provider: rec.provider,
@@ -845,6 +851,8 @@ export class DeskCoordinator {
       case 'restart': {
         const envId = brandString<EnvironmentId>(request.environmentId)
         await envService.stopGui(envId).catch(() => undefined)
+        // Restarting the computer itself ends a screen process left over from before and clears its locks in /tmp.
+        await envService.suspend(envId, { signal })
         await envService.ensureGui(envId, signal)
         return await this.listDesks(agent, signal)
       }

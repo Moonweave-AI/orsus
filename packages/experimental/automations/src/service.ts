@@ -20,7 +20,7 @@ import {
 } from './app-call.ts'
 import type { ExternalAutonomy, ExternalAutonomyDecision } from './autonomy-gate.ts'
 import { evaluateCondition, triggerMatches } from './conditions.ts'
-import { agentPayload, approvalRequest, describeAction, describeExternal, outcomeOf } from './dispatch.ts'
+import { agentPayload, runTokensOf, approvalRequest, describeAction, describeExternal, outcomeOf } from './dispatch.ts'
 import { judgeAgentWork, type AgentLog } from './follow.ts'
 import {
   AutomationClosed, AutomationExternalFailed, AutomationForbidden, AutomationInvalid, AutomationRevisionConflict, AutomationLimitExceeded,
@@ -130,8 +130,6 @@ export interface AutomationsEngineOptions {
    * ends the run.
    */
   readonly agentLog?: ((sessionId: string) => AgentLog | undefined) | undefined
-  /** Lowest level at which an agent reads and writes on its own, or undefined when unknown. */
-  readonly agentLevel?: ((resident: ResidentId) => number | undefined) | undefined
 }
 
 type AdmitPending = (itemId: string, row: PendingExternal, waiting: ActionReceipt) => Promise<void>
@@ -161,14 +159,13 @@ const AGENT_FAILURES: Readonly<Record<string, string>> = {
   'request-expired': 'the request to you lapsed without an answer',
   'not-started': 'the agent did not start on it',
   'stopped': 'the agent was stopped',
+  'token-limit': 'the run used up its token limit; raise the limit of the automation',
+  'refused-repeatedly': 'the agent kept trying steps it is not allowed to take; check the permission of the automation',
   'blocked': 'the agent was not allowed to start its turn',
   'step-cap': 'the agent reached its step limit before finishing',
   'page-not-written': 'the agent finished, but the page got nothing new',
   'daily-cap': 'the daily run limit is reached, so the rule is paused',
 }
-
-/** At or below this level an agent asks before it acts. */
-const ASKING_LEVEL = 2
 
 /** A request to an agent never waits for an approval. */
 const noApproval: AdmitPending = () => Promise.resolve()
@@ -597,6 +594,7 @@ export class AutomationsEngine implements AutomationsService {
       throw new AutomationForbidden(editor.principal, automationMessage('tool.activate'))
     }
     const body = this.validateNewRule(input, editor)
+    this.assertMayGrantFull(input.scopePage, body.actions, editor)
     if (this.options.space.record(input.scopePage) === undefined) {
       throw new AutomationInvalid(`scope page '${input.scopePage}' does not exist`)
     }
@@ -694,6 +692,7 @@ export class AutomationsEngine implements AutomationsService {
       conditions: patch.conditions ?? current.conditions,
       actions: patch.actions ?? current.actions,
     }, this.options.limits)
+    if (patch.actions !== undefined) this.assertMayGrantFull(current.scopePage, body.actions, editor)
     const digest = externalDigest(body.actions)
     if (editor.approveExternal === true && digest === undefined) throw new AutomationInvalid('approveExternal needs an external action')
     const now = this.now()
@@ -754,6 +753,13 @@ export class AutomationsEngine implements AutomationsService {
     this.syncWatches()
   }
 
+  private assertMayGrantFull(scopePage: string, actions: readonly AutomationAction[], editor: AutomationEditor): void {
+    if (actions.some(action => action.kind === 'ask-resident' && action.permission === 'full')
+      && !this.options.space.mayGrantFullAccess(scopePage, editor.principal)) {
+      throw new AutomationForbidden(editor.principal, automationMessage('permission.fullNotAllowed'))
+    }
+  }
+
   /** Recheck, inside a transaction, that the rule still exists at `revision` and `editor` may change it. */
   private editableAt(latest: AutomationRule | undefined, id: AutomationId, editor: AutomationEditor, revision: number): AutomationRule {
     if (latest === undefined) throw new AutomationNotFound(id)
@@ -794,11 +800,7 @@ export class AutomationsEngine implements AutomationsService {
   private agentFacts(rule: AutomationRule): Pick<AutomationRuleView, 'holds' | 'today'> {
     const step = rule.actions.find(action => action.kind === 'ask-resident')
     if (step?.kind !== 'ask-resident') return {}
-    const level = this.options.agentLevel?.(step.resident)
-    const holds = level !== undefined && level <= ASKING_LEVEL ? 'agent'
-      : step.autonomyCap <= ASKING_LEVEL && !(rule.trigger.kind === 'chat.message' && rule.trigger.channel?.startsWith(REPLY_DRAFT_CHANNEL) === true)
-        ? 'rule'
-        : undefined
+    const holds = step.permission === 'ask' ? 'rule' : undefined
     const today = this.options.duties.automationUseToday?.(step.resident)
     return { ...(holds === undefined ? {} : { holds }), ...(today === undefined ? {} : { today }) }
   }
@@ -1831,6 +1833,10 @@ export class AutomationsEngine implements AutomationsService {
     if (!(action.budgetCap > 0)) {
       return { index, kind: 'ask-resident', status: 'dropped', detail: 'the budget cap allows no spend' }
     }
+    const replyDraft = rule.trigger.kind === 'chat.message' && rule.trigger.channel?.startsWith(REPLY_DRAFT_CHANNEL) === true
+    const stated = replyDraft ? 'ask' : action.permission ?? 'auto'
+    const fullAccessRefused = stated === 'full' && !this.options.space.mayGrantFullAccess(rule.scopePage, rule.authorizer)
+    const permission = fullAccessRefused ? 'auto' : stated
     const decision = await this.options.duties.deliver({
       id: TriggerEventId(`${rule.id}:${event.id}:${String(index)}`),
       kind: 'automation',
@@ -1838,9 +1844,10 @@ export class AutomationsEngine implements AutomationsService {
       trust: event.trust,
       dedupeKey: `automation:${rule.id}:${event.id}:${String(index)}`,
       occurredAt: new Date(event.at),
-      payload: [{ type: 'text', text: agentPayload(rule, event, record, action.instruction, action, PAYLOAD_CHARS, action.page) }],
+      payload: [{ type: 'text', text: agentPayload(rule, event, record, action.instruction, permission, PAYLOAD_CHARS, action.page) }],
       targets: [action.resident],
-      limits: { autonomyCap: action.autonomyCap, budgetCap: action.budgetCap },
+      // The level stays open: the permission decides, and a reply draft works under "Ask for approval".
+      limits: { autonomyCap: 4, budgetCap: runTokensOf(action.budgetCap), permission },
     })
     if (decision.decision === 'activated' || decision.decision === 'coalesced') {
       // The work Session of the rule carries the member who authorized it, and shows under the rule's name.
@@ -1848,7 +1855,10 @@ export class AutomationsEngine implements AutomationsService {
         ruleId: rule.id, spaceId: this.options.space.record(rule.scopePage)?.spaceId ?? rule.scopePage,
         member: rule.authorizer, title: rule.name,
       })
-      return { index, kind: 'ask-resident', status: 'delivered', detail: decision.decision, sessionId: decision.sessionId }
+      return {
+        index, kind: 'ask-resident', status: 'delivered', detail: decision.decision, sessionId: decision.sessionId,
+        ...(fullAccessRefused ? { fullAccessRefused } : {}),
+      }
     }
     if (decision.decision === 'deferred') return { index, kind: 'ask-resident', status: 'deferred', detail: decision.reason }
     // Every later run would be refused the same way, so the rule stops and says why.

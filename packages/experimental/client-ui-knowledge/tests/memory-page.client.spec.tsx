@@ -785,9 +785,12 @@ describe('conversations memory saved but did not organise', () => {
     await waitFor(() => { expect(document.querySelector('[data-memory-backlog]')).toBeNull() })
   })
 
-  it('says when organising continues while the hourly model allowance is used up, with nothing to press', async () => {
-    const { banner } = await open(stuck({ modelLimitResumesInMs: 90_000 }))
-    expect(banner.textContent).toBe(t('memory.page.modelLimit', { minutes: 2 }))
-    expect(within(banner).queryByRole('button')).toBeNull()
+  it('says when organising continues while the hourly model limit is used up, and can be closed for that state', async () => {
+    localStorage.clear()
+    const first = await open(stuck({ modelLimitResumesInMs: 90_000 }))
+    expect(first.banner.textContent).toContain(t('memory.page.modelLimit', { minutes: 2 }))
+    expect(within(first.banner).getByRole('button', { name: t('memory.page.changeLimit') })).toBeTruthy()
+    fireEvent.click(within(first.banner).getByRole('button', { name: t('memory.page.closeNotice') }))
+    expect(document.querySelector('[data-memory-backlog]')).toBeNull()
   })
 })

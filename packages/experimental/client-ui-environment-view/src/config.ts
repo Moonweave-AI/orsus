@@ -63,6 +63,12 @@ export interface Config {
   cdpMaxMessageBytes: number
   /** VNC server port on the environment's loopback; it must match `vncPort` of `experimental-computer-use-env`. */
   vncPort: number
+  /** Milliseconds the direct route to the VNC server may stay silent before the relay route is tried beside it. */
+  vncFallbackMs: number
+  /** Milliseconds between attempts while the VNC server is still starting. */
+  vncRetryMs: number
+  /** Milliseconds after which a VNC server that never answered is reported to the person. */
+  vncAnswerTimeoutMs: number
   /** Executable inside the environment that runs the relay source (`node`). */
   relayCommand: string
   /** Milliseconds a relay process may take to exit after termination before it is abandoned. */
@@ -118,6 +124,9 @@ export const Config: z<ConfigInput, Config> = z.object({
   cdpTimeoutMs: positiveInt().default(15_000),
   cdpMaxMessageBytes: positiveInt().default(32 * 1024 * 1024),
   vncPort: positiveInt().max(65535).default(5900),
+  vncFallbackMs: positiveInt().default(2000),
+  vncRetryMs: positiveInt().default(500),
+  vncAnswerTimeoutMs: positiveInt().default(30_000),
   relayCommand: z.string().pattern(/\S/u).default('node'),
   stopGraceMs: positiveInt().default(2000),
   maxInputTextChars: positiveInt().default(4096),

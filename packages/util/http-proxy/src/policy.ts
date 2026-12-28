@@ -205,7 +205,7 @@ function resolveScheme(own: ProxyCandidate, ...fallbacks: (string | undefined)[]
  * @param noProxy - the bypass list as the environment supplied it.
  * @returns the effective bypass list.
  */
-function withLoopback(noProxy: string | undefined): string {
+export function withLoopback(noProxy: string | undefined): string {
   const entries = (noProxy ?? '').split(/[,\s]+/).map(entry => entry.trim()).filter(entry => entry !== '')
   if (entries.includes('*')) return '*'
   const present = new Set(entries.map(entry => entry.toLowerCase()))

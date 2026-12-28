@@ -135,6 +135,7 @@ import type {
   MemoryExplorerTestPostgresResult,
   MemoryExplorerTraceRequest,
   MemoryExplorerTraceResult,
+  MemoryExplorerRefreshFailure,
   MemoryExplorerTriggerReflectRequest,
   MemoryExplorerTriggerReflectResult,
   MemoryExplorerTrust,
@@ -1270,12 +1271,13 @@ export class KnowledgeController extends TypertRemoteService {
       const boundSessions = [...allowedSessions(this.ctx.spaceRegistry, asker.principalId, asker.spaceId)]
       const allSessionIds = [...new Set([...boundSessions, ...unboundSessions, `space:${asker.spaceId}`])]
       const engine = this.ctx.get('memoryEngine')
+      const tokenBudget = parsed.tokenBudget ?? this.ctx.memory.recallTokenBudget?.() ?? 1200
       const evidenceResult = engine === undefined
         ? undefined
         : await engine.searchWithEvidenceGaps(owner, {
           query: parsed.query,
           scopes,
-          tokenBudget: parsed.tokenBudget,
+          tokenBudget,
         })
       // The layered compile derives its own scope chain, so one chosen scope is compiled directly.
       const bundle: MemoryBundle | undefined = evidenceResult !== undefined
@@ -1289,7 +1291,7 @@ export class KnowledgeController extends TypertRemoteService {
             limit: parsed.limit,
             recordUse: false,
             includeProcedures: true,
-          }, { tokenBudget: parsed.tokenBudget })
+          }, { tokenBudget })
           : await compileLayeredMemory(this.ctx.memory, {
             principalId: asker.principalId,
             spaceId: asker.spaceId,
@@ -1301,7 +1303,7 @@ export class KnowledgeController extends TypertRemoteService {
             query: parsed.query,
             ...(parsed.entities === undefined ? {} : { entities: parsed.entities }),
             limit: parsed.limit,
-            tokenBudget: parsed.tokenBudget,
+            tokenBudget,
             recordUse: false,
             includeProcedures: true,
           })
@@ -1408,7 +1410,7 @@ export class KnowledgeController extends TypertRemoteService {
         })),
         contradictions: (bundle?.contradictions ?? []).map(serializeContradiction),
         tokenBudgetUsed: evidenceResult?.tokenBudgetUsed ?? bundle?.tokens ?? 0,
-        tokenBudgetMax: evidenceResult?.tokenBudgetMax ?? parsed.tokenBudget,
+        tokenBudgetMax: evidenceResult?.tokenBudgetMax ?? tokenBudget,
         layerTokenUsage,
         durationMs: evidenceResult?.durationMs ?? trace?.durationMs ?? 0,
         compiledFactsCount: bundle?.facts.length ?? presentedFacts.length,
@@ -2055,6 +2057,8 @@ export class KnowledgeController extends TypertRemoteService {
         ...(parsed.storageMode === undefined ? {} : { storageMode: parsed.storageMode }),
         ...(normalizedPostgresUrl === undefined ? {} : { postgresUrl: normalizedPostgresUrl }),
         ...(parsed.llmRoleOverrides === undefined ? {} : { llmRoleOverrides: parsed.llmRoleOverrides }),
+        ...(parsed.modelCallsPerHour === undefined ? {} : { modelCallsPerHour: parsed.modelCallsPerHour }),
+        ...(parsed.recallSize === undefined ? {} : { recallSize: parsed.recallSize }),
       })
       signal.throwIfAborted()
       return sanitizeEngineStatus(updated)
@@ -2361,6 +2365,12 @@ export class KnowledgeController extends TypertRemoteService {
       if (error instanceof Error && 'code' in error && error.code === 'VALIDATION_FAILED') {
         signal.throwIfAborted()
         return { updatedModels: [], unusableAnswer: true }
+      }
+      const failure = refreshFailure(error)
+      if (failure !== undefined) {
+        signal.throwIfAborted()
+        this.ctx.logger.warn('Memory summaries could not be refreshed.', error)
+        return { updatedModels: [], failure }
       }
       this.mapMemoryError(error, signal, 'publication')
     }
@@ -3541,7 +3551,14 @@ function parseFlushSessionRequest(value: unknown): MemoryExplorerFlushSessionReq
 
 function parseUpdateEngineSettingsRequest(value: unknown): MemoryExplorerUpdateEngineSettingsRequest {
   if (!plain(value)) throw badRequest()
-  assertAllowedKeys(value, new Set(['storageMode', 'postgresUrl', 'sslMode', 'maxPoolSize', 'llmRoleOverrides']))
+  assertAllowedKeys(value, new Set([
+    'storageMode', 'postgresUrl', 'sslMode', 'maxPoolSize', 'llmRoleOverrides', 'modelCallsPerHour', 'recallSize',
+  ]))
+  const { modelCallsPerHour, recallSize } = value
+  if (modelCallsPerHour !== undefined
+    && (typeof modelCallsPerHour !== 'number' || !Number.isSafeInteger(modelCallsPerHour) || modelCallsPerHour < 0)) throw badRequest()
+  if (recallSize !== undefined && recallSize !== 'auto' && recallSize !== 'small' && recallSize !== 'medium'
+    && recallSize !== 'large') throw badRequest()
   let storageMode: 'embedded' | 'postgres' | undefined
   if (value.storageMode !== undefined) {
     if (value.storageMode !== 'embedded' && value.storageMode !== 'postgres') throw badRequest()
@@ -3573,6 +3590,8 @@ function parseUpdateEngineSettingsRequest(value: unknown): MemoryExplorerUpdateE
     ...(sslMode === undefined ? {} : { sslMode }),
     ...(maxPoolSize === undefined ? {} : { maxPoolSize }),
     ...(llmRoleOverrides === undefined ? {} : { llmRoleOverrides }),
+    ...(modelCallsPerHour === undefined ? {} : { modelCallsPerHour }),
+    ...(recallSize === undefined ? {} : { recallSize }),
   }
 }
 
@@ -3708,6 +3727,26 @@ function parseTriggerReflectRequest(value: unknown): MemoryExplorerTriggerReflec
   return { ...(value.force === undefined ? {} : { force: value.force }) }
 }
 
+const PROVIDER_FAILURES: Readonly<Record<string, MemoryExplorerRefreshFailure>> = {
+  AUTH: 'credential', INVALID_CREDENTIAL: 'credential', MISSING_CREDENTIAL: 'credential',
+  QUOTA: 'quota', ACCOUNT_QUOTA: 'quota', RATE_LIMIT: 'provider_busy', SERVER: 'provider_busy',
+  TRANSPORT: 'network', STREAM_CLOSED: 'network', TIMEOUT: 'timeout', HTTP_408: 'timeout',
+  UNKNOWN_MODEL: 'model_unknown', HTTP_404: 'model_unknown',
+}
+
+/** The cause to show for a failed summary refresh; undefined for failures that are not about the model or a write. */
+function refreshFailure(error: unknown): MemoryExplorerRefreshFailure | undefined {
+  if (!plain(error) && !(error instanceof Error)) return undefined
+  const code = 'code' in error ? error.code : undefined
+  const details = 'details' in error && plain(error.details) ? error.details : {}
+  if (details.reason === 'memory_hourly_limit') return 'hourly_limit'
+  if (code === 'DEADLINE_EXCEEDED') return 'timeout'
+  if (code === 'VERSION_CONFLICT' || code === 'SLOT_CONFLICT') return 'busy'
+  if (code !== 'DEPENDENCY_UNAVAILABLE') return undefined
+  const provider = details.provider_code
+  return typeof provider === 'string' ? PROVIDER_FAILURES[provider] ?? 'model_failed' : 'model_failed'
+}
+
 function isLlmNotConfiguredError(error: unknown): boolean {
   if (typeof error === 'object' && error !== null) {
     if ('code' in error && error.code === 'LLM_NOT_CONFIGURED') return true
@@ -3812,7 +3851,7 @@ function parseTraceRequest(value: unknown): {
   readonly layer: MemoryExplorerLayerFilter
   readonly scopeId?: string | undefined
   readonly entities?: readonly string[] | undefined
-  readonly tokenBudget: number
+  readonly tokenBudget?: number | undefined
   readonly limit: number
 } {
   if (!plain(value)) throw badRequest()
@@ -3826,7 +3865,7 @@ function parseTraceRequest(value: unknown): {
   const scopeId = value.scopeId === undefined ? undefined : requiredString(value.scopeId, 500)
   if (scopeId !== undefined && layer === 'all') throw badRequest()
   const entities = value.entities === undefined ? undefined : parseEntities(value.entities)
-  let tokenBudget = 1200
+  let tokenBudget: number | undefined
   if (value.tokenBudget !== undefined) {
     if (typeof value.tokenBudget !== 'number' || !Number.isSafeInteger(value.tokenBudget) || value.tokenBudget < 64 || value.tokenBudget > 32_000) {
       throw badRequest()
@@ -3845,7 +3884,7 @@ function parseTraceRequest(value: unknown): {
     layer,
     ...(scopeId === undefined ? {} : { scopeId }),
     ...(entities === undefined ? {} : { entities }),
-    tokenBudget,
+    ...(tokenBudget === undefined ? {} : { tokenBudget }),
     limit,
   }
 }
@@ -3983,6 +4022,8 @@ function sanitizeEngineStatus(snapshot: EngineStatusSnapshot): MemoryExplorerEng
         },
       }),
     ...(snapshot.migration === undefined ? {} : { migration: { ...snapshot.migration } }),
+    ...(snapshot.modelUse === undefined ? {} : { modelUse: { ...snapshot.modelUse, byTask: { ...snapshot.modelUse.byTask } } }),
+    ...(snapshot.recallSize === undefined ? {} : { recallSize: snapshot.recallSize }),
     llm: {
       configured: snapshot.llm.configured,
       ...(snapshot.llm.defaultProvider === undefined ? {} : { defaultProvider: snapshot.llm.defaultProvider }),

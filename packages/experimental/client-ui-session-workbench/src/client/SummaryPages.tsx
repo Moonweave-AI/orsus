@@ -5,19 +5,21 @@
 
 import { useEffect, useState, type ReactNode } from 'react'
 import {
-  Check, ChevronDown, ChevronRight, CircleAlert, CircleCheck, FileCode2, FileText, GitBranch, ListChecks, Plus,
-  ScrollText, SquareTerminal, Trash2,
+  Check, ChevronDown, ChevronRight, CircleAlert, CircleCheck, FileCode2, FileText, GitBranch, ListChecks, Pin, Plus,
+  ScrollText, Square, SquareTerminal, Trash2,
 } from 'lucide-react'
 import type { JobsSnapshot, JobView } from '@moonweaveai/orsus-api-job-controller/client'
 import type { SessionChangesViews } from '@moonweaveai/orsus-client-ui-conversation/client'
-import { ErrorBar,
-  Button, EmptyState, ErrorState, IconButton, kit, relativeTime, isComposingKey, SkeletonRows, ProgressTrack,
+import {
+  Button, CliMark, EmptyState, ErrorBar, ErrorState, IconButton, isComposingKey, kit, ProgressTrack, relativeTime,
+  SkeletonRows, StateDot, toolDisplayName, type StateDotState,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { TodoItem } from '@moonweaveai/orsus-tool-todo/client'
 import type { WorkbenchDiffHunk, WorkbenchGitFileEntry, WorkbenchGitStatusResponse } from '../types.ts'
 import { fetchGitDiff, type WorkbenchFetch } from './api.ts'
+import { Cause, causeText } from './error-cause.tsx'
 import type { NS } from './locales.ts'
 import type { CommandOutput } from './summary-facts.ts'
 import css from './Summary.module.css'
@@ -132,6 +134,78 @@ export interface SummarySource {
   readonly workspace: boolean
 }
 
+/** Collaborating CLI worker or Orsus subagent shown in the summary panel. */
+export interface SummaryAgentItem {
+  /** Unique row key (`cli:<runId>` or `subagent:<sessionId>`). */
+  readonly key: string
+  /** Underlying CLI run id when backed by a CLI worker. */
+  readonly cliRunId?: string | undefined
+  /** Glyph identifier passed to `CliMark` (`'orsus'`, `'codex'`, `'claude-code'`, etc.). */
+  readonly harnessId: string
+  /** Display name of the CLI or subagent role. */
+  readonly name: string
+  /** Single-line task summary. */
+  readonly task: string
+  /** Lifecycle status of this collaborating agent. */
+  readonly status: 'asking' | 'running' | 'queued' | 'paused' | 'completed' | 'failed' | 'cancelled'
+  /** Whether this item is active (running, queued, paused, or awaiting approval). */
+  readonly active: boolean
+  /** Start timestamp in epoch milliseconds. */
+  readonly startedAt?: number | undefined
+  /** End timestamp in epoch milliseconds when settled. */
+  readonly endedAt?: number | undefined
+  /** Precomputed settled milliseconds, plus optional active turn start. */
+  readonly settledMs?: number | undefined
+  readonly activeSince?: number | undefined
+  /** Whether the user pinned this CLI worker across clearing. */
+  readonly kept?: boolean | undefined
+  /** Open the worker tab or subagent conversation; undefined for non-navigable external items. */
+  readonly open?: (() => void) | undefined
+  /** Stop the active worker or subagent, resolving whether the Host took the request; undefined when not stoppable. */
+  readonly stop?: (() => Promise<boolean>) | undefined
+  /** Toggle pinning on a CLI worker; undefined for subagents. */
+  readonly toggleKeep?: (() => void) | undefined
+}
+
+function agentDot(status: SummaryAgentItem['status']): StateDotState {
+  if (status === 'asking') return 'warning'
+  if (status === 'running' || status === 'queued') return 'ongoing'
+  if (status === 'completed') return 'done'
+  return status === 'failed' ? 'error' : 'idle'
+}
+
+function agentElapsedMs(item: SummaryAgentItem, now: number): number {
+  if (item.settledMs !== undefined) {
+    const activeExtra = item.active && item.activeSince !== undefined ? Math.max(0, now - item.activeSince) : 0
+    return Math.max(0, item.settledMs + activeExtra)
+  }
+  if (item.startedAt === undefined) return 0
+  return Math.max(0, (item.active ? now : (item.endedAt ?? item.startedAt)) - item.startedAt)
+}
+
+function plainCommandLabel(output: CommandOutput, t: T): string {
+  if (output.description !== undefined && output.description.trim() !== '') {
+    return output.description.trim()
+  }
+  const lines = output.command.split(/\r?\n/u).map(line => line.trim()).filter(Boolean)
+  const first = lines[0]
+  const boilerplate = first === undefined
+    || output.command.trim() === output.toolName
+    || first.startsWith('$')
+    || first.startsWith('#!')
+    || (lines.length > 1 && /^(?:set\s+-|export\s+|source\s+|\.\s+)/u.test(first))
+  if (boilerplate) {
+    return output.toolName !== '' ? toolDisplayName(output.toolName) : t('summary.commandLabel')
+  }
+  return first.replace(/\s+/gu, ' ')
+}
+
+function describeLatestOutput(output: CommandOutput | undefined, t: T): string {
+  if (output === undefined) return t('summary.noOutputYet')
+  const label = plainCommandLabel(output, t)
+  return output.failed ? t('summary.outputFailedSummary', { label }) : label
+}
+
 /** Props of {@link SummaryList}. */
 export interface SummaryListProps {
   readonly plan: readonly TodoItem[]
@@ -140,6 +214,10 @@ export interface SummaryListProps {
   readonly jobs: readonly JobView[]
   readonly output: CommandOutput | undefined
   readonly sources: readonly SummarySource[]
+  readonly agents?: readonly SummaryAgentItem[] | undefined
+  readonly workersError?: boolean | undefined
+  readonly onDismissWorkersError?: (() => void) | undefined
+  readonly onClearFinishedWorkers?: ((runIds: readonly string[]) => void) | undefined
   readonly editable: boolean
   readonly show: (location: SummaryLocation) => void
   readonly openSource: (path: string) => void
@@ -148,17 +226,76 @@ export interface SummaryListProps {
 }
 
 /**
- * Render the section list: where the plan stands, what changed, what runs, and what the Session works from.
+ * Render the section list: where the plan stands, collaborating agents, what changed, what runs, and what the Session works from.
  * @param props - Session facts and the callbacks that open a page or a file.
  * @returns the list.
  */
 export function SummaryList({
-  plan, workspace, changes, jobs, output, sources, editable, show, openSource, addSource, t,
+  plan, workspace, changes, jobs, output, sources, agents = [], workersError = false,
+  onDismissWorkersError, onClearFinishedWorkers, editable, show, openSource, addSource, t,
 }: SummaryListProps): ReactNode {
   const completed = plan.filter(step => step.status === 'completed').length
   const current = plan.find(step => step.status === 'in_progress') ?? plan.find(step => step.status === 'pending')
   const running = jobs.filter(isLive)
-  const now = useNow(running.length > 0)
+  const activeAgents = agents.filter(agent => agent.active)
+  const finishedAgents = agents.filter(agent => !agent.active)
+  const [finishedAgentsOpen, setFinishedAgentsOpen] = useState(false)
+  const [unstopped, setUnstopped] = useState<string>()
+  const stop = (item: SummaryAgentItem): void => {
+    setUnstopped(undefined)
+    void item.stop?.().then((taken) => { if (!taken) setUnstopped(item.name) })
+  }
+  const now = useNow(running.length > 0 || activeAgents.length > 0)
+  const clearableCliRunIds = finishedAgents
+    .filter(item => item.cliRunId !== undefined && item.kept !== true)
+    .map(item => item.cliRunId as string)
+
+  const renderAgent = (item: SummaryAgentItem): ReactNode => (
+    <div key={item.key} className={css.agentItem}>
+      <button
+        type="button"
+        className={css.agentOpen}
+        data-agent-open={item.key}
+        disabled={item.open === undefined}
+        onClick={item.open}
+      >
+        <CliMark id={item.harnessId} size={16} />
+        <span className={css.agentLine}>
+          <span className={css.agentName}>{item.name}</span>
+          {item.task !== '' && <span className={css.agentTask}>{item.task}</span>}
+        </span>
+        <span className={css.agentState}>
+          <StateDot state={agentDot(item.status)} />
+          <span>{t(`summary.agents.state.${item.status}`)}</span>
+        </span>
+        <span className={css.agentTime}>{elapsed(agentElapsedMs(item, now), t)}</span>
+      </button>
+      {(item.toggleKeep !== undefined || (item.active && item.stop !== undefined)) && (
+        <span className={css.agentControls}>
+          {item.toggleKeep !== undefined && (
+            <IconButton
+              icon={Pin}
+              size="xs"
+              label={t('summary.agents.keep')}
+              aria-pressed={item.kept === true}
+              data-agent-keep={item.cliRunId}
+              onClick={item.toggleKeep}
+            />
+          )}
+          {item.active && item.stop !== undefined && (
+            <IconButton
+              icon={Square}
+              size="xs"
+              label={t('summary.agents.stop', { name: item.name })}
+              data-agent-stop={item.key}
+              onClick={() => { stop(item) }}
+            />
+          )}
+        </span>
+      )}
+    </div>
+  )
+
   return (
     <div className={css.list}>
       <section data-summary-section="plan">
@@ -168,10 +305,54 @@ export function SummaryList({
           <span className={`${css.grow} ${css.truncate}`}>
             {current?.content ?? (plan.length > 0 ? t('summary.planDone') : t(editable ? 'summary.addStep' : 'summary.planEmpty'))}
           </span>
-          <span className={css.muted}>{t('summary.planCount', { completed, total: plan.length })}</span>
+          {plan.length > 0 && (
+            <span className={css.rowMeta}>{t('summary.planCount', { completed, total: plan.length })}</span>
+          )}
           <ChevronRight size={14} aria-hidden="true" />
         </button>
       </section>
+      {(agents.length > 0 || workersError) && (
+        <section data-summary-section="agents">
+          <h3>{t('summary.agents')}</h3>
+          {unstopped !== undefined
+            ? (
+              <ErrorBar onDismiss={() => { setUnstopped(undefined); onDismissWorkersError?.() }}>
+                {t('summary.agents.stopFailed', { name: unstopped })}
+              </ErrorBar>
+            )
+            : workersError && <ErrorBar onDismiss={onDismissWorkersError}>{t('summary.agents.actionFailed')}</ErrorBar>}
+          {activeAgents.map(renderAgent)}
+          {finishedAgents.length > 0 && (
+            <>
+              <div className={css.agentsFoldBar}>
+                <button
+                  type="button"
+                  className={css.agentsFoldToggle}
+                  aria-expanded={finishedAgentsOpen}
+                  data-agents-finished-toggle=""
+                  onClick={() => { setFinishedAgentsOpen(open => !open) }}
+                >
+                  {finishedAgentsOpen
+                    ? <ChevronDown size={14} aria-hidden="true" />
+                    : <ChevronRight size={14} aria-hidden="true" />}
+                  <span>{t('summary.agents.finishedCount', { count: finishedAgents.length })}</span>
+                </button>
+                {finishedAgentsOpen && clearableCliRunIds.length > 0 && onClearFinishedWorkers !== undefined && (
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    data-agents-clear-finished=""
+                    onClick={() => { onClearFinishedWorkers(clearableCliRunIds) }}
+                  >
+                    {t('summary.agents.clearFinished')}
+                  </Button>
+                )}
+              </div>
+              {finishedAgentsOpen && finishedAgents.map(renderAgent)}
+            </>
+          )}
+        </section>
+      )}
       {(changes.state === 'ready' || changes.state === 'failed') && (
         <section data-summary-section="changes">
           <h3>{t('summary.changes')}</h3>
@@ -187,6 +368,7 @@ export function SummaryList({
                   <Counts files={changes.files} t={t} />
                 </>
               )}
+            <ChevronRight size={14} aria-hidden="true" />
           </button>
         </section>
       )}
@@ -200,16 +382,24 @@ export function SummaryList({
           <button key={job.id} type="button" className={css.row} onClick={() => { show({ page: 'tasks', job: job.id }) }}>
             <SquareTerminal size={16} aria-hidden="true" />
             <span className={`${css.grow} ${css.truncate}`}>{job.label}</span>
-            <span className={css.muted}>{elapsed(now - job.startedAt, t)}</span>
+            <span className={css.rowMeta}>{elapsed(now - job.startedAt, t)}</span>
+            <ChevronRight size={14} aria-hidden="true" />
           </button>
         ))}
         {running.length === 0 && jobs.length > 0 && (
-          <button type="button" className={css.row} onClick={() => { show({ page: 'tasks' }) }}>{t('summary.finishedTasks')}</button>
+          <button type="button" className={css.row} onClick={() => { show({ page: 'tasks' }) }}>
+            <span className={`${css.grow} ${css.truncate}`}>{t('summary.finishedTasks')}</span>
+            <span className={css.rowMeta}>{jobs.length}</span>
+            <ChevronRight size={14} aria-hidden="true" />
+          </button>
         )}
         <button type="button" className={css.row} onClick={() => { show({ page: 'output' }) }}>
           <ScrollText size={16} aria-hidden="true" />
-          <span className={css.grow}>{t('summary.latestOutput')}</span>
-          <span className={`${css.muted} ${css.truncate}`}>{output?.command ?? '—'}</span>
+          <span className={css.rowLabel}>{t('summary.latestOutput')}</span>
+          <span className={css.rowValue} data-failed={output?.failed === true ? '' : undefined}>
+            {describeLatestOutput(output, t)}
+          </span>
+          <ChevronRight size={14} aria-hidden="true" />
         </button>
       </section>
       <section data-summary-section="sources">
@@ -226,7 +416,8 @@ export function SummaryList({
         ))}
         {sources.length > 3 && (
           <button type="button" className={css.row} onClick={() => { show({ page: 'sources' }) }}>
-            {t('summary.allSources', { count: sources.length })}<ChevronRight size={14} aria-hidden="true" />
+            <span className={`${css.grow} ${css.truncate}`}>{t('summary.allSources', { count: sources.length })}</span>
+            <ChevronRight size={14} aria-hidden="true" />
           </button>
         )}
       </section>
@@ -239,7 +430,10 @@ export function SummaryList({
  * @param props - sources and the callback that opens a workspace file.
  * @returns the source list.
  */
-export function SourcesPage({ sources, openSource }: Pick<SummaryListProps, 'sources' | 'openSource'>): ReactNode {
+export function SourcesPage({ sources, openSource, t }: Pick<SummaryListProps, 'sources' | 'openSource' | 't'>): ReactNode {
+  if (sources.length === 0) {
+    return <EmptyState compact centered illustration="docs" title={t('summary.noSources')} body={t('summary.noSourcesBody')} />
+  }
   return (
     <div className={css.sources}>
       {sources.map(({ path, workspace }) => (
@@ -275,7 +469,7 @@ export function PlanPage({ plan, agent, editable, send, t }: PlanPageProps): Rea
   const [draft, setDraft] = useState('')
   const [edit, setEdit] = useState<PlanEdit | null>(null)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<{ readonly text: string; readonly cause: string } | null>(null)
   const completed = plan.filter(step => step.status === 'completed').length
   const percent = plan.length === 0 ? 0 : Math.round(completed * 100 / plan.length)
   const pending = edit !== null && edit.plan === plan ? edit : null
@@ -287,7 +481,7 @@ export function PlanPage({ plan, agent, editable, send, t }: PlanPageProps): Rea
       setEdit({ kind, step, plan })
       if (kind === 'added') setDraft('')
     }, (reason: unknown) => {
-      setError(t('summary.planEditFailed', { agent, message: reason instanceof Error ? reason.message : String(reason) }))
+      setError({ text: t('summary.planEditFailed', { agent }), cause: causeText(reason) })
     }).finally(() => { setBusy(false) })
   }
 
@@ -326,7 +520,12 @@ export function PlanPage({ plan, agent, editable, send, t }: PlanPageProps): Rea
           {t(pending.kind === 'added' ? 'summary.planAdded' : 'summary.planRemoved', { agent, step: pending.step })}
         </div>
       )}
-      {error !== null && <ErrorBar>{error}</ErrorBar>}
+      {error !== null && (
+        <>
+          <ErrorBar onDismiss={() => { setError(null) }}>{error.text}</ErrorBar>
+          <Cause cause={error.cause} label={t('summary.errorDetails')} />
+        </>
+      )}
       {editable && (
         <label className={css.planAdd}>
           <Plus size={14} aria-hidden="true" />
@@ -404,8 +603,13 @@ function Job({ sessionId, job, observed, expanded, toggle, now, editable, observ
         <div className={css.jobBody}>
           {log?.error === undefined
             ? <pre className={css.log}>{log === undefined || log.text === '' ? t('summary.noOutput') : log.text}</pre>
-            : <p className={css.error} role="alert">{t('summary.outputFailed', { message: log.error })}</p>}
-          {refused && <ErrorBar>{t('summary.stopFailed')}</ErrorBar>}
+            : (
+              <>
+                <p className={css.error} role="alert">{t('summary.outputFailed')}</p>
+                <Cause cause={causeText(log.error)} label={t('summary.errorDetails')} />
+              </>
+            )}
+          {refused && <ErrorBar onDismiss={() => { setRefused(false) }}>{t('summary.stopFailed')}</ErrorBar>}
           {job.status === 'running' && editable && <Button size="xs" variant="secondary" onClick={stop}>{t('summary.stopTask')}</Button>}
         </div>
       )}
@@ -459,17 +663,22 @@ export function OutputPage({ output, editable, followUp, t }: {
   if (output === undefined) {
     return <EmptyState compact centered illustration="code" title={t('summary.noCommands')} body={t('summary.noCommandsBody')} />
   }
+  const title = plainCommandLabel(output, t)
+  const rawCommand = output.command.trim()
   return (
     <div className={css.output}>
       <div className={css.outputHead}>
         <kit.Badge v={output.failed ? 'danger' : 'success'}>{t(output.failed ? 'summary.job.failed' : 'summary.job.completed')}</kit.Badge>
-        <code className={css.truncate} title={output.command}>{output.command}</code>
+        <span className={css.outputTitle}>{title}</span>
         {output.durationMs !== undefined && <span className={css.jobTime}>{t('summary.duration', { seconds: (output.durationMs / 1000).toFixed(1) })}</span>}
       </div>
+      {rawCommand !== '' && rawCommand !== title && (
+        <pre className={css.outputCommand}>{output.command}</pre>
+      )}
       <pre className={css.log}>{output.text === '' ? t('summary.noOutput') : output.text}</pre>
       {editable && (
         <Button size="sm" variant="secondary" onClick={() => {
-          followUp(t(output.failed ? 'summary.followUpFailed' : 'summary.followUpDone', { command: output.command }))
+          followUp(t(output.failed ? 'summary.followUpFailed' : 'summary.followUpDone', { command: rawCommand || title }))
         }}>{t('summary.followUp')}</Button>
       )}
     </div>
@@ -505,7 +714,12 @@ function Difference({ sessionId, file, fetcher, t }: {
     return () => { controller.abort() }
   }, [sessionId, file, path, staged, fetcher])
   if (diff === 'loading') return <Loading label={t('review.loadingDiff')} />
-  if ('error' in diff) return <p className={css.note} role="alert">{t('review.error.diff')} {diff.error}</p>
+  if ('error' in diff) return (
+    <>
+      <p className={css.note} role="alert">{t('review.error.diff')}</p>
+      <Cause cause={causeText(diff.error)} label={t('summary.errorDetails')} />
+    </>
+  )
   if (diff.binary) return <p className={css.note}>{t('summary.binaryFile')}</p>
   if (diff.hunks.length === 0) return <p className={css.note}>{t('review.emptyDiff')}</p>
   return <Hunks hunks={diff.hunks} />
@@ -561,7 +775,12 @@ function TurnDifference({ turn, index, t }: { readonly turn: RecordedTurn; reado
     return () => { current = false }
   }, [turn, index])
   if (diff === 'loading') return <Loading label={t('review.loadingDiff')} />
-  if ('error' in diff) return <p className={css.note} role="alert">{t('review.error.diff')} {diff.error}</p>
+  if ('error' in diff) return (
+    <>
+      <p className={css.note} role="alert">{t('review.error.diff')}</p>
+      <Cause cause={causeText(diff.error)} label={t('summary.errorDetails')} />
+    </>
+  )
   if (diff.record === null) return <p className={css.note}>{t('summary.turnGone')}</p>
   if (diff.record.kind !== 'text') {
     return <p className={css.note}>{t(diff.record.kind === 'binary' ? 'summary.binaryFile' : 'summary.oversizedFile')}</p>
@@ -610,18 +829,30 @@ function FileRows<F extends { readonly path: string; readonly added: number; rea
  */
 export function TurnChangesPage({ turn, t }: { readonly turn: RecordedTurn; readonly t: T }): ReactNode {
   const [files, setFiles] = useState<Awaited<ReturnType<RecordedTurn['files']>> | 'loading'>('loading')
-  const [error, setError] = useState<string | null>(null)
+  const [failure, setFailure] = useState<string>()
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let current = true
-    setError(null)
+    setFailure(undefined)
+    setFiles('loading')
     turn.files().then((read) => {
       if (current) setFiles(read)
     }, (reason: unknown) => {
-      if (current) setError(reason instanceof Error ? reason.message : String(reason))
+      if (current) setFailure(causeText(reason))
     })
     return () => { current = false }
-  }, [turn])
-  if (error !== null) return <ErrorState compact centered title={t('summary.turnError')} desc={error} retryLabel={t('review.retry')} />
+  }, [turn, attempt])
+  if (failure !== undefined) {
+    return (
+      <>
+        <ErrorState
+          compact centered title={t('summary.turnError')} desc={t('summary.turnErrorBody')}
+          retryLabel={t('review.retry')} onRetry={() => { setAttempt(count => count + 1) }}
+        />
+        <Cause cause={failure} label={t('summary.errorDetails')} />
+      </>
+    )
+  }
   if (files === 'loading') return <Loading label={t('review.loading')} />
   if (files === null) return <EmptyState compact centered illustration="history" title={t('summary.turnGone')} body={t('summary.turnGoneBody')} />
   return <FileRows files={files} keyOf={file => file.path} t={t}
@@ -651,10 +882,13 @@ export function ChangesPage({ sessionId, changes, fetcher, action, retry, t }: {
   }
   if (changes.state === 'failed') {
     return (
-      <ErrorState
-        compact centered title={t('review.error.title')} desc={changes.message} retryLabel={t('review.retry')}
-        {...(retry === undefined ? {} : { onRetry: retry })}
-      />
+      <>
+        <ErrorState
+          compact centered title={t('review.error.title')} desc={t('review.error.load')} retryLabel={t('review.retry')}
+          {...(retry === undefined ? {} : { onRetry: retry })}
+        />
+        <Cause cause={causeText(changes.message)} label={t('summary.errorDetails')} />
+      </>
     )
   }
   if (files.length === 0) return <EmptyState compact centered illustration="inbox-zero" title={t('review.clean')} body={t('review.cleanBody')} />

@@ -3,15 +3,16 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ListFilter, Play, Plus, Sparkles, Zap } from 'lucide-react'
-import { ErrorBar, Button, Figure, IconTile, isComposingKey, kit, formatUiPrimitiveText } from '@moonweaveai/orsus-client-ui-primitives'
+import {
+  ErrorBar, Button, Figure, IconTile, isComposingKey, kit, formatUiPrimitiveText, SegmentedControl, SettingRow,
+} from '@moonweaveai/orsus-client-ui-primitives'
 import type { AutomationDraft, AutomationItem, CustomizeModel, Outcome } from '../controller.ts'
 import { DetailBackRow } from '../DetailBackRow.tsx'
 import type { CustomizeKey, CustomizeT } from '../locales.ts'
 import { localText, type AppsModel } from './apps.ts'
 import type { Draft } from './Create.tsx'
-import { ApprovalDialog, ApprovalList, OnlyIf, Row, Step, When } from './fields.tsx'
+import { ApprovalDialog, ApprovalList, OnlyIf, Step, When } from './fields.tsx'
 import { RunHistory } from './History.tsx'
-import { ALONE_CAP, HoldsNotice, aloneDraft } from './HoldsNotice.tsx'
 import {
   ACTION_CHOICES, NEW_STEP_TOKENS, WEEKDAY_WORDS, actionWords, blankAction, conditionWords, draftOf, factsOf, fieldValues, mergeForm,
   operationOf, outsideActions, problemsOf, replyGroupOf, triggerWords, withoutUnknown, type ActionForm, type Names, type RuleForm,
@@ -143,11 +144,7 @@ export function RulePage({
 
   const oneToken = form.actions.findIndex(action => action.kind === 'ask-resident' && action.raw?.['budgetCap'] === 1)
   const step = form.actions.find(action => action.kind === 'ask-resident')
-  const stepCap = step === undefined ? undefined : Number(step.raw?.['autonomyCap'] ?? 2)
-  // The Host knows the agent's own permissions; a rule that is not stored yet shows only its own limit.
-  const holds = item?.holds === 'agent'
-    ? 'agent'
-    : stepCap !== undefined && stepCap <= 2 && replyGroupOf(form.trigger) === undefined ? 'rule' : undefined
+  const permission = step?.raw?.['permission'] === 'ask' ? 'ask' : step?.raw?.['permission'] === 'full' ? 'full' : 'auto'
   const own = draft?.mode === 'own'
   const notYours = item?.authorizer !== undefined && model.selfId !== undefined && item.authorizer !== model.selfId
   const locked = model.viewer === true
@@ -225,20 +222,6 @@ export function RulePage({
     return onSave({ ...next, approveExternal: approve && next.approveExternal === true, ...(on === undefined ? {} : { on }) })
   }
   const fail = (outcome: Outcome): void => { if (!outcome.ok) setFailure(t(outcome.key)) }
-  const allowAlone = (): void => {
-    const next = {
-      ...form,
-      actions: form.actions.map(action => action.kind === 'ask-resident'
-        ? { ...action, raw: { ...action.raw, autonomyCap: ALONE_CAP } }
-        : action),
-    }
-    setForm(next)
-    // A rule that is not stored yet keeps the change in the form until it is turned on.
-    if (item === undefined) return
-    setFailure(null)
-    // Only the stored rule is saved: unsaved edits and approval of outside actions keep their own confirmation.
-    void onSave(aloneDraft(item)).then(fail)
-  }
   const approved = (then: () => void): void => {
     if (outside.length > 0) setApproving({ then })
     else then()
@@ -487,10 +470,6 @@ export function RulePage({
               )}
             </div>
           )}
-          {holds !== undefined && step !== undefined && (
-            <HoldsNotice t={t} holds={holds} agent={model.agents.find(agent => agent.id === step.agent)?.name ?? agentName}
-              onAllow={disabled ? undefined : allowAlone} />
-          )}
           {draft?.mode === 'template' && replyGroup === undefined && (
             <div className={css.filledNote} role="status">
               <Sparkles size={14} aria-hidden="true" />
@@ -621,39 +600,73 @@ export function RulePage({
               {t('au.missing', { what: problems.map(problem => t(problem.key, problem.params)).join(t('au.w.list')) })}
             </p>
           )}
+          {step !== undefined && replyGroup === undefined && (
+            <SettingRow
+              label={t('au.permission')}
+              desc={t(`au.permission.${permission}.help`)}
+              control={(
+                <SegmentedControl<'ask' | 'auto' | 'full'>
+                  id="au-permission"
+                  label={t('au.permission')}
+                  value={permission}
+                  disabled={disabled}
+                  options={(['ask', 'auto', 'full'] as const).map(value => ({ value, label: t(`au.permission.${value}`) }))}
+                  onChange={(value) => {
+                    setForm(current => ({
+                      ...current,
+                      actions: current.actions.map(action => action.kind === 'ask-resident'
+                        ? { ...action, raw: { ...action.raw, permission: value } }
+                        : action),
+                    }))
+                  }}
+                />
+              )}
+            />
+          )}
           <Disclosure summary={t('au.more')}>
             {model.projects.length > 0 && (
-              <Row label={t('project')}>
-                <SelectMenu
-                  ariaLabel={t('project')}
-                  disabled={disabled}
-                  value={form.project}
-                  options={[{ id: '', label: '—' }, ...model.projects.map(project => ({ id: project.id, label: project.name }))]}
-                  onChange={(project) => { setForm(current => ({ ...current, project })) }}
-                />
-              </Row>
-            )}
-            <Row label={t('ifStillRunning')}>
-              <div className={css.chips} role="group" aria-label={t('ifStillRunning')}>
-                {(['skip', 'queue', 'allow'] as const).map(mode => (
-                  <Chip
-                    key={mode}
-                    on={form.overlap === mode}
-                    onClick={() => { if (!disabled) setForm(current => ({ ...current, overlap: mode })) }}
-                  >
-                    {t(mode === 'skip' ? 'skipThisRun' : mode === 'queue' ? 'queueIt' : 'runAlongside')}
-                  </Chip>
-                ))}
-              </div>
-            </Row>
-            <Row label={t('onFailure')}>
-              <Switch
-                label={t('notifyMeInbox')}
-                checked={form.notify}
-                disabled={disabled}
-                onChange={(notify) => { setForm(current => ({ ...current, notify })) }}
+              <SettingRow
+                label={t('project')}
+                control={(
+                  <SelectMenu
+                    ariaLabel={t('project')}
+                    disabled={disabled}
+                    value={form.project}
+                    options={[{ id: '', label: '—' }, ...model.projects.map(project => ({ id: project.id, label: project.name }))]}
+                    onChange={(project) => { setForm(current => ({ ...current, project })) }}
+                  />
+                )}
               />
-            </Row>
+            )}
+            <SettingRow
+              label={t('ifStillRunning')}
+              desc={t('au.overlapHelp')}
+              control={(
+                <div className={css.chips} role="group" aria-label={t('ifStillRunning')}>
+                  {(['skip', 'queue', 'allow'] as const).map(mode => (
+                    <Chip
+                      key={mode}
+                      on={form.overlap === mode}
+                      onClick={() => { if (!disabled) setForm(current => ({ ...current, overlap: mode })) }}
+                    >
+                      {t(mode === 'skip' ? 'skipThisRun' : mode === 'queue' ? 'queueIt' : 'runAlongside')}
+                    </Chip>
+                  ))}
+                </div>
+              )}
+            />
+            <SettingRow
+              label={t('au.notifyFailure')}
+              desc={t('au.notifyFailureHelp')}
+              control={(
+                <Switch
+                  label={t('au.notifyFailure')}
+                  checked={form.notify}
+                  disabled={disabled}
+                  onChange={(notify) => { setForm(current => ({ ...current, notify })) }}
+                />
+              )}
+            />
           </Disclosure>
           {item !== undefined && (
             <section className={css.runsBlock} aria-label={t('au.runs')}>

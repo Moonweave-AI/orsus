@@ -67,14 +67,14 @@
 .agentChipName { font-weight: 500; white-space: nowrap; }
 .agentChipRole { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dsw-text-3); font-weight: 400; }
 .agentChipChev { flex: none; color: var(--dsw-text-3); }
-.agentPop { position: fixed; z-index: 60; min-width: 248px; max-width: 320px; max-height: 300px; overflow-y: auto; padding: 4px; border-radius: var(--dsw-radius-12); background: var(--dsw-bg-elevated); box-shadow: var(--dsw-elevation-panel); }
+.agentPop { position: fixed; box-sizing: border-box; z-index: 60; min-width: min(248px, calc(100vw - 16px)); max-width: min(320px, calc(100vw - 16px)); max-height: 300px; overflow-y: auto; padding: 4px; border-radius: var(--dsw-radius-12); background: var(--dsw-bg-elevated); box-shadow: var(--dsw-elevation-panel); }
 .agentOption { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 5px 8px; border: 0; border-radius: var(--dsw-radius-8); background: transparent; color: var(--dsw-text-1); font: inherit; text-align: left; cursor: pointer; }
 .agentOption:hover, .agentOption[data-selected='true'] { background: var(--dsw-state-hover); }
 .agentOptionText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .agentOptionName { font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); font-weight: var(--dsw-font-weight-medium); color: var(--dsw-text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agentOptionMeta { font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); color: var(--dsw-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agentOptionCheck { flex: none; color: var(--dsw-text-1); }
-.headerAgentStatic { flex: none; margin-inline-start: 2px; font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); color: var(--dsw-text-3); white-space: nowrap; }
+.headerAgentStatic { flex: none; display: inline-flex; align-items: center; gap: 4px; margin-inline-start: 2px; font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); color: var(--dsw-text-3); white-space: nowrap; }
 
 /* Agent menu create action */
 .agentCreateAction { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 4px 8px; border: 0; border-radius: var(--dsw-radius-8); background: transparent; color: var(--dsw-text-2); font: inherit; font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); font-weight: var(--dsw-font-weight-medium); text-align: left; cursor: pointer; transition: background var(--dsw-dur-color); }

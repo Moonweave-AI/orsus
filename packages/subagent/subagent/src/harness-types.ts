@@ -19,6 +19,9 @@ export const HARNESS_FAMILIES: readonly HarnessFamily[] = [
 /** Health state reported by live harness probing. */
 export type HarnessHealthState = 'ready' | 'unauthenticated' | 'missing' | 'degraded'
 
+/** Pre-task readiness state surfaced before starting a worker on a CLI agent. */
+export type HarnessReadinessState = 'ready' | 'not-installed' | 'wsl-only' | 'needs-sign-in' | 'needs-update' | 'degraded'
+
 /** Underlying transport protocol used to execute a harness. */
 export type HarnessProtocol = 'native' | 'claude-sdk' | 'codex-app-server' | 'acp' | 'stream-json' | 'cli'
 
@@ -99,6 +102,12 @@ export interface HarnessDescriptor {
   readonly capabilities: HarnessCapabilities
   /** Latest probed health state. */
   readonly health: HarnessHealthState
+  /** What the person has to do before a task, if anything; `wsl-only` is a copy inside WSL, which is not started. */
+  readonly readiness?: HarnessReadinessState | undefined
+  /** Whether the installed CLI lacks the mode Orsus connects through. */
+  readonly needsUpdate?: boolean | undefined
+  /** Terminal command the vendor documents to update the CLI. */
+  readonly updateCommand?: string | undefined
   /** Whether the binary or native runtime is installed and executable. */
   readonly installed: boolean
   /** Resolved executable path on disk when discovered via `PATH`. */

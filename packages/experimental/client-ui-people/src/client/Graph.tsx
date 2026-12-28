@@ -6,8 +6,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { ChevronDown, Maximize2, Minus } from 'lucide-react'
 import {
-  Button, conceptIcons, EmptyState, IconNetworkOutlineRegular, IconPlusOutlineRegular, IconUserOutlineRegular, kit,
+  Button, CliMark, conceptIcons, EmptyState, IconNetworkOutlineRegular, IconPlusOutlineRegular, IconUserOutlineRegular, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
+import { readAgentHarnessId } from './Dialogs.tsx'
 import {
   buildGraph, teamHighlight, GRAPH_CARD_MIN_WIDTH, GRAPH_CARD_WIDTH, GRAPH_COLUMN_GAP, GRAPH_FOLD_LIMIT, type GraphNode,
 } from './graph-layout.ts'
@@ -268,6 +269,7 @@ export function GraphView({
         </svg>
         {data.nodes.map((node) => {
           const person = node.personId === undefined ? undefined : people.find(item => item.id === node.personId)
+          const harnessId = person?.kind === 'agent' ? readAgentHarnessId(person) : 'orsus'
           const isSelected = selected !== undefined && node.open !== '' && node.open === selected
           const dimmed = (node.kind !== 'root' && dim(node)) || (lit !== null && !lit.has(node.id))
           const open = (): void => {
@@ -320,6 +322,7 @@ export function GraphView({
                   <span className={`${css.name} ${css.trunc}`}>{node.label}</span>
                   {node.subtitle !== undefined && <span className={`${css.caption} ${css.trunc}`}>{node.subtitle}</span>}
                 </span>
+                {harnessId !== 'orsus' && <CliMark id={harnessId} size={14} />}
               </span>
             </button>
           )

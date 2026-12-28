@@ -109,7 +109,7 @@ describe('Space card peek', () => {
 
   it('removes the card and its fields once the viewer changes', () => {
     const view = mount(screenOf({ error: 'Save failed' }, 'member'))
-    expect(screen.getByRole('alert').textContent).toContain('Save failed')
+    expect(screen.getByRole('alert').textContent).toContain(zh['space.actionError'])
     expect(screen.queryByRole('button', { name: zh.trash })).toBeNull()
     view.show(screenOf({ actorId: 'p2' }))
     expect(screen.queryByRole('textbox')).toBeNull()

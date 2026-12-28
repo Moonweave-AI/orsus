@@ -62,7 +62,7 @@ export function SpaceList({ spaces, currentId, actions, onOpen, onSettings, onCr
           : <EmptyState illustration="folder" title={t('space.noActive')} body={t('space.noActiveBody')} /> :
         <ul className={css.spaceList}>{matches.map((space) => {
           const label = <>
-            <SpaceIdentityTile icon={space.settings.icon} accent={space.settings.accent} />
+            <SpaceIdentityTile icon={space.settings.icon} />
             <span className={css.tileText}>
               <span className={css.spaceName}><strong>{space.title}</strong>
                 {space.id === currentId && <Tag tone="neutral">{t('space.current')}</Tag>}
@@ -73,7 +73,7 @@ export function SpaceList({ spaces, currentId, actions, onOpen, onSettings, onCr
               })}</span>
             </span>
           </>
-          return <li className={css.spaceListRow} key={space.id}>
+          return <li className={css.spaceListRow} data-current={(!space.archived && space.id === currentId) || undefined} key={space.id}>
             {space.archived ? <span className={css.archivedSpace}>{label}</span>
               : <button className={css.record} type="button" aria-current={space.id === currentId ? 'page' : undefined}
                 onClick={() => { onOpen(space.id) }}>{label}</button>}

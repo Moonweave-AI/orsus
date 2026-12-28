@@ -278,6 +278,7 @@ export function ProjectRowItem({ group, marksCurrent = false, onToggle, onCreate
     <div
       className={clsx(css.projectRow, menuOpen && css.menuOpen)}
       data-row-key={`workspace:${group.key}`}
+      data-has-menu={actions !== undefined || undefined}
       draggable={drag !== undefined}
       onDragStart={drag === undefined
         ? undefined
@@ -669,7 +670,7 @@ export function SessionNodeItem({
           status stays on the hover card only. */}
       <div className={css.rowMain} role="button" tabIndex={0} aria-current={selected ? 'page' : undefined}
         onClick={() => { onOpen(node.id) }} onKeyDown={activateOnKey(() => { onOpen(node.id) })}>
-        <span className={clsx(css.slot, css.placeSlot)}>
+        <span className={clsx(css.slot, css.placeSlot)} data-slot-active={(!row.archived && !showStatus) || undefined}>
           {!row.archived && node.computer !== undefined && !showStatus && <ComputerPlaceIcon place={node.computer} />}
           {!row.archived && (node.computer === undefined || showStatus) && <SessionStatusDots statuses={statuses} />}
           {!row.archived && !showStatus && node.computer === undefined

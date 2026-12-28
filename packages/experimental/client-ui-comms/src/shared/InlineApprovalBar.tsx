@@ -44,6 +44,10 @@ export interface InlineApprovalLabels {
   readonly details?: string | undefined
   /** Label for collapsing expanded approval details/arguments. */
   readonly hideDetails?: string | undefined
+  /** Localized name of a known risk level; absent or unknown, no badge is shown. */
+  readonly riskLevel?: ((level: string) => string | undefined) | undefined
+  /** Localized name of a known impact scope; absent or unknown, no tag is shown. */
+  readonly impactScope?: ((scope: string) => string | undefined) | undefined
 }
 
 /** Props of {@link InlineApprovalBar}. */
@@ -123,7 +127,14 @@ interface ApprovalRiskMetadata {
   readonly riskLevel?: string | undefined
   readonly riskReason?: string | undefined
   readonly impactScope?: string | undefined
-  readonly matchedRule?: string | undefined
+}
+
+function cleanRiskReasonText(raw: string | undefined): string | undefined {
+  if (raw === undefined) return undefined
+  const cleaned = cleanSummaryText(raw)
+    .replace(/^(?:[A-Z][A-Z0-9]*_)+[A-Z0-9]+\b[:\s-]*/u, '')
+    .trim()
+  return cleaned === '' ? undefined : cleaned
 }
 
 function readApprovalRiskMetadata(current: InboxEntity): ApprovalRiskMetadata {
@@ -136,9 +147,8 @@ function readApprovalRiskMetadata(current: InboxEntity): ApprovalRiskMetadata {
   }
   return {
     riskLevel: pick(entityMeta.riskLevel, toolMeta?.riskLevel),
-    riskReason: pick(entityMeta.riskReason, toolMeta?.riskReason),
+    riskReason: cleanRiskReasonText(pick(entityMeta.riskReason, toolMeta?.riskReason)),
     impactScope: pick(entityMeta.impactScope, toolMeta?.impactScope),
-    matchedRule: pick(entityMeta.matchedRule, toolMeta?.matchedRule),
   }
 }
 
@@ -172,6 +182,8 @@ export function InlineApprovalBar({
   const toolName = current.toolCall?.toolName ?? current.capability
   const pluginId = freshApproval ? undefined : (current.toolCall?.pluginId ?? current.plugin)
   const risk = readApprovalRiskMetadata(current)
+  const riskLevelText = risk.riskLevel === undefined ? undefined : labels.riskLevel?.(risk.riskLevel)
+  const impactScopeText = risk.impactScope === undefined ? undefined : labels.impactScope?.(risk.impactScope)
   const riskTone = riskToneOf(risk.riskLevel)
   const asked = current.request === undefined ? undefined : cards?.words(current.request)
   const consequence = (cards?.worded(current) ?? current).consequence?.trim()
@@ -239,16 +251,13 @@ export function InlineApprovalBar({
         <div className={css.copy}>
           <div className={css.titleRow}>
             <span className={css.title} title={headlineText}>{headlineText}</span>
-            {risk.riskLevel !== undefined && (
+            {riskLevelText !== undefined && (
               <span className={css.riskBadge} data-tone={riskTone} data-approval-risk-level={risk.riskLevel}>
-                {risk.riskLevel}
+                {riskLevelText}
               </span>
             )}
-            {risk.impactScope !== undefined && (
-              <span className={css.tag} data-approval-impact-scope="">{risk.impactScope}</span>
-            )}
-            {risk.matchedRule !== undefined && (
-              <span className={css.tag} data-approval-matched-rule="">{risk.matchedRule}</span>
+            {impactScopeText !== undefined && (
+              <span className={css.tag} data-approval-impact-scope="">{impactScopeText}</span>
             )}
             {toolName !== undefined && toolName !== '' && <span className={css.tag}>{toolDisplayName(toolName)}</span>}
             {pluginId !== undefined && pluginId !== '' && <span className={css.tag}>{pluginDisplayName(pluginId)}</span>}

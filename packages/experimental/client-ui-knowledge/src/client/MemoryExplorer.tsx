@@ -649,6 +649,13 @@ export function MemoryExplorer({
         showToast(msg)
         return
       }
+      if (res.value.failure !== undefined) {
+        const reason = t(`memory.models.failure.${res.value.failure}`)
+        setReflectError(reason)
+        showToast(t('memory.models.refreshError', { detail: reason }))
+        fetchEngineStatus()
+        return
+      }
       if (res.value.llmNotConfigured === true) {
         showToast(t('memory.models.llmRequiredNotice'))
         fetchEngineStatus()
@@ -1114,7 +1121,7 @@ export function MemoryExplorer({
     setAskResult(null)
     setAsking(true)
     try {
-      const res = await port.traceRecall({ query, layer: serverQuery.layer, limit: 20, tokenBudget: 1200 }, signal)
+      const res = await port.traceRecall({ query, layer: serverQuery.layer, limit: 20 }, signal)
       if (signal.aborted) return
       if (!res.ok) {
         showToast(t(failureKey(res.error)))
@@ -1247,6 +1254,7 @@ export function MemoryExplorer({
       retrying={engine.pending === 'repair'}
       error={engine.actionError?.action === 'repair' ? engine.actionError.message : undefined}
       onRetry={() => { void engine.onRepairEngine('retry_rejected_pieces').then(() => { void fetchSnapshot() }) }}
+      onChangeLimit={() => { setSettingsOpen(true) }}
     />
   )
 

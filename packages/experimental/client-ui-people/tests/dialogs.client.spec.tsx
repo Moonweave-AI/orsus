@@ -102,7 +102,7 @@ describe('NewAgentDialog', () => {
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Echo' } })
     fireEvent.click(screen.getByRole('button', { name: hinted('Create') }))
     await waitFor(() => { expect(onDone).toHaveBeenCalledTimes(1) })
-    expect(screen.getByRole('alert').textContent).toBe('Plugin not grantable on this Host')
+    expect(screen.getByRole('alert').textContent).toContain('Plugin not grantable on this Host')
     expect(onClose).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: hinted('Create') }))

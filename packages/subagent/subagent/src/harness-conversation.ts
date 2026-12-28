@@ -212,10 +212,19 @@ export function connectHarnessConversations(ctx: Context): void {
           }
           const harness = await scope.harnessRegistry.probeHarness(target.id, signal)
           const task = taskLabel(rest) || harness.displayName
-          if (!harness.installed || !harness.enabled || harness.health === 'unauthenticated' || rest === '') {
+          if (!harness.installed || !harness.enabled || harness.health === 'unauthenticated' || harness.needsUpdate === true || rest === '') {
             const why = rest === ''
               ? 'the message has no task for it'
-              : !harness.enabled ? 'it is switched off in Settings' : !harness.installed ? 'it is not installed' : 'it is not signed in'
+              : !harness.enabled
+                ? 'it is switched off in Settings'
+                : !harness.installed
+                  ? harness.readiness === 'wsl-only'
+                    ? 'it is installed only inside WSL, where Orsus cannot start it'
+                    : 'it is not installed'
+                  : harness.needsUpdate === true
+                    ? `its installed version (${harness.version ?? 'unknown'}) is too old for Orsus`
+                      + (harness.updateCommand === undefined ? '' : `; update with "${harness.updateCommand}"`)
+                    : 'it is not signed in'
             added.push(notice(`The person asked for ${harness.displayName}, but no worker was started: ${why}. Tell them.`,
               { runId: '', agent: harness, task, state: 'unavailable' }))
             continue

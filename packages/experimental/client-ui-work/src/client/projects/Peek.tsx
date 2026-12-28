@@ -35,6 +35,8 @@ export interface PeekProps {
   openDoc?: ((ref: string) => void) | undefined
   /** True when rendered inside the shell SidePeekHost, omitting the duplicate PeekFrame header bar. */
   embedded?: boolean | undefined
+  /** Shown in place of the relations while `all` does not hold every task yet. */
+  allPending?: ReactNode
 }
 
 /**
@@ -44,6 +46,7 @@ export interface PeekProps {
  */
 export function Peek({
   task: x, all, onPatch, onClose, onNav, onOpen, menu, onManageLabels, onMilestones, openDoc, embedded = false,
+  allPending,
 }: PeekProps) {
   const t = useT(); const work = useWork(); const fmt = useFmtDate()
   const dueText = useDueText(); const name = useName(); const personOf = usePersonOf()
@@ -181,7 +184,7 @@ export function Peek({
             <kit.PropertyRow label={t('assignee')}>
               <kit.PersonPicker
                 presence
-                people={work.people.map(person => personFace(person.id, person, name))}
+                people={work.people.map(person => personFace(person.id, person, name, work.locale))}
                 value={x.assignee}
                 onChange={(nextId) => { handlePatch({ assignee: nextId }) }}
                 allowUnassigned
@@ -302,7 +305,7 @@ export function Peek({
           />
         )}
         <Subtasks task={x} onPatch={handlePatch} />
-        <RelationsEditor task={x} all={all} onPatch={handlePatch} onOpen={onOpen} />
+        {allPending ?? <RelationsEditor task={x} all={all} onPatch={handlePatch} onOpen={onOpen} />}
         <TaskAttachments task={x} />
         <TaskComments task={x} />
       </div>

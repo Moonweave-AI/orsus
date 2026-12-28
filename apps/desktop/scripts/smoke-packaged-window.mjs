@@ -2,6 +2,9 @@
  * Start a packaged Desktop app in a fresh profile and check that the operating system shows one of its windows,
  * and that a second launch keeps it instead of leaving only a process behind.
  *
+ * On Windows it first runs the computer-use check of the packaged screen driver without a window, and fails when
+ * the native parts do not load. Steps that need a signed-in desktop are only reported.
+ *
  * Windows also starts it the way a hidden script does: there the first show command of a process is replaced by
  * the launcher's, so the window appears only when the app notices and repeats it.
  *
@@ -12,10 +15,11 @@
  */
 
 import { execFile, spawn } from 'node:child_process'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { pathToFileURL } from 'node:url'
 import { parseArgs, promisify } from 'node:util'
 import { resolvePackagedTargetLayout } from './cua-release-smoke.mjs'
 import { scrubWindowsSigningEnvironment } from './windows-sign.mjs'
@@ -116,6 +120,52 @@ async function checkStart(executable, hidden) {
   }
 }
 
+/** A load failure names files; the account name in their paths stays out of the log. */
+function withoutUser(text) {
+  return String(text ?? '').replace(/([\\/]Users[\\/])[^\\/'"]+/giu, '$1<user>').trim().slice(-2000)
+}
+
+/**
+ * Load the packaged screen driver the way the Desktop Host does (bundled Node, unpacked files), run its check and
+ * print the steps as JSON.
+ */
+async function checkScreenControl(resourcesPath) {
+  const root = await mkdtemp(join(tmpdir(), 'orsus-screen-smoke-'))
+  const node = join(resourcesPath, 'runtime', 'primary-runtime', 'dependencies', 'node', 'bin', 'node.exe')
+  const driver = pathToFileURL(join(resourcesPath, 'app.asar.unpacked', 'orsus', 'node_modules', '@moonweaveai',
+    'orsus-experimental-computer-use-host-screen', 'lib', 'index.js')).href
+  const script = join(root, 'screen-check.mjs')
+  await writeFile(script, `
+    const screen = await import(${JSON.stringify(driver)})
+    const config = screen.resolveConfig()
+    const backend = screen.createWindowsHostScreenDriver(config)
+    try {
+      console.log(JSON.stringify(await screen.selfTestHostScreen(backend, config)))
+    } finally {
+      await backend.dispose()
+    }
+  `)
+  try {
+    const env = scrubWindowsSigningEnvironment(process.env)
+    delete env.ELECTRON_RUN_AS_NODE
+    // The release log is public: it gets step names and codes, never window titles or user names.
+    const { stdout } = await run(node, ['--expose-internals', script], { env, timeout: 120_000, windowsHide: true })
+      .catch((error) => {
+        throw new Error(`window smoke: the screen check did not run (${String(error.code ?? error.signal)}): ${withoutUser(error.stderr)}`)
+      })
+    const steps = JSON.parse(stdout.trim().split('\n').at(-1))
+    for (const step of steps) {
+      console.log(`window smoke: screen control ${step.id}: ${step.ok ? 'ok' : step.code}`)
+    }
+    const load = steps.find(step => step.id === 'load')
+    if (load === undefined || (!load.ok && load.code === 'HELPER_UNAVAILABLE')) {
+      throw new Error(`window smoke: the packaged screen driver or koffi did not load: ${withoutUser(load?.detail) || 'no result'}`)
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+}
+
 const { values } = parseArgs({
   args: process.argv.slice(2).filter(arg => arg !== '--'),
   options: { 'target-dir': { type: 'string' }, 'app-path': { type: 'string' } },
@@ -128,5 +178,6 @@ if (layout.platform !== process.platform || process.platform === 'linux') {
 const executable = process.platform === 'win32'
   ? join(layout.appPath, 'Orsus.exe')
   : join(layout.appPath, 'Contents', 'MacOS', 'Orsus')
+if (process.platform === 'win32') await checkScreenControl(layout.resourcesPath)
 await checkStart(executable, false)
 if (process.platform === 'win32') await checkStart(executable, true)

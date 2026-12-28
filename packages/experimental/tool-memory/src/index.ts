@@ -33,6 +33,12 @@ export type {
   MemoryMcpToolName,
 } from './mcp-bridge.ts'
 
+const MEMORY_HABITS = 'You have long-term memory. Before answering, call memory_recall when the person refers to '
+  + 'something earlier ("last time", "as before", "上次", "之前"), to their preferences, to a person, a project or '
+  + 'a decision, or asks what you know, and the recalled memory in front of you does not already answer it. '
+  + 'Call memory_remember when the person states something that will still matter later: a preference, a decision, '
+  + 'a fact about a person or project, or a correction. Do not ask permission for either.'
+
 /** Cordis plugin name. */
 export const name = 'tool-memory'
 
@@ -49,8 +55,11 @@ export interface Config {
   maxTextChars: number
   /** Most entities one remembered fact may name. */
   maxEntities: number
-  /** Estimated tokens a recall bundle may use when the call omits `tokenBudget`. */
-  defaultTokenBudget: number
+  /**
+   * Estimated tokens a recall bundle may use when the call omits `tokenBudget`. Absent, the memory provider's
+   * setting decides, and 1500 applies to a provider without one.
+   */
+  defaultTokenBudget?: number
   /** Most estimated tokens one recall may request. */
   maxTokenBudget: number
   /** Tool names whose results may support an `internal` fact when cited; any other cited result makes it `untrusted`. */
@@ -78,7 +87,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   maxRecallLimit: z.number().step(1).min(1).default(25),
   maxTextChars: z.number().step(1).min(1).default(1000),
   maxEntities: z.number().step(1).min(1).default(16),
-  defaultTokenBudget: z.number().step(1).min(1).default(1500),
+  defaultTokenBudget: z.number().step(1).min(1),
   maxTokenBudget: z.number().step(1).min(1).default(8000),
   trustedResultTools: z.array(String).default([]),
   retainConversationTurns: z.boolean().default(true),
@@ -112,7 +121,7 @@ export function apply(ctx: Context, config: Config): void {
     retainTurn,
     recall: config.recallIntoPrompt,
     recallLimit: config.defaultRecallLimit,
-    recallTokenBudget: config.defaultTokenBudget,
+    recallTokenBudget: contextWindow => config.defaultTokenBudget ?? memory.recallTokenBudget?.(contextWindow),
     recallBudgetMs: config.memoryRecallBudgetMs,
   }, {
     memory: () => ctx.memory,
@@ -133,6 +142,15 @@ export function apply(ctx: Context, config: Config): void {
     get memoryEngine() { return ctx.get('memoryEngine') },
     get residentMemory() { return ctx.get('residentMemory') },
   }
+  // The model decides when to recall and save, so it is told when memory is the thing to use.
+  ctx.inject(['systemPrompt'], (scope) => {
+    scope.effect(() => scope.systemPrompt.section({
+      name: 'memory:habits',
+      order: scope.systemPrompt.getSectionOrder('DEPLOYMENT_PERSONA_SUFFIX'),
+      interpolate: false,
+      text: MEMORY_HABITS,
+    }))
+  })
   const [recall, ...writes] = createMemoryTools({
     services,
     limits: config,

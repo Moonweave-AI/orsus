@@ -51,7 +51,7 @@ export function AccountData(props: {
       <Button size="sm" variant="outline" disabled={!props.ready || busy} onClick={() => { void run('export') }}>{t('dataExport')}</Button>
       <Button size="sm" variant="outline" disabled={!props.ready || !props.paused || !props.writable || busy} onClick={() => { setAcknowledged(false); setConfirm(true) }}>{t('dataDelete')}</Button>
     </div>
-    <label>{t('dataImport')}<input type="file" accept=".jsonl,application/x-ndjson" aria-label={t('dataImport')} disabled={!props.ready || !props.paused || !props.writable || busy} onChange={(event) => {
+    <label style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'var(--dsw-space-2)', minWidth: 0 }}>{t('dataImport')}<input type="file" style={{ maxWidth: '100%', minWidth: 0 }} accept=".jsonl,application/x-ndjson" aria-label={t('dataImport')} disabled={!props.ready || !props.paused || !props.writable || busy} onChange={(event) => {
       const file = event.currentTarget.files?.[0]
       if (file !== undefined) void importFile(file)
       event.currentTarget.value = ''

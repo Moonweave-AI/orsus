@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { installProxyFromEnvironment } from '@moonweaveai/orsus-http-proxy'
+import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { noAuth, tokenAuth } from '../src/define.ts'
 import { assertServerHost, createAppHttp, isUrlProxied, nextLink, normalizeServer, requestUrl, type AppHttpOptions } from '../src/http.ts'
@@ -36,6 +37,44 @@ describe('app requests', () => {
       await expect(client.send({ path: 'search/issues' })).rejects.toMatchObject({ problem, status: 403 })
       expect(seen).toHaveLength(1)
     }
+  })
+
+  it('repeats a read whose connection broke, and a change never', async () => {
+    const broken = (code: string) => (): Response => {
+      throw new TypeError('fetch failed', { cause: Object.assign(new Error('other side closed'), { code }) })
+    }
+    const ok = (): Response => new Response('[]')
+    for (const request of [{ path: 'a' }, { path: 'graphql', method: 'POST', reads: true, json: {} }] as const) {
+      const { seen, client } = http([broken('UND_ERR_SOCKET'), ok])
+      expect((await client.send(request)).status).toBe(200)
+      expect(seen).toHaveLength(2)
+    }
+    const change = http([broken('UND_ERR_SOCKET'), ok])
+    await expect(change.client.send({ path: 'a', method: 'POST', json: {} })).rejects.toMatchObject({ problem: 'unreachable', uncertain: true })
+    expect(change.seen).toHaveLength(1)
+    // Trying again at once does not start a proxy app or find a host name.
+    const refused = http([broken('ENOTFOUND'), ok])
+    await expect(refused.client.send({ path: 'a' })).rejects.toMatchObject({ problem: 'unreachable' })
+    expect(refused.seen).toHaveLength(1)
+  })
+
+  it('leaves the host name to a proxy followed from the system', async () => {
+    const url = new URL('https://api.github.com/repos')
+    vi.stubEnv('HTTPS_PROXY', undefined)
+    vi.stubEnv('https_proxy', undefined)
+    vi.stubEnv('ALL_PROXY', undefined)
+    vi.stubEnv('all_proxy', undefined)
+    const dispose = await installProxyFromEnvironment({ systemProxy: true, get: () => undefined }, () => {}, {
+      platform: 'win32', query: async () => '    ProxyEnable    REG_DWORD    0x1\r\n    ProxyServer    REG_SZ    127.0.0.1:7890\r\n',
+    })
+    try {
+      expect(isUrlProxied(url)).toBe(true)
+      expect(isUrlProxied(new URL('http://127.0.0.1:3000/'))).toBe(false)
+    } finally {
+      await dispose()
+      vi.unstubAllEnvs()
+    }
+    expect(isUrlProxied(url, {})).toBe(false)
   })
 
   it('stays below the address of the server', () => {

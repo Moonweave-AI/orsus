@@ -16,6 +16,20 @@ import type {
 export * from './workspace-types.ts'
 
 const DAY_MS = 86_400_000
+const HARNESS_PROMPT_RE = /^\[orsus:harness=([a-z0-9][a-z0-9_-]{0,47})\]/iu
+
+function readPersonHarnessId(rec: Readonly<Record<string, unknown>>): string | undefined {
+  const direct = typeof rec['harnessId'] === 'string' ? rec['harnessId'].trim().toLowerCase() : ''
+  if (direct !== '' && direct !== 'orsus') return direct
+  const prompt = typeof rec['prompt'] === 'string' ? rec['prompt'] : ''
+  const matched = HARNESS_PROMPT_RE.exec(prompt)?.[1]?.toLowerCase() ?? ''
+  return matched !== '' && matched !== 'orsus' ? matched : undefined
+}
+
+function primitiveLocaleHint(locale: string | undefined, fallback: string): string {
+  if (locale === undefined) return fallback
+  return locale.toLowerCase().startsWith('zh') ? '中文' : 'en'
+}
 const VALID_HUES: ReadonlySet<string> = new Set(CATEGORY_HUES)
 const asString = (v: unknown): string | undefined => typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined
 const asNumber = (v: unknown): number | undefined => typeof v === 'number' && Number.isFinite(v) ? v : undefined
@@ -77,6 +91,8 @@ export function deriveHomeLiveSnapshot(
   live: readonly kit.LiveSession[] = [],
 ): HomeLiveSnapshot {
   const now = home?.now && home.now > 0 ? home.now : Date.now()
+  const localeHint = primitiveLocaleHint(locale, t('panel'))
+  const goneAgentLabel = formatUiPrimitiveText('gone.agent', undefined, localeHint)
   const todayDay = localDayOf(now)
   const dayStart = new Date(now)
   dayStart.setHours(0, 0, 0, 0)
@@ -96,10 +112,12 @@ export function deriveHomeLiveSnapshot(
     const rec: Readonly<Record<string, unknown>> = { ...person }
     const role = asString(rec['title']) ?? asString(rec['about'])
     const avatar = asString(rec['avatar'])
+    const harnessId = readPersonHarnessId(rec)
     agentMap.set(person.id, {
       id: person.id, name: person.name,
       ...(role === undefined ? {} : { role }),
       ...(avatar === undefined ? {} : { avatar }),
+      ...(harnessId === undefined ? {} : { harnessId }),
     })
   }
   for (const choice of home?.choices.agents ?? []) {
@@ -107,7 +125,9 @@ export function deriveHomeLiveSnapshot(
     const role = prev?.role ?? choice.role
     agentMap.set(choice.id, {
       id: choice.id, name: prev?.name ?? choice.name,
-      ...(role === undefined ? {} : { role }), ...(prev?.avatar === undefined ? {} : { avatar: prev.avatar }),
+      ...(role === undefined ? {} : { role }),
+      ...(prev?.avatar === undefined ? {} : { avatar: prev.avatar }),
+      ...(prev?.harnessId === undefined ? {} : { harnessId: prev.harnessId }),
     })
   }
 
@@ -125,11 +145,12 @@ export function deriveHomeLiveSnapshot(
       const agentId = asString(rec['agentId'])
       if (agentId === undefined) continue
       const meta = agentMap.get(agentId)
-      const name = meta?.name ?? asString(rec['agentName']) ?? formatUiPrimitiveText('gone.agent')
+      const name = meta?.name ?? asString(rec['agentName']) ?? goneAgentLabel
       const tool = asString(rec['currentToolLabel'])
       const what = asString(rec['stepTitle']) ?? (tool === undefined ? meta?.role ?? name : toolDisplayName(tool))
       setWorking({
-        id: agentId, name, avatar: meta?.avatar, what, ...(groupName === undefined ? {} : { where: `#${groupName}` }),
+        id: agentId, name, avatar: meta?.avatar, ...(meta?.harnessId === undefined ? {} : { harnessId: meta.harnessId }),
+        what, ...(groupName === undefined ? {} : { where: `#${groupName}` }),
         startedAt: asNumber(rec['startedAt']),
         ...(groupId === undefined ? {} : { channelId: groupId }),
       })
@@ -143,7 +164,9 @@ export function deriveHomeLiveSnapshot(
     const where = (projId === undefined ? undefined : projectNames.get(projId)) ?? asString(run['sessionTitle']) ?? asString(run['task'])
     const what = (sessionId === undefined ? undefined : sessionsById.get(sessionId)?.stepHint) ?? title
     setWorking({
-      id: agentId, name: meta?.name ?? formatUiPrimitiveText('gone.agent'), avatar: meta?.avatar, what, ...(where === undefined ? {} : { where }),
+      id: agentId, name: meta?.name ?? goneAgentLabel, avatar: meta?.avatar,
+      ...(meta?.harnessId === undefined ? {} : { harnessId: meta.harnessId }),
+      what, ...(where === undefined ? {} : { where }),
       startedAt: asNumber(run['startedAt']),
       ...(sessionId === undefined ? {} : { sessionId }),
     })
@@ -155,7 +178,11 @@ export function deriveHomeLiveSnapshot(
     const sess = sessionId === undefined ? undefined : sessionsById.get(sessionId)
     if (meta === undefined || sess?.running !== true) continue
     const what = [sess.stepHint, sess.displayTitle, meta.role].find(text => text !== undefined && text !== '') ?? meta.name
-    setWorking({ id: meta.id, name: meta.name, avatar: meta.avatar, what, startedAt: sess.updatedAt, sessionId: sess.id })
+    setWorking({
+      id: meta.id, name: meta.name, avatar: meta.avatar,
+      ...(meta.harnessId === undefined ? {} : { harnessId: meta.harnessId }),
+      what, startedAt: sess.updatedAt, sessionId: sess.id,
+    })
   }
 
   // The shared agent state decides who is working; the records above only say on what.
@@ -166,7 +193,9 @@ export function deriveHomeLiveSnapshot(
     const doing = session?.task?.title
       ?? (session?.tool === undefined ? session?.text : toolDisplayName(session.tool))
     setWorking({
-      id, name: meta.name, avatar: meta.avatar, what: doing ?? meta.role ?? meta.name,
+      id, name: meta.name, avatar: meta.avatar,
+      ...(meta.harnessId === undefined ? {} : { harnessId: meta.harnessId }),
+      what: doing ?? meta.role ?? meta.name,
       ...(session === undefined ? {} : { startedAt: session.since, sessionId: session.sessionId }),
     })
   }
@@ -206,7 +235,7 @@ export function deriveHomeLiveSnapshot(
         const state = asString(block['state'])
         runs.push({
           id, title: title.replace(/^[A-Za-z]+\s+run:\s*/u, ''), agentId: whoId ?? 'agent',
-          agentName: agent?.name ?? person?.name ?? formatUiPrimitiveText('gone.agent'), agentAvatar: agent?.avatar,
+          agentName: agent?.name ?? person?.name ?? goneAgentLabel, agentAvatar: agent?.avatar,
           fromHour, toHour, state: runStateOf(state), sessionId: asString(block['session']),
         })
       } else {
@@ -224,7 +253,7 @@ export function deriveHomeLiveSnapshot(
       const toHour = Math.max(fromHour + 0.5, (row.endsAt - dayStartMs) / 3_600_000)
       if (row.who?.kind === 'agent') {
         runs.push({
-          id: row.id, title: row.title, agentId: row.who.id, agentName: row.who.name || formatUiPrimitiveText('gone.agent'),
+          id: row.id, title: row.title, agentId: row.who.id, agentName: row.who.name || goneAgentLabel,
           agentAvatar: agentMap.get(row.who.id)?.avatar,
           fromHour, toHour, state: row.done ? 'done' : row.running ? 'running' : 'planned',
         })
@@ -253,7 +282,7 @@ export function deriveHomeLiveSnapshot(
     const agent = agentMap.get(agentId)
     runs.push({
       id, title: title.replace(/^[A-Za-z]+\s+run:\s*/u, ''), agentId,
-      agentName: agent?.name ?? formatUiPrimitiveText('gone.agent'), agentAvatar: agent?.avatar,
+      agentName: agent?.name ?? goneAgentLabel, agentAvatar: agent?.avatar,
       fromHour, toHour, state: runStateOf(status), sessionId: asString(run['session']),
     })
   }

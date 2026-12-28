@@ -12,6 +12,7 @@ import { ErrorBar,
   type MarkdownLabels, isComposingKey,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { Badge, Button, EmptyState, IconButton, Skeleton } from './ui.ts'
+import type { ShownMessage } from './notice.ts'
 import type { ActOutcome, MessagesT } from './types.ts'
 import type { GroupEntity, MessageEntity, PersonEntity } from './entities.ts'
 import type { CliMentionRow } from '@moonweaveai/orsus-client-ui-conversation/client'
@@ -641,6 +642,7 @@ function renderMessageContent(
   onOpenReference?: (id: string) => void,
 ): ReactNode {
   const { node: attachmentsNode } = renderMessageAttachmentsAndRefs(t, message, onOpenReference)
+  const { cause } = message as ShownMessage
   const isAgentMessage = !dir.human(message.from)
   const explicitTraceSteps = message.traceSteps ?? []
   const legacyRunSteps = isAgentMessage && explicitTraceSteps.length === 0
@@ -667,6 +669,7 @@ function renderMessageContent(
       <div className={css.prose}>
         <IntelligentMarkdown text={message.text} labels={mdLabels} renderInlineText={renderMentions} />
       </div>
+      {cause !== undefined && <details className={css.cause}><summary>{t('turnNotice.cause')}</summary>{cause}</details>}
       {attachmentsNode}
     </>
   )
@@ -711,6 +714,7 @@ function Bubble(props: BubbleProps) {
     const actionsBesideBubble = showBubble && hasExcerpt
     return (
       <div className={`${css.msg} ${css.msgUser}`} data-mid={message.id}
+        data-has-session-disclosure={!editingThis && hasExcerpt ? '' : undefined}
         data-highlighted={highlighted ? 'true' : undefined} tabIndex={0}>
         {editingThis
           ? <EditBox t={t} dir={dir} initial={message.text} onSave={(text) => { onSaveEdit(message.id, text) }} onCancel={onCancelEdit} />

@@ -1,6 +1,6 @@
 /** Label picker: multi-select with typed filter and inline creation. Labels are workspace-wide. */
 
-import { useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Check, Plus, Search, Tags, TriangleAlert } from 'lucide-react'
 import { kit, Button, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
 import { LabelDot } from './parts.tsx'
@@ -21,16 +21,23 @@ export const LABEL_MAX = 40
  * @param props.readOnly - true when the viewer cannot create or toggle.
  * @returns the trigger and its popover.
  */
-export function LabelPicker({ value, onChange, trigger, onManage, readOnly }: {
+export function LabelPicker({ value, onChange, trigger, onManage, readOnly, onOpenChange }: {
   value: Id[]
   onChange: (v: Id[]) => void
   trigger: (p: { ref: RefObject<HTMLButtonElement>; onClick: () => void; open: boolean }) => ReactNode
   onManage?: (() => void) | undefined
   readOnly?: boolean
+  onOpenChange?: ((open: boolean) => void) | undefined
 }) {
   const t = useT(); const work = useWork(); const d = useDo()
   const ref = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
+  const told = useRef(false)
+  useEffect(() => {
+    if (told.current === open) return
+    told.current = open
+    onOpenChange?.(open)
+  }, [open, onOpenChange])
   const [q, setQ] = useState('')
   const [err, setErr] = useState('')
   const needle = q.trim().toLowerCase()

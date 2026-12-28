@@ -64,19 +64,24 @@
   height: 14px;
 }
 
-.trigger:hover,
-.trigger:focus-visible {
-  color: var(--dsw-text-1);
-}
-
-.switcherTrigger:hover,
+.trigger:focus-visible,
 .switcherTrigger:focus-visible {
   color: var(--dsw-text-1);
 }
 
-.ancestorSwitcherTrigger:hover,
 .ancestorSwitcherTrigger:focus-visible {
   color: var(--dsw-text-3);
+}
+
+@media (hover: hover) {
+  .trigger:hover,
+  .switcherTrigger:hover {
+    color: var(--dsw-text-1);
+  }
+
+  .ancestorSwitcherTrigger:hover {
+    color: var(--dsw-text-3);
+  }
 }
 
 .trigger svg,
@@ -95,7 +100,7 @@
   display: flex;
   flex-direction: column;
   width: 336px;
-  max-width: min(400px, calc(100vw - 32px));
+  max-width: min(400px, calc(100vw - 24px));
   max-height: min(560px, calc(100vh - 140px));
   padding: 4px;
   overflow: hidden;
@@ -144,9 +149,18 @@
   outline: none;
 }
 
-.row:hover > .clickarea,
 .row:focus-visible > .clickarea {
   background: var(--dsw-state-hover);
+}
+
+@media (hover: hover) {
+  .row:hover > .clickarea {
+    background: var(--dsw-state-hover);
+  }
+
+  .disclosure:hover {
+    color: var(--dsw-text-1);
+  }
 }
 
 .clickarea {
@@ -195,10 +209,6 @@
   height: 12px;
 }
 
-.disclosure:hover {
-  color: var(--dsw-text-1);
-}
-
 .disclosureOpen {
   transform: rotate(90deg);
 }
@@ -242,7 +252,7 @@
   white-space: nowrap;
 }
 
-.metricToken {
+.metricUsage {
   grid-row: 1;
   line-height: 17px;
 }

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { scheduler } from 'node:timers/promises'
 import { Context } from '@moonweaveai/cordis'
 import { appendFile, mkdir, mkdtemp, open, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import type { FileHandle } from 'node:fs/promises'
@@ -25,6 +26,11 @@ import {
 const MAGIC = Buffer.from([0x28, 0xB5, 0x2F, 0xFD])
 const roots: string[] = []
 const contexts: Context[] = []
+
+/** Whether the storage has the private batch writer that a test lets fail. */
+function writesBatches(value: object): value is { persistBatch: () => Promise<void> } {
+  return 'persistBatch' in value && typeof value.persistBatch === 'function'
+}
 
 interface ZstdReaderInternals {
   readZstdPrefix(buffer: Buffer, signal?: AbortSignal): Promise<{ events: SessionEvent[] }>
@@ -561,6 +567,25 @@ describe('JsonlSessionPersistence: default Zstandard encoding', () => {
     expect(prefix.events).toEqual(events)
   })
 
+  it('lets the Host answer other work every few tens of milliseconds while a long log decodes', async () => {
+    const root = await freshRoot()
+    const ctx = await mount(root)
+    const header = meta('yield-often')
+    const events = oneTurnLog().slice(0, 4)
+    const stream = Buffer.concat(await Promise.all(
+      [toHeaderLine(header), ...events].map(line => compressZstdFrame(`${JSON.stringify(line)}\n`)),
+    ))
+    const reader = ctx.sessionPersistence as unknown as ZstdReaderInternals
+    // Each frame takes 60 ms, as a long frame on a slow computer does.
+    let clock = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => { clock += 60; return clock })
+    const yielded = vi.spyOn(scheduler, 'yield')
+
+    await reader.readZstdPrefix(stream)
+
+    expect(yielded).toHaveBeenCalledTimes(events.length - 1)
+  })
+
   it.each(['none', 'zstd'] as const)(
     'observes cancellation after each async %s header read during listing',
     async (compression) => {
@@ -674,7 +699,8 @@ describe('JsonlSessionPersistence: default Zstandard encoding', () => {
     const handle = await ctx.sessionPersistence.open(header.id, 'write')
     try {
       const failure = new Error('rewrite refused')
-      const service = ctx.sessionPersistence as unknown as { persistBatch: () => Promise<void> }
+      const service = ctx.sessionPersistence
+      if (!writesBatches(service)) throw new Error('the storage has no persistBatch')
       vi.spyOn(service, 'persistBatch').mockRejectedValueOnce(failure)
       const closers: SessionEvent[] = [
         { type: 'step/end', seq: SessionSeq(8), time: 10, data: { turn: 2, step: 1 } },

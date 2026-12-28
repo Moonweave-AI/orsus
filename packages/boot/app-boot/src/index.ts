@@ -884,7 +884,7 @@ export async function mountRootInclude(
   return entry
 }
 
-/** The two process events {@link installFailLoud} turns into a fatal exit. */
+/** The two process events {@link installFailLoud} handles. */
 export type FailLoudEvent = 'unhandledRejection' | 'uncaughtException'
 
 /**
@@ -936,13 +936,37 @@ async function observeLoaderRejectionCheckpoint(reasons: readonly unknown[]): Pr
  */
 export const FAIL_LOUD_RELEASE_TIMEOUT_MS = 2_000
 
+/** Codes of a socket or stream that ended while nothing listened for its `error` event. */
+const LOST_CONNECTION = new RegExp('^(?:ECONN(?:RESET|REFUSED|ABORTED)|EPIPE|ETIMEDOUT|ENET(?:UNREACH|DOWN)|EHOSTUNREACH'
+  + '|ENOTFOUND|EAI_AGAIN|UND_ERR_\\w+|ERR_STREAM_\\w+)$', 'u')
+
+/** Different stray failures counted at once; the oldest is forgotten first. */
+const STRAY_KINDS = 200
+
+/** Write the first, tenth, hundredth… occurrence of each stray failure, so that a repeating one cannot flood the log. */
+function strayReporter(write: (line: string) => void): (err: unknown, label: string) => void {
+  const seen = new Map<string, number>()
+  return (err, label) => {
+    const kind = `${label}: ${err instanceof Error ? `${err.name}: ${err.message}` : String(err)}`
+    const count = (seen.get(kind) ?? 0) + 1
+    seen.delete(kind)
+    seen.set(kind, count)
+    if (seen.size > STRAY_KINDS) for (const oldest of seen.keys()) { seen.delete(oldest); break }
+    if (!Number.isInteger(Math.log10(count))) return
+    write(`${label}${count === 1 ? '' : ` (${String(count)} times)`}: ${inspect(err, { depth: 4, maxArrayLength: 50 })}`)
+  }
+}
+
 /**
- * Install before boot to turn an unhandled rejection or an uncaught exception,
- * at any point in the process lifetime, into one labelled stderr diagnostic and
- * `exit(1)`. A rejection already included by {@link auditStartupEntries} is
- * ignored during its process checkpoint; every other rejection and every
- * uncaught exception remains fatal. Control never returns to the failed
- * operation after either: only the throw site knows which state is intact, and
+ * Install before boot to turn an unhandled rejection or an uncaught exception
+ * into one labelled stderr diagnostic and `exit(1)`. A process that serves
+ * people says so through `serving`: from then on an unhandled rejection, and an
+ * uncaught `error` event of a lost connection, are written and the process goes
+ * on, because ending it would cancel the work of every session for a failure
+ * that concerns one operation. Every other uncaught exception stays fatal. A
+ * rejection already included by {@link auditStartupEntries} is
+ * ignored during its process checkpoint. Control never returns to the failed
+ * operation after a fatal one: only the throw site knows which state is intact, and
  * a listener that threw mid-update (a stream `'data'` handler, a half-applied
  * registry write) leaves silently wrong results behind if it were resumed. The
  * event loop keeps running only until the release hook settles or times out.
@@ -974,14 +998,18 @@ export const FAIL_LOUD_RELEASE_TIMEOUT_MS = 2_000
  * @param release - optional teardown awaited before exit, used by a
  *   terminal-owning surface to restore the terminal. Its own failure is
  *   swallowed because the pending fatal exit already owns the outcome.
+ * @param serving - tells whether the process has started and serves people now;
+ *   omit it for a one-shot program, whose stray failures always end the run.
  * @returns the uninstaller that removes both handlers.
  */
 export function installFailLoud(
   binName: string,
   proc: FailLoudProcess = process,
   release?: () => Promise<void> | void,
+  serving: () => boolean = () => false,
 ): () => void {
   let exiting = false
+  const stray = strayReporter((line) => { proc.stderr.write(`${binName}: ${line}\n`) })
   const report = (err: unknown, label: string): void => {
     // A release in flight already owns the exit. Swallow later failures
     // (teardown's own included) rather than reporting a second failure over the
@@ -1014,10 +1042,20 @@ export function installFailLoud(
   }
   const onRejection = (err: unknown): void => {
     if (assembledActivationRejections.has(err)) return
+    if (!exiting && serving()) {
+      stray(err, 'unhandled rejection')
+      return
+    }
     // Label kept stable: the Web profile expected-output e2e tests match it.
     report(err, 'fatal load failure')
   }
-  const onException = (err: unknown): void => { report(err, 'fatal uncaught exception') }
+  const onException = (err: unknown): void => {
+    if (!exiting && err instanceof Error && 'code' in err && LOST_CONNECTION.test(String(err.code)) && serving()) {
+      stray(err, 'lost connection without a listener')
+      return
+    }
+    report(err, 'fatal uncaught exception')
+  }
   const uninstall = (): void => {
     proc.off('unhandledRejection', onRejection)
     proc.off('uncaughtException', onException)

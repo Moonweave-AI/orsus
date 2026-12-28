@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { JobView } from '@moonweaveai/orsus-api-job-controller/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { TodoItem } from '@moonweaveai/orsus-tool-todo/client'
-import { ChangesPage, OutputPage, PlanPage, TasksPage, TurnChangesPage, type RecordedTurn, type SummaryChanges, type TasksPageProps } from '../src/client/SummaryPages.tsx'
+import { ChangesPage, OutputPage, PlanPage, SourcesPage, TasksPage, TurnChangesPage, type RecordedTurn, type SummaryChanges, type TasksPageProps } from '../src/client/SummaryPages.tsx'
 import { en } from '../src/client/locales.ts'
 
 afterEach(cleanup)
@@ -43,12 +43,15 @@ describe('PlanPage', () => {
     expect(view.queryByRole('status')).toBeNull()
   })
 
-  it('keeps the draft and reports a message that could not be sent', async () => {
+  it('keeps the draft and reports a message that could not be sent without raw errors', async () => {
     const view = render(<PlanPage plan={[]} agent="Atlas" editable send={async () => { throw new Error('offline') }} t={t} />)
     const input = view.getByLabelText(en['summary.addStep']) as HTMLInputElement
     fireEvent.change(input, { target: { value: 'Ship' } })
     fireEvent.keyDown(input, { key: 'Enter' })
-    await waitFor(() => { expect(view.getByRole('alert').textContent).toBe('Could not reach Atlas: offline') })
+    await waitFor(() => {
+      expect(view.getByRole('alert').textContent).toContain('Atlas')
+      expect(view.getByRole('alert').textContent).not.toContain('offline')
+    })
     expect(input.value).toBe('Ship')
   })
 
@@ -81,10 +84,19 @@ describe('ChangesPage', () => {
     await view.findByText('after restore')
   })
 
-  it('says why a Turn record cannot be read instead of loading forever', async () => {
-    const turn = { turn: 1, seq: 1, files: async () => { throw new Error('offline') }, difference: async () => null } as never as RecordedTurn
+  it('says why a Turn record cannot be read and retries when Retry is pressed', async () => {
+    const files = vi.fn<RecordedTurn['files']>()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue([{ path: 'fixed.ts', added: 1, deleted: 0 }])
+    const turn = { turn: 1, seq: 1, files, difference: async () => ({ kind: 'text', hunks: [] }) } as never as RecordedTurn
     const view = render(<TurnChangesPage turn={turn} t={t} />)
-    await waitFor(() => { expect(view.getByRole('alert').textContent).toContain('offline') })
+    await waitFor(() => {
+      expect(view.getByRole('alert').textContent).toContain(en['summary.turnError'])
+      expect(view.getByRole('alert').textContent).not.toContain('offline')
+    })
+    fireEvent.click(view.getByRole('button', { name: en['review.retry'] }))
+    await waitFor(() => { expect(view.container.textContent).toContain('fixed.ts') })
+    expect(files).toHaveBeenCalledTimes(2)
   })
 })
 
@@ -161,7 +173,8 @@ describe('TasksPage rows', () => {
     expect(view.container.querySelector('pre')!.textContent).toBe('listening')
     expect(view.queryByRole('button', { name: en['summary.stopTask'] })).toBeNull()
     fireEvent.click(heads(view)[1]!)
-    expect(view.getByRole('alert').textContent).toContain('stream closed')
+    expect(view.getByRole('alert').textContent).toBe(en['summary.outputFailed'])
+    expect(view.getByRole('alert').textContent).not.toContain('stream closed')
     fireEvent.click(heads(view)[2]!)
     expect(view.container.querySelector('pre')!.textContent).toBe(en['summary.noOutput'])
     view.unmount()
@@ -176,18 +189,25 @@ describe('TasksPage rows', () => {
 })
 
 describe('OutputPage', () => {
-  it('shows a successful command with its duration and offers a follow-up only with access', () => {
+  it('shows plain-words description, wrappable command, duration, and empty SourcesPage fallback', () => {
     const followUp = vi.fn()
-    const output = { command: 'ls', text: 'a.ts', failed: false, durationMs: 2500 }
+    const output = { toolName: 'bash', command: 'pnpm test --filter ui-workbench', description: 'Run workbench unit tests', text: 'a.ts', failed: false, durationMs: 2500 }
     const view = render(<OutputPage output={output} editable followUp={followUp} t={t} />)
     expect(view.container.textContent).toContain(en['summary.job.completed'])
+    expect(view.container.textContent).toContain('Run workbench unit tests')
+    expect(view.container.textContent).toContain('pnpm test --filter ui-workbench')
     expect(view.container.textContent).toContain('2.5')
-    expect(view.container.querySelector('pre')!.textContent).toBe('a.ts')
+    const pres = view.container.querySelectorAll('pre')
+    expect(pres[0]!.textContent).toBe('pnpm test --filter ui-workbench')
+    expect(pres[1]!.textContent).toBe('a.ts')
     fireEvent.click(view.getByRole('button', { name: en['summary.followUp'] }))
-    expect(followUp).toHaveBeenCalledWith(en['summary.followUpDone'].replace('{command}', 'ls'))
+    expect(followUp).toHaveBeenCalledWith(en['summary.followUpDone'].replace('{command}', 'pnpm test --filter ui-workbench'))
     view.rerender(<OutputPage output={{ ...output, durationMs: undefined }} editable={false} followUp={followUp} t={t} />)
     expect(view.container.textContent).not.toContain('2.5')
     expect(view.queryByRole('button')).toBeNull()
+    cleanup()
+    const emptySources = render(<SourcesPage sources={[]} openSource={vi.fn()} t={t} />)
+    expect(emptySources.container.textContent).toContain(en['summary.noSources'])
   })
 })
 
@@ -209,11 +229,14 @@ describe('PlanPage steps', () => {
     expect(input.readOnly).toBe(false)
   })
 
-  it('names a send failure that is not an Error', async () => {
+  it('names a send failure that is not an Error without raw string leakage', async () => {
     // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- A rejection may carry any value.
     const view = render(<PlanPage plan={PLAN} agent="Atlas" editable send={() => Promise.reject('queue full')} t={t} />)
     fireEvent.click(view.getByRole('button', { name: en['summary.removeStep'] }))
-    await waitFor(() => { expect(view.getByRole('alert').textContent).toBe('Could not reach Atlas: queue full') })
+    await waitFor(() => {
+      expect(view.getByRole('alert').textContent).toContain('Atlas')
+      expect(view.getByRole('alert').textContent).not.toContain('queue full')
+    })
   })
 })
 
@@ -241,10 +264,10 @@ describe('ChangesPage differences', () => {
 
   it.each([
     ['a binary file', async () => Response.json({ ok: true, hunks: [], binary: true }), en['summary.binaryFile']],
-    ['a refusal', async () => Response.json({ ok: false, error: 'bad revision' }), 'bad revision'],
-    ['a failed request', () => Promise.reject(new Error('offline')), 'offline'],
+    ['a refusal', async () => Response.json({ ok: false, error: 'bad revision' }), en['review.error.diff']],
+    ['a failed request', () => Promise.reject(new Error('offline')), en['review.error.diff']],
     // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- A rejection may carry any value.
-    ['a failure without an Error', () => Promise.reject('cut'), 'cut'],
+    ['a failure without an Error', () => Promise.reject('cut'), en['review.error.diff']],
   ])('says why there are no lines for %s', async (_case, answer, message) => {
     const view = open(answer)
     await waitFor(() => { expect(view.container.textContent).toContain(message) })
@@ -276,9 +299,9 @@ describe('TurnChangesPage records', () => {
     ['a binary file', async () => ({ kind: 'binary' }), en['summary.binaryFile']],
     ['a file too large', async () => ({ kind: 'oversized' }), en['summary.oversizedFile']],
     ['an unchanged file', async () => ({ kind: 'text', hunks: [] }), en['review.emptyDiff']],
-    ['an unreadable difference', () => Promise.reject(new Error('corrupt')), 'corrupt'],
+    ['an unreadable difference', () => Promise.reject(new Error('corrupt')), en['review.error.diff']],
     // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- A rejection may carry any value.
-    ['a failure without an Error', () => Promise.reject('cut'), 'cut'],
+    ['a failure without an Error', () => Promise.reject('cut'), en['review.error.diff']],
   ])('says why there are no lines for %s', async (_case, difference, message) => {
     const view = page(record(async () => [file('a.ts')], difference))
     await waitFor(() => { expect(view.container.textContent).toContain(message) })
@@ -290,7 +313,10 @@ describe('TurnChangesPage records', () => {
     gone.unmount()
     // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- A rejection may carry any value.
     const cut = page(record(() => Promise.reject('cut')))
-    await waitFor(() => { expect(cut.getByRole('alert').textContent).toContain('cut') })
+    await waitFor(() => {
+      expect(cut.getByRole('alert').textContent).toContain(en['summary.turnError'])
+      expect(cut.getByRole('alert').textContent).not.toContain('cut')
+    })
   })
 
   it('ignores answers that arrive after the page closed', async () => {

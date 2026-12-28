@@ -230,7 +230,7 @@ describe('session rename through the assembled browser', () => {
     // Failure: the injected hop rethrows the business error; the dialog
     // stays open with the alert and the row keeps its title.
     const alert = await view.findByRole('alert')
-    expect(alert.textContent).toContain('title write failed')
+    expect(alert.textContent).toContain('无法重命名会话，请重试')
     expect(view.getByLabelText('会话名称')).toBeTruthy()
     expect(view.getByText('旧标题')).toBeTruthy()
     await runtime.dispose()

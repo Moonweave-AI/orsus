@@ -114,6 +114,8 @@ import {
   type MemoryScope,
   type MemoryWrite,
   type OrsusMemoryEngineService,
+  recallTokenCeiling,
+  type RecallSize,
   type ProcedureOutcome,
   type ProcedureQuery,
   type ProcedureWrite,
@@ -248,6 +250,8 @@ export interface MemoryPipelineCordisBridgeConfig {
   readonly localModelManager?: OrsusLocalModelManager | undefined
   /** Reads the active graph expansion setting. */
   readonly graphExpansionEnabled?: (() => boolean) | undefined
+  /** Reads the chosen size of the recalled memory block. */
+  readonly recallSize?: (() => RecallSize) | undefined
   /** Optional idle duration in milliseconds after `turn/end` before triggering automatic `flushSession` (0 disables idle flush). */
   readonly idleFlushMs?: number | undefined
   /** Optional wait budget in milliseconds for one lifecycle-triggered `flushSession` call. */
@@ -306,6 +310,10 @@ export interface OrsusMemoryEngineSchemaConfig {
   readonly tenantId?: string
   /** Optional per-role `provider/model` overrides chosen strictly from Orsus's configured LLM catalog. */
   readonly llmRoleOverrides?: Volatile<Readonly<Partial<Record<keyof EngineLlmRoleOverrides, string>>>>
+  /** Model requests memory may make per hour, as chosen in Memory settings; zero removes the limit. */
+  readonly modelCallsPerHour?: Volatile<number | undefined>
+  /** Size of the recalled memory block, as chosen in Memory settings. */
+  readonly recallSize?: Volatile<RecallSize | undefined>
   /** Optional local model storage directory for compact Tier 1 GGUF assets. */
   readonly localModelDir?: string
   /** Operational limits and model settings resolved by the pipeline configuration. */
@@ -341,8 +349,10 @@ export interface OrsusMemoryEnginePluginConfig extends OrsusMemoryEngineSchemaCo
 }
 
 /** Profile fields before validation, where the storage choice is a plain value. */
-type OrsusMemoryEngineInput = Omit<OrsusMemoryEngineSchemaConfig, 'storageChoice'> & {
+type OrsusMemoryEngineInput = Omit<OrsusMemoryEngineSchemaConfig, 'storageChoice' | 'modelCallsPerHour' | 'recallSize'> & {
   readonly storageChoice?: 'configured' | OrsusMemoryStorageMode
+  readonly modelCallsPerHour?: number
+  readonly recallSize?: RecallSize
 }
 
 /** Schemastery schema for {@link OrsusMemoryEnginePlugin} validated by Cordis at load time. */
@@ -371,6 +381,8 @@ export const Config: z<OrsusMemoryEngineInput, OrsusMemoryEngineSchemaConfig> = 
     judge: z.string(),
     answer: z.string(),
   }).default({}).volatile(),
+  modelCallsPerHour: z.number().min(0).step(1).volatile(),
+  recallSize: z.union(['auto', 'small', 'medium', 'large'] as const).volatile(),
   localModelDir: z.string(),
   pipeline: z.dict(z.any<unknown>()),
   idleFlushMs: z.number().min(0).step(1),
@@ -1474,6 +1486,7 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
   private pipelineSource: MemoryPipeline | (() => MemoryPipeline)
   private readonly tenantId: string
   private readonly graphExpansionEnabled: () => boolean
+  private readonly recallSize: () => RecallSize
   private readonly clientPolicies: MemoryClientPolicies
   private readonly onSessionSourcesAdopted: ((sessionId: string, resident: ResidentId, scope: MemoryScope) => void) | undefined
   private accepting = true
@@ -1516,6 +1529,7 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
     this.tenantId = config.tenantId ?? DEFAULT_BRIDGE_TENANT_ID
     this.clientPolicies = new MemoryClientPolicies(ctx, this.tenantId, config.legacyPolicyPath)
     this.graphExpansionEnabled = config.graphExpansionEnabled ?? (() => true)
+    this.recallSize = config.recallSize ?? (() => 'auto')
     this.onSessionSourcesAdopted = config.onSessionSourcesAdopted
   }
 
@@ -1766,10 +1780,15 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
   }
 
   /** @inheritdoc */
+  override recallTokenBudget(contextWindow?: number): number {
+    return Math.min(recallTokenCeiling(this.recallSize(), contextWindow), defaultContextBudget(this.pipeline))
+  }
+
+  /** @inheritdoc */
   override compileLayered(request: LayeredMemoryCompileRequest): Promise<MemoryBundle> {
     const spec = resolveLayeredMemoryCompileSpec(request, {
       ...DEFAULT_LAYERED_MEMORY_COMPILE_DEFAULTS,
-      tokenBudget: defaultContextBudget(this.pipeline),
+      tokenBudget: this.recallTokenBudget(request.contextWindow),
     })
     return this.compile(spec.query, spec.options)
   }
@@ -2170,7 +2189,7 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
     }
     const ns = orsusScopeToNamespace(options?.scope ?? defaultScopeForResident(resident))
     const principal = this.principalFor(resident, [ns])
-    const reflected = await this.pipeline.reflect(principal, { namespace: ns, force: true })
+    const reflected = await this.pipeline.reflect(principal, { namespace: ns, force: false })
     return {
       resident,
       window,
@@ -3345,6 +3364,7 @@ interface EngineRuntimeController {
   getMigrationIssue?(): string | undefined
   getRoleOverrides(): EngineLlmRoleOverrides
   getExperimentalFlags(): EngineExperimentalFlags
+  getRecallSize?(): RecallSize
   getLocalModelManager(): OrsusLocalModelManager | undefined
   reindexWorkSources?: BackgroundReindexHandler
   applySettingsPatch(patch: EngineSettingsPatch): Promise<void>
@@ -4205,6 +4225,10 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
       localModel,
       doctor,
       experimental: this.controller.getExperimentalFlags(),
+      recallSize: this.controller.getRecallSize?.() ?? 'auto',
+      ...(this.controller.getStorageUnavailableReason?.() === undefined
+        ? { modelUse: this.controller.getPipeline().modelUsage() }
+        : {}),
     }
   }
 
@@ -4254,10 +4278,11 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
     const scope = options?.scope ?? defaultScopeForResident(resident)
     const ns = orsusScopeToNamespace(scope)
     const principal = this.principalFor(resident, [ns])
-    const res = await pipeline.reflect(principal, {
+    // A person asked and is waiting, so the hourly limit on background work does not stop it.
+    const res = await pipeline.forPerson(() => pipeline.reflect(principal, {
       namespace: ns,
       force: options?.force ?? true,
-    })
+    }))
     return {
       scope,
       updatedModels: res.updated_models.map(toEngineMentalModel),
@@ -4555,7 +4580,7 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
     const limit = pipeline.config.maintenance.max_replay_jobs_per_run
     const pieces = await pipeline.storage.listRejectedPieces?.(this.tenantId, limit) ?? []
     const namespaces = [...new Set(pieces.map(piece => piece.namespace))]
-    const result = await pipeline.retryRejectedPieces({
+    const result = await pipeline.forPerson(() => pipeline.retryRejectedPieces({
       tenant_id: this.tenantId,
       principal_id: 'memory-retry',
       actor_type: 'service',
@@ -4563,7 +4588,7 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
       writable_namespaces: namespaces,
       deletable_namespaces: [],
       acl_version: 1,
-    })
+    }))
     if (result.stopped !== undefined) {
       throw new MemoryPipelineError({
         code: result.stopped === 'LLM_NOT_CONFIGURED' ? 'LLM_NOT_CONFIGURED' : 'DEPENDENCY_UNAVAILABLE',
@@ -4706,6 +4731,7 @@ export function applyMemoryPipelineBridge(ctx: Context, config: MemoryPipelineCo
       bitemporalViewEnabled: true,
     }
     let roleOverrides: EngineLlmRoleOverrides = {}
+    let recallSize: RecallSize = 'auto'
 
     const lifecycleRef: { current?: SessionFlushLifecycleController } = {}
 
@@ -4713,6 +4739,7 @@ export function applyMemoryPipelineBridge(ctx: Context, config: MemoryPipelineCo
     const memoryService = new MemoryPipelineServiceAdapter(ctx, {
       ...config,
       graphExpansionEnabled: () => currentExperimental.graphPprEnabled ?? true,
+      recallSize: () => recallSize,
       onSessionSourcesAdopted: (sessionId, resident, scope) => {
         config.onSessionSourcesAdopted?.(sessionId, resident, scope)
         lifecycleRef.current?.noteSessionTarget(sessionId, resident, scope, true)
@@ -4729,8 +4756,14 @@ export function applyMemoryPipelineBridge(ctx: Context, config: MemoryPipelineCo
       getMigrationStatus: () => config.migration,
       getRoleOverrides: () => roleOverrides,
       getExperimentalFlags: () => currentExperimental,
+      getRecallSize: () => recallSize,
       getLocalModelManager: () => config.localModelManager,
       applySettingsPatch: async (patch) => {
+        if (patch.recallSize !== undefined) recallSize = patch.recallSize
+        if (patch.modelCallsPerHour !== undefined) {
+          activePipeline.chooseModelLimit(patch.modelCallsPerHour)
+          flushLifecycle.retryNow()
+        }
         if (patch.llmRoleOverrides !== undefined) {
           roleOverrides = { ...patch.llmRoleOverrides }
         }
@@ -4749,6 +4782,7 @@ export function applyMemoryPipelineBridge(ctx: Context, config: MemoryPipelineCo
       idleFlushMs,
       flushDeadlineMs,
       retryMs: config.pipeline.config.retain.worker_retry_ms,
+      modelBlockedForMs: () => activePipeline.modelBlockedForMs(),
       maxTrackedSessions,
       listObservedNamespaces: sessionId => activePipeline.listObservedNamespacesForSession(tenantId, sessionId),
       resumeSessionLimit: config.pipeline.config.retain.resume_session_limit,
@@ -4924,7 +4958,24 @@ export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {
   const math = createMemoryMathAdapter()
 
   const host: LocalOwnerHost = ctx
-  const modelGate = createModelGate(pipelineConfig)
+  let unsavedCallLimit: number | undefined
+  let unsavedRecallSize: RecallSize | undefined
+  const chosenCallLimit = (): number | undefined => unsavedCallLimit ?? rawConfig.modelCallsPerHour?.get()
+  const chosenRecallSize = (): RecallSize => unsavedRecallSize ?? rawConfig.recallSize?.get() ?? 'auto'
+  const saveMemoryChoices = async (patch: EngineSettingsPatch): Promise<void> => {
+    const settings = profileHost.get('settings')
+    const entry = profileFiber.entry?.options.id
+    const changes = [
+      ...(patch.modelCallsPerHour === undefined ? [] : [{ op: 'set' as const, path: ['modelCallsPerHour'], value: patch.modelCallsPerHour }]),
+      ...(patch.recallSize === undefined ? [] : [{ op: 'set' as const, path: ['recallSize'], value: patch.recallSize }]),
+    ]
+    if (changes.length === 0) return
+    if (settings !== undefined && entry !== undefined) await settings.mutate(entry, changes)
+    // Kept in this process too, so the choice applies even where no profile stores it.
+    unsavedCallLimit = patch.modelCallsPerHour ?? unsavedCallLimit
+    unsavedRecallSize = patch.recallSize ?? unsavedRecallSize
+  }
+  const modelGate = createModelGate(pipelineConfig, undefined, chosenCallLimit)
   const buildPipelineFor = (storage: CompleteMemoryStoragePort): MemoryPipeline =>
     new MemoryPipeline({
       storage,
@@ -5082,6 +5133,7 @@ export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {
       workStorageReady: () => initPromise,
       legacyPolicyPath: rawConfig.legacySqlitePath ?? (tenantId === DEFAULT_BRIDGE_TENANT_ID ? legacySqlitePath : undefined),
       graphExpansionEnabled: () => experimental.graphPprEnabled ?? true,
+      recallSize: chosenRecallSize,
       onSessionSourcesAdopted: (sessionId, resident, scope) => {
         lifecycleRef.current?.noteSessionTarget(sessionId, resident, scope, true)
       },
@@ -5119,6 +5171,7 @@ export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {
       },
       getRoleOverrides,
       getExperimentalFlags: () => experimental,
+      getRecallSize: chosenRecallSize,
       getLocalModelManager: () => localModelManager,
       reindexWorkSources: context => memoryService.reindexWorkSources(context),
       restoreEmbeddedStorage: (backupPath, manifestTombstones) => changeStorage(async () => {
@@ -5192,6 +5245,8 @@ export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {
         }
         if (patch.storageMode !== undefined || patch.postgresUrl !== undefined) await saveStorageChoice(patch.postgresUrl)
         if (patch.llmRoleOverrides !== undefined) await saveRoleOverrides(patch.llmRoleOverrides)
+        await saveMemoryChoices(patch)
+        if (patch.modelCallsPerHour !== undefined) flushLifecycle.retryNow()
         if (patch.experimental !== undefined) {
           experimental = {
             fsrsAffectRanking: false,
@@ -5206,6 +5261,7 @@ export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {
       idleFlushMs: pipelineConfig.retain.idle_flush_ms,
       flushDeadlineMs: pipelineConfig.retain.flush_deadline_ms,
       retryMs: pipelineConfig.retain.worker_retry_ms,
+      modelBlockedForMs: () => modelGate.blockedForMs(),
       maxTrackedSessions: pipelineConfig.retain.session_hint_capacity,
       listObservedNamespaces: (sessionId) => {
         if (!accepting || active === undefined) return []

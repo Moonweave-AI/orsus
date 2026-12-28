@@ -279,7 +279,7 @@ export interface Config {
 ## `@moonweaveai/orsus-api-gateway`
 
 - `inject`: `typert` · `remoteAccess`
-- `source`: [`packages/api/gateway/src/index.ts:159`](../packages/api/gateway/src/index.ts)
+- `source`: [`packages/api/gateway/src/index.ts:160`](../packages/api/gateway/src/index.ts)
 
 ```ts config-catalog
 /** Gateway transport configuration. */
@@ -288,6 +288,11 @@ export interface Config {
   readonly websocketHeartbeatIntervalMs?: number
   /** Unanswered Ping intervals after which the Host terminates a socket. @default 2 */
   readonly websocketMissedHeartbeats?: number
+  /**
+   * The same for a socket opened from this computer, whose exit the operating system reports at once; the limit only
+   * frees a page that hangs for good. @default 150
+   */
+  readonly websocketLocalMissedHeartbeats?: number
   /** A heartbeat tick later than this many milliseconds means the Host was busy and counts no miss. @default 500 */
   readonly websocketStallToleranceMs?: number
   /** Buffered uplink frame bytes one logical stream may hold before it fails with `gateway/uplink-overflow`. @default 262144 */
@@ -653,7 +658,7 @@ export interface ConnectionRecoveryConfig {
   generationReadyTimeoutMs?: number
   /**
    * How long a lost connection stays unannounced, so a short interruption shows nothing. `state` keeps reading
-   * `connected` that long. Default: 5000.
+   * `connected` that long. Default: 3000.
    */
   lossNoticeMs?: number
   /**
@@ -796,6 +801,10 @@ export interface ResolvedScreenBarConfig {
   readonly defaultAgentName: string
   /** Most characters of each live task or thought text sent to the bar and the Orsus window (default 280). */
   readonly liveTextMaxChars: number
+  /** Longest wait in milliseconds for screen control to finish starting before the bar says why it cannot (default 30000). */
+  readonly screenReadyWaitMs: number
+  /** How long the agent for this computer may take to get ready. */
+  readonly agentReadyWaitMs: number
   /** Optional streaming speech-to-text provider identifier passed to `ctx.speechToText.resolveStream`. */
   readonly speechProviderId?: string
 }
@@ -1285,7 +1294,7 @@ export interface Config {
 
 - `inject`: `storageDomain` · `duties` · `humanInbox` · `spaceRegistry`
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/experimental/automations/src/index.ts:81`](../packages/experimental/automations/src/index.ts)
+- `source`: [`packages/experimental/automations/src/index.ts:80`](../packages/experimental/automations/src/index.ts)
 
 ```ts config-catalog
 /** Deployment settings. Every field is a tunable with a validated default. */
@@ -2161,6 +2170,12 @@ export interface Config {
   cdpMaxMessageBytes: number
   /** VNC server port on the environment's loopback; it must match `vncPort` of `experimental-computer-use-env`. */
   vncPort: number
+  /** Milliseconds the direct route to the VNC server may stay silent before the relay route is tried beside it. */
+  vncFallbackMs: number
+  /** Milliseconds between attempts while the VNC server is still starting. */
+  vncRetryMs: number
+  /** Milliseconds after which a VNC server that never answered is reported to the person. */
+  vncAnswerTimeoutMs: number
   /** Executable inside the environment that runs the relay source (`node`). */
   relayCommand: string
   /** Milliseconds a relay process may take to exit after termination before it is abandoned. */
@@ -2642,7 +2657,7 @@ export type GuardAppRuleIntent = (typeof GUARD_APP_RULE_INTENTS)[number]
 ## `@moonweaveai/orsus-experimental-computer-use-host-screen`
 
 - `inject`: `computerUse` · `tools` · `systemPrompt` · `agents`
-- `source`: [`packages/experimental/computer-use-host-screen/src/config.ts:73`](../packages/experimental/computer-use-host-screen/src/config.ts)
+- `source`: [`packages/experimental/computer-use-host-screen/src/config.ts:77`](../packages/experimental/computer-use-host-screen/src/config.ts)
 
 ```ts config-catalog
 /** Partial configuration as written in `cordis.yml`; absent fields receive explicit defaults in {@link resolveConfig}. */
@@ -2696,6 +2711,10 @@ export interface Config {
   readonly maxResponseBytes: number
   /** Delay in milliseconds between Unicode keyboard events during `typeText`. */
   readonly textEventIntervalMs: number
+  /** Longest wait in milliseconds for the desktop to hide its own windows from a Windows screen picture. */
+  readonly windowProtectionWaitMs: number
+  /** How long in milliseconds Windows input waits before it reports that the window did not change; `0` never looks. */
+  readonly windowChangeWaitMs: number
 }
 
 /**
@@ -2886,6 +2905,8 @@ export interface Config {
   guiIdleStopMinutes: number
   /** Milliseconds the helper waits between the terminate signal and the forced kill of an on-demand GUI service. */
   guiProcessGraceMs: number
+  /** Times an on-demand service is started before its early exit fails the start; a later one may need an earlier one. */
+  guiStartAttempts: number
   /** Default milliseconds exclusive human input waits for already-admitted agent operations to drain. */
   inputDrainTimeoutMs: number
   /** Optional default digest-pinned image reference used by `resolve()` for non-host providers. */
@@ -3384,7 +3405,7 @@ export type ImageName = (typeof IMAGE_NAMES)[number]
 
 - `inject`: `environments`
 - `refs`: [`SshConnectionConfig`](#moonweaveaiorsus-ssh)
-- `source`: [`packages/experimental/environment-ssh/src/index.ts:57`](../packages/experimental/environment-ssh/src/index.ts)
+- `source`: [`packages/experimental/environment-ssh/src/index.ts:63`](../packages/experimental/environment-ssh/src/index.ts)
 
 ```ts config-catalog
 /** Config as written in `cordis.yml`; `aliases` may be omitted, `{}`, or `[]`. */
@@ -3403,6 +3424,8 @@ export interface Config {
   knownHostsFile?: string | undefined
   /** Optional override path to `~/.ssh/config` used by `sshProfiles.importSshConfig`. */
   sshConfigPath?: string | undefined
+  /** Seconds a released connection stays open for the next use of the same host; `0` closes it at once. Defaults to 300. */
+  idleConnectionSeconds?: number | undefined
 }
 
 /**
@@ -4042,8 +4065,8 @@ export interface Config {
 
 ## `@moonweaveai/orsus-experimental-memory-pipeline`
 
-- `refs`: [`EmbeddedAngularSearchConfig`](../packages/experimental/memory-embedded/src/index.ts) · [`EngineLlmRoleOverrides`](../packages/experimental/memory/src/index.ts) · [`PgDenseSearchConfig`](../packages/experimental/memory-pg/src/index.ts) · `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/experimental/memory-pipeline/src/cordis-bridge.ts:290`](../packages/experimental/memory-pipeline/src/cordis-bridge.ts)
+- `refs`: [`EmbeddedAngularSearchConfig`](../packages/experimental/memory-embedded/src/index.ts) · [`EngineLlmRoleOverrides`](../packages/experimental/memory/src/index.ts) · [`PgDenseSearchConfig`](../packages/experimental/memory-pg/src/index.ts) · [`RecallSize`](../packages/experimental/memory/src/index.ts) · `Volatile` (`@moonweaveai/cordis`)
+- `source`: [`packages/experimental/memory-pipeline/src/cordis-bridge.ts:294`](../packages/experimental/memory-pipeline/src/cordis-bridge.ts)
 
 ```ts config-catalog
 /** Serializable Cordis configuration fields validated by {@link Config}. */
@@ -4066,6 +4089,10 @@ export interface OrsusMemoryEngineSchemaConfig {
   readonly tenantId?: string
   /** Optional per-role `provider/model` overrides chosen strictly from Orsus's configured LLM catalog. */
   readonly llmRoleOverrides?: Volatile<Readonly<Partial<Record<keyof EngineLlmRoleOverrides, string>>>>
+  /** Model requests memory may make per hour, as chosen in Memory settings; zero removes the limit. */
+  readonly modelCallsPerHour?: Volatile<number | undefined>
+  /** Size of the recalled memory block, as chosen in Memory settings. */
+  readonly recallSize?: Volatile<RecallSize | undefined>
   /** Optional local model storage directory for compact Tier 1 GGUF assets. */
   readonly localModelDir?: string
   /** Operational limits and model settings resolved by the pipeline configuration. */
@@ -5757,8 +5784,8 @@ export interface Config {
 /** Deployment settings of the taint gate. Every field is optional; {@link resolveTaintSpec} owns the defaults. */
 export interface Config {
   /**
-   * Policy per sink class while the turn carries untrusted influence; an absent class takes its default (`approve`,
-   * except `refuse` for `egress-widen` and `environment-widen`).
+   * Policy per sink class while the turn carries untrusted influence; an absent class takes its default, `approve`.
+   * Full permission passes `approve` sinks, except for calls of a connected app.
    */
   sinks?: Partial<Record<SinkClass, SinkPolicy>>
   /**
@@ -5904,7 +5931,7 @@ export interface Config {
 ## `@moonweaveai/orsus-experimental-tool-memory`
 
 - `inject`: `tools` · `memory`
-- `source`: [`packages/experimental/tool-memory/src/index.ts:43`](../packages/experimental/tool-memory/src/index.ts)
+- `source`: [`packages/experimental/tool-memory/src/index.ts:49`](../packages/experimental/tool-memory/src/index.ts)
 
 ```ts config-catalog
 /** Bounds on tool arguments and results. */
@@ -5917,8 +5944,11 @@ export interface Config {
   maxTextChars: number
   /** Most entities one remembered fact may name. */
   maxEntities: number
-  /** Estimated tokens a recall bundle may use when the call omits `tokenBudget`. */
-  defaultTokenBudget: number
+  /**
+   * Estimated tokens a recall bundle may use when the call omits `tokenBudget`. Absent, the memory provider's
+   * setting decides, and 1500 applies to a provider without one.
+   */
+  defaultTokenBudget?: number
   /** Most estimated tokens one recall may request. */
   maxTokenBudget: number
   /** Tool names whose results may support an `internal` fact when cited; any other cited result makes it `untrusted`. */
@@ -7446,7 +7476,7 @@ export interface Config {
 
 - `inject`: `shell` · `approval` · `sessions` · `sessionProjections`
 - `refs`: [`ApprovalPolicy`](subsystems/approval.zh.md) · [`SandboxMode`](subsystems/sandbox.zh.md) · `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/interaction/permission-presets/src/index.ts:227`](../packages/interaction/permission-presets/src/index.ts)
+- `source`: [`packages/interaction/permission-presets/src/index.ts:237`](../packages/interaction/permission-presets/src/index.ts)
 
 ```ts config-catalog
 /** The {@link PermissionPresetService} config: preset table and composition default. */
@@ -8389,8 +8419,8 @@ export interface Config {
 
 ## `@moonweaveai/orsus-ssh`
 
-- `refs`: [`HelperLaunch`](subsystems/ssh.zh.md)
-- `source`: [`packages/ssh/ssh/src/index.ts:93`](../packages/ssh/ssh/src/index.ts)
+- `refs`: `ChildProcessWithoutNullStreams` (`node:child_process`) · [`HelperLaunch`](subsystems/ssh.zh.md) · `Readable` (`node:stream`)
+- `source`: [`packages/ssh/ssh/src/index.ts:97`](../packages/ssh/ssh/src/index.ts)
 
 ```ts config-catalog
 /** Deployment-owned SSH identity and installed helper; no model argument selects these values. */
@@ -8415,7 +8445,7 @@ export interface Config {
   strictHostKeyChecking?: SshStrictHostKeyChecking
   /** Whether to forward the local SSH agent; defaults to `false`. */
   forwardAgent?: boolean
-  /** Keepalive interval in seconds (`ServerAliveInterval`); defaults to `10`. */
+  /** Keepalive interval in seconds (`ServerAliveInterval`); defaults to `5`. */
   keepaliveSeconds?: number
   /** Maximum missed keepalives (`ServerAliveCountMax`); defaults to `3`. */
   keepaliveCountMax?: number
@@ -8451,6 +8481,8 @@ export interface Config {
   platform?: NodeJS.Platform
   /** Optional OpenSSH client binary override. */
   sshBinary?: string
+  /** Gives the signed-in session that prepared the server (same-process only). */
+  takeSession?: () => Promise<PreparedSshSession | undefined>
 }
 
 /** Supported OpenSSH `StrictHostKeyChecking` policies. */
@@ -8458,6 +8490,28 @@ export type SshStrictHostKeyChecking = 'yes' | 'accept-new'
 
 /** Lazy callback resolving a passphrase or password when OpenSSH invokes `SSH_ASKPASS`. */
 export type SshSecretResolver = () => Promise<string | undefined>
+
+/** A signed-in session that prepared the server and can carry the helper. */
+export interface PreparedSshSession {
+  /**
+   * Run `command` in place of the server's shell and give the client away.
+   * @param command - POSIX shell words of the program.
+   * @returns the client and the program's output.
+   */
+  handOff(command: string): SshHandedSession
+  /** End the client when nobody takes it. */
+  close(): void
+}
+
+/** A session handed to the helper transport: the live client and the output of the command it now runs. */
+export interface SshHandedSession {
+  /** The client, whose standard input belongs to the new owner. */
+  readonly child: ChildProcessWithoutNullStreams
+  /** Standard output from the first byte of the new command. */
+  readonly output: Readable
+  /** @returns the last error output of the client. */
+  diagnostics(): Buffer
+}
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-ssh -->
 
@@ -8571,7 +8625,7 @@ export type JournalMode = 'wal' | 'delete' | 'truncate' | 'persist'
 
 - `inject`: `workingDirectory`
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/subagent/subagent/src/index.ts:243`](../packages/subagent/subagent/src/index.ts)
+- `source`: [`packages/subagent/subagent/src/index.ts:246`](../packages/subagent/subagent/src/index.ts)
 
 ```ts config-catalog
 /** Host configuration for continuable subagent capacity. */
@@ -8648,7 +8702,7 @@ export type PermissionPolicy = 'allow' | 'reject' | 'orsus-approval'
 ## `@moonweaveai/orsus-subagent-claude-code`
 
 - `inject`: `subagents` · `subprocess`
-- `source`: [`packages/subagent/subagent-claude-code/src/index.ts:46`](../packages/subagent/subagent-claude-code/src/index.ts)
+- `source`: [`packages/subagent/subagent-claude-code/src/index.ts:47`](../packages/subagent/subagent-claude-code/src/index.ts)
 
 ```ts config-catalog
 /** Deployment-owned model, permission, environment, and process-release settings. */
@@ -8671,6 +8725,8 @@ export interface Config {
   permissionMode?: ClaudeCodePermissionMode
   /** Grace in milliseconds between Claude Code managed-range termination tiers. */
   disposeGraceMs?: number
+  /** Time in milliseconds allowed for Claude Code to emit its first SDK message (default 120000). */
+  startTimeoutMs?: number
   /** Forward tool permission prompts through Orsus `ctx.approval` instead of unattended deny. */
   forwardApprovals?: boolean
 }
@@ -8686,7 +8742,7 @@ export type ClaudeCodePermissionMode = typeof CLAUDE_CODE_PERMISSION_MODES[numbe
 ## `@moonweaveai/orsus-subagent-codex`
 
 - `inject`: `subagents` · `subprocess`
-- `source`: [`packages/subagent/subagent-codex/src/index.ts:46`](../packages/subagent/subagent-codex/src/index.ts)
+- `source`: [`packages/subagent/subagent-codex/src/index.ts:49`](../packages/subagent/subagent-codex/src/index.ts)
 
 ```ts config-catalog
 /** Deployment-owned model, permission, environment, and process-release settings. */

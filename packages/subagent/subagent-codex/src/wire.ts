@@ -7,7 +7,7 @@
  * @module @moonweaveai/orsus-subagent-codex/wire
  */
 
-import { isModelRefusal } from '@moonweaveai/orsus-subagent'
+import { classifyStartFailure, errorOutputTail, isModelRefusal } from '@moonweaveai/orsus-subagent'
 import type { Readable, Writable } from 'node:stream'
 import type { ContentBlock } from '@moonweaveai/orsus-llm'
 import type {
@@ -60,8 +60,11 @@ export interface CodexWireFailureFacts {
     | 'sign-in'
     | 'product-error'
     | 'invalid-result'
-    | 'unknown'
+    | 'protocol'
+    | 'other'
   readonly httpStatus?: number | undefined
+  /** The program's own words about a failure of no known kind, without secrets. */
+  readonly output?: string | undefined
 }
 
 const THREAD_PERMISSION_PARAMS: Readonly<Record<CodexPermissionMode, JsonObject>> = {
@@ -169,11 +172,11 @@ function objectFailureInfo(value: JsonObject): ParsedFailureInfo {
   const keys = Object.keys(value)
   const category = keys[0]
   if (keys.length !== 1 || category === undefined) {
-    return { category: 'unknown' }
+    return { category: 'other' }
   }
   const detail = value[category]
   if (detail === null || typeof detail !== 'object' || Array.isArray(detail)) {
-    return { category: 'unknown' }
+    return { category: 'other' }
   }
   const fields = detail as JsonObject
   switch (category) {
@@ -191,15 +194,15 @@ function objectFailureInfo(value: JsonObject): ParsedFailureInfo {
     case 'activeTurnNotSteerable':
       return { category: 'product-error' }
     default:
-      return { category: 'unknown' }
+      return { category: 'other' }
   }
 }
 
 function failureInfo(turn: JsonObject): ParsedFailureInfo {
-  if (turn.status !== 'failed') return { category: 'unknown' }
+  if (turn.status !== 'failed') return { category: 'other' }
   const error = turn.error
   if (error === null || typeof error !== 'object' || Array.isArray(error)) {
-    return { category: 'unknown' }
+    return { category: 'other' }
   }
   const info = (error as JsonObject).codexErrorInfo
   if (typeof info === 'string') {
@@ -224,12 +227,12 @@ function failureInfo(turn: JsonObject): ParsedFailureInfo {
       case 'sandboxError':
         return { category: 'access-policy', sandboxFailure: true }
       default:
-        return { category: 'unknown' }
+        return { category: 'other' }
     }
   }
   return info !== null && typeof info === 'object' && !Array.isArray(info)
     ? objectFailureInfo(info as JsonObject)
-    : { category: 'unknown' }
+    : { category: 'other' }
 }
 
 function unattendedDiagnostic(
@@ -381,7 +384,8 @@ export class CodexAppServerWire {
   }
 
   /**
-   * Create the run's private ephemeral thread and retain its identity.
+   * Create the run's private ephemeral thread and retain its identity. A server that does not say whether the thread
+   * is ephemeral is accepted.
    * @param cwd - selected child working directory.
    * @param signal - unpublished-start cancellation.
    */
@@ -394,7 +398,7 @@ export class CodexAppServerWire {
     }, signal), signal), 'thread/start response')
     const thread = object(response.thread, 'thread/start thread')
     const id = string(thread.id, 'thread/start thread id')
-    if (thread.ephemeral !== true) {
+    if (thread.ephemeral === false) {
       throw new Error('subagent-codex: app-server did not create an ephemeral thread')
     }
     this.threadId = id
@@ -425,7 +429,7 @@ export class CodexAppServerWire {
       const turn = object(response.turn, 'turn/start turn')
       this.commitTurnId(string(turn.id, 'turn/start turn id'))
     } catch (error: unknown) {
-      this.recordFailure({ stage: 'turn-start', category: 'unknown' })
+      this.recordFailure({ stage: 'turn-start', category: this.requestFailure(error) })
       throw error
     }
 
@@ -438,19 +442,21 @@ export class CodexAppServerWire {
       completed = await this.guarded(completion.promise, signal)
       terminal = object(completed.params.turn, 'turn/completed turn')
     } catch (error: unknown) {
-      this.recordFailure({ stage: 'turn', category: 'unknown' })
+      this.recordFailure({ stage: 'turn', category: this.requestFailure(error) })
       throw error
     }
     const status = terminal.status
     if (status !== 'completed') {
       const parsed = failureInfo(terminal)
-      this.recordFailure(parsed.httpStatus === undefined
-        ? { stage: 'turn', category: parsed.category }
-        : {
-          stage: 'turn',
-          category: parsed.category,
-          httpStatus: parsed.httpStatus,
-        })
+      const words: unknown = parsed.category === 'other' && typeof terminal.error === 'object' && terminal.error !== null
+        ? Reflect.get(terminal.error, 'message')
+        : undefined
+      this.recordFailure({
+        stage: 'turn',
+        category: parsed.category,
+        ...parsed.httpStatus === undefined ? {} : { httpStatus: parsed.httpStatus },
+        ...typeof words === 'string' ? { output: errorOutputTail(words) } : {},
+      })
       if (parsed.sandboxFailure) {
         this.recordDiagnostic(
           'sandbox execution',
@@ -583,6 +589,7 @@ export class CodexAppServerWire {
   }
 
   private readonly onInputError = (error: Error): void => {
+    this.inputEnded = true
     this.fail(error)
   }
 
@@ -688,6 +695,12 @@ export class CodexAppServerWire {
       decision,
       reason,
     )
+  }
+
+  private requestFailure(error: unknown): CodexWireFailureFacts['category'] {
+    if (this.disconnected()) return 'transport'
+    const { category } = classifyStartFailure({ error, phase: 'run' })
+    return category === 'protocol' ? 'protocol' : 'other'
   }
 
   private recordFailure(facts: CodexWireFailureFacts): void {
@@ -943,7 +956,7 @@ export class CodexAppServerWire {
         // app-server 0.162+): stable answer text that later assistant output
         // or tool calls may follow; it outranks only unphased text.
         this.lastPartialAnswer = text
-      } else if (item.phase === null) {
+      } else if (item.phase === null || item.phase === undefined) {
         this.lastUnphasedAnswer = text
       } else if (item.phase !== 'commentary') {
         throw new Error(`subagent-codex: app-server returned an unknown agent message phase ${JSON.stringify(item.phase)}`)

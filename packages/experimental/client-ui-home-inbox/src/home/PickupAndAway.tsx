@@ -116,6 +116,7 @@ export function PickupSection({
 /** Props of {@link AwayAndNotesSection}. */
 export interface AwayAndNotesSectionProps {
   readonly t: HomeTranslate
+  readonly locale?: string | undefined
   readonly home: HomeFields | undefined
   readonly locked?: string | undefined
   readonly openSession?: ((sessionId: string) => void) | undefined
@@ -129,7 +130,7 @@ export interface AwayAndNotesSectionProps {
  * @returns the compact section, or `null` when both are empty.
  */
 export function AwayAndNotesSection({
-  t, home, locked, openSession, openProjects, onAct,
+  t, locale, home, locked, openSession, openProjects, onAct,
 }: AwayAndNotesSectionProps): ReactNode {
   if (home === undefined) return null
 
@@ -138,6 +139,7 @@ export function AwayAndNotesSection({
   const hasAway = away.length > 0
 
   if (!hasAway && worksAlone.length === 0) return null
+  const localeHint = locale !== undefined ? (locale.toLowerCase().startsWith('zh') ? '中文' : 'en') : t('panel')
 
   return (
     <section className={css.secFull} aria-label={t('section.away')}>
@@ -147,18 +149,25 @@ export function AwayAndNotesSection({
             runs: t(away.length === 1 ? 'away.state.runs.one' : 'away.state.runs', { count: away.length }),
             needs: t(home.needsCount === 1 ? 'away.state.needs.one' : 'away.state.needs', { count: home.needsCount }),
           })}>
-            {away.map(row => (
-              <button key={row.id} type="button" className={css.awayR} disabled={openProjects === undefined} onClick={openProjects}>
-                {row.who !== undefined && <kit.PersonAvatar id={row.who.id} kind={row.who.kind} name={row.who.name || formatUiPrimitiveText(row.who.kind === 'agent' ? 'gone.agent' : 'gone.person')} size={20} />}
-                <span className={`${css.uiReg} ${css.c2} ${css.grow}`}>
-                  {row.who !== undefined && <><span className={css.c1} style={{ fontWeight: 500 }}>{row.who.name || formatUiPrimitiveText(row.who.kind === 'agent' ? 'gone.agent' : 'gone.person')}</span>{' '}</>}
-                  <span className={css.c1} style={row.who === undefined ? { fontWeight: 500 } : undefined}>{row.title}</span>
-                </span>
-                <span className={css.st} data-v={row.outcome === 'failed' ? 'danger' : 'success'}>
-                  {t(row.outcome === 'failed' ? 'away.failed' : 'away.finished')}
-                </span>
-              </button>
-            ))}
+            {away.map((row) => {
+              const whoLabel = row.who === undefined
+                ? undefined
+                : (row.who.name || formatUiPrimitiveText(row.who.kind === 'agent' ? 'gone.agent' : 'gone.person', undefined, localeHint))
+              return (
+                <button key={row.id} type="button" className={css.awayR} disabled={openProjects === undefined} onClick={openProjects}>
+                  {row.who !== undefined && whoLabel !== undefined && (
+                    <kit.PersonAvatar id={row.who.id} kind={row.who.kind} name={whoLabel} size={20} />
+                  )}
+                  <span className={`${css.uiReg} ${css.c2} ${css.grow}`}>
+                    {whoLabel !== undefined && <><span className={css.c1} style={{ fontWeight: 500 }}>{whoLabel}</span>{' '}</>}
+                    <span className={css.c1} style={row.who === undefined ? { fontWeight: 500 } : undefined}>{row.title}</span>
+                  </span>
+                  <span className={css.st} data-v={row.outcome === 'failed' ? 'danger' : 'success'}>
+                    {t(row.outcome === 'failed' ? 'away.failed' : 'away.finished')}
+                  </span>
+                </button>
+              )
+            })}
             <div className={css.awayEnd}>
               <Button size="xs" variant="ghost" disabled={locked !== undefined} title={locked}
                 onClick={() => { void onAct('markAwaySeen', { at: home.now }, t('away.seenDone')) }}>

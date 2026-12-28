@@ -19,7 +19,7 @@ describe('ui-space v7 straggler branches', () => {
         t={key => key}
       />,
     )
-    await waitFor(() => { expect(screen.getByRole('alert').textContent).toContain('raw-access-error') })
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toContain('space.actionError') })
   })
 
   it('renders SpaceExecutionOverlays with null management when snapshot is missing', () => {

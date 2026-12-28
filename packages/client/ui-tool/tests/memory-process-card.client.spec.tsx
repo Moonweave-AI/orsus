@@ -208,7 +208,7 @@ describe('MemoryRow interactive trace card', () => {
     expect(card?.textContent).toContain('Graph PPR')
     expect(card?.textContent).toContain('Lexical FTS')
     expect(card?.textContent).toContain('Vector')
-    expect(card?.textContent).toContain('120 / 1500 tokens')
+    expect(card?.textContent).toContain('about 120 tokens')
     expect(card?.textContent).toContain('Atlas deploys to Frankfurt every Tuesday')
     expect(card?.querySelector('[data-memory-contradictions]')).not.toBeNull()
   })

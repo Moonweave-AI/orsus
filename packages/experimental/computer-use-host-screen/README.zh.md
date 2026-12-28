@@ -129,7 +129,8 @@ macOS 在首次主动操作时才准备 Swift 助手，优先使用指定路径�
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Windows 10 2004 及以上版本。** 使用 Win32 枚举显示器和 DPI，GDI 按需抓帧，检查 Electron 已设置的 `WDA_EXCLUDEFROMCAPTURE`。UI Automation 提供密码框检查。接管通过 `GetLastInputInfo` 的活动时间判断，不读取按键内容。停止请使用操作栏或桌面快捷键。
+- **Windows 10 2004 及以上版本。** 使用 Win32 枚举显示器和 DPI，GDI 按需截图。Windows 只允许窗口所属进程设置截图保护，因此驱动请 Desktop 设置（最多等待 `windowProtectionWaitMs`，默认 600），仍然可见的 Orsus 窗口会被涂掉，可点击穿透的浮层除外；智能体不会向 Orsus 窗口发送任何输入。只向按所在显示器 DPI 绘制的经典 Win32 和 Windows Forms 控件投递消息。其他窗口（浏览器、WinUI、WPF、Qt、终端）在元素支持时使用 UI Automation `Invoke`，否则先把窗口带到前台再用 `SendInput`；Windows 拒绝时不会输入任何内容。启用 `preserveUserFocus` 时会放回指针；用户原来的窗口在不遮住结果时也会放回前台。窗口在 `windowChangeWaitMs`（默认 400，`0` 表示不检查）后没有任何变化时会告知模型。UI Automation 提供密码框检查。接管通过 `GetLastInputInfo` 的活动时间判断，不读取按键内容。停止请使用操作栏或桌面快捷键。
+- **Windows 的各部分单独失败。** 读不出的显示器或窗口会被跳过，锁定状态未知不再阻止操作，没有 UI Automation 时截图和指针输入照常。模型看不了图片的任务会在本轮内借用另一个能看图的已配置模型；没有这样的模型时，Windows 上 `screenshot` 返回前台窗口的编号文字。`selfTest()` 在不发送输入的情况下逐项试验。
 - **Linux X11。** 需要 `xrandr`、ImageMagick `import`、`xdotool` 和 Python 3 的 AT-SPI 绑定。输入和显示变化监听还需 `xinput` 与 `xev`。驱动在可见窗口中通过 AT-SPI 定位控件，检查密码框，在已聚焦的可编辑控件中插入 Unicode 文本。部分工具包会忽略合成窗口消息，因此已聚焦的窗口使用 XTest 发送按键。未检测到桌面会话时跳过主机屏幕注册。
 - **Linux Wayland。** 需要 Python 3 PyGObject（Gio、GLib、Atspi、Gst 1.0，可选 Gdk 3.0）及 GStreamer 的 `pipewiresrc`、`videoconvert`、`pngenc`、`appsink`。每个授权会话保持原 D-Bus 连接，通过 `OpenPipeWireRemote` 截图。远程输入仅用于同一会话内选定的屏幕与已授权设备。拒绝或撤销授权后停止，不能自动监听人工接管。
 

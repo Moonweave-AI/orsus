@@ -177,12 +177,12 @@ describe('client entry', () => {
     apply({ ...base.ctx, get: (service: string) => service === 'uiSpaceMembers' ? directory : base.ctx.get(service) } as never)
     const face = base.registered[1]!.inject!() as {
       openMemberSignIn: () => void
-      hooks: { signedInName: { getSnapshot: () => string | null; subscribe: (listener: () => void) => () => void } }
+      hooks: { switchOffered: { getSnapshot: () => boolean; subscribe: (listener: () => void) => () => void } }
     }
     face.openMemberSignIn()
     expect(openSignIn).toHaveBeenCalledOnce()
-    expect(face.hooks.signedInName.getSnapshot()).toBe('Ming')
-    expect(face.hooks.signedInName.subscribe(() => undefined)).toBe(stop)
+    expect(face.hooks.switchOffered.getSnapshot()).toBe(true)
+    expect(face.hooks.switchOffered.subscribe(() => undefined)).toBe(stop)
   })
 
   it('offers no member sign-in without a members service', () => {
@@ -190,11 +190,11 @@ describe('client entry', () => {
     apply({ ...ctx, get: undefined } as never)
     const face = registered[1]!.inject!() as {
       openMemberSignIn?: () => void
-      hooks: { signedInName: { getSnapshot: () => string | null; subscribe: (listener: () => void) => () => void } }
+      hooks: { switchOffered: { getSnapshot: () => boolean; subscribe: (listener: () => void) => () => void } }
     }
     expect(face.openMemberSignIn).toBeUndefined()
-    expect(face.hooks.signedInName.getSnapshot()).toBeNull()
-    expect(() => { face.hooks.signedInName.subscribe(() => undefined)() }).not.toThrow()
+    expect(face.hooks.switchOffered.getSnapshot()).toBe(false)
+    expect(() => { face.hooks.switchOffered.subscribe(() => undefined)() }).not.toThrow()
   })
 
   it('shows the localized unauthenticated notice on the panel and peek before verification', () => {

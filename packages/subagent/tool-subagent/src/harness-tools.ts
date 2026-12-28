@@ -62,8 +62,11 @@ export function registerHarnessTools(ctx: Context): void {
               displayName: { type: 'string', required: true },
               protocol: { type: 'string', required: true },
               health: { type: 'string', required: true },
+              readiness: { type: 'string' },
               installed: { type: 'boolean', required: true },
               version: { type: 'string' },
+              needsUpdate: { type: 'boolean' },
+              updateCommand: { type: 'string' },
               authReady: { type: 'boolean', required: true },
               activeSlots: { type: 'number', required: true },
               maxSlots: { type: 'number', required: true },
@@ -75,8 +78,9 @@ export function registerHarnessTools(ctx: Context): void {
           text: items.length === 0
             ? '(no harnesses registered)'
             : items.map(item =>
-              `${item.id} (${item.displayName}) [${item.health}] slots=${String(item.activeSlots)}/${String(item.maxSlots)}`
-              + (item.version === undefined ? '' : ` v${item.version}`),
+              `${item.id} (${item.displayName}) [${item.readiness ?? item.health}] slots=${String(item.activeSlots)}/${String(item.maxSlots)}`
+              + (item.version === undefined ? '' : ` v${item.version}`)
+              + (item.needsUpdate === true && item.updateCommand !== undefined ? ` (update: ${item.updateCommand})` : ''),
             ).join('\n'),
         }],
       },
@@ -90,8 +94,11 @@ export function registerHarnessTools(ctx: Context): void {
           displayName: entry.displayName,
           protocol: entry.protocol,
           health: entry.health,
+          ...entry.readiness === undefined ? {} : { readiness: entry.readiness },
           installed: entry.installed,
           ...entry.version === undefined ? {} : { version: entry.version },
+          ...entry.needsUpdate === undefined ? {} : { needsUpdate: entry.needsUpdate },
+          ...entry.updateCommand === undefined ? {} : { updateCommand: entry.updateCommand },
           authReady: entry.auth.ready,
           activeSlots: entry.activeSlots,
           maxSlots: entry.maxSlots,

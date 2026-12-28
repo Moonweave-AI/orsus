@@ -1,10 +1,11 @@
 /** Projects & tasks page: Tasks and Projects tabs, Project page, saved views, filters, layouts, and create dialogs. */
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Bookmark, LogOut, RotateCcw, Save, Diamond, Download, History, Search, Tags, Trash2, Upload } from 'lucide-react'
-import { kit, Button, EmptyState, ErrorState, isComposingKey, modalSelector } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit, Button, Dialog, EmptyState, ErrorState, isComposingKey, modalSelector } from '@moonweaveai/orsus-client-ui-primitives'
 import { CalendarPage } from '../calendar/Calendar.tsx'
 import { BoardView } from './BoardView.tsx'
+import { useBoardFoldState } from './board-fold.ts'
 import { FilterChips, applyFilters, emptyFilters, filterCount, type FKey, type Filters } from './Filters.tsx'
 import { DeleteTaskDialog, NewProjectDialog, NewTaskDialog, taskDrawerMenuItems, taskRowMenuItems } from './Flows.tsx'
 import { ActivityDialog, StateBanners } from './Activity.tsx'
@@ -17,9 +18,11 @@ import { startedRunIds } from './project-helpers.ts'
 import { ProjectsOverview } from './ProjectsOverview.tsx'
 import { ListView, type GroupBy, type Ops } from './ListView.tsx'
 import { TimelineView } from './TimelineView.tsx'
+import { STATUSES } from './parts.tsx'
 import { actions, useDo, useFmtDate, useName, usePersonOf, useT, useWork, type Project, type SavedView, type Task } from './model.tsx'
 import { G } from './icons.tsx'
-import type { WorkNavigationProps } from '../types.ts'
+import type { BoardPager, WorkNavigationProps } from '../types.ts'
+import { useBoardPager } from './use-board-pager.ts'
 import { ProjectPeekSlot, ProjectToolbar, ProjectWorkspace, useProjectWorkspace, type WorkTab } from './Workspace.tsx'
 import css from './projects.module.css'
 
@@ -50,6 +53,13 @@ export interface ProjectsPageProps extends WorkNavigationProps {
   readonly calendarState?: 'loading' | 'error' | 'ready' | undefined
   readonly onClearPeek?: ((listener: () => void) => () => void) | undefined
   readonly renderGoals?: ((toolbarHost: HTMLElement | null, peekHost: HTMLElement | null) => ReactNode) | undefined
+  readonly boardPager?: BoardPager | undefined
+  readonly boardRefreshToken?: number | undefined
+  /** Load state of the whole task list, which the board reads only on request. */
+  readonly allTasks?: 'loading' | 'error' | 'ready' | undefined
+  /** Ask for the whole task list. */
+  readonly requestAllTasks?: (() => void) | undefined
+  readonly onSurfaceModeChange?: ((tab: WorkTab, view: View) => void) | undefined
 }
 
 /**
@@ -103,7 +113,8 @@ export function ProjectsPage(props: ProjectsPageProps) {
 function ProjectsWorkspaceBody({
   state, calendarState, onRetry, onCreateRequest, onFocusTask, onFocusProject,
   tab: routedTab, onTabChange, onClearPeek, onProjectCrumb, openDoc, renderGoals, openTask,
-  tasks, projects, openProjectId, setOpenProjectId, closeProjectPage,
+  boardPager, boardRefreshToken, onSurfaceModeChange, allTasks = 'ready', requestAllTasks,
+  tasks: storedTasks, projects, openProjectId, setOpenProjectId, closeProjectPage,
 }: ProjectsPageProps & {
   readonly tasks: readonly Task[]
   readonly projects: readonly Project[]
@@ -140,11 +151,70 @@ function ProjectsWorkspaceBody({
 
   // The browser's Back button and a link change the tab under an open dialog, which belongs to the tab it was opened on.
   useEffect(() => { setMore(null); setDel(null); setMerge(null); setCancel(null) }, [tab])
+  useLayoutEffect(() => { onSurfaceModeChange?.(tab, view) }, [tab, view, onSurfaceModeChange])
 
-  const empty = tasks.length === 0
-  const phase: Phase = state === 'loading' ? 'loading' : state === 'error' ? 'error' : empty ? 'empty' : 'ok'
+  const boardKey = useMemo(() => (
+    activeView !== null
+      ? `view:${activeView}`
+      : filters.project.size > 0
+        ? `project:${[...filters.project].sort().join(',')}`
+        : 'all'
+  ), [activeView, filters.project])
+  const viewKey = useMemo(() => JSON.stringify([Object.values(filters).map(set => [...set]), q]), [filters, q])
+  const boardFold = useBoardFoldState(work.actor, boardKey, viewKey)
+  const pager = useBoardPager({
+    enabled: boardPager !== undefined && tab === 'tasks' && view === 'board',
+    boardPager,
+    filters,
+    q,
+    today: work.today,
+    isFolded: boardFold.isFolded,
+    refreshToken: boardRefreshToken ?? 0,
+  })
+  const tasks = useMemo(() => pager.overlay(storedTasks), [pager.overlay, storedTasks])
+  // Whether `tasks` holds every task: always, except on a board that has not read the whole list.
+  const complete = !pager.active || allTasks === 'ready'
+  const knownTasks = useMemo(() => {
+    if (complete) return tasks
+    const byId = new Map<string, Task>()
+    for (const item of tasks) byId.set(item.id, item)
+    for (const item of pager.loadedTasks) byId.set(item.id, item)
+    return [...byId.values()]
+  }, [complete, pager.loadedTasks, tasks])
+  const unloaded = (ids: readonly string[] | null): boolean => ids !== null && ids.some(id => !knownTasks.some(x => x.id === id))
+  // Actions on "all" tasks wait for the list; the board itself stays usable.
+  const waiting = !complete && (del !== null || merge !== null || unloaded(cancel)
+    || more === 'labels' || more === 'trash' || more === 'milestones' || more === 'import' || more === 'export')
+  const wantsAll = !complete && (waiting || dlg === 'task' || peekId !== null)
+  useEffect(() => { if (wantsAll) requestAllTasks?.() }, [wantsAll, requestAllTasks])
+
+  const patchTask = useCallback((id: string, changes: Partial<Task>) => {
+    const task = knownTasks.find(x => x.id === id)
+    // Only the board needs a change before the Host's answer: its pages are read separately from the store.
+    if (task === undefined || !pager.active) return d.patch(id, changes)
+    const settle = pager.begin(task, changes)
+    return d.patch(id, changes).then((result) => {
+      settle(result.ok)
+      return result
+    }, (error: unknown) => {
+      settle(false)
+      throw error
+    })
+  }, [d, knownTasks, pager.active, pager.begin])
+
+  const empty = pager.active ? pager.unfilteredTotal === 0 : tasks.length === 0
+  const phase: Phase = pager.active
+    ? (state === 'loading' || pager.phase === 'loading' ? 'loading' : state === 'error' || pager.phase === 'error' ? 'error' : empty ? 'empty' : 'ok')
+    : (state === 'loading' ? 'loading' : state === 'error' ? 'error' : empty ? 'empty' : 'ok')
   const visible = useMemo(() => applyFilters(tasks, filters, q), [tasks, filters, q])
+  const visibleEmpty = pager.active ? pager.filteredTotal === 0 : visible.length === 0
+  const totalTaskCount = pager.active ? pager.unfilteredTotal : tasks.length
   const openProject = projects.find(p => p.id === openProjectId)
+  // The columns that hold matches of a filter, when every one of them is folded.
+  const counted = pager.active && (filterCount(filters) > 0 || q.trim() !== '')
+    ? STATUSES.filter(status => (pager.counts?.[status] ?? 0) > 0)
+    : []
+  const hidden = counted.every(status => boardFold.isFolded(status, pager.counts?.[status] ?? 0)) ? counted : []
 
   const selectProjectPage = useCallback((projectId: string): void => {
     setPeekId(null)
@@ -209,13 +279,13 @@ function ProjectsWorkspaceBody({
       if (!work.readOnly && e.key.toLowerCase() === 'c' && tab === 'tasks' && (view === 'list' || view === 'board')) {
         e.preventDefault()
         // The list draws the new-task row, so without a list the dialog opens.
-        if (visible.length === 0) { setTaskPreset(undefined); setDlg('task') }
+        if (visibleEmpty) { setTaskPreset(undefined); setDlg('task') }
         else setComposing('todo')
       }
     }
     window.addEventListener('keydown', on)
     return () => { window.removeEventListener('keydown', on) }
-  }, [tab, view, visible.length, work.readOnly])
+  }, [tab, view, visibleEmpty, work.readOnly])
 
   const startTaskRun = useCallback((x: Task): void => {
     if (
@@ -260,12 +330,12 @@ function ProjectsWorkspaceBody({
   }, [d, personOf, t, work])
 
   const ops: Ops = useMemo(() => ({
-    patch: (id, p) => { if (!work.readOnly) void d.patch(id, p) },
+    patch: (id, p) => { if (!work.readOnly) void patchTask(id, p) },
     patchMany: (ids, p) => { if (!work.readOnly) d.patchMany(ids, p) },
     add: (title, def) => { void d.create(title, def, { quiet: true }) },
     open: (id, shouldRun) => {
       if (shouldRun === true) {
-        const targetTask = tasks.find(item => item.id === id)
+        const targetTask = knownTasks.find(item => item.id === id)
         if (targetTask !== undefined) {
           startTaskRun(targetTask)
           return
@@ -276,7 +346,7 @@ function ProjectsWorkspaceBody({
     askDelete: (ids) => { if (!work.readOnly) setDel(ids) },
     askCancel: (ids) => { if (!work.readOnly) setCancel(ids) },
     merge: (a, b) => { if (!work.readOnly) setMerge([a, b]) },
-  }), [d, startTaskRun, tasks, work.readOnly])
+  }), [d, patchTask, startTaskRun, knownTasks, work.readOnly])
 
   const toRecord = (f: Filters) => Object.fromEntries((Object.keys(f) as FKey[]).filter(k => f[k].size > 0).map(k => [k, [...f[k]]]))
   const cur: Layout = { view, by, filters: toRecord(filters), q }
@@ -310,9 +380,17 @@ function ProjectsWorkspaceBody({
     onCopy: () => { push({ v: 'success', title: t('linkCopied') }) },
   }, { t, personOf, labels: work.labels })
 
-  const peeked = tasks.find(x => x.id === peekId)
-  const order = visible.map(x => x.id)
+  const peeked = knownTasks.find(x => x.id === peekId)
+  // The id whose task the drawer has shown: a task that leaves afterwards closes the drawer instead of reading as missing.
+  const shownPeek = useRef<string | null>(null)
+  if (peeked !== undefined) shownPeek.current = peeked.id
+  const peekPending = pager.active && peekId !== null && peeked === undefined && shownPeek.current !== peekId
+  const navSource = !pager.active
+    ? visible
+    : complete ? STATUSES.flatMap(status => visible.filter(x => x.status === status)) : pager.loadedTasks
+  const order = navSource.map(x => x.id)
   const nav = (dir: 1 | -1): void => {
+    if (order.length === 0) return
     setPeekId(order[(order.indexOf(peekId as string) + dir + order.length) % order.length] as string)
   }
   const navProject = (dir: 1 | -1): void => {
@@ -329,7 +407,7 @@ function ProjectsWorkspaceBody({
   }
   const rowMenu = (target: HTMLElement): kit.MenuEntry[] => {
     const id = target.closest('[data-row]')?.getAttribute('data-row')
-    const x = id === null || id === undefined ? undefined : tasks.find(y => y.id === id)
+    const x = id === null || id === undefined ? undefined : knownTasks.find(y => y.id === id)
     if (work.readOnly) {
       return x === undefined ? [] : [
         { id: 'open', label: t('openDetails'), onSelect: () => { setPeekId(x.id) } },
@@ -361,7 +439,7 @@ function ProjectsWorkspaceBody({
         { id: 'import', label: t('importCsv'), icon: Upload, disabled: work.readOnly, onSelect: () => { setMore('import') } },
         { id: 'export', label: t('export'), icon: Download, onSelect: () => { setMore('export') } },
         { type: 'sep' },
-        { id: 'trash', label: t('trashP1', { p1: work.tasks.filter(x => x.trashed === true).length }), icon: Trash2, disabled: work.readOnly, onSelect: () => { setMore('trash') } },
+        { id: 'trash', label: t('trashP1', { p1: complete ? work.tasks.filter(x => x.trashed === true).length : '…' }), icon: Trash2, disabled: work.readOnly, onSelect: () => { setMore('trash') } },
         { id: 'activity', label: t('activityMenu'), icon: History, onSelect: () => { setMore('activity') } },
       ]} />
   )
@@ -466,7 +544,8 @@ function ProjectsWorkspaceBody({
           {/* The bar stands during loading too, so the rows do not move when they arrive. */}
           {(phase === 'error' || phase === 'loading' || !empty) && (
             <div className={css['pj-bar']}>
-              {viewsMenu}<FilterChips tasks={tasks} filters={filters} setFilters={setFilters} />
+              {viewsMenu}<FilterChips tasks={tasks} filters={filters} setFilters={setFilters}
+                counting={!complete} onOpen={complete ? undefined : requestAllTasks} />
               <span className={css['grow']} />
               {searchOpen || q !== ''
                 ? <label className={css['pj-search']}><Search size={14} /><input autoFocus value={q} onChange={(e) => { setQ(e.target.value) }} onBlur={() => { if (q === '') setSearchOpen(false) }} placeholder={t('searchTasks')} aria-label={t('searchTasks')} /></label>
@@ -474,33 +553,59 @@ function ProjectsWorkspaceBody({
               {view === 'timeline' && <kit.Segmented collapse value={zoom} onChange={setZoom} items={[{ id: 'week', label: t('weeks') }, { id: 'month', label: t('months') }]} />}
             </div>
           )}
+          {phase === 'ok' && pager.active && pager.stale && (
+            <div className={css['pj-boardnote']} role="alert">
+              <span>{t('board.stale')}</span>
+              <Button variant="ghost" size="sm" onClick={pager.retry}>{t('retry')}</Button>
+            </div>
+          )}
+          {phase === 'ok' && hidden.length > 0 && (
+            <div className={css['pj-boardnote']} role="status">
+              <span>{t('board.matchesFolded', { n: pager.filteredTotal })}</span>
+              <Button variant="ghost" size="sm" onClick={() => { for (const status of hidden) boardFold.setFolded(status, false) }}>{t('board.showColumns')}</Button>
+            </div>
+          )}
           <kit.ContextMenu width={240} items={rowMenu}>
             <div className={css['pj-body']}>
               {phase === 'loading' ? view === 'board' ? <SkeletonColumns /> : <SkeletonRows />
                 : phase === 'error' ? (
-                  <ErrorState title={t('tasks.loadFailed')} desc={t('error.safeDesc')} retryLabel={t('retry')} onRetry={onRetry} />
+                  <ErrorState title={t('tasks.loadFailed')} desc={t('error.safeDesc')} retryLabel={t('retry')} onRetry={() => { onRetry(); if (pager.active) pager.retry() }} />
                 ) : empty ? (
                   <EmptyState compact title={t('noTasksYet')} />
-                ) : visible.length === 0 ? (
-                  <EmptyState illustration="search-none" title={t('noTasksMatch')} filtered={{ count: t(tasks.length === 1 ? 'tasks.one' : 'tasks', { n: tasks.length }), text: t('hiddenByFiltersText'), action: t('clearFilters'), onAction: () => { setFilters(emptyFilters()); setQ('') } }} />
+                ) : visibleEmpty ? (
+                  <EmptyState illustration="search-none" title={t('noTasksMatch')} filtered={{ count: t(totalTaskCount === 1 ? 'tasks.one' : 'tasks', { n: totalTaskCount }), text: t('hiddenByFiltersText'), action: t('clearFilters'), onAction: () => { setFilters(emptyFilters()); setQ('') } }} />
                 ) : view === 'list' ? <ListView tasks={visible} by={by} ops={ops} peekId={peekId} sel={sel} setSel={setSel} composing={work.readOnly ? null : composing} setComposing={setComposing} total={tasks.length} onManageLabels={() => { setMore('labels') }} />
                   : view === 'board' ? (
-                    <div className={cx(css['pj-scroll'], css['pj-scroll-x'])}><BoardView tasks={visible} ops={ops} peekId={peekId} composing={work.readOnly ? null : composing} setComposing={setComposing} /></div>
+                    <div className={cx(css['pj-scroll'], css['pj-scroll-x'])}>
+                      <BoardView
+                        tasks={visible}
+                        ops={ops}
+                        peekId={peekId}
+                        composing={work.readOnly ? null : composing}
+                        setComposing={setComposing}
+                        boardKey={boardKey}
+                        foldState={boardFold}
+                        pager={pager.active ? pager : undefined}
+                      />
+                    </div>
                   ) : <TimelineView tasks={visible} ops={ops} peekId={peekId} zoom={zoom} onShowList={() => { setView('list') }} />}
             </div>
           </kit.ContextMenu>
         </div>
       )}
       <ProjectPeekSlot>
-        <kit.OverlayPanel className={css['pj-dockpeek']} open={peeked !== undefined && tab === 'tasks'} onClose={() => { setPeekId(null) }} dockKey="peek.projects" label={t('taskDetails')}>
-          {peeked !== undefined && (
-            <Peek key={peeked.id} task={peeked} all={tasks}
-              onPatch={p => d.patch(peeked.id, p)} onClose={() => { setPeekId(null) }}
+        <kit.OverlayPanel className={css['pj-dockpeek']} open={(peeked !== undefined || peekPending) && tab === 'tasks'} onClose={() => { setPeekId(null) }} dockKey="peek.projects" label={t('taskDetails')}>
+          {peeked !== undefined ? (
+            <Peek key={peeked.id} task={peeked} all={knownTasks}
+              allPending={complete ? undefined : <AllTasksState state={allTasks} onRetry={onRetry} />}
+              onPatch={p => patchTask(peeked.id, p)} onClose={() => { setPeekId(null) }}
               onNav={nav}
               onOpen={setPeekId} menu={work.readOnly ? undefined : taskDrawerMenu(peeked)} onManageLabels={() => { setMore('labels') }}
               onMilestones={() => { setMsProject(peeked.project); setMore('milestones') }}
               openDoc={openDoc} />
-          )}
+          ) : peekPending && (complete
+            ? <EmptyState compact illustration="missing" title={t('entity.taskNotFoundTitle')} body={t('entity.taskNotFound')} />
+            : <AllTasksState state={allTasks} onRetry={onRetry} />)}
         </kit.OverlayPanel>
       </ProjectPeekSlot>
       {dlg === 'task' && (
@@ -528,26 +633,45 @@ function ProjectsWorkspaceBody({
         />
       )}
       {dlg === 'saveview' && <SaveViewDialog draft={{ view: cur.view, by: cur.by, filters: cur.filters, q: cur.q }} onClose={() => { setDlg(null) }} onSaved={setActiveView} />}
-      {del !== null && <DeleteTaskDialog tasks={tasks.filter(x => del.includes(x.id))} onClose={() => { setDel(null) }}
+      {waiting && (
+        <Dialog title={t('board.allTasksTitle')} width={440} closeLabel={t('close')}
+          onClose={() => { setMore(null); setDel(null); setMerge(null); setCancel(null) }}>
+          <AllTasksState state={allTasks} onRetry={onRetry} />
+        </Dialog>
+      )}
+      {!waiting && del !== null && <DeleteTaskDialog tasks={knownTasks.filter(x => del.includes(x.id))} onClose={() => { setDel(null) }}
         onConfirm={() => { void d.remove(del); setPeekId(p => (p !== null && del.includes(p) ? null : p)) }} />}
-      {more === 'labels' && <ManageLabelsDialog onClose={() => { setMore(null) }} onShow={(id) => { setOpenProjectId(null); setTab('tasks'); setFilters({ ...emptyFilters(), label: new Set([id]) }); setActiveView(null) }} />}
+      {!waiting && more === 'labels' && <ManageLabelsDialog onClose={() => { setMore(null) }} onShow={(id) => { setOpenProjectId(null); setTab('tasks'); setFilters({ ...emptyFilters(), label: new Set([id]) }); setActiveView(null) }} />}
       {more === 'activity' && <ActivityDialog onClose={() => { setMore(null) }} onOpenTask={revealTask} />}
       {more === 'views' && <ManageViewsDialog onClose={() => { setMore(null) }} />}
-      {more === 'import' && <ImportDialog onClose={() => { setMore(null) }} />}
-      {more === 'export' && <ExportDialog tasks={visible} onClose={() => { setMore(null) }} />}
-      {more === 'trash' && <TrashDialog onClose={() => { setMore(null) }} />}
-      {more === 'milestones' && <MilestonesDialog project={msProject} onClose={() => { setMore(null) }} />}
+      {!waiting && more === 'import' && <ImportDialog onClose={() => { setMore(null) }} />}
+      {!waiting && more === 'export' && <ExportDialog tasks={visible} onClose={() => { setMore(null) }} />}
+      {!waiting && more === 'trash' && <TrashDialog onClose={() => { setMore(null) }} />}
+      {!waiting && more === 'milestones' && <MilestonesDialog project={msProject} onClose={() => { setMore(null) }} />}
       {editProj !== null && <ProjectDialog project={editProj} onClose={() => { setEditProj(null) }} />}
-      {merge !== null && (
-        <MergeTasksDialog ids={merge} tasks={tasks} onClose={() => { setMerge(null) }} onDone={() => { setSel(new Set()) }} />
+      {!waiting && merge !== null && (
+        <MergeTasksDialog ids={merge} tasks={knownTasks} onClose={() => { setMerge(null) }} onDone={() => { setSel(new Set()) }} />
       )}
-      {cancel !== null && (
-        <CancelTaskDialog tasks={tasks.filter(x => cancel.includes(x.id))} onClose={() => { setCancel(null) }}
+      {!waiting && cancel !== null && (
+        <CancelTaskDialog tasks={knownTasks.filter(x => cancel.includes(x.id))} onClose={() => { setCancel(null) }}
           onDone={() => { setSel(new Set()) }} />
       )}
       {d.node}
       <span hidden>{filterCount(filters)}</span>
     </>
+  )
+}
+
+/** The visible state of reading the whole task list. */
+function AllTasksState({ state, onRetry }: { readonly state: 'loading' | 'error' | 'ready'; readonly onRetry: () => void }) {
+  const t = useT()
+  return state === 'error' ? (
+    <div className={css['pj-boardnote']} role="alert">
+      <span>{t('board.allTasksFailed')}</span>
+      <Button variant="ghost" size="sm" onClick={onRetry}>{t('retry')}</Button>
+    </div>
+  ) : (
+    <div className={css['pj-boardnote']} role="status">{t('board.allTasksLoading')}</div>
   )
 }
 

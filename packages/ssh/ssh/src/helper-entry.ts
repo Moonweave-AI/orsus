@@ -1,7 +1,7 @@
 /** Private OpenSSH process entry; the helper module owns request and cleanup behavior. */
 import { fileURLToPath } from 'node:url'
 import { isSea } from 'node:sea'
-import { parseBridgeArguments, runStreamBridge } from '@moonweaveai/orsus-remote-helper'
+import { STREAM_MUX_COMMAND, parseBridgeArguments, runStreamBridge, serveStreamMux } from '@moonweaveai/orsus-remote-helper'
 import { runSshHelper } from './helper.ts'
 
 /**
@@ -13,7 +13,10 @@ async function main(): Promise<void> {
   const stop = (): void => { controller.abort(new Error('SSH helper process terminated')) }
   for (const signal of ['SIGTERM', 'SIGHUP', 'SIGINT'] as const) process.once(signal, stop)
   try {
-    const bridge = parseBridgeArguments(process.argv.slice(2))
+    const args = process.argv.slice(2)
+    const mux = args.length === 1 && args[0] === STREAM_MUX_COMMAND
+      ? serveStreamMux(process.stdin, process.stdout) : undefined
+    const bridge = mux === undefined ? parseBridgeArguments(args) : undefined
     if (bridge !== undefined) {
       await runStreamBridge(bridge.path, {
         input: process.stdin,
@@ -26,7 +29,7 @@ async function main(): Promise<void> {
     }
     const packaged = isSea()
     await runSshHelper({
-      input: process.stdin, output: process.stdout,
+      input: mux?.control ?? process.stdin, output: mux?.control ?? process.stdout,
       entryPath: packaged ? process.execPath : fileURLToPath(import.meta.url),
       kind: packaged ? 'executable' : 'node-script', signal: controller.signal,
     })

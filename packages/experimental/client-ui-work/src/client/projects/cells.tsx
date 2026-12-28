@@ -1,6 +1,6 @@
 /** Editable task fields: option lists and the picker that edits one field inline, in bulk, and from the context menu. */
 
-import type { ReactNode, RefObject } from 'react'
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { CalendarDays, CalendarX } from 'lucide-react'
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { Translate } from '../locales.ts'
@@ -99,25 +99,52 @@ export function fieldSpec(
   }
 }
 
+function OpenObserver({
+  open,
+  onOpenChange,
+}: {
+  readonly open: boolean
+  readonly onOpenChange?: ((open: boolean) => void) | undefined
+}): null {
+  const prev = useRef(false)
+  useEffect(() => {
+    if (prev.current === open) return
+    prev.current = open
+    onOpenChange?.(open)
+  }, [open, onOpenChange])
+  return null
+}
+
 /**
  * A trigger wired to a shared Picker for one task field; with no `task` nothing is pre-selected.
  * @returns the trigger and its picker.
  */
 export function
-FieldPop({ kind, task, onPatch, render }: { kind: FieldKind; task?: Task; onPatch: (p: Partial<Task>) => void; render: Trigger }) {
+FieldPop({ kind, task, onPatch, render, onOpenChange }: {
+  kind: FieldKind
+  task?: Task
+  onPatch: (p: Partial<Task>) => void
+  render: Trigger
+  onOpenChange?: ((open: boolean) => void) | undefined
+}) {
   const t = useT(); const fmt = useFmtDate(); const work = useWork(); const name = useName()
   if (kind === 'assignee') {
     return (
       <kit.PersonPicker
         presence
-        people={work.people.map(person => personFace(person.id, person, name))}
+        people={work.people.map(person => personFace(person.id, person, name, work.locale))}
         value={task?.assignee ?? null}
         onChange={(nextId) => { onPatch({ assignee: nextId }) }}
         allowUnassigned
         unassignedLabel={t('unassigned')}
         searchPlaceholder={t('assignTo')}
         ariaLabel={t('assignee')}
-        trigger={({ ref, onClick, open }) => render({ ref, open, toggle: onClick })}
+        trigger={({ ref, onClick, open }) => (
+          <>
+            <OpenObserver open={open} onOpenChange={onOpenChange} />
+            {render({ ref, open, toggle: onClick })}
+          </>
+        )}
       />
     )
   }
@@ -125,7 +152,12 @@ FieldPop({ kind, task, onPatch, render }: { kind: FieldKind; task?: Task; onPatc
   return (
     <kit.Picker options={spec.options} value={spec.value} onChange={(v) => { spec.set(v[0] as string) }}
       searchable={spec.searchable} searchPlaceholder={spec.placeholder} width={220}
-      trigger={({ ref, onClick, open }) => render({ ref, open, toggle: onClick })} />
+      trigger={({ ref, onClick, open }) => (
+        <>
+          <OpenObserver open={open} onOpenChange={onOpenChange} />
+          {render({ ref, open, toggle: onClick })}
+        </>
+      )} />
   )
 }
 

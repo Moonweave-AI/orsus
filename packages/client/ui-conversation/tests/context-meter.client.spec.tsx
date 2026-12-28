@@ -93,10 +93,10 @@ describe('ContextMeter', () => {
     fireEvent.click(trigger)
     const panel = view.queryByRole('dialog')!
     expect(panel.textContent).toContain('32K / 128K')
-    expect(panel.textContent).toContain('系统提示词1200.0%')
-    expect(panel.textContent).toContain('系统工具21.5K1.1%')
+    expect(panel.textContent).toContain('系统提示词80.0%')
+    expect(panel.textContent).toContain('系统工具1.4K1.1%')
     expect(panel.textContent).toContain(zh['context.estimate'])
-    expect(panel.textContent).toContain('对话消息477K')
+    expect(panel.textContent).toContain('对话消息30.6K')
     expect(panel.textContent).toContain('可用空间96K75.0%')
     // One part per composition row, then the free part.
     expect(barParts(panel)).toBe(4)
@@ -224,10 +224,10 @@ describe('ContextMeter sources and compaction threshold', () => {
   it('lists each source and expands its entries', async () => {
     const view = await open(null)
     const panel = view.getByRole('dialog')
-    for (const text of ['MCP 工具10K', '系统工具20K', '系统提示词7K', 'MCP 服务器指令1K', '技能3K', '记忆文件700', '1.5M']) {
+    for (const text of ['MCP 工具10.2K', '系统工具20.4K', '系统提示词7.1K', 'MCP 服务器指令1K', '技能3.1K', '记忆714', '1.5M']) {
       expect(panel.textContent).toContain(text)
     }
-    const list = view.getByRole('button', { name: /^记忆文件\s*1$/ })
+    const list = view.getByRole('button', { name: /^记忆\s*1$/ })
     fireEvent.click(list)
     expect(panel.textContent).toContain('AGENTS.md')
     fireEvent.click(list)
@@ -287,4 +287,18 @@ describe('ContextMeter sources and compaction threshold', () => {
     fireEvent.click(view.getByRole('button', { name: /上下文已用/ }))
     expect(view.getByRole('dialog').textContent).toContain(age === 1_000 ? zh['context.compacted.now'] : text)
   })
+  it('shows rows that add up to the provider total and explains the free room on hover', () => {
+    const view = meter({
+      contextPressure: { pressureTokens: 60_000, contextWindow: 128_000 },
+      contextBreakdown: { systemTokens: 5_000, toolsTokens: 10_000, messageTokens: 25_000, filesTokens: 0 },
+    })
+    fireEvent.click(view.getByRole('button', { name: '上下文已用 47%' }))
+    const panel = view.queryByRole('dialog')!
+    // Estimates of 25K, 10K, and 5K share the 60K the provider counted.
+    expect(panel.textContent).toContain('对话消息37.5K')
+    expect(panel.textContent).toContain('系统工具15K')
+    expect(panel.textContent).toContain('系统提示词7.5K')
+    expect(panel.querySelector(`[title="${zh['context.freeHint']}"]`)?.textContent).toContain(zh['context.free'])
+  })
+
 })

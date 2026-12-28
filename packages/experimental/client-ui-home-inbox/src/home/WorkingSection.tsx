@@ -6,7 +6,7 @@
 
 import type { ReactNode } from 'react'
 import {
-  Button, IconAgentPresetOutlineRegular, IconPlusOutlineRegular, IconTile, SkeletonRows, kit,
+  Button, CliMark, IconAgentPresetOutlineRegular, IconPlusOutlineRegular, IconTile, SkeletonRows, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { HomeTranslate } from './model.ts'
 import {
@@ -50,7 +50,9 @@ function FreeAgentsRow({
       {showAvatars && (
         <span className={css.freeAvatars}>
           {freeAgents.slice(0, 3).map(agent => (
-            <kit.PersonAvatar key={agent.id} id={agent.id} kind="agent" name={agent.name} avatar={agent.avatar} size={22} />
+            agent.harnessId !== undefined
+              ? <CliMark key={agent.id} id={agent.harnessId} size={20} />
+              : <kit.PersonAvatar key={agent.id} id={agent.id} kind="agent" name={agent.name} avatar={agent.avatar} size={22} />
           ))}
         </span>
       )}
@@ -114,7 +116,9 @@ export function WorkingSection({
                   else onOpenAgents?.()
                 }}
               >
-                <kit.PersonAvatar id={agent.id} kind="agent" name={agent.name} avatar={agent.avatar} size={32} presence />
+                {agent.harnessId !== undefined
+                  ? <CliMark id={agent.harnessId} size={28} />
+                  : <kit.PersonAvatar id={agent.id} kind="agent" name={agent.name} avatar={agent.avatar} size={32} presence />}
                 <span className={css.workBody}>
                   <span className={css.workNameRow}>
                     <b className={css.workName}>{agent.name}</b>
@@ -145,7 +149,9 @@ export function WorkingSection({
                 title={locked}
                 onClick={() => { onGiveWork(agent.id) }}
               >
-                <kit.PersonAvatar id={agent.id} kind="agent" name={agent.name} avatar={agent.avatar} size={36} />
+                {agent.harnessId !== undefined
+                  ? <CliMark id={agent.harnessId} size={30} />
+                  : <kit.PersonAvatar id={agent.id} kind="agent" name={agent.name} avatar={agent.avatar} size={36} />}
                 <span className={css.workBody}>
                   <b className={css.workName}>{agent.name}</b>
                   <span className={`${css.caption} ${css.c3} ${css.trunc}`}>{agent.role ?? t('working.idleRole')}</span>

@@ -78,6 +78,7 @@ export {
   runStreamBridge,
 } from './stream-bridge.ts'
 export type { StreamBridgeIo, StreamBridgeRequest } from './stream-bridge.ts'
+export { STREAM_MUX_COMMAND, StreamMux, serveStreamMux } from './stream-mux.ts'
 export type {
   HelperChannel,
   HelperTransport,

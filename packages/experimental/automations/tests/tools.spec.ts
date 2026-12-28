@@ -160,7 +160,24 @@ describe('automation_create with a member to ask', () => {
     const t = await asking('ask')
     expect(t.decision).toMatchObject({ kind: 'ask', displayReason: { en: expect.stringContaining('every 1 min') as never } })
     expect(t.rule).toMatchObject({ enabled: true, actions: [{ kind: 'ask-resident', resident: 'alice', page: 'Finance news' }] })
-    expect(t.decision).toMatchObject({ displayReason: { en: expect.stringContaining('asks you before each step') as never } })
+    expect(t.decision).toMatchObject({ displayReason: { en: expect.stringContaining('Permission: Approve for me.') as never } })
+  })
+
+  it('lets no agent give its own rule full access', async () => {
+    const h = await bootEngine()
+    const context = new Context()
+    contexts.push(context)
+    context.provide('tools', { register: () => () => {}, attestEffect: () => () => {} } as never)
+    context.provide('approval', { effectivePolicy: () => 'ask', requireFreshApproval: () => () => {} } as never)
+    registerAutomationTools(context, h.engine, () => window, () => [{ id: 'alice', name: 'Alice' }])
+    const partial: Partial<Agent> = { session: { id: 's-1' } as Agent['session'] }
+    const call = {
+      name: 'automation_create', agent: partial as Agent, callId: 'c', signal: new AbortController().signal,
+      arguments: { ...args, actions: [{ kind: 'ask-resident', instruction: 'Collect news', permission: 'full' }] },
+    }
+    expect(await context.waterfall('tools/pre-execute', call as never, allow)).toMatchObject({
+      kind: 'deny', reason: expect.stringContaining('only a person can give an automation full access') as never,
+    })
   })
 
   it('refuses a rule that names no agent before anyone is asked', async () => {

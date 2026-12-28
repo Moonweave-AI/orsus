@@ -163,11 +163,11 @@ it('shows persisted sidebar identities and reports an unavailable conversation c
     }
     render(<Workspace />)
     const unavailable = await screen.findByRole('alert')
-    expect(unavailable.textContent).toContain('conversation choices require the session runtime')
+    expect(unavailable.textContent).toContain(zh['space.actionError'])
     expect(screen.queryByRole('navigation', { name: zh['agent.workspace.sessions'] })).toBeNull()
     expect(screen.queryByRole('button', { name: zh['session.open'] })).toBeNull()
     fireEvent.click(within(unavailable).getByRole('button', { name: zh['editor.retry'] }))
-    await waitFor(() => { expect(screen.getByRole('alert').textContent).toContain('conversation choices require the session runtime') })
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toContain(zh['space.actionError']) })
     await act(async () => { await store.refresh() })
     expect(store.getSnapshot().bindings.map(binding => binding.sessionId).sort())
       .toEqual(['discussion-topic', 'manual-topic', 'task-topic'])

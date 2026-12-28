@@ -15,10 +15,10 @@ export interface HelperChannel {
    * directory during `hello`; when omitted, the helper allocates under its default temporary directory.
    */
   readonly socketRoot?: string
+  /** Resolves when the helper process runs, so that the handshake deadline excludes reaching and signing in. */
+  readonly started?: Promise<undefined> | undefined
   /** Why the helper's output never began, when it did not; `undefined` once it has. */
   readonly startupFault?: (() => string | undefined) | undefined
-  /** Safe operator guidance if a connected stream resets before TLS authentication completes. */
-  readonly streamResetHint?: string | undefined
   /**
    * Dial one raw byte stream to a helper-published endpoint before TLS-PSK authentication.
    * @param endpoint - private coordinates issued by the helper.

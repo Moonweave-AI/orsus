@@ -4,6 +4,7 @@
  */
 
 import type { Config as SshConnectionConfig } from '@moonweaveai/orsus-ssh'
+import { secretTargetOf } from './secret-binding.ts'
 import type { SshProfile } from './types.ts'
 
 /** Client settings that belong to the deployment rather than to a profile. */
@@ -46,4 +47,16 @@ export function sshTargetOf(profile: SshProfile, files: SshClientFiles): SshTarg
     ...configured,
     ...hostKeys,
   }
+}
+
+/**
+ * Name one destination and sign-in of a profile, under which a signed-in SSH client is kept. It begins with
+ * the profile id and a line break, so that every kept client of a profile can be ended together.
+ * @param profile - saved profile.
+ * @returns the key; it changes with any field that changes who connects where and how.
+ */
+export function sshSessionKey(profile: SshProfile): string {
+  return `${profile.id}\n${JSON.stringify([secretTargetOf(profile), profile.credentialRef, profile.strictHostKeyChecking,
+    profile.forwardAgent, profile.keepaliveSeconds, profile.remoteWorkdir, profile.helperPath, profile.helperHash,
+    profile.autoReconnect])}`
 }

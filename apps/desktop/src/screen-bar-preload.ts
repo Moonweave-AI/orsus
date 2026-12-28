@@ -55,7 +55,14 @@ export type ScreenBarVoiceEvent =
   | { readonly kind: 'partial'; readonly text: string }
   | { readonly kind: 'speech-end' }
   | { readonly kind: 'final'; readonly text: string; readonly startMs: number; readonly endMs: number }
-  | { readonly kind: 'error'; readonly code: string; readonly message: string }
+  | {
+    readonly kind: 'error'
+    readonly code: string
+    readonly message: string
+    readonly text?: string
+    readonly detail?: string
+    readonly sessionId?: string
+  }
 
 /** Stream defaults transferred alongside an `AudioWorklet` `MessagePort`. */
 export interface ScreenBarAudioPortConfig {

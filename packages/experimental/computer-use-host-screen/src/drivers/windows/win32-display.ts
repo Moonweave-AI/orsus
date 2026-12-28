@@ -1,39 +1,82 @@
 /** Physical display geometry, visible HWND ownership, and one-shot Win32 desktop capture. */
 import { Buffer } from 'node:buffer'
-import { DisplayId } from '@moonweaveai/orsus-experimental-screen-session/types'
+import { DisplayId, type DisplayBounds } from '@moonweaveai/orsus-experimental-screen-session/types'
 import { packWindowsPoint } from './win32-uia.ts'
 import { HostScreenDriverError } from '../../types.ts'
-import type { KoffiModule, WindowsCapturedFrame, WindowsHwnd, WindowsMonitorInfo, WindowsWindowRecord } from './win32-backend.ts'
+import type {
+  KoffiLibrary,
+  KoffiModule,
+  WindowsCapturedFrame,
+  WindowsHwnd,
+  WindowsMonitorInfo,
+  WindowsScreenWindow,
+} from './win32-backend.ts'
+
+const GWL_EXSTYLE = -20
+const WS_EX_TOPMOST = 0x00000008
+const WS_EX_TRANSPARENT = 0x00000020
+const WS_EX_LAYERED = 0x00080000
+const WS_EX_NOREDIRECTIONBITMAP = 0x00200000
+const DWMWA_EXTENDED_FRAME_BOUNDS = 9
+const DWMWA_CLOAKED = 14
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
 
 function requireDisplay(value: unknown, operation: string): asserts value {
   if (!value) throw new HostScreenDriverError('DISPLAY_UNAVAILABLE', operation + ' failed on the current Windows desktop.')
 }
 
+/** Bind a function that a Windows edition or a locked-down machine may lack. */
+function optional(
+  library: () => KoffiLibrary,
+  signature: string,
+  log: (message: string) => void,
+): ((...args: readonly unknown[]) => unknown) | undefined {
+  try {
+    return library().func(signature)
+  } catch (error) {
+    log(`[host-screen.windows] not available: ${signature.split('(')[0] ?? signature}: ${errorText(error)}`)
+    return undefined
+  }
+}
+
 /**
- * Bind physical-coordinate Windows APIs. Every capture owns its temporary GDI objects.
+ * Bind physical-coordinate Windows APIs. Every capture owns its temporary GDI objects. One unreadable monitor
+ * or window is skipped; an absent optional export falls back.
  * @param ffi - Native runtime for the current process.
+ * @param log - Sink for skipped monitors and absent optional exports.
  * @returns Synchronous operations scoped to the caller's thread.
  */
-export function bindWin32Display(ffi: KoffiModule): {
+export function bindWin32Display(ffi: KoffiModule, log: (message: string) => void = () => {}): {
   physical<T>(operation: () => T): T
   enumerateMonitors(): WindowsMonitorInfo[]
-  listWindowsForPids(pids: readonly number[]): WindowsWindowRecord[]
+  listWindows(): WindowsScreenWindow[]
+  sharesPixels(hwnd: WindowsHwnd, point: { readonly x: number; readonly y: number }): boolean
   capture(handle: WindowsHwnd): WindowsCapturedFrame
 } {
   const user = ffi.load('user32.dll')
   const gdi = ffi.load('gdi32.dll')
-  const shcore = ffi.load('shcore.dll')
+  const shcore = (): KoffiLibrary => ffi.load('shcore.dll')
+  const dwm = (): KoffiLibrary => ffi.load('dwmapi.dll')
+  const fromUser = (): KoffiLibrary => user
   const setDpi = user.func('intptr_t __stdcall SetThreadDpiAwarenessContext(intptr_t)')
   const device = user.func('int32_t __stdcall EnumDisplayDevicesW(void *, uint32_t, void *, uint32_t)')
   const settings = user.func('int32_t __stdcall EnumDisplaySettingsW(str16, uint32_t, void *)')
   const monitorAt = user.func('uintptr_t __stdcall MonitorFromPoint(int64_t, uint32_t)')
   const monitorInfo = user.func('int32_t __stdcall GetMonitorInfoW(uintptr_t, void *)')
-  const getDpi = shcore.func('int32_t __stdcall GetDpiForMonitor(uintptr_t, int32_t, _Out_ uint32_t *, _Out_ uint32_t *)')
-  const top = user.func('uintptr_t __stdcall GetTopWindow(uintptr_t)')
-  const next = user.func('uintptr_t __stdcall GetWindow(uintptr_t, uint32_t)')
-  const isWindow = user.func('int32_t __stdcall IsWindow(uintptr_t)')
+  const getDpi = optional(shcore, 'int32_t __stdcall GetDpiForMonitor(uintptr_t, int32_t, _Out_ uint32_t *, _Out_ uint32_t *)', log)
+  const systemDpi = optional(fromUser, 'uint32_t __stdcall GetDpiForSystem()', log)
+  const windowDpi = optional(fromUser, 'uint32_t __stdcall GetDpiForWindow(uintptr_t)', log)
+  const enumMonitors = optional(fromUser, 'int32_t __stdcall EnumDisplayMonitors(uintptr_t, void *, void *, intptr_t)', log)
+  const enumWindows = user.func('int32_t __stdcall EnumWindows(void *, intptr_t)')
   const visible = user.func('int32_t __stdcall IsWindowVisible(uintptr_t)')
   const pidOf = user.func('uint32_t __stdcall GetWindowThreadProcessId(uintptr_t, _Out_ uint32_t *)')
+  const iconic = optional(fromUser, 'int32_t __stdcall IsIconic(uintptr_t)', log)
+  const exStyle = optional(fromUser, 'int32_t __stdcall GetWindowLongW(uintptr_t, int32_t)', log)
+  const windowRect = optional(fromUser, 'int32_t __stdcall GetWindowRect(uintptr_t, void *)', log)
+  const dwmAttribute = optional(dwm, 'int32_t __stdcall DwmGetWindowAttribute(uintptr_t, uint32_t, void *, uint32_t)', log)
   const getDC = user.func('uintptr_t __stdcall GetDC(uintptr_t)')
   const releaseDC = user.func('int32_t __stdcall ReleaseDC(uintptr_t, uintptr_t)')
   const createDC = gdi.func('uintptr_t __stdcall CreateCompatibleDC(uintptr_t)')
@@ -54,6 +97,15 @@ export function bindWin32Display(ffi: KoffiModule): {
     }
   }
 
+  function dpiOf(hmonitor: WindowsHwnd): { readonly x: number; readonly y: number } {
+    const dx = [0]
+    const dy = [0]
+    if (getDpi?.(hmonitor, 0, dx, dy) === 0 && (dx[0] ?? 0) > 0 && (dy[0] ?? 0) > 0) return { x: dx[0] ?? 0, y: dy[0] ?? 0 }
+    const system = systemDpi?.()
+    const fallback = typeof system === 'number' && system > 0 ? system : 96
+    return { x: fallback, y: fallback }
+  }
+
   function describe(hmonitor: WindowsHwnd): WindowsMonitorInfo {
     const info = Buffer.alloc(104) // MONITORINFOEXW
     info.writeUInt32LE(info.length)
@@ -63,15 +115,40 @@ export function bindWin32Display(ffi: KoffiModule): {
     const width = info.readInt32LE(12) - x
     const height = info.readInt32LE(16) - y
     const name = info.toString('utf16le', 40).split('\0')[0]
-    const dx = [0]
-    const dy = [0]
-    requireDisplay(getDpi(hmonitor, 0, dx, dy) === 0, 'GetDpiForMonitor')
-    const dpiX = dx[0] ?? 0
-    const dpiY = dy[0] ?? 0
-    requireDisplay(name && width > 0 && height > 0 && dpiX > 0 && dpiY > 0, 'Monitor geometry')
+    requireDisplay(name && width > 0 && height > 0, 'Monitor geometry')
+    const dpi = dpiOf(hmonitor)
     return {
       id: DisplayId(name), hmonitor, name, pixelBounds: { x, y, width, height },
-      dpiX, dpiY, primary: (info.readUInt32LE(36) & 1) !== 0,
+      dpiX: dpi.x, dpiY: dpi.y, primary: (info.readUInt32LE(36) & 1) !== 0,
+    }
+  }
+
+  /** Run `operation` for one monitor; a monitor that cannot be read is logged and left out. */
+  function addMonitor(result: Map<string, WindowsMonitorInfo>, label: string, operation: () => unknown): void {
+    try {
+      const handle = operation()
+      requireDisplay(handle && (typeof handle === 'number' || typeof handle === 'bigint'), 'Monitor handle')
+      if (!result.has(String(handle))) result.set(String(handle), describe(handle))
+    } catch (error) {
+      log(`[host-screen.windows] skipping ${label}: ${errorText(error)}`)
+    }
+  }
+
+  // Koffi keeps every declared type for the life of the process, so each callback type is declared once.
+  const callbackType = (parameters: string[]) => ffi.pointer(ffi.proto('__stdcall', 'int32_t', parameters))
+  const monitorProc = callbackType(['uintptr_t', 'uintptr_t', 'void *', 'intptr_t'])
+  const windowProc = callbackType(['uintptr_t', 'intptr_t'])
+
+  /** Call a Win32 enumeration with a callback that lives for the duration of the call. */
+  function enumerate(type: unknown, each: (...args: unknown[]) => void, run: (callback: unknown) => unknown): void {
+    const callback = ffi.register((...args: unknown[]) => {
+      each(...args)
+      return 1
+    }, type)
+    try {
+      requireDisplay(run(callback), 'Enumeration')
+    } finally {
+      ffi.unregister(callback)
     }
   }
 
@@ -85,36 +162,79 @@ export function bindWin32Display(ffi: KoffiModule): {
       for (let i = 0; device(null, i, descriptor, 0); i += 1) {
         if (!(descriptor.readUInt32LE(324) & 1)) continue // DISPLAY_DEVICE_ATTACHED_TO_DESKTOP
         const name = descriptor.toString('utf16le', 4, 68).split('\0')[0]
-        requireDisplay(name && settings(name, 0xffffffff, mode), 'EnumDisplaySettingsW')
-        const point = packWindowsPoint({ x: mode.readInt32LE(76), y: mode.readInt32LE(80) })
-        const handle = monitorAt(point, 0)
-        requireDisplay(handle && (typeof handle === 'number' || typeof handle === 'bigint'), 'MonitorFromPoint')
-        if (!result.has(String(handle))) result.set(String(handle), describe(handle))
+        addMonitor(result, name ?? `adapter ${String(i)}`, () => {
+          requireDisplay(name && settings(name, 0xffffffff, mode), 'EnumDisplaySettingsW')
+          return monitorAt(packWindowsPoint({ x: mode.readInt32LE(76), y: mode.readInt32LE(80) }), 0)
+        })
       }
-      requireDisplay(result.size, 'EnumDisplayDevicesW')
+      // Mirrored, virtual and remote-session displays can be absent from the adapter list.
+      if (result.size === 0 && enumMonitors !== undefined) {
+        enumerate(monitorProc,
+          (handle) => { addMonitor(result, 'monitor', () => handle) },
+          callback => enumMonitors(0, null, callback, 0))
+      }
+      requireDisplay(result.size, 'Finding a monitor')
       return [...result.values()]
     })
   }
 
-  function listWindowsForPids(pids: readonly number[]): WindowsWindowRecord[] {
-    const result: WindowsWindowRecord[] = []
-    const visited = new Set<string>()
-    let hwnd = top(0)
-    requireDisplay(hwnd, 'GetTopWindow')
-    while (hwnd) {
-      requireDisplay((typeof hwnd === 'number' || typeof hwnd === 'bigint') && !visited.has(String(hwnd)), 'Window order')
-      visited.add(String(hwnd))
-      if (visible(hwnd)) {
-        const owner = [0]
-        requireDisplay(pidOf(hwnd, owner), 'GetWindowThreadProcessId')
-        const pid = owner[0] ?? 0
-        if (pids.includes(pid)) result.push({ hwnd, pid })
-      }
-      const following = next(hwnd, 2) // GW_HWNDNEXT
-      requireDisplay(following || isWindow(hwnd), 'Window enumeration')
-      hwnd = following
+  function rectOf(hwnd: WindowsHwnd): DisplayBounds | undefined {
+    const rect = Buffer.alloc(16)
+    if (dwmAttribute?.(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, rect, 16) !== 0 && !windowRect?.(hwnd, rect)) return undefined
+    const x = rect.readInt32LE(0)
+    const y = rect.readInt32LE(4)
+    const width = rect.readInt32LE(8) - x
+    const height = rect.readInt32LE(12) - y
+    return width > 0 && height > 0 ? { x, y, width, height } : undefined
+  }
+
+  /** The window, or `undefined` when it is hidden or closed while being read. */
+  function windowOf(hwnd: WindowsHwnd): WindowsScreenWindow | undefined {
+    if (!visible(hwnd)) return undefined
+    const owner = [0]
+    if (!pidOf(hwnd, owner) || !owner[0]) return undefined
+    const bounds = rectOf(hwnd)
+    if (bounds === undefined) return undefined
+    const cloaked = Buffer.alloc(4)
+    const style = exStyle?.(hwnd, GWL_EXSTYLE)
+    const bits = typeof style === 'number' ? style : 0
+    return {
+      hwnd,
+      pid: owner[0],
+      bounds,
+      minimized: Boolean(iconic?.(hwnd)),
+      cloaked: dwmAttribute?.(hwnd, DWMWA_CLOAKED, cloaked, 4) === 0 && cloaked.readUInt32LE() !== 0,
+      // A layered or transparent window, and a topmost composition surface, may show what is behind it.
+      seeThrough: (bits & (WS_EX_LAYERED | WS_EX_TRANSPARENT)) !== 0
+        || ((bits & WS_EX_TOPMOST) !== 0 && (bits & WS_EX_NOREDIRECTIONBITMAP) !== 0),
+      clickThrough: (bits & WS_EX_TRANSPARENT) !== 0,
     }
-    return result
+  }
+
+  /** Visible top-level windows from the front to the back. */
+  function listWindows(): WindowsScreenWindow[] {
+    return physical(() => {
+      const result: WindowsScreenWindow[] = []
+      enumerate(windowProc, (hwnd) => {
+        if (typeof hwnd !== 'number' && typeof hwnd !== 'bigint') return
+        const window = windowOf(hwnd)
+        if (window !== undefined) result.push(window)
+      }, callback => enumWindows(callback, 0))
+      return result
+    })
+  }
+
+  /**
+   * Whether a window at `point` counts in the same pixels as the screen. A posted message is not scaled for a
+   * program that draws for another DPI, so coordinates posted to it land elsewhere.
+   */
+  function sharesPixels(hwnd: WindowsHwnd, point: { readonly x: number; readonly y: number }): boolean {
+    return physical(() => {
+      const own = windowDpi?.(hwnd)
+      if (typeof own !== 'number' || own === 0) return true
+      const monitor = monitorAt(packWindowsPoint(point), 2) // MONITOR_DEFAULTTONEAREST
+      return typeof monitor !== 'number' && typeof monitor !== 'bigint' ? true : own === dpiOf(monitor).x
+    })
   }
 
   function capture(hmonitor: WindowsHwnd): WindowsCapturedFrame {
@@ -160,5 +280,5 @@ export function bindWin32Display(ffi: KoffiModule): {
     }
   }
 
-  return { physical, enumerateMonitors, listWindowsForPids, capture: (handle: WindowsHwnd) => physical(() => capture(handle)) }
+  return { physical, enumerateMonitors, listWindows, sharesPixels, capture: (handle: WindowsHwnd) => physical(() => capture(handle)) }
 }

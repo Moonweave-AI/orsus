@@ -4,13 +4,13 @@ import { Duplex, PassThrough } from 'node:stream'
 import { Context, Service } from '@moonweaveai/cordis'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
-import { SshRpcPeer } from '@moonweaveai/orsus-remote-helper'
+import { SshRpcPeer, StreamMux } from '@moonweaveai/orsus-remote-helper'
 import { SshConnection } from '../src/index.ts'
 import type { Config } from '../src/index.ts'
 import { runRemoteShell } from './fixtures/remote-shell.ts'
 
-const transport = vi.hoisted(() => ({ spawn: vi.fn(), exec: vi.fn(), connect: vi.fn(), tls: vi.fn(), directory: vi.fn(), remove: vi.fn() }))
-vi.mock('node:child_process', async original => ({ ...await original<typeof import('node:child_process')>(), spawn: transport.spawn, execFile: transport.exec }))
+const transport = vi.hoisted(() => ({ spawn: vi.fn(), connect: vi.fn(), tls: vi.fn(), directory: vi.fn(), remove: vi.fn() }))
+vi.mock('node:child_process', async original => ({ ...await original<typeof import('node:child_process')>(), spawn: transport.spawn }))
 vi.mock('node:net', async original => ({ ...await original<typeof import('node:net')>(), createConnection: transport.connect }))
 vi.mock('node:tls', async original => ({ ...await original<typeof import('node:tls')>(), connect: transport.tls }))
 vi.mock('node:fs/promises', () => ({ mkdtemp: transport.directory, rm: transport.remove }))
@@ -66,7 +66,6 @@ function setup(options: {
   hello?: Record<string, unknown>
   holdHello?: boolean
   holdConnect?: boolean
-  forwardFailure?: Error
   streamFailure?: Error
   heartbeatFailure?: Error
   directoryFailure?: Error
@@ -80,7 +79,8 @@ function setup(options: {
   const requestEntered = Promise.withResolvers<AbortSignal>()
   const released = Promise.withResolvers<null>()
   const calls: { method: string; params: unknown }[] = []
-  const helper = new SshRpcPeer(child.stdin, child.stdout, 4096, 8, async (method, params, signal) => {
+  const frames = new StreamMux(child.stdin, child.stdout)
+  const helper = new SshRpcPeer(frames.control, frames.control, 4096, 8, async (method, params, signal) => {
     calls.push({ method, params })
     if (method === 'hello') {
       helloEntered.resolve(undefined)
@@ -100,11 +100,6 @@ function setup(options: {
   transport.spawn.mockImplementation((_file: string, args: string[]) => {
     remoteCommand = runRemoteShell(args, child.stdout)
     return child
-  })
-  transport.exec.mockImplementation((_file: string, args: string[], _options: unknown, callback: (error: Error | null) => void) => {
-    const command = new Child()
-    queueMicrotask(() => { callback(args.includes('forward') ? options.forwardFailure ?? null : null); command.kill() })
-    return command
   })
   transport.connect.mockImplementation(() => {
     if (!options.holdConnect) queueMicrotask(() => { raw.emit('connect') })
@@ -151,7 +146,7 @@ describe.skipIf(process.platform === 'win32')('SSH connection startup', () => {
     expect(transport.spawn).not.toHaveBeenCalled()
   })
 
-  it('supports Windows OpenSSH clients without POSIX ControlMaster sockets', async () => {
+  it('runs one client that carries the helper and all its streams, on Windows as elsewhere', async () => {
     const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
     try {
       const test = setup()
@@ -161,6 +156,7 @@ describe.skipIf(process.platform === 'win32')('SSH connection startup', () => {
       expect(argv).not.toContain('-M')
       expect(argv).not.toContain('-S')
       expect(argv).not.toContain('ControlPersist=no')
+      expect(argv.at(-1)).toMatch(/ mux$/u)
       expect(argv).toContain('BatchMode=yes')
     } finally {
       platform.mockRestore()
@@ -177,7 +173,7 @@ describe.skipIf(process.platform === 'win32')('SSH connection startup', () => {
     const argv = transport.spawn.mock.calls[0]?.[1] as string[]
     expect(argv).toContain('StrictHostKeyChecking=yes')
     expect(argv).toContain('ForwardAgent=no')
-    expect(test.remoteCommand()).toBe("'/remote/node' '--disable-sigusr1' '/remote/helper'\\''s file.js'")
+    expect(test.remoteCommand()).toBe("'/remote/node' '--disable-sigusr1' '/remote/helper'\\''s file.js' mux")
     expect(test.calls[0]?.params).toEqual({ protocol: 2, workspace: '/remote/workspace', leaseMs: 30_000, bootstrapPath: '/remote/process.js' })
   })
 
@@ -195,7 +191,7 @@ describe.skipIf(process.platform === 'win32')('SSH connection startup', () => {
     })
     await test.service.ready
     expect(test.service.ptcLaunch).toEqual({ kind: 'embedded', executable: '/canonical/dsh-ssh-helper' })
-    expect(test.remoteCommand()).toBe("NODE_OPTIONS='--disable-sigusr1' '/remote/helper with spaces'")
+    expect(test.remoteCommand()).toBe("NODE_OPTIONS='--disable-sigusr1' '/remote/helper with spaces' mux")
     expect(test.calls[0]?.params).toEqual({ protocol: 2, workspace: '/remote/workspace', leaseMs: 30_000 })
   })
 
@@ -212,7 +208,7 @@ describe.skipIf(process.platform === 'win32')('SSH connection startup', () => {
   })
 
   it('joins disposal requested before directory allocation publishes a child', async () => {
-    const test = setup()
+    const test = setup({ config: { resolveSecret: async () => 'passphrase' } })
     const rejected = expect(test.service.ready).rejects.toThrow('closed before startup')
     const disposal = test.service.dispose()
     await Promise.all([rejected, disposal])
@@ -256,29 +252,11 @@ describe.skipIf(process.platform === 'win32')('SSH connection startup', () => {
     for (const path of ['/tmp/other/control', '/tmp/remote-helper/control:extra', '/tmp/remote-helper/control\n']) {
       await expect(test.service.connectStream({ path, capability: 'b'.repeat(64) })).rejects.toThrow('invalid stream path')
     }
-    expect(transport.exec).not.toHaveBeenCalled()
     const socket = await test.service.connectStream({ path: '/tmp/remote-helper/control', capability: 'b'.repeat(64) })
     expect(socket).toBe(test.secure)
     expect(socket.readableFlowing).toBe(false)
     socket.destroy(new Error('data channel closed'))
-    await expect.poll(() => transport.exec.mock.calls.length).toBe(2)
-    expect(transport.exec.mock.calls[1]?.[1]).toContain('cancel')
-  })
-
-  it('reports a post-listen reset without exposing the socket path or retrying the stream', async () => {
-    const cause = Object.assign(new Error('reset at /private/endpoint'), { code: 'ECONNRESET' })
-    const test = setup({ config: { knownHostsFile: '/pinned hosts' }, streamFailure: cause })
-    await test.service.ready
-    expect(transport.spawn.mock.calls[0]?.[1]).toContain('UserKnownHostsFile="/pinned hosts"')
-    const stream = test.service.connectStream({ path: '/tmp/remote-helper/control', capability: 'b'.repeat(64) })
-    await expect(stream).rejects.toMatchObject({ code: 'TRANSPORT_STREAM_FAILED', cause })
-    await expect(stream).rejects.toThrow('AllowStreamLocalForwarding')
-    await expect(stream).rejects.not.toThrow('/private/endpoint')
-    await expect.poll(() => transport.exec.mock.calls.length).toBe(2)
-    for (const call of transport.exec.mock.calls) expect(call[1]).toEqual(expect.arrayContaining(['-F', 'none']))
-    expect(transport.exec.mock.calls[1]?.[1]).toContain('cancel')
-    expect(transport.connect).toHaveBeenCalledTimes(1)
-    expect(await test.service.request('echo', 42, z.number())).toBe(42)
+    expect(transport.spawn).toHaveBeenCalledTimes(1)
   })
 
   it('preserves authentication failures unrelated to socket resets', async () => {
@@ -286,15 +264,6 @@ describe.skipIf(process.platform === 'win32')('SSH connection startup', () => {
     const test = setup({ streamFailure: cause })
     await test.service.ready
     await expect(test.service.connectStream({ path: '/tmp/remote-helper/control', capability: 'b'.repeat(64) })).rejects.toBe(cause)
-  })
-
-  it('cancels a failed forwarding reservation before surfacing its error', async () => {
-    const failure = new Error('forwarding refused')
-    const test = setup({ forwardFailure: failure })
-    await test.service.ready
-    await expect(test.service.connectStream({ path: '/tmp/remote-helper/control', capability: 'b'.repeat(64) })).rejects.toBe(failure)
-    expect(transport.exec.mock.calls[1]?.[1]).toContain('cancel')
-    expect(transport.connect).not.toHaveBeenCalled()
   })
 
   it('keeps caller cancellation attached while a forwarded socket is connecting', async () => {
@@ -311,7 +280,7 @@ describe.skipIf(process.platform === 'win32')('SSH connection startup', () => {
 
   it('reports directory creation failure without starting a helper process', async () => {
     const failure = new Error('temporary directory unavailable')
-    const test = setup({ directoryFailure: failure })
+    const test = setup({ directoryFailure: failure, config: { resolveSecret: async () => 'passphrase' } })
     await expect(test.service.ready).rejects.toBe(failure)
     await test.service.dispose()
     expect(transport.spawn).not.toHaveBeenCalled()
@@ -375,16 +344,5 @@ describe.skipIf(process.platform === 'win32')('SSH connection startup', () => {
     await test.service.dispose()
     expect(test.raw.destroyed).toBe(true)
     expect(test.secure.destroyed).toBe(true)
-  })
-
-  it('contains a failed local forwarding-path removal and still disposes the connection', async () => {
-    const test = setup()
-    await test.service.ready
-    const socket = await test.service.connectStream({ path: '/tmp/remote-helper/control', capability: 'b'.repeat(64) })
-    transport.remove.mockRejectedValueOnce(new Error('forwarding path already removed'))
-    socket.destroy()
-    await expect.poll(() => transport.remove.mock.calls.length).toBe(1)
-    await test.service.dispose()
-    expect(transport.remove).toHaveBeenLastCalledWith('/virtual/ssh-startup', { recursive: true, force: true, maxRetries: 5 })
   })
 })

@@ -12,7 +12,7 @@ export interface QQActions {
   /** Prepare the configured local copy and return its launch settings for staging. */
   prepareLocal?: (account: string, epoch: NativeMessageEpoch) => Promise<Record<string, string | number>>
   /** Store a masked authorization input through native OS credentials. */
-  authorize: (account: string, epoch: NativeMessageEpoch, token: string) => Promise<void>
+  authorize: (account: string, epoch: NativeMessageEpoch, secret: string) => Promise<void>
 }
 /**
  * Render provider configuration and login without embedding the upstream administration WebUI.
@@ -22,6 +22,7 @@ export interface QQActions {
 export function QQSection(props: {
   epoch: NativeMessageEpoch | undefined
   value: QQDraft | undefined
+  accepted?: QQDraft | undefined
   accounts: readonly string[]
   disabled: boolean
   ready: boolean
@@ -49,7 +50,7 @@ export function QQSection(props: {
     <p>{t('qqHint')}</p>
     {value === undefined ? <Button size="sm" variant="outline" disabled={props.disabled} onClick={() => { props.edit(newQQ()) }}>{t('qqAdd')}</Button> : <>
       <p>{t('qqEnabled')} <Switch label={t('qqEnabled')} checked={value.enabled} disabled={props.disabled || busy} onChange={(enabled) => { props.edit({ ...value, enabled }) }} /></p>
-      {qqFields.map(field => <SettingsValueField key={field} id={`messages-qq-${field}`} label={t(`qq.${field}`)} text={value[field]} overridden={false} invalid={invalidQQ(value, props.accounts).includes(field)} overriddenLabel={t('overridden')} resetLabel={t('reset')} invalidLabel={t('sourceInvalid')} disabled={props.disabled || busy} onEdit={(text) => { props.edit({ ...value, [field]: text }) }} onReset={() => {}} />)}
+      {qqFields.map(field => <SettingsValueField key={field} id={`messages-qq-${field}`} label={t(`qq.${field}`)} text={value[field]} overridden={props.accepted !== undefined && value[field] !== props.accepted[field]} invalid={invalidQQ(value, props.accounts).includes(field)} overriddenLabel={t('overridden')} resetLabel={t('reset')} invalidLabel={t('sourceInvalid')} disabled={props.disabled || busy} onEdit={(text) => { props.edit({ ...value, [field]: text }) }} onReset={() => { if (props.accepted !== undefined) props.edit({ ...value, [field]: props.accepted[field] }) }} />)}
       {props.health === undefined ? null : <p role="status">{t(`qqState.${props.health.state}`)} {t(props.health.online ? 'qqOnline' : 'qqOffline')} {props.health.authorization === undefined ? '' : t(`qqAuth.${props.health.authorization}`)}</p>}
       {props.health?.qrPngBase64 === undefined ? null : <img src={`data:image/png;base64,${props.health.qrPngBase64}`} alt={t('qqQr')} width={192} height={192} />}
       <p><a data-external-link href="https://auth.luckylillia.com" target="_blank" rel="noopener noreferrer">{t('qqAuthLink')}</a></p>

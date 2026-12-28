@@ -99,6 +99,17 @@ describe('chat-reply-bridge', () => {
     await host.settle()
     const afterTurnError = host.domain.query('message', { where: { conv } }, actor).items
     expect(afterTurnError.some(item => item['from'] === 'scout' && textOf(item).includes('Rate limited'))).toBe(true)
+
+    // A failure of a known class is one sentence with its code; the provider's own text stays in the Session.
+    host.ctx.emit('session/event', fakeSession as never, {
+      seq: 4,
+      type: 'turn/end',
+      data: { turn: 3, reason: { kind: 'error', error: { code: 'TRANSPORT', message: '502 {"error":"upstream"}' } } },
+    } as never)
+    await host.settle()
+    const afterKnown = host.domain.query('message', { where: { conv } }, actor).items.map(textOf)
+    expect(afterKnown).toContain('Unable to reply: The model service cannot be reached. (TRANSPORT)')
+    expect(afterKnown.some(text => text.includes('upstream'))).toBe(false)
   })
 
   it('posts present/deliverable or tool summary on silent completed turn and posts notices for max-steps, aborted, and interrupted turns', async () => {

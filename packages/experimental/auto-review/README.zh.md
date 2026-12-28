@@ -98,7 +98,7 @@ Reviewer 使用最新 `request/header.config` 的 provider 与模型，并沿用
 
 #### 模型看到什么
 
-在 `Approve for me` 模式下，自治闸门对每个并非明显无害的调用都调用 `reviewContextualAction`，审核器使用自己的策略 `APPROVE_FOR_ME`：代替人作出决定，把完成某项任务的指令视为涵盖其明显需要的步骤，只有当操作可能造成难以挽回的严重损害、且指令没有涵盖这种效果时才询问。`CHECKS` 部分列出闸门从操作中读出的事实，`TURN_STATE` 部分说明智能体自上一条人类指令以来是否读过外部文字。人在 Session 中输入的消息，以及经 Host 核实来自所有者的聊天消息或触发消息，都算作人类指令；其他智能体、定时任务或访客发来的文字只作为事实。答复为 `{"decision":"allow"}` 或 `{"decision":"ask","reason":"..."}`；原因是写给人看的，使用其语言。答复可以放在代码围栏内。超时、出错或无法读取的答复返回 `uncertain`，由闸门决定。`externalAction` 用来描述命令行智能体的请求，代替工具调用。对于由某个 Session 启动的智能体，`pendingInput` 补充当前轮次中尚未写入日志的输入。对于由用户在没有 Session 的情况下启动的智能体，请求用 `task` 代替 `agent`：每一条都是人类指令，没有项目指令，由默认模型（`agentDefaultModel`）审核；没有默认模型时答复为 `uncertain`。
+在 `Approve for me` 模式下，自治闸门对每个并非明显无害的调用都调用 `reviewContextualAction`，审核器使用自己的策略 `APPROVE_FOR_ME`：代替人作出决定，把完成某项任务的指令视为涵盖其明显需要的步骤，只有当操作可能造成难以挽回的严重损害、且指令没有涵盖这种效果时才询问。`CHECKS` 部分列出闸门从操作中读出的事实，`TURN_STATE` 部分说明智能体自上一条人类指令以来是否读过外部文字。人在 Session 中输入的消息，以及经 Host 核实来自所有者的聊天消息或触发消息，都算作人类指令；其他智能体、定时任务或访客发来的文字只作为事实。答复为 `{"decision":"allow"}` 或 `{"decision":"ask","reason":"..."}`；原因是写给人看的，使用其语言。答复可以放在代码围栏内。请求失败或在 `contextualTimeoutMs` 的一半时间内没有答复时会再发送一次；第二次仍超时、出错或无法读取时返回 `uncertain`，由闸门决定。`externalAction` 用来描述命令行智能体的请求，代替工具调用。对于由某个 Session 启动的智能体，`pendingInput` 补充当前轮次中尚未写入日志的输入。对于由用户在没有 Session 的情况下启动的智能体，请求用 `task` 代替 `agent`：每一条都是人类指令，没有项目指令，由默认模型（`agentDefaultModel`）审核；没有默认模型时答复为 `uncertain`。
 
 #### Token 影响
 

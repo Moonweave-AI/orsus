@@ -322,13 +322,32 @@ describe('reminders', () => {
 })
 
 describe('approval decision source and allowance', () => {
-  it('shows why the policy asked, and nothing for an item without a record', () => {
-    const askedBy = { actionClass: 'external-send', level: 2, mode: 'auto', by: 'rule', rule: 'static-ask:send' } as const
-    setup([item('a', { kind: 'approval', title: 'Send', askedBy }), item('b', { kind: 'approval', title: 'Old' })])
+  it('shows why the policy asked in plain language without raw rule IDs or capability codes, and nothing for an item without a record', () => {
+    const askedBy = { actionClass: 'external-send', level: 2, mode: 'auto', by: 'rule', rule: 'AUTONOMY_L0' } as const
+    setup([
+      item('a', { kind: 'approval', title: 'Send', askedBy, capability: 'shell_exec' }),
+      item('b', { kind: 'approval', title: 'Old' }),
+    ])
     fireEvent.click(screen.getByText('Send'))
-    expect(screen.getByText('Policy rule static-ask:send requires approval')).toBeTruthy()
+    const detailText = screen.getByRole('complementary').textContent ?? ''
+    expect(detailText).not.toContain('AUTONOMY_L0')
+    expect(detailText).not.toContain('external-send')
+    expect(detailText).not.toContain('shell_exec')
+    expect(detailText.toLowerCase()).toContain('running commands')
+    expect(detailText.toLowerCase()).toContain('sending data externally')
     fireEvent.click(screen.getByText('Old'))
     expect(screen.queryByText('Decision source')).toBeNull()
+  })
+
+  it('shows a plain actionable message instead of a single word when an approval action throws', async () => {
+    setup([item('a', { kind: 'approval', title: 'Push' })], {
+      onAllow: () => Promise.reject(new Error('network drop')),
+    })
+    fireEvent.click(screen.getByText('Push'))
+    fireEvent.click(screen.getByRole('button', { name: /Allow$/ }))
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toBe(en.couldNotReachTheWorkspace)
+    expect(alert.textContent).not.toBe('Failed')
   })
 
   it('reads allowances by the item that approved each, skipping unusable entries', () => {
@@ -579,14 +598,20 @@ describe('approval card without a named asker', () => {
     expect(screen.queryByText(/Similar:/)).toBeNull()
   })
 
-  it('names the Work Session or an unknown member, never the sender id, and why the autonomy level asked', () => {
-    const askedBy = { actionClass: 'external-send', level: 1, mode: 'ask', by: 'level' } as const
+  it('names the Work Session or an unknown member, never the sender id, and explains why approval is needed without level/taint/sink jargon', () => {
+    const askedBy = { actionClass: 'external-send', level: 0, mode: 'ask', by: 'level', rule: 'AUTONOMY_L0' } as const
     card({ agent: 'session', askedBy })
     expect(document.body.textContent).toContain('Work Session')
-    expect(document.body.textContent).toContain('autonomy level 1')
+    expect(document.body.textContent).not.toContain('autonomy level')
+    expect(document.body.textContent).not.toContain('AUTONOMY_L0')
+    expect(document.body.textContent).not.toContain('external-send')
     cleanup()
-    card({ agent: 'scout-7', askedBy })
+    card({ agent: 'scout-7', askedBy: { actionClass: 'write_external', level: 1, mode: 'auto', by: 'sink', rule: 'TAINT_SINK_REFUSED' } })
     expect(document.body.textContent).toContain(`${en.unknownMember} asks first`)
+    expect(document.body.textContent).not.toContain('TAINT_SINK_REFUSED')
+    expect(document.body.textContent).not.toContain('write_external')
+    expect(document.body.textContent?.toLowerCase()).not.toContain('taint')
+    expect(document.body.textContent?.toLowerCase()).not.toContain('sink')
     expect(document.body.innerHTML).not.toContain('scout-7')
     cleanup()
     card({ agent: 'scout-7', title: 'Send it' })

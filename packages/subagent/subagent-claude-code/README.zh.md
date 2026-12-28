@@ -46,6 +46,7 @@ Web 和 Desktop 已经运行此提供方：它由工作区层挂载，**设置 �
 | `env` | `{}` | 叠加在已清理凭据的父环境之上的显式 SDK/CLI 环境 |
 | `permissionMode` | `dontAsk` | 为本提供方实例的每次运行固定的原生非交互权限策略 |
 | `disposeGraceMs` | `3000` | 共享 managed-range owner 各终止层级之间的宽限 |
+| `startTimeoutMs` | `120000` | 等待首条 SDK 消息的时限，超过后运行以 `time-limit` 失败 |
 
 | `permissionMode` 值 | 原生行为 |
 |---|---|
@@ -84,7 +85,7 @@ Bundle 将 `tool-subagent-claude-code` 作为 Host 条目插入，因此 `subage
 
 ### 失败与恢复
 
-省略 optional dependencies、当前平台不受支持或所选载荷缺失的安装会让提供方保持休眠，并在第一次委派时于 SDK 启动边界报告安全的 `query-start` / `unknown` 失败事实；不存在宿主 CLI 回退。原始产品错误只保留在内部 cause 链与提供方 Host 日志中。被取消的运行以 `aborted` 结算。
+省略 optional dependencies、当前平台不受支持或所选载荷缺失的安装会让提供方保持休眠，若也未解析到已安装的 `claude` 可执行文件，则会在第一次委派时于 SDK 启动边界报告安全的 `query-start` / `not-installed` 失败事实。原始产品错误只保留在内部 cause 链与提供方 Host 日志中。被取消的运行以 `aborted` 结算。
 
 -----
 
@@ -153,7 +154,7 @@ Claude Code 子级会在一个全新的 SDK query 中接收独立文本任务。
 
 #### 模型看到什么
 
-通过 `orsus-tool-subagent`，父模型先收到 child id，随后收到 Claude Code 最终答案或带停止原因与安全诊断的失败通知。诊断包含固定的阶段、类别和已观测的协议或进程事实。启动失败或提前退出归为 `not-installed`、`too-old`、`sign-in`、`process-start`（附操作系统的 `code`）或 `process`，末尾附上 CLI 错误输出的至多八行并替换其中的密钥；工作目录缺失为 `configuration`。产品推理、中间消息、工具活动、用量、产品标识符、命令、路径与原始协议载荷不会复制到父 Session。
+通过 `orsus-tool-subagent`，父模型先收到 child id，随后收到 Claude Code 最终答案或带停止原因与安全诊断的失败通知。诊断包含固定的阶段、类别和已观测的协议或进程事实。启动失败或提前退出归为 `not-installed`、`too-old`、`sign-in`、`proxy`、`script-blocked`、`time-limit`、`process-start`（附操作系统的 `code`）、`transport`、`protocol`、`process` 或 `other`（未观测到上述任何情况），末尾附上 CLI 错误输出的至多八行（去掉颜色代码并替换密钥）；工作目录缺失为 `configuration`。产品推理、中间消息、工具活动、用量、产品标识符、命令、路径与原始协议载荷不会复制到父 Session。
 
 #### Token 影响
 
@@ -173,7 +174,7 @@ Claude Code 子级会在一个全新的 SDK query 中接收独立文本任务。
 - **每次运行均新建一个 query 和一个进程**——不支持续接、恢复、池化、进度流或产品会话持久化。
 - **静态选择实例**——Profile 配置项固定提供方名称、可选模型与工具绑定；调用无法动态选择或修改提供方与模型，而且每个公开工具都需要唯一的 `toolName`。
 - **宿主设置有意保持权威**——省略 `model` 时由项目与用户设置选择模型；原生设置始终保留其余工具和行为，本提供方不提供经过筛选或与宿主环境隔离的生产模式。
-- **身份验证与账户状态仍由原生机制管理**——Bundle 会提供 CLI，但不会创建账户、登录或改写 Claude 设置；配置与身份验证失败会公开其生命周期阶段与安全的 `unknown` 回退，而不会增加单独的公开分类。
+- **身份验证与账户状态仍由原生机制管理**——Bundle 会提供 CLI，但不会创建账户、登录或改写 Claude 设置；身份验证、代理、启动超时与协议失败都会公开其生命周期阶段与具体失败类别。
 - **委派时必须存在 Claude Code 程序**——计算机上既未安装 `claude`，SDK 旁也没有对应平台的副本时，第一次 query 会失败。
 - **没有人工交互路径**——`AskUserQuestion` 被禁用，权限提示会被拒绝，MCP elicitation 会被拒绝，阻塞对话会以拒绝方式失败而不会挂起。
 - **assistant 载荷仅包含最终文本**——失败运行还可公开独立的安全诊断；推理、中间消息、工具通信、用量、stderr 与工作区差异不会进入父 Session。任务身份与终态结果保存在父日志中。

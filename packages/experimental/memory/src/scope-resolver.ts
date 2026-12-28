@@ -78,8 +78,10 @@ export interface LayeredMemoryCompileRequest extends CanonicalMemoryScopeInput {
   readonly kinds?: readonly MemoryKind[] | undefined
   /** Maximum candidate facts and episodes considered per compile (defaults to `16`). */
   readonly limit?: number | undefined
-  /** Token budget ceiling for the compiled bundle (defaults to `1200`). */
+  /** Token budget ceiling for the compiled bundle; omitted, the provider chooses (`1200` when it has no choice of its own). */
   readonly tokenBudget?: number | undefined
+  /** Context window of the model that will read the bundle, for a provider that sizes the bundle to it. */
+  readonly contextWindow?: number | undefined
   /** Minimum trust tier admitted (defaults to `'untrusted'`). */
   readonly minTrust?: Trust | undefined
   /** Instant to evaluate valid-time facts at (defaults to now). */
@@ -309,6 +311,13 @@ export async function compileLayeredMemory(
  * @returns formatted context text, or an empty string when the bundle contains no memories.
  */
 export function formatCompiledMemoryPrompt(bundle: MemoryBundle): string {
+  const text = renderedBundle(bundle)
+  if (text === '' || bundle.omitted <= 0) return text
+  return `${text}\n\n[memory] ${bundle.omitted} more matching memories did not fit here. `
+    + 'Call memory_recall with a narrower query or a larger tokenBudget to read them.'
+}
+
+function renderedBundle(bundle: MemoryBundle): string {
   if (bundle.renderedContext !== undefined) return bundle.renderedContext
   const procedures = bundle.procedures ?? []
   if (

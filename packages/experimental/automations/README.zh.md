@@ -127,7 +127,7 @@ kind: "package-reference"
 | `set-property`、`move`、`assign` | Space 以授权人身份对事件的记录执行修改。 |
 | `create-record` | Space 在 `parentId` 下或范围页面下创建一个 `content` 或 `task` 页面。 |
 | `notify` | 以授权人名义向所列人员发送一条收件箱 `reminder` 条目。 |
-| `ask-resident` | 通过 `ctx.duties.deliver` 向该常驻成员投递类型为 `automation` 的 `TriggerEvent`。事件带有包含 `autonomyCap` 和 `budgetCap` 的 `limits`。职责准入会丢弃为 0 的预算上限，正的上限用完后 `ctx.autonomy` 不再允许任何动作，并在 follow-up 之前通过 `ctx.autonomy` 装上自主级别上限。事件保留其信任级别，记录和事件文本被框定为数据。 |
+| `ask-resident` | 通过 `ctx.duties.deliver` 向该常驻成员投递类型为 `automation` 的 `TriggerEvent`。事件带有包含 `autonomyCap`、`budgetCap` 和 `permission`（`ask`、`auto` 或 `full`；未声明的步骤按 `auto` 即“帮我批准”运行，回复草稿按 `ask`）的 `limits`。权限由人在规则页面选择，智能体不能给规则 `full`。只有本机所有者或空间的所有者、管理员可以保存 `full`；规则授权人无权授予时，规则按 `auto` 运行，运行记录会说明。早期版本默认写入的 `budgetCap` 65536 按 2000000 投递。职责准入会丢弃为 0 的预算上限，正的上限用完后 `ctx.autonomy` 不再允许任何动作，并在 follow-up 之前通过 `ctx.autonomy` 装上权限和词元额度。事件保留其信任级别，记录和事件文本被框定为数据。 |
 | `mcp-call`、`http`、`a2a-call` | 见下文。 |
 | `app-call` | 以授权人身份、按连接的规则，通过 `ctx.integrations` 调用已连接应用的 `operation`。`input` 中的 `{{event.<field>}}` 只替换一次为事件取值，从不求值。 |
 
@@ -196,7 +196,7 @@ Space 的属性自动化和按钮触发器在 `list` 与 `get` 中显示为只�
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- `ctx.autonomy` 不存在时，无法装上限的 `ask-resident` 动作会被丢弃。正的 `budgetCap` 统计装上上限之后常驻成员助手消息报告的词元；用完后 `ctx.autonomy` 不再允许任何动作，但已在进行的模型响应仍会完成。
+- `ctx.autonomy` 不存在时，无法装上限的 `ask-resident` 动作会被丢弃。正的 `budgetCap` 限制整次运行的词元，涵盖为它服务的每个轮次，在批准之后或重启之后也一样；用完后 `ctx.autonomy` 不再允许任何动作，但已在进行的模型响应仍会完成。一直调用被拒绝工具的运行会结束，运行记录会说明是令牌上限还是拒绝让它结束的。
 - 部署方必须提供 `ctx.a2aPeers` 才能使用 `a2a-call`。随附的配置档均未提供该服务。Web 编辑器提供智能体、通知、HTTP 和 MCP 动作。设置了凭据引用却无法解析密钥时，`http` 失败关闭。
 - Space 的属性自动化和按钮会被列出，但不能通过本服务编辑。
 - `notify` 动作发送收件箱提醒，而不是 Space 页面通知。

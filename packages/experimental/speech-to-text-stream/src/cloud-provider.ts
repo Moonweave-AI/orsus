@@ -1,6 +1,7 @@
 /** Opt-in cloud realtime WebSocket streaming STT provider reading credentials solely through `ctx.credentials`. */
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/orsus-credentials'
+import { proxiedSocket } from '@moonweaveai/orsus-http-proxy'
 import type {
   SpeechInput,
   SpeechProvider,
@@ -246,9 +247,16 @@ export class CloudRealtimeSpeechProvider implements SpeechProvider {
       if (resolved === undefined || resolved.value.trim() === '') {
         throw new Error(`Missing required credential ${this.config.cloudCredentialName} for cloud streaming speech`)
       }
-      if (disposed || combined.aborted) return
+      const tunnel = await proxiedSocket(
+        new URL(this.config.cloudRealtimeUrl), AbortSignal.any([combined, AbortSignal.timeout(this.config.cloudConnectTimeoutMs)]),
+      )
+      if (disposed || combined.aborted) {
+        tunnel?.destroy()
+        return
+      }
 
       const ws = new WebSocket(this.config.cloudRealtimeUrl, {
+        ...(tunnel === undefined ? {} : { createConnection: () => tunnel }),
         headers: {
           authorization: `Bearer ${resolved.value}`,
           'openai-beta': 'realtime=v1',

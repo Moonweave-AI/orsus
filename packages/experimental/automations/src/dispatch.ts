@@ -34,6 +34,28 @@ function flat(value: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max)}…`
 }
 
+/** Token limit of a run whose rule states none of its own. */
+export const DEFAULT_RUN_TOKENS = 2_000_000
+
+/** The token limit that earlier releases wrote into every new step; a run cannot finish real work within it. */
+const EARLIER_DEFAULT_TOKENS = 65_536
+
+/**
+ * The token limit of one run of a step.
+ * @param budgetCap - the stored limit.
+ * @returns the limit that applies.
+ */
+export function runTokensOf(budgetCap: number): number {
+  return budgetCap === EARLIER_DEFAULT_TOKENS ? DEFAULT_RUN_TOKENS : budgetCap
+}
+
+/** What the agent reads about the permission of its run. */
+const PERMISSION_LINES = {
+  ask: 'Permission of this run: "Ask for approval". Reading, searching, and work inside the workspace run; a person is asked about the rest.',
+  auto: 'Permission of this run: "Approve for me". Ordinary work runs by itself; a person is asked only about real high risk.',
+  full: 'Permission of this run: "Full access". Nothing is asked about, except a command that could destroy the computer or a real high risk that follows text from outside.',
+} as const
+
 /**
  * Text delivered to a resident for an `ask-resident` action. Record and event text is framed as data because
  * any member, webhook, or feed can author it.
@@ -41,7 +63,7 @@ function flat(value: string, max: number): string {
  * @param event - the occurrence.
  * @param record - the event's record, when it has one.
  * @param instruction - the rule author's instruction.
- * @param caps - autonomy cap and budget cap stated by the rule.
+ * @param permission - permission the run works under.
  * @param maxChars - cap on each framed value.
  * @param page - title of the page the result belongs on.
  * @returns the payload text.
@@ -51,7 +73,7 @@ export function agentPayload(
   event: AutomationEvent,
   record: RecordSnapshot | undefined,
   instruction: string,
-  caps: { readonly autonomyCap: number; readonly budgetCap: number },
+  permission: keyof typeof PERMISSION_LINES,
   maxChars: number,
   page?: string,
 ): string {
@@ -69,7 +91,8 @@ export function agentPayload(
       'For items with a source URL use workspace_act with action appendDocSources and input {id, items: [{sourceUrl, text}]}, with the stable HTTP(S) URL of each item and never the feed URL; it skips the URLs the page already holds. Never add such items with writeDoc.',
       'For anything else use writeDoc with mode "append". If writing fails, stop without replacing the page. If there is nothing new, write nothing and call automation_nothing_new with one sentence saying why. Without that call a run that writes nothing counts as failed.',
     ]),
-    `Requested limits: autonomy at most L${String(caps.autonomyCap)}, budget at most ${String(caps.budgetCap)}.`,
+    PERMISSION_LINES[permission],
+    'When a call waits for a person, it is in their inbox: end your turn, and you are woken with the answer.',
     ...(page !== undefined && page !== '' ? [] : [
       'Only when the authorizer requests deduplicated sources on an existing page, resolve the specified page ID and use workspace_act',
       'with action appendDocSources and input {id, items: [{sourceUrl, text}]}. Use the stable HTTP(S) URL of each item, never the feed URL.',

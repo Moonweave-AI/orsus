@@ -77,6 +77,7 @@ Host 侧（`src/index.ts`、`tsconfig.host.json`）导出经 Schemastery 校验�
 
 <a id="known-limitations-and-deferred-work"></a>
 
+- 控制条做不到所要求的事时，会显示一句话、一个操作按钮，技术信息收在“详细信息”里，全部来自 `src/notices.ts` 的同一张表。屏幕控制或 Host 仍在启动时，它会如实说明并自行继续；`screenReadyWaitMs`（默认 30000）限定等待时间。`agentReadyWaitMs`（默认 20000）限定负责这台电脑的智能体就绪的时间；始终没有启动的 Host 会在一分钟后告知。只有 macOS 缺少授权时才称为权限问题。
 - 屏幕控制需要已注册的显示器服务。语音输入还需要流式语音识别服务和麦克风权限。
 
 -----

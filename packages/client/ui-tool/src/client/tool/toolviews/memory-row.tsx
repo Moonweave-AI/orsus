@@ -63,7 +63,7 @@ function memoryRowSummarySuffix(
   if (card.operation === 'recall') {
     const parts = memoryRecallCounts(card, tm)
     if (card.pprHops > 0) parts.push(tm('metric.hops', { hops: card.pprHops }))
-    if (card.tokenBudgetMax > 0) parts.push(tm('metric.tokens', { used: card.tokenBudgetUsed, max: card.tokenBudgetMax }))
+    if (card.tokenBudgetMax > 0) parts.push(tm('metric.tokensUsed', { used: card.tokenBudgetUsed }))
     return parts.join(' · ')
   }
   if (card.operation === 'remember') {

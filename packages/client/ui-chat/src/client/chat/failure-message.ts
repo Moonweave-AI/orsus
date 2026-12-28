@@ -1,4 +1,42 @@
 import type { ChatViewSlotProps } from '../contract/slots.ts'
+import type { ChatKey } from '../locale.ts'
+
+/** Failure codes a reader gets one localized sentence for. */
+const SENTENCES: Readonly<Record<string, ChatKey>> = {
+  ACCOUNT_SIGNED_OUT: 'message.failure.accountSignedOut',
+  INTERRUPTED: 'message.failure.interrupted',
+  ACCOUNT_SIGN_IN_REQUIRED: 'message.failure.accountSignInRequired',
+  QUOTA: 'message.failure.quota',
+  ACCOUNT_QUOTA: 'message.failure.quota',
+  AUTH: 'message.failure.auth',
+  MISSING_CREDENTIAL: 'message.failure.credential',
+  INVALID_CREDENTIAL: 'message.failure.credential',
+  UNKNOWN_MODEL: 'message.failure.model',
+  NO_ADAPTER: 'message.failure.model',
+  CONTEXT_WINDOW_EXCEEDED: 'message.failure.tooLong',
+  TRANSPORT: 'message.failure.network',
+  TIMEOUT: 'message.failure.network',
+  STREAM_CLOSED: 'message.failure.network',
+  LLM_STREAM_IDLE_TIMEOUT: 'message.failure.network',
+  RATE_LIMIT: 'message.failure.busy',
+  SERVER: 'message.failure.server',
+  EMPTY_RESPONSE: 'message.failure.server',
+  MALFORMED_RESPONSE: 'message.failure.server',
+}
+
+/** Codes whose failure a person settles on the model settings page. */
+const SETTINGS_CODES: ReadonlySet<string> = new Set([
+  'AUTH', 'MISSING_CREDENTIAL', 'INVALID_CREDENTIAL', 'QUOTA', 'UNKNOWN_MODEL', 'NO_ADAPTER',
+])
+
+/**
+ * Tell whether the model settings page is where a failure is settled.
+ * @param code - stable failure code, when recorded.
+ * @returns true for key, balance, and model-route failures.
+ */
+export function needsModelSettings(code: unknown): boolean {
+  return typeof code === 'string' && SETTINGS_CODES.has(code)
+}
 
 function parsed(text: string): unknown {
   try {
@@ -12,8 +50,12 @@ function parsed(text: string): unknown {
 const field = (value: unknown, key: string): unknown =>
   typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined
 
-/** Providers answer with JSON such as `400 {"error":{"message":"…"}}`; the reader gets its sentence and the status. */
-function providerSentence(message: string): string {
+/**
+ * Providers answer with JSON such as `400 {"error":{"message":"…"}}`; the reader gets its sentence and the status.
+ * @param message - sanitized provider message.
+ * @returns the provider's sentence, or the message itself when it is not such an answer.
+ */
+export function providerSentence(message: string): string {
   const start = message.indexOf('{')
   if (start === -1) return message
   const body = parsed(message.slice(start))
@@ -32,9 +74,6 @@ function providerSentence(message: string): string {
  * @returns localized copy for a known code, otherwise the provider's own sentence.
  */
 export function failureMessage(message: string, code: unknown, t: ChatViewSlotProps['t']): string {
-  if (code === 'ACCOUNT_SIGNED_OUT') return t('message.failure.accountSignedOut')
-  if (code === 'INTERRUPTED') return t('message.failure.interrupted')
-  if (code === 'ACCOUNT_SIGN_IN_REQUIRED') return t('message.failure.accountSignInRequired')
-  if (code === 'QUOTA' || code === 'ACCOUNT_QUOTA') return t('message.failure.quota')
-  return code === 'AUTH' ? t('message.failure.auth') : providerSentence(message)
+  const key = typeof code === 'string' && Object.hasOwn(SENTENCES, code) ? SENTENCES[code] : undefined
+  return key === undefined ? providerSentence(message) : t(key)
 }

@@ -292,8 +292,8 @@ export function SessionChrome(props: SessionChromeProps): ReactNode {
     act('createCheckpoint', { session }).then((result) => {
       if (result.ok) push({ v: 'success', title: t('checkpointCreated') })
       else push({ v: 'error', title: checkpointFailure('reason' in result ? result.reason : undefined, t) })
-    }, (error: unknown) => {
-      push({ v: 'error', title: t('checkpointFailed'), ...(error instanceof Error ? { desc: error.message } : {}) })
+    }, () => {
+      push({ v: 'error', title: t('checkpointFailed'), desc: t('whyUnavailable') })
     })
   }
 
@@ -492,8 +492,8 @@ export function SessionPermissionSeat(props: SessionPermissionSeatProps): ReactN
   const activeAllowances = agentId === undefined ? [] : allowances.filter(allowance => allowance.agent === agentId && allowance.status === 'active')
   const applyMode = (next: UnifiedPermissionMode): void => {
     if (setSessionPermissionPreset !== undefined) {
-      void Promise.resolve(setSessionPermissionPreset(sessionId, modeToPreset(next))).catch((error: unknown) => {
-        push({ v: 'error', title: t('permissionFailed'), ...(error instanceof Error ? { desc: error.message } : {}) })
+      void Promise.resolve(setSessionPermissionPreset(sessionId, modeToPreset(next))).catch(() => {
+        push({ v: 'error', title: t('permissionFailed'), desc: t('whyUnavailable') })
       })
     }
     if (agentId !== undefined) {

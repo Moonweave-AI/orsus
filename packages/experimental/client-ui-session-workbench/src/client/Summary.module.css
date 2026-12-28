@@ -5,10 +5,10 @@
   z-index: 91;
   box-sizing: border-box;
   width: 326px;
+  max-width: calc(100vw - 16px);
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  border: 1px solid var(--dsw-border-subtle);
   border-radius: var(--dsw-radius-12);
   outline: none;
   background: var(--dsw-bg-float);
@@ -34,16 +34,43 @@
   from { opacity: var(--dsw-enter-opacity-from); }
 }
 
-.sheet :is(.headLink, .row, .source, .jobHead) {
+.sheet :is(.headLink, .row, .source, .jobHead, .agentOpen, .agentsFoldToggle) {
   border-radius: var(--dsw-radius-6);
 }
 
-.sheet :is(.headLink, .row, .source, .fileHead, .jobHead):focus-visible {
+.sheet :is(.headLink, .row, .source, .fileHead, .jobHead, .agentOpen, .agentsFoldToggle):focus-visible {
   outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
   outline-offset: -2px;
 }
 
 /* ── Section list ─────────────────────────────────────────────────────── */
+
+.activeMark {
+  position: absolute;
+  top: 5px;
+  inset-inline-end: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--dsw-radius-full);
+  background: var(--dsw-info-dot);
+  pointer-events: none;
+}
+
+.waitingMark {
+  position: absolute;
+  top: 1px;
+  inset-inline-end: 1px;
+  min-width: 14px;
+  padding-inline: 3px;
+  border-radius: var(--dsw-radius-full);
+  background: var(--dsw-warn-bg);
+  color: var(--dsw-warn-fg);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 14px;
+  text-align: center;
+  pointer-events: none;
+}
 
 .trigger[aria-expanded='true'] {
   background: var(--dsw-state-selected);
@@ -76,7 +103,9 @@
 .row,
 .source,
 .fileHead,
-.jobHead {
+.jobHead,
+.agentOpen,
+.agentsFoldToggle {
   border: 0;
   background: transparent;
   color: inherit;
@@ -143,9 +172,137 @@ div.source {
   color: var(--dsw-text-3);
 }
 
+.rowLabel {
+  flex: none;
+  white-space: nowrap;
+}
+
+.rowMeta {
+  flex: none;
+  white-space: nowrap;
+  color: var(--dsw-text-3);
+}
+
+.rowValue {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dsw-text-3);
+}
+
+.rowValue[data-failed] {
+  color: var(--dsw-danger-fg);
+}
+
 .counts {
   flex: none;
   font-weight: 500;
+  white-space: nowrap;
+}
+
+.agentItem {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: calc(100% + 16px);
+  margin-inline: -8px;
+}
+
+.agentOpen {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px 8px;
+}
+
+.agentOpen:disabled {
+  cursor: default;
+}
+
+.agentOpen > svg {
+  flex: none;
+}
+
+.agentLine {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.agentName {
+  flex: none;
+  max-width: 42%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dsw-text-1);
+  font-weight: 500;
+}
+
+.agentTask {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dsw-text-3);
+}
+
+.agentState {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-size: var(--dsw-font-size-12);
+  color: var(--dsw-text-3);
+}
+
+.agentTime {
+  flex: none;
+  white-space: nowrap;
+  font-size: var(--dsw-font-size-12);
+  color: var(--dsw-text-3);
+}
+
+.agentControls {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding-inline-end: 4px;
+}
+
+.agentsFoldBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: calc(100% + 16px);
+  margin-inline: -8px;
+}
+
+.agentsFoldToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 2px 8px;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-12);
+  white-space: nowrap;
+}
+
+.agentsFoldToggle svg {
+  flex: none;
 }
 
 .added {
@@ -161,12 +318,15 @@ div.source {
   .row:hover,
   button.source:hover,
   .fileHead:hover,
-  .jobHead:hover {
+  .jobHead:hover,
+  .agentOpen:hover:enabled,
+  .agentsFoldToggle:hover {
     background: var(--dsw-state-hover);
   }
 
   .headLink:hover,
-  button.source:hover {
+  button.source:hover,
+  .agentsFoldToggle:hover {
     color: var(--dsw-text-1);
   }
 }
@@ -189,7 +349,16 @@ div.source {
   font-size: var(--dsw-font-size-13);
 }
 
+.head > button,
+.head > svg {
+  flex: none;
+}
+
 .head strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--dsw-text-1);
   font-weight: 500;
 }
@@ -452,6 +621,8 @@ div.source {
 }
 
 .jobTime {
+  flex: none;
+  white-space: nowrap;
   font-size: var(--dsw-font-size-12);
   line-height: var(--dsw-leading-12);
 }
@@ -481,13 +652,30 @@ div.source {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
   color: var(--dsw-text-2);
 }
 
-.outputHead code {
+.outputTitle {
   flex: 1;
+  min-width: 0;
+  color: var(--dsw-text-1);
+  font-size: var(--dsw-font-size-13);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.outputCommand {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--dsw-radius-6);
+  background: var(--dsw-bg-sunken);
+  color: var(--dsw-text-2);
   font-family: var(--dsw-font-family-code);
   font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .log {
@@ -616,4 +804,15 @@ div.source {
   .spinner {
     animation-duration: 2s;
   }
+}
+
+.cause {
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-12);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cause > summary {
+  cursor: pointer;
 }

@@ -630,17 +630,24 @@ function runGenericCliProcess(
   })
   let output = ''
   const stderr = createOutputTail()
+  const stdoutTail = createOutputTail()
   const failure = (stage: 'start' | 'run', error: unknown, exitCode: number | null | undefined): string => {
-    const tail = stderr.text()
-    const named = classifyStartFailure({ error, output: tail, ...exitCode === undefined ? {} : { outcome: { exitCode } } })
+    const tail = stderr.text() || stdoutTail.text()
+    const named = classifyStartFailure({
+      error,
+      output: tail,
+      // A CLI that has printed to standard output has begun the task.
+      phase: stdoutTail.text() === '' ? 'start' : 'run',
+      ...exitCode === undefined ? {} : { outcome: { exitCode } },
+    })
     const fields = [
       `program: ${request.descriptor.displayName}`,
       `stage: ${stage}`,
-      `category: ${named.category === 'unknown' ? 'process-start' : named.category}`,
+      `category: ${named.category}`,
       ...named.code === undefined ? [] : [`code: ${named.code}`],
       ...exitCode === undefined || exitCode === null ? [] : [`exit code: ${exitCode}`],
     ]
-    const reason = error instanceof Error ? errorOutputTail(error.message) : tail
+    const reason = tail !== '' ? tail : (error instanceof Error ? errorOutputTail(error.message) : '')
     return withErrorOutput(`Subagent failure (${fields.join('; ')})`, reason)
   }
   let suspended = false
@@ -724,6 +731,7 @@ function runGenericCliProcess(
   // A process that could not start may have no streams; its `error` event reports why.
   if (child.pid !== undefined) {
     child.stdout.setEncoding('utf8').on('data', (text: string) => {
+      stdoutTail.push(text)
       if (stream !== undefined) {
         stream.push(text)
         return
@@ -2225,9 +2233,9 @@ export class HarnessScheduler extends Service {
         ),
       )
       if (healthyAlternative !== undefined) return healthyAlternative
-      throw new Error(
-        `harness-scheduler: preferred harness "${preferredHarness}" is ${preferred.health} and no healthy alternative is available`,
-      )
+      throw new Error(preferred.readiness === 'wsl-only'
+        ? `Subagent failure (program: ${preferred.displayName}; stage: start; category: wsl-only)`
+        : `harness-scheduler: preferred harness "${preferredHarness}" is ${preferred.health} and no healthy alternative is available`)
     }
 
     const healthy = eligible.filter(descriptor => this.isHarnessSelectable(descriptor))

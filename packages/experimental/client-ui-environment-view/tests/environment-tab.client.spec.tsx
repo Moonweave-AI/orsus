@@ -202,7 +202,7 @@ describe('an environment without a display', () => {
     await waitFor(() => { expect(b.view.container.querySelector('[data-signin-handoff]')).not.toBeNull() })
   })
 
-  it('reports a refused desk action while the advanced panel hides the list that would', async () => {
+  it('reports a refused desk action where no computer strip would list it', async () => {
     const b = mount({ setup: (remote) => {
       Object.assign(remote, {
         controlPlane: vi.fn(async () => ok({ targets: [], activeTargetId: '', paused: false, dockerRunning: true })),
@@ -210,8 +210,6 @@ describe('an environment without a display', () => {
       })
     } })
     await live(b)
-    fireEvent.click(await b.view.findByRole('button', { name: en['header.moreActions'] }))
-    fireEvent.click(await b.view.findByRole('menuitem', { name: en['header.advanced'] }))
     await act(async () => { await b.model.openFullScreen() })
     expect(b.view.getByRole('alert').textContent).toBe('Screen busy')
   })
@@ -309,5 +307,37 @@ describe('controls on this computer and target switching', () => {
     b.model.clearDeskError()
     expect(b.model.state.getSnapshot().deskError).toBeUndefined()
     b.model.dispose()
+  })
+})
+
+describe('an agent computer whose screen is late or lost', () => {
+  const COMPUTER = { environment: { provider: 'docker', os: 'linux', surfaces: ['browser', 'desktop'] }, takeover: null } as const
+  const desk = { id: 'vm:scout', place: 'own', label: '', agentName: 'Scout', environmentId: 'env_a', status: 'running', runState: 'idle', activeSessionId: SESSION }
+
+  it('names the running step, then restarts the computer from one button when the screen does not answer', async () => {
+    const lifecycle = vi.fn(async () => ok(desks({ desks: [desk] } as never)))
+    const b = mount({ surface: 'desktop', setup: (remote) => {
+      remote.status.mockResolvedValue(ok(COMPUTER))
+      Object.assign(remote, { listDesks: vi.fn(async () => ok(desks({ desks: [desk] } as never))), deskLifecycle: lifecycle })
+    } })
+    await waitFor(() => { expect(b.remote.handles.length).toBe(1) })
+    act(() => { b.remote.handle.emit({ type: 'progress', step: 'screen' }) })
+    await b.view.findByText(en['connection.step.screen'])
+    act(() => { b.remote.handle.emit({ type: 'closed', reason: 'failed', failure: 'screen' }) })
+    await b.view.findByText(en['connection.screen'])
+    fireEvent.click(b.view.getByRole('button', { name: en['action.repair'] }))
+    await waitFor(() => { expect(lifecycle).toHaveBeenCalledWith(SESSION, { action: 'restart', environmentId: 'env_a' }, expect.any(AbortSignal)) })
+    await waitFor(() => { expect(b.remote.handles.length).toBe(2) })
+  })
+
+  it('reconnects by itself after a picture that was on screen stops', async () => {
+    const b = mount({ surface: 'desktop', setup: remote => remote.status.mockResolvedValue(ok(COMPUTER)) })
+    await waitFor(() => { expect(b.remote.handles.length).toBe(1) })
+    act(() => { b.remote.handle.emit({ type: 'ready', surface: 'desktop', viewId: VIEW, takeover: null, controlling: false }) })
+    await waitFor(() => { expect(b.model.state.getSnapshot().step).toBe('picture') })
+    act(() => { b.model.desktopReady() })
+    act(() => { b.remote.handle.emit({ type: 'closed', reason: 'failed' }) })
+    await b.view.findByText(en['connection.step.retry'])
+    await waitFor(() => { expect(b.remote.handles.length).toBe(2) }, { timeout: 3000 })
   })
 })

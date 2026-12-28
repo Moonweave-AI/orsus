@@ -31,6 +31,7 @@ import type {
   SystemPromptUpdate,
   ToolSchema,
   ToolUpdate,
+  TokenUsage,
 } from './types.ts'
 import { createUserMessage, freezeMessage } from './message.ts'
 import { resolveRetryPolicy } from './retry-policy.ts'
@@ -40,6 +41,13 @@ import { callConfigEquals, isAgentLoopRequest } from './call-config.ts'
 import type { ConfigureCall, LlmCallConfig, LlmCallConfigAdapterDefaults } from './call-config.ts'
 import { HarnessError, INVALID_CREDENTIAL_CODE } from './error.ts'
 import { normalizeLlmFailure } from './adapter-failure.ts'
+import {
+  DEFAULT_ANSWER_TOKENS,
+  estimateRequestTokens,
+  fitAnswerTokens,
+  parseProviderLimits,
+  retryAnswerTokens,
+} from './context-limits.ts'
 import { normalizeApiKey } from './api-key.ts'
 import {
   contentHasFile, contentHasImage, fileHandleText, projectFilesToText, projectImagesForTextModel, projectToolUpdates,
@@ -52,6 +60,7 @@ export * from './error.ts'
 export * from './api-key.ts'
 export * from './types.ts'
 export * from './content.ts'
+export * from './context-limits.ts'
 export * from './assistant-stream.ts'
 export * from './message.ts'
 export * from './retry-policy.ts'
@@ -360,6 +369,7 @@ export interface DirectoryRegistrationHandle {
  */
 export class LlmRuntime extends TypertRemoteService {
   private adapters = new Map<string, AdapterRegistration>()
+  private readonly routeLimits = new Map<string, RouteLimits>()
   private routeUsage = new Set<(provider: string) => readonly LlmRouteUser[]>()
   private directory = new Map<string, LlmConfigurableProvider>()
   private discoveries = new Map<
@@ -978,6 +988,14 @@ export class LlmRuntime extends TypertRemoteService {
         'INVALID_MODEL_MAX_TOKENS',
       )
     }
+    const maxOutputTokens = resolved.maxOutputTokens
+    if (maxOutputTokens !== undefined
+      && (!Number.isSafeInteger(maxOutputTokens) || maxOutputTokens <= 0)) {
+      throw new LlmError(
+        `adapter returned invalid maxOutputTokens for provider "${provider}" model "${model}"`,
+        'INVALID_MODEL_MAX_TOKENS',
+      )
+    }
     const info: LlmResolvedModelInfo = {
       provider,
       id: model,
@@ -986,6 +1004,7 @@ export class LlmRuntime extends TypertRemoteService {
       ...inputModalities === undefined ? {} : { inputModalities },
       ...context === undefined ? {} : { context: { contextWindow: context.contextWindow } },
       ...defaultMaxTokens === undefined ? {} : { defaultMaxTokens },
+      ...maxOutputTokens === undefined ? {} : { maxOutputTokens },
       ...resolved.systemPromptUpdate === undefined ? {} : { systemPromptUpdate: resolved.systemPromptUpdate },
       ...resolved.toolUpdate === undefined ? {} : { toolUpdate: resolved.toolUpdate },
       ...resolved.supportsJsonSchemaOutput === true ? { supportsJsonSchemaOutput: true } : {},
@@ -1220,7 +1239,9 @@ export class LlmRuntime extends TypertRemoteService {
     options: GenerateOptions,
     prepared?: PreparedDispatch,
   ): AsyncGenerator<StreamChunk> {
-    let iterator: AsyncIterator<StreamChunk>
+    let request: GenerateOptions
+    let send: (options: GenerateOptions) => AsyncIterable<StreamChunk>
+    let route: RequestFit
     try {
       const registration = prepared?.registration ?? this.registration(options.provider)
       const adapter = registration.adapter
@@ -1279,41 +1300,82 @@ export class LlmRuntime extends TypertRemoteService {
         }
         if (Object.isFrozen(resolvedOptions)) deepFreeze(projectedOptions)
       }
-      const stream = dispatch(this.forAdapter(projectedOptions, adapter))
-      iterator = stream[Symbol.asyncIterator]()
+      route = {
+        key: `${resolvedOptions.provider}\0${resolvedOptions.model}`,
+        inputTokens: estimateRequestTokens(projectedMessages, projectedOptions.tools),
+        contextWindow: modelInfo.context?.contextWindow,
+      }
+      request = this.fitRequest(this.forAdapter(projectedOptions, adapter), modelInfo, route)
+      send = dispatch
     } catch (error: unknown) {
       yield adapterFailureChunk(error, options.signal)
       return
     }
 
-    let completed = false
-    try {
-      while (true) {
-        let item: { done: true } | { done: false; value: StreamChunk }
-        try {
-          const next = await iterator.next()
-          item = next.done
-            ? { done: true }
-            : { done: false, value: next.value }
-        } catch (error: unknown) {
-          completed = true
-          yield adapterFailureChunk(error, options.signal)
-          return
+    // A rejection that names its figures is answered with a shorter answer length before anyone sees it.
+    for (let attempt = 0; ; attempt += 1) {
+      const held: StreamChunk[] = []
+      let shown = false
+      let resend: number | undefined
+      for await (const chunk of dispatchedStream(send, request)) {
+        if (chunk.type === 'usage') this.observeUsage(chunk.usage, route)
+        if (!shown && chunk.type === 'usage') {
+          held.push(chunk)
+          continue
         }
-        if (item.done) {
-          completed = true
-          return
+        if (!shown && attempt < MAX_FIT_RETRIES && chunk.type === 'finish' && chunk.reason.kind === 'error') {
+          resend = this.learnLimits(chunk.reason.failure.message, request, route)
+          if (resend !== undefined) break
         }
-        // End the adapter-owned try before yielding: consumer/middleware
-        // failures resumed into this generator must remain thrown.
-        yield item.value
+        shown = true
+        yield* held.splice(0)
+        yield chunk
       }
-    } finally {
-      if (!completed) {
-        const close = iterator.return?.bind(iterator)
-        if (close) await close()
+      if (resend === undefined) {
+        yield* held
+        return
       }
+      const shorter = { ...request, maxTokens: resend }
+      request = Object.isFrozen(request) ? deepFreeze(shorter) : shorter
     }
+  }
+
+  /** Lower the requested answer length to what fits beside this request. */
+  private fitRequest(request: GenerateOptions, modelInfo: LlmResolvedModelInfo, route: RequestFit): GenerateOptions {
+    const known = this.routeLimits.get(route.key)
+    const limit = known?.maxOutputTokens ?? modelInfo.maxOutputTokens
+    const chosen = request.maxTokens ?? (limit === undefined ? undefined : Math.min(limit, DEFAULT_ANSWER_TOKENS))
+    const fitted = fitAnswerTokens(
+      chosen === undefined || limit === undefined ? chosen : Math.min(chosen, limit),
+      Math.ceil(route.inputTokens * (known?.inputRatio ?? 1)),
+      known?.contextWindow ?? route.contextWindow,
+    )
+    if (fitted === undefined || fitted === request.maxTokens) return request
+    const next = { ...request, maxTokens: fitted }
+    return Object.isFrozen(request) ? deepFreeze(next) : next
+  }
+
+  /** Remember the figures of a rejection and return the answer length that would have been accepted. */
+  private learnLimits(message: string, request: GenerateOptions, route: RequestFit): number | undefined {
+    const limits = parseProviderLimits(message)
+    this.routeLimits.set(route.key, {
+      ...this.routeLimits.get(route.key),
+      ...limits.contextWindow === undefined ? {} : { contextWindow: limits.contextWindow },
+      ...limits.maxOutputTokens === undefined ? {} : { maxOutputTokens: limits.maxOutputTokens },
+      ...limits.inputTokens === undefined ? {} : { inputRatio: inputRatio(limits.inputTokens, route.inputTokens) },
+    })
+    return retryAnswerTokens(limits, request.maxTokens)
+  }
+
+  /** Correct this route's estimate with the prompt size the provider counted. */
+  private observeUsage(usage: TokenUsage, route: RequestFit): void {
+    const counted = usage.inputTokens + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0)
+    // Short requests are mostly framing, which says nothing about the estimate of long ones.
+    if (counted < MIN_CALIBRATION_TOKENS) return
+    this.routeLimits.set(route.key, {
+      ...this.routeLimits.get(route.key),
+      inputRatio: inputRatio(counted, route.inputTokens),
+    })
   }
 
   /**
@@ -1344,6 +1406,60 @@ export class LlmRuntime extends TypertRemoteService {
   }
 }
 
+/** One adapter dispatch whose construction and iteration failures end as a terminal failure chunk. */
+async function* dispatchedStream(
+  dispatch: (options: GenerateOptions) => AsyncIterable<StreamChunk>,
+  options: GenerateOptions,
+): AsyncGenerator<StreamChunk> {
+  let iterator: AsyncIterator<StreamChunk>
+  try {
+    iterator = dispatch(options)[Symbol.asyncIterator]()
+  } catch (error: unknown) {
+    yield adapterFailureChunk(error, options.signal)
+    return
+  }
+
+  let completed = false
+  try {
+    while (true) {
+      let item: { done: true } | { done: false; value: StreamChunk }
+      try {
+        const next = await iterator.next()
+        item = next.done
+          ? { done: true }
+          : { done: false, value: next.value }
+      } catch (error: unknown) {
+        completed = true
+        yield adapterFailureChunk(error, options.signal)
+        return
+      }
+      if (item.done) {
+        completed = true
+        return
+      }
+      // End the adapter-owned try before yielding: consumer/middleware
+      // failures resumed into this generator must remain thrown.
+      yield item.value
+    }
+  } finally {
+    if (!completed) {
+      const close = iterator.return?.bind(iterator)
+      if (close) await close()
+    }
+  }
+}
+
+/** Answer-length corrections one call may make before its rejection stands. */
+const MAX_FIT_RETRIES = 2
+
+/** Smallest provider-counted prompt that corrects the estimate. */
+const MIN_CALIBRATION_TOKENS = 4_096
+
+/** Bounded so one odd report cannot make later estimates useless. */
+function inputRatio(counted: number, estimated: number): number {
+  return Math.min(3, Math.max(0.8, counted / Math.max(1, estimated)))
+}
+
 /** The message, and the machine code when the failure carries one, of a rejected probe. */
 function probeFailure(error: unknown): { error: string; code?: string } {
   const failure = normalizeLlmFailure(error)
@@ -1371,6 +1487,21 @@ function detachDirectoryEntry(entry: LlmConfigurableProvider): LlmConfigurablePr
     ...entry.credentialRefs === undefined ? {} : { credentialRefs: [...entry.credentialRefs] },
     ...(nativeAuth === undefined ? {} : { nativeAuth: { ...nativeAuth, env: [...nativeAuth.env] } }),
   }
+}
+
+/** What a route's providers have told this process about it. */
+interface RouteLimits {
+  readonly contextWindow?: number
+  readonly maxOutputTokens?: number
+  /** Provider-counted prompt tokens per estimated token. */
+  readonly inputRatio?: number
+}
+
+/** The facts one dispatch is fitted with. */
+interface RequestFit {
+  readonly key: string
+  readonly inputTokens: number
+  readonly contextWindow: number | undefined
 }
 
 interface AdapterRegistration {

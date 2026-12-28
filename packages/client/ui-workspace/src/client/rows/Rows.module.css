@@ -150,7 +150,7 @@
   transform: translateY(-50%);
 }
 
-.projectRow:has(.workspaceMenu) > .rowMain { padding-inline-end: 30px; }
+.projectRow[data-has-menu] > .rowMain { padding-inline-end: 30px; }
 
 .workspaceCount {
   flex: none;
@@ -217,10 +217,10 @@
 @keyframes status-turn { to { transform: rotate(1turn); } }
 
 /* A leading seat occupant takes the idle dot's place. */
-.slot:has(svg) > .status { display: none; }
+.slot[data-slot-active] > .status { display: none; }
 
 .kindIcon { display: inline-flex; }
-.slot:has(> :not(.kindIcon) svg) > .kindIcon { display: none; }
+.slot > [data-slot]:not(:empty) ~ .kindIcon { display: none; }
 
 .glyph {
   flex: none;

@@ -18,7 +18,7 @@
   cursor: pointer;
   transition: background-color 120ms ease;
 }
-.card:hover { background: var(--dsw-state-hover); }
+@media (hover: hover) { .card:hover { background: var(--dsw-state-hover); } }
 .card:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color); outline-offset: 3px; }
 .cardIcon { flex: none; display: grid; place-items: center; width: 24px; height: 24px; }
 .cardDetails { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }

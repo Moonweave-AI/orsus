@@ -250,7 +250,7 @@ function withoutClaim(state: ContextBreakdownState): ContextBreakdownState {
  */
 export const contextBreakdownProjectionDefinition = {
   key: 'contextBreakdown',
-  stateVersion: 8,
+  stateVersion: 9,
   stateSchema: contextBreakdownStateSchema,
   init: (): ContextBreakdownState => ({
     systems: [],
@@ -303,7 +303,7 @@ export const contextBreakdownProjectionDefinition = {
     const attributed = message === null ? undefined : attributeMessage(message)
     return withSources(placed, placeSource(
       placed.sources, state.claim, event,
-      attributed === undefined ? undefined : { seq: event.seq, tokens, ...attributed },
+      attributed === undefined ? undefined : { seq: event.seq, ...attributed, tokens: Math.min(tokens, attributed.tokens ?? tokens) },
     ))
   },
   wire: {

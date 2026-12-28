@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { Button, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconPlusOutlineRegular, kit, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, CliMark, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconPlusOutlineRegular, kit, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
+import { redactCause } from '../messages/failure.ts'
 import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type {} from '@moonweaveai/orsus-api-session-controller/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
@@ -23,8 +24,20 @@ export interface WorkspaceAgentOption {
   readonly avatar?: string | undefined
   readonly role?: string | undefined
   readonly model?: string | undefined
+  readonly harnessId?: string | undefined
   /** True when representing the built-in general session assistant rather than a persisted Resident agent. */
   readonly builtin?: boolean | undefined
+}
+
+const HARNESS_PROMPT_RE = /^\[orsus:harness=([a-z0-9][a-z0-9_-]{0,47})\]/iu
+
+function readAgentHarnessId(person: PersonEntity): string | undefined {
+  const raw = person as PersonEntity & { readonly harnessId?: unknown; readonly prompt?: unknown }
+  const direct = typeof raw.harnessId === 'string' ? raw.harnessId.trim().toLowerCase() : ''
+  if (direct !== '' && direct !== 'orsus') return direct
+  const prompt = typeof raw.prompt === 'string' ? raw.prompt : ''
+  const matched = HARNESS_PROMPT_RE.exec(prompt)?.[1]?.toLowerCase() ?? ''
+  return matched !== '' && matched !== 'orsus' ? matched : undefined
 }
 
 /** Built-in default assistant persona shown when a Space has no Resident Agents yet or for general sessions. */
@@ -76,12 +89,14 @@ export function activeAgentsOf(people: readonly PersonEntity[]): readonly Worksp
         ? raw.title.trim()
         : undefined
     const model = typeof raw.model === 'string' && raw.model.trim() !== '' ? raw.model.trim() : undefined
+    const harnessId = readAgentHarnessId(person)
     out.push({
       id: person.id,
       name: person.name,
       ...(avatar === undefined ? {} : { avatar }),
       ...(role === undefined ? {} : { role }),
       ...(model === undefined ? {} : { model }),
+      ...(harnessId === undefined ? {} : { harnessId }),
     })
   }
   return out
@@ -474,7 +489,8 @@ function AgentPickerMenu({
 }): ReactNode {
   const rect = anchorRef.current?.getBoundingClientRect()
   const top = rect === undefined ? 0 : Math.min(rect.bottom + 6, Math.max(8, window.innerHeight - 260))
-  const left = rect === undefined ? 0 : Math.max(8, Math.min(rect.left, Math.max(8, window.innerWidth - 264)))
+  const popMaxWidth = Math.min(320, Math.max(0, window.innerWidth - 16))
+  const left = rect === undefined ? 8 : Math.max(8, Math.min(rect.left, Math.max(8, window.innerWidth - popMaxWidth - 8)))
   const style: CSSProperties = { top, left }
   const content = (
     <div ref={menuRef} className={css.agentPop} style={style} role="menu" aria-label={t('chooseAgent')}>
@@ -492,7 +508,9 @@ function AgentPickerMenu({
             data-selected={selected || undefined}
             onClick={() => { onPick(agent.id) }}
           >
-            <kit.AgentAvatar live={false} agentId={agent.id} name={agent.name} size={20} />
+            {agent.harnessId !== undefined
+              ? <CliMark id={agent.harnessId} size={18} />
+              : <kit.AgentAvatar live={false} agentId={agent.id} name={agent.name} size={20} />}
             <span className={css.agentOptionText}>
               <span className={css.agentOptionName}>{agent.name}</span>
               {meta !== '' && <span className={css.agentOptionMeta}>{meta}</span>}
@@ -544,12 +562,13 @@ export function actionWhy(t: SessionTranslate, status: string): string | undefin
   }
 }
 
-/** Why an action was not done, from the outcome's own text or else its status. */
+/** The localized reason for a failed action, followed by the Host's own words with secrets masked. */
 function failureWhy(result: ActionToastOutcome, why: ((status: string) => string | undefined) | undefined): string | undefined {
-  for (const value of [result.reason?.params?.['message'], result.reason?.params?.['detail']]) {
-    if (typeof value === 'string' && value.trim() !== '') return value.trim()
-  }
-  return result.status === undefined ? undefined : why?.(result.status)
+  const plain = result.status === undefined ? undefined : why?.(result.status)
+  const said = [result.reason?.params?.['message'], result.reason?.params?.['detail']]
+    .find((value): value is string => typeof value === 'string' && value.trim() !== '')
+  const lines = [plain, said === undefined ? undefined : redactCause(said)].filter(line => line !== undefined)
+  return lines.length === 0 ? undefined : lines.join('\n')
 }
 
 /**
@@ -568,8 +587,8 @@ export function runWithActionErrorToast(
   const report = (desc: string | undefined): void => { push({ v: 'error', title, ...(desc === undefined || desc === '' ? {} : { desc }) }) }
   void Promise.resolve(promise).then((result) => {
     if (result !== undefined && !result.ok) report(failureWhy(result, why))
-  }).catch((error: unknown) => {
-    report(error instanceof Error ? error.message : undefined)
+  }).catch(() => {
+    report(why?.('unavailable'))
   })
 }
 
@@ -696,6 +715,7 @@ export function WorkspaceAgentChip(props: WorkspaceAgentChipProps): ReactNode {
         aria-expanded={open}
         onClick={() => { setOpen(prev => !prev) }}
       >
+        {active.harnessId !== undefined && <CliMark id={active.harnessId} size={16} />}
         <span className={css.agentChipName}>{active.name}</span>
         {active.role !== undefined && <span className={css.agentChipRole}>· {active.role}</span>}
         <IconChevronDownOutlineRegular size={12} className={css.agentChipChev} />
@@ -777,7 +797,12 @@ export function SessionHeaderAgent(props: SessionHeaderAgentProps): ReactNode {
     void Promise.resolve(onSyncSessionModel(sessionId, current.model, { reason: 'init' })).catch(() => undefined)
   }, [current, isBlank, onSyncSessionModel, sessionId])
   if (current === undefined) return null
-  return <span className={css.headerAgentStatic} data-header-agent={current.id}>{current.name}</span>
+  return (
+    <span className={css.headerAgentStatic} data-header-agent={current.id}>
+      {current.harnessId !== undefined && <CliMark id={current.harnessId} size={14} />}
+      {current.name}
+    </span>
+  )
 }
 
 /** The Session agent's still avatar beside a transcript system line. */
@@ -789,6 +814,7 @@ export function SessionSystemMark({
   const subagentIdentity = resolveSubagentIdentity?.(sessionId, people)
   const { current } = useSelectedAgent(selection, sessionId, workSessions, people, { fallbackToFirst: false })
   const active = subagentIdentity ?? current ?? BUILTIN_SESSION_AGENT
+  if (active.harnessId !== undefined) return <CliMark id={active.harnessId} size={16} />
   return <kit.AgentAvatar live={false} presence={false} agentId={active.id} name={active.name} size={16} />
 }
 
@@ -843,13 +869,17 @@ export function SessionAssistantIdentity(props: SessionAssistantIdentityProps): 
     >
       <span className={css.assistantIdentityAvatar} data-act={effectiveActivity}>
         {/* The transcript shows the still pose and presence dot; motion stays on the seat and roster avatars. */}
-        <kit.AgentAvatar
-          activity={effectiveActivity}
-          agentId={active.id}
-          name={active.name}
-          size={28}
-          presence
-        />
+        {active.harnessId !== undefined
+          ? <CliMark id={active.harnessId} size={24} />
+          : (
+            <kit.AgentAvatar
+              activity={effectiveActivity}
+              agentId={active.id}
+              name={active.name}
+              size={28}
+              presence
+            />
+          )}
       </span>
       <span className={css.assistantIdentityMeta}>
         <span className={css.assistantIdentityName}>{active.name}</span>

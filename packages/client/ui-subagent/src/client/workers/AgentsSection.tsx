@@ -36,11 +36,17 @@ function AgentRow({ agent, update, remove, onSignIn, t }: {
       <div>
         <div className={css.agentName}>{agent.displayName}</div>
         <div className={css.agentMeta}>{[status, agent.version].filter(Boolean).join(' · ')}</div>
+        {problem === 'needsUpdate' && agent.updateCommand !== undefined && (
+          <div className={css.agentMeta}><code>{agent.updateCommand}</code></div>
+        )}
         {note !== undefined && <div className={css.agentMeta}>{t(note)}</div>}
       </div>
       <div className={css.agentControls}>
         {problem === 'unauthenticated' && agent.signInCommand !== undefined && (
           <Button size="sm" variant="secondary" onClick={() => { onSignIn(agent.signInCommand ?? '') }}>{t('worker.signIn')}</Button>
+        )}
+        {problem === 'needsUpdate' && agent.updateCommand !== undefined && (
+          <Button size="sm" variant="secondary" onClick={() => { onSignIn(agent.updateCommand ?? '') }}>{t('worker.update')}</Button>
         )}
         {agent.custom && <Button size="sm" variant="ghost" onClick={() => { void remove(agent.id) }}>{t('worker.remove')}</Button>}
         <Switch checked={agent.enabled} label={t('worker.enabled', { name: agent.displayName })}
@@ -122,7 +128,10 @@ export function AgentsSection({
           {absent.map(agent => (
             <div key={agent.id} className={css.agentRow} data-agent={agent.id}>
               <CliLogo id={agent.id} />
-              <div className={css.agentName}>{agent.displayName}</div>
+              <div>
+                <div className={css.agentName}>{agent.displayName}</div>
+                {agentProblem(agent) === 'wslOnly' && <div className={css.agentMeta}>{t('worker.agent.wslOnly')}</div>}
+              </div>
               <div className={css.agentControls}>
                 {agent.docsUrl !== undefined && <a href={agent.docsUrl} target="_blank" rel="noreferrer">{t('worker.docs')}</a>}
               </div>

@@ -52,7 +52,7 @@ describe('the SSH dialog while it connects', () => {
     const view = render(<SshProfileModal open onClose={onClose} sshProfiles={sshProfiles} onConnectProfile={onConnectProfile}
       t={makeTranslate(en)} />)
     fireEvent.click(await view.findByRole('button', { name: en['ssh.connect'] }))
-    await waitFor(() => { expect(view.getByText(`box: ${en['ssh.setup.examine']}`)).toBeTruthy() })
+    await waitFor(() => { expect(view.getByText(`box: ${en['ssh.setup.connect']}`)).toBeTruthy() })
     await waitFor(() => { expect(onConnectProfile).toHaveBeenCalled() })
     shown.setup = { stage: 'send', percent: 40 }
     await waitFor(() => { expect(view.getByText(`box: ${en['ssh.setup.send']} 40%`)).toBeTruthy() }, { timeout: 3000 })

@@ -20,6 +20,7 @@
 }
 .descriptionInput:focus-visible { outline: 2px solid var(--dsw-focus-ring-color); }
 .formColumns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 520px) { .formColumns { grid-template-columns: minmax(0, 1fr); } }
 .peekAssociations { display: grid; gap: 4px; min-width: 0; }
 .peekAssociations > p { margin: 0; overflow-wrap: anywhere; }
 .dependencyGroups { display: grid; gap: 8px; min-width: 0; }

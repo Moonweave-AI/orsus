@@ -134,6 +134,7 @@ export function Subtasks({ task: x, onPatch }: { task: Task; onPatch?: ((p: Part
   const nDone = subs.filter(s => s.done).length
   const [draft, setDraft] = useState<string | null>(null)
   const [dv, setDv] = useState('')
+  const [openMenuIdx, setOpenMenuIdx] = useState<number | null>(null)
   const set = (next: NonNullable<Task['subs']>) => (onPatch !== undefined ? onPatch({ subs: next }) : d.patch(x.id, { subs: next }))
   const rename = (row: (typeof subs)[number], i: number, title: string) => {
     const now = newest.current
@@ -176,11 +177,12 @@ export function Subtasks({ task: x, onPatch }: { task: Task; onPatch?: ((p: Part
         )}
       </div>
       {subs.map((s, i) => (
-        <div key={i} className={css['pj-subrow']} data-done={s.done}>
+        <div key={i} className={css['pj-subrow']} data-done={s.done} data-menu="true" data-expanded={openMenuIdx === i || undefined}>
           <button type="button" className={css['pj-subchk']} aria-label={t('toggleDone')} onClick={() => { void set(subs.map((q, j) => (j === i ? { ...q, done: !q.done } : q))) }}><kit.Check on={s.done} /></button>
           <kit.InlineText className={cx(css['t-ui-reg'], css['trunc'], css['grow'])} value={s.title[0]} ariaLabel={t('subTaskTitle')}
             onCommit={(v) => { if (v.trim() !== '' && v !== s.title[0]) rename(s, i, v.trim()) }} />
           <kit.Menu align="end" label={t('subTask')}
+            onOpenChange={(isOpen) => { setOpenMenuIdx(prev => (isOpen ? i : prev === i ? null : prev)) }}
             trigger={({ ref, onClick, open }) => <span className={css['pj-subm']}><kit.IconButton ref={ref} aria-expanded={open} icon={G.more} size="xs" label={t('subTaskActions')} onClick={onClick} /></span>}
             items={[
               { id: 'up', label: t('moveUp'), icon: ArrowUp, disabled: i === 0, onSelect: () => { move(i, -1) } },
@@ -298,7 +300,7 @@ export function RelationsEditor({ task, all, onPatch, onOpen }: {
         const r = all.find(x => x.id === id)
         if (r === undefined) return null
         return (
-          <div key={k + id} className={css['pj-rel']} role="group">
+          <div key={k + id} className={css['pj-rel']} data-actions="true" role="group">
             <button type="button" className={css['pj-rel-link']} onClick={() => { onOpen(id) }}>
               <kit.I icon={k === 'blockedBy' ? ShieldAlert : Link2} size={14} />
               <span className={cx(css['t-caption'], css['c3'])}>{k === 'blockedBy' ? t('blockedBy') : t('related')}</span>
@@ -738,6 +740,7 @@ export function TaskComments({ task }: { task: Task }) {
   const t = useT(); const work = useWork(); const d = useDo(); const personOf = usePersonOf(); const name = useName(); const ago = useAgo()
   const [draft, setDraft] = useState('')
   const [editing, setEditing] = useState<string | null>(null)
+  const [openCommentMenuId, setOpenCommentMenuId] = useState<string | null>(null)
   const [mentionIdx, setMentionIdx] = useState(0)
   const [mentionDismissed, setMentionDismissed] = useState(false)
   const [now] = useState(() => Date.now())
@@ -802,7 +805,7 @@ export function TaskComments({ task }: { task: Task }) {
           const mine = comment.by === work.actor && !isAgentComment
           const mins = Math.max(0, Math.round((now - comment.at) / 60_000))
           return (
-            <li key={comment.id} className={css['pj-actitem']} data-comment="true">
+            <li key={comment.id} className={css['pj-actitem']} data-comment="true" data-expanded={openCommentMenuId === comment.id || undefined}>
               {isUnboundAgent ? <kit.PersonAvatar name={t('agent')} kind="agent" size={20} /> : <Who id={comment.by} size={20} />}
               <div className={cx(css['col'], css['grow'])} style={{ minWidth: 0 }}>
                 <span className={cx(css['t-ui-reg'], css['c2'])}>
@@ -838,6 +841,7 @@ export function TaskComments({ task }: { task: Task }) {
                 )}
               </div>
               <kit.Menu align="end" label={t('commentActions')}
+                onOpenChange={(isOpen) => { setOpenCommentMenuId(prev => (isOpen ? comment.id : prev === comment.id ? null : prev)) }}
                 trigger={({ ref, onClick, open }) => <span className={css['pj-subm']}><kit.IconButton ref={ref} aria-expanded={open} icon={G.more} size="xs" label={t('commentActions')} onClick={onClick} /></span>}
                 items={[
                   ...(mine ? [{ id: 'edit', label: t('edit2'), icon: Pencil, onSelect: () => { setEditing(comment.id) } }] : []),

@@ -158,6 +158,8 @@ export interface OutsideInfluence {
 /** Sinks that no lasting answer covers and that never run without a clear review, with the fact that the reviewer gets. */
 const GUARDED_SINKS: ReadonlyMap<string, string> = new Map([
   ['credential-use', 'Uses a stored password or key.'],
+  ['environment-widen', 'Asks for wider access than this Session has.'],
+  ['egress-widen', 'Asks to reach more of the network.'],
   ['capability-install', 'Adds a capability to the agent.'],
 ])
 
@@ -411,6 +413,22 @@ function guardedRead(guard: PathGuardVerdict): RiskAssessment {
   }
 }
 
+/**
+ * Whether `ask` mode runs a call without a question: a read, a search, a plain page read, or an edit inside the working
+ * directory. Where nobody can be asked the Session is read-only, so only reads and searches run.
+ */
+function runsWithoutAsking(
+  assessment: RiskAssessment, input: RiskAssessmentInput, outside: OutsideInfluence | undefined, readOnly: boolean,
+): boolean {
+  if (assessment.tier > 1) return false
+  if (assessment.impactScope === 'web-read') {
+    return !SHELL_TOOLS.has(input.toolName) && (outside === undefined || readsPlainAddress(input))
+  }
+  const reads = assessment.impactScope === 'read-only'
+  if (!reads && (assessment.impactScope !== 'workspace' || readOnly)) return false
+  return !assessment.usesInternet && (outside === undefined || staysLocal(assessment, outside))
+}
+
 /** Longest list of facts that the reviewer gets about one call. */
 const MAX_FACTS = 8
 
@@ -628,14 +646,16 @@ export class RiskPolicyEvaluator {
     const shellCommand = shellCommandOf(toolName, input.arguments)
     const safetyHit = safetyFloorVerdict(shellCommand)
     if (safetyHit !== undefined) {
-      const reason = `Catastrophic command blocked by safety floor (${safetyHit.label}).`
+      const reason = safetyHit.rule === 'unreadable-command'
+        ? `This is ${safetyHit.label}. It runs only if you allow it.`
+        : `This command can destroy the computer or a whole disk (${safetyHit.label}). It runs only if you allow it.`
       return {
         tier: 3,
         riskLevel: 'critical',
         impactScope: 'destructive-shell',
         rule: `safety-floor:${safetyHit.rule}`,
         reason,
-        displayReason: localizedReason(reason, `安全底线阻止了灾难性命令（${safetyHit.label}）。`),
+        displayReason: localizedReason(reason, `这条命令可能毁掉整台电脑或整块磁盘（${safetyHit.label}），只有你允许才会执行。`),
         usesInternet: false,
       }
     }
@@ -1076,6 +1096,13 @@ export class RiskPolicyEvaluator {
     readonly reviewer?: ContextualRiskReviewer | undefined
     /** Set when text from outside reached the model and the call is one a reviewer or a lasting answer may settle. */
     readonly outside?: OutsideInfluence | undefined
+    /**
+     * The class of a call that only the reviewer may let run, such as a publication: no shortcut, stored answer, or
+     * everyday fallback allows it, and a question about it is asked anew, also where the policy asks nobody.
+     */
+    readonly reviewed?: string | undefined
+    /** True when no person can be asked, which makes `ask` mode read-only. */
+    readonly nobodyToAsk?: boolean | undefined
     /** Finds a stored answer of a person that covers every key. */
     readonly standing?: ((similar: SimilarScope) => Promise<StandingAnswer | undefined>) | undefined
     readonly signal?: AbortSignal | undefined
@@ -1083,7 +1110,7 @@ export class RiskPolicyEvaluator {
     const { outside, rated } = params
     const assessment = rated?.assessment ?? this.assess(params.input)
     const guardedSink = outside !== undefined && GUARDED_SINKS.has(outside.sink)
-    const similar = guardedSink ? undefined : rated === undefined
+    const similar = guardedSink || params.reviewed !== undefined ? undefined : rated === undefined
       ? similarScopeOf(params.input.toolName, params.input.arguments, assessment, params.input.writeRoots, outside !== undefined)
       : rated.similar
     const decorate = (en: string, zh: string): LocalizedRiskReason => localizedReason(en, zh, params.actorName)
@@ -1108,8 +1135,8 @@ export class RiskPolicyEvaluator {
       return { similar, ...result, audit }
     }
 
-    // 1. Safety floor and `never` classes are hard denials in every mode.
-    if (assessment.rule.startsWith('safety-floor:') || assessment.rule.startsWith('never-class:')) {
+    // 1. `never` classes are hard denials in every mode.
+    if (assessment.rule.startsWith('never-class:')) {
       return finalize({
         action: 'deny',
         decision: 'denied',
@@ -1140,7 +1167,21 @@ export class RiskPolicyEvaluator {
       })
     }
 
-    // 3. Mandatory human confirmation classes and static `ask` rules apply in every mode, including `full`.
+    // 3. The safety floor, mandatory human confirmation classes, and static `ask` rules apply in every mode, including `full`.
+    if (assessment.rule.startsWith('safety-floor:')) {
+      return finalize({
+        action: 'ask',
+        decision: 'escalated',
+        rule: `mandatory-human:${assessment.rule}`,
+        assessment,
+        reason: assessment.reason,
+        displayReason: decorate(assessment.displayReason.en, assessment.displayReason.zh),
+        riskLevel: assessment.riskLevel,
+        impactScope: assessment.impactScope,
+        source: 'policy',
+        similar: undefined,
+      })
+    }
     if (params.input.stage2PolicyKind === 'sensitive') {
       const cls = params.input.actionClass ?? 'sensitive'
       const reason = `Mandatory human confirmation required for '${params.input.toolName}' (${cls}) in mode '${params.mode}'.`
@@ -1187,7 +1228,8 @@ export class RiskPolicyEvaluator {
     }
 
     // 5. A person's lasting answer covers a call in both modes, before a model or the person is asked again.
-    const remembered = similar === undefined && (guardedSink || rated !== undefined || assessment.tier >= 3)
+    const oneOff = guardedSink || params.reviewed !== undefined
+    const remembered = similar === undefined && (oneOff || rated !== undefined || assessment.tier >= 3)
       ? undefined
       : this.matchRemembered(params.sessionId, params.input, assessment, outside !== undefined, similar)
     const standing: StandingAnswer | undefined = remembered !== undefined
@@ -1229,7 +1271,7 @@ export class RiskPolicyEvaluator {
     }
 
     // 7. Static `allow` rule approves Tier 0–2 without prompting, except for a call that outside text may have caused.
-    if (matchedStatic?.effect === 'allow' && assessment.tier < 3 && outside === undefined) {
+    if (matchedStatic?.effect === 'allow' && assessment.tier < 3 && outside === undefined && params.reviewed === undefined) {
       const reason = matchedStatic.reason ?? `Auto-approved by policy rule '${matchedStatic.id ?? matchedStatic.tool}'.`
       return finalize({
         action: 'allow',
@@ -1244,9 +1286,9 @@ export class RiskPolicyEvaluator {
       })
     }
 
-    // 8. `ask` mode ("Ask for approval"): only local Tier 0 reads pass without asking; Tier 0 internet, Tier 1, and Tier 2 prompt.
+    // 8. `ask` mode ("Ask for approval"): reads, searches, and work inside the working directory run; the rest asks.
     if (params.mode === 'ask') {
-      if (assessment.tier === 0 && !assessment.usesInternet && (outside === undefined || staysLocal(assessment, outside))) {
+      if (runsWithoutAsking(assessment, params.input, outside, params.nobodyToAsk === true)) {
         return finalize({
           action: 'allow',
           decision: 'auto-approved',
@@ -1273,7 +1315,7 @@ export class RiskPolicyEvaluator {
     }
 
     // 9. `auto` mode ("Approve for me"): Tier 0 & Tier 1 auto-approve silently with structured audit.
-    if (assessment.tier <= 1 && (outside === undefined || staysLocal(assessment, outside))) {
+    if (params.reviewed === undefined && assessment.tier <= 1 && (outside === undefined || staysLocal(assessment, outside))) {
       return finalize({
         action: 'allow',
         decision: 'auto-approved',
@@ -1336,13 +1378,15 @@ export class RiskPolicyEvaluator {
           reviewerOutcome: 'allow',
         })
       }
-      if (verdict.decision === 'uncertain' && runsWithoutReview(assessment, params.input, outside)) return withoutReview('uncertain', verdict.reason)
+      if (verdict.decision === 'uncertain' && params.reviewed === undefined && runsWithoutReview(assessment, params.input, outside)) {
+        return withoutReview('uncertain', verdict.reason)
+      }
       const escalatedLevel: ApprovalRiskLevel = verdict.risk === 'high' || assessment.tier >= 3 ? 'high' : 'medium'
       const combinedReason = `${assessment.reason} (${verdict.reason})`
       return finalize({
         action: 'ask',
         decision: 'escalated',
-        rule: `auto-review:${verdict.decision}`,
+        rule: params.reviewed === undefined ? `auto-review:${verdict.decision}` : `mandatory-human:${params.reviewed}:auto-review`,
         assessment,
         reason: combinedReason,
         displayReason: decorate(
@@ -1357,11 +1401,13 @@ export class RiskPolicyEvaluator {
     }
 
     // 11. No reviewer is mounted.
-    if (runsWithoutReview(assessment, params.input, outside)) return withoutReview('skipped', 'no reviewer is available.')
+    if (params.reviewed === undefined && runsWithoutReview(assessment, params.input, outside)) return withoutReview('skipped', 'no reviewer is available.')
     return finalize({
       action: 'ask',
       decision: 'escalated',
-      rule: `mode:auto:${assessment.tier >= 3 ? 'hard' : 'tier2'}-escalate:${assessment.rule}`,
+      rule: params.reviewed === undefined
+        ? `mode:auto:${assessment.tier >= 3 ? 'hard' : 'tier2'}-escalate:${assessment.rule}`
+        : `mandatory-human:${params.reviewed}`,
       assessment,
       reason: assessment.reason,
       displayReason: decorate(assessment.displayReason.en, assessment.displayReason.zh),

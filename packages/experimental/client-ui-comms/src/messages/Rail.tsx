@@ -56,6 +56,8 @@ export interface RailProps {
   readonly onSelect: (id: string) => void
   /** Set while no conversation has arrived, so the empty list is not read as having none. */
   readonly pending?: 'loading' | 'failed' | undefined
+  /** Retry loading conversations after a failed initial load. */
+  readonly onRetry?: (() => void) | undefined
   /** Starts a conversation; absent for a member who cannot. */
   readonly onNew?: (() => void) | undefined
   /** Failure of the last pin or unpin request. */
@@ -82,7 +84,7 @@ export interface RailProps {
 export function Rail(props: RailProps) {
   const {
     t, dir, self, groups, lastByConv, needTitles, selected, onSelect, onNew, onTogglePin, onClear, onDelete,
-    pinError, onDismissPinError, query, onQuery, badge, footer, pending,
+    pinError, onDismissPinError, query, onQuery, badge, footer, pending, onRetry,
   } = props
   const [open, setOpen] = useState<Record<GroupSection, boolean>>({ needs: true, pinned: true, groups: true, direct: true, hidden: false })
   const needle = query.trim().toLowerCase()
@@ -153,7 +155,12 @@ export function Rail(props: RailProps) {
             {[0, 1, 2].map(index => <Skeleton key={index} width="100%" height={36} radius={8} delayMs={0} />)}
           </div>
         )}
-        {pending === 'failed' && <div className={`${css.uiReg} ${css.c3} ${css.noMatch}`} role="status">{t('couldNotLoadMessages')}</div>}
+        {pending === 'failed' && (
+          <div className={`${css.uiReg} ${css.c3} ${css.noMatch}`} role="status" aria-label={t('couldNotLoadMessages')}>
+            <span>{t('railLoadFailed')}</span>
+            <Button variant="ghost" size="sm" onClick={() => { onRetry?.() }}>{t('retry')}</Button>
+          </div>
+        )}
         {pending === undefined && rows.length === 0 && (
           <div className={`${css.uiReg} ${css.c3} ${css.noMatch}`}>
             {needle !== '' ? t('noMatchingConversations') : t('noConversationsYet')}

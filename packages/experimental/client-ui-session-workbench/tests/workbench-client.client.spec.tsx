@@ -3,6 +3,8 @@
  * Client unit tests for StartGuide tools, suggestions and URL/file routing,
  * and ReviewTab diff rendering, split mode, and Comment-to-Chat actions.
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import type { SidebarRightTabInfo, TabId } from '@moonweaveai/orsus-client-ui-sidebar-right/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
@@ -229,11 +231,20 @@ describe('StartGuide', () => {
 })
 
 describe('ReviewTab', () => {
-  it('reads the repository again from a failed load', async () => {
+  it('reads the repository again from a failed load without raw git output and eliminates :has() in Workbench.module.css', async () => {
+    const workbenchCss = readFileSync(
+      join(process.cwd(), 'packages/experimental/client-ui-session-workbench/src/client/Workbench.module.css'), 'utf8',
+    )
+    expect(workbenchCss).not.toContain(':has(')
+    expect(workbenchCss).toContain('@container review (max-width: 570px)')
+
     const fetcher = vi.fn<WorkbenchFetch>(async () => new Response(JSON.stringify({ ok: false, error: 'index.lock exists' }), { status: 200 }))
     const props = { sessionId: 's1' as SessionId, fetcher, t: makeTranslator() } as never as ReviewTabProps
     const view = render(<ReviewTab {...props} />)
-    await waitFor(() => { expect(view.getByRole('alert').textContent).toContain('index.lock exists') })
+    await waitFor(() => {
+      expect(view.getByRole('alert').textContent).toContain(en['review.error.load'])
+      expect(view.getByRole('alert').textContent).not.toContain('index.lock exists')
+    })
     fireEvent.click(view.getByRole('button', { name: en['review.retry'] }))
     await waitFor(() => { expect(fetcher).toHaveBeenCalledTimes(2) })
   })
@@ -394,10 +405,15 @@ describe('ReviewTab', () => {
     const input = view.container.querySelector('[data-workbench-comment-input]') as HTMLInputElement
     fireEvent.change(input, { target: { value: 'Why this line?' } })
     fireEvent.submit(input.closest('form')!)
-    await waitFor(() => { expect(view.getByRole('alert').textContent).toContain('not sent') })
+    await waitFor(() => {
+      expect(view.getByRole('alert').textContent).not.toContain('not sent')
+    })
     expect(input.value).toBe('Why this line?')
     fireEvent.click(view.getByRole('button', { name: 'b.ts' }))
-    await waitFor(() => { expect(view.getByRole('alert').textContent).toContain('offline') })
+    await waitFor(() => {
+      expect(view.getByRole('alert').textContent).toContain(en['review.error.diff'])
+      expect(view.getByRole('alert').textContent).not.toContain('offline')
+    })
     expect(view.queryByText('line of a')).toBeNull()
   })
 

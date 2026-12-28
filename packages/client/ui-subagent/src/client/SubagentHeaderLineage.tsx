@@ -54,18 +54,18 @@ function treeItems(root: HTMLDivElement | null): HTMLElement[] {
     : Array.from(root.querySelectorAll<HTMLElement>('[role="treeitem"]:not([aria-disabled="true"])'))
 }
 
-/** Compact token count shared in shape with the conversation stats strip. */
-function formatTokens(value: number, t: TranslateNS<typeof NS>): string {
+/** Compact usage count shared in scale with the conversation stats strip. */
+function formatUsage(value: number, t: TranslateNS<typeof NS>): string {
   const scaled = (next: number): string => next >= 100
     ? String(Math.round(next))
     : String(Math.round(next * 10) / 10)
   if (value < 1_000) return String(value)
-  if (value < 1_000_000) return t('tokens.thousand', { value: scaled(value / 1_000) })
-  return t('tokens.million', { value: scaled(value / 1_000_000) })
+  if (value < 1_000_000) return t('usage.thousand', { value: scaled(value / 1_000) })
+  return t('usage.million', { value: scaled(value / 1_000_000) })
 }
 
 /** Sum the four disjoint durable provider-usage buckets. */
-function tokenTotal(
+function usageTotal(
   usage: SessionProjectionMap['tokenUsage'] | undefined,
 ): number | undefined {
   return usage === undefined
@@ -199,7 +199,7 @@ function CatalogRows({
       )}
       {catalog.state === 'error' && (
         <div className={css.error}>
-          <span>{catalog.error?.message ?? t('load.error')}</span>
+          <span title={catalog.error?.message}>{t('load.error')}</span>
           <Button variant="ghost" size="xs" icon={<IconRefreshOutlineRegular size={14} />}
             className={css.refresh}
             onClick={() => { refreshProjection(parentSessionId) }}
@@ -233,22 +233,22 @@ function CatalogRows({
         const secondary = [summary?.title, requiresOpening ? t('catalog.migrationRequired') : mode, activity]
           .filter(value => value !== undefined)
           .join(' · ')
-        const totalTokens = tokenTotal(summary?.projectionValues?.tokenUsage)
+        const totalUsage = usageTotal(summary?.projectionValues?.tokenUsage)
         const durationMs = activityDuration(
           summary,
           entry.activity,
           now,
         )
-        const tokenMetric = totalTokens === undefined
+        const usageMetric = totalUsage === undefined
           ? undefined
-          : t('tokens.total', { value: formatTokens(totalTokens, t) })
+          : t('usage.total', { value: formatUsage(totalUsage, t) })
         const durationMetric = durationMs === undefined
           ? undefined
           : {
             compact: formatDuration(durationMs, t),
             exact: formatExactDuration(durationMs, t),
           }
-        const metrics = [tokenMetric, durationMetric?.exact]
+        const metrics = [usageMetric, durationMetric?.exact]
           .filter(value => value !== undefined)
           .join(' · ')
 
@@ -318,7 +318,7 @@ function CatalogRows({
                 </span>
                 {metrics !== '' && (
                   <span className={css.metrics}>
-                    {tokenMetric !== undefined && <span className={css.metricToken}>{tokenMetric}</span>}
+                    {usageMetric !== undefined && <span className={css.metricUsage}>{usageMetric}</span>}
                     {durationMetric !== undefined && (
                       <span
                         className={css.metricDuration}
@@ -410,7 +410,7 @@ type CatalogDropdownProps = CatalogDropdownSharedProps & (
   }
 )
 
-const MENU_VIEWPORT_MARGIN = 16
+const MENU_VIEWPORT_MARGIN = 12
 
 /** Place a portaled catalog below its trigger without crossing the viewport edge. */
 function catalogMenuPosition(trigger: HTMLButtonElement): CSSProperties {

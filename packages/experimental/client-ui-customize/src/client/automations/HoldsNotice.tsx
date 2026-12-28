@@ -1,15 +1,12 @@
-/** Says when a rule's agent will ask before each step, and offers to let this rule act on its own after a confirmation. */
+/** Says when a rule's agent will ask before acting, and offers to let this rule run under "Approve for me" after a confirmation. */
 import { useState, type ReactNode } from 'react'
 import { Button, ConfirmDialog } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AutomationDraft, AutomationItem } from '../controller.ts'
 import type { CustomizeT } from '../locales.ts'
 import css from '../Automations.module.css'
 
-/** The level at which an agent acts without asking first; risky actions still ask. */
-export const ALONE_CAP = 4
-
 /**
- * The stored rule with every agent step allowed to act on its own.
+ * The stored rule with every agent step under "Approve for me".
  * @param item - stored rule.
  * @returns the draft that saves it.
  */
@@ -20,7 +17,7 @@ export function aloneDraft(item: AutomationItem): AutomationDraft {
     ...(item.instruction === undefined ? {} : { instruction: item.instruction }),
     ...(item.triggerSpec === undefined ? {} : { triggerSpec: item.triggerSpec }),
     ...(item.conditions === undefined ? {} : { conditions: item.conditions }),
-    actions: (item.actions ?? []).map(action => action['kind'] === 'ask-resident' ? { ...action, autonomyCap: ALONE_CAP } : action),
+    actions: (item.actions ?? []).map(action => action['kind'] === 'ask-resident' ? { ...action, permission: 'auto' } : action),
   }
 }
 

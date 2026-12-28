@@ -10,7 +10,7 @@ import type {
 import type { ModelRetryNode, UserMessageNode } from '../contract/snapshot.ts'
 import { CompactionItem } from './CompactionItem.tsx'
 import { ContextInjectionRow } from './ContextInjectionRow.tsx'
-import { failureMessage } from './failure-message.ts'
+import { providerSentence } from './failure-message.ts'
 import { MessageIconActions } from './MessageIconActions.tsx'
 import { EditTurn } from './EditTurn.tsx'
 import { chatWorker } from './worker-notice.ts'
@@ -112,7 +112,7 @@ function ModelRetryItem({ node, active, t }: {
         </div>
         <div>
           <span className={css.retryDetailLabel}>{t('message.retry.failure')}</span>
-          {failureMessage(node.failure.message, node.failure.code, t)}
+          {providerSentence(node.failure.message)}
         </div>
       </div>
     </details>

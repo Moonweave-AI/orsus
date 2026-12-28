@@ -52,7 +52,7 @@ Image offload reprices existing node identities while preserving prior usage anc
 
 `contextBreakdown` classifies the last nonempty surviving `system/message` in surface order as `systemTokens`; empty dormant nodes contribute nothing, and no nonempty system means zero. `messageTokens` includes every other visible node, including superseded prompts. Their sum equals `measure().nodes[].heuristicTokens` after appends, metered compaction and pruning, and system-prompt rewrites or clearing; an unmetered replacement of a non-system range folds at zero delta, like `contextPressure`. `toolsTokens` follows the latest `request/header`. All three use the fixed heuristic, not route image pricing or file-handle projection; they are approximate composition, not billing or `projectedTokens`.
 
-`contextBreakdown.detail` is absent until something is attributed, compacted, or chosen. `mcpTools` lists active MCP tool schemas by `server · tool`, a subset of `toolsTokens`; `deferredMcpTools` and `deferredSystemTokens` price the tool schemas declared deferred, which the context does not hold. `skills` and `memory` list catalog and invoked skill text per skill and instruction-file text per path, with `skillsTokens` and `memoryTokens` pricing the surviving messages; both are subsets of `messageTokens`. `compactedAt` is the time of the newest `compaction/summary`, and `compactAt` the Session's threshold from the newest [`compaction/threshold`](../../compaction/compaction-basic/README.md) event.
+`contextBreakdown.detail` is absent until something is attributed, compacted, or chosen. `mcpTools` lists active MCP tool schemas by `server · tool`, a subset of `toolsTokens`; `deferredMcpTools` and `deferredSystemTokens` price the tool schemas declared deferred, which the context does not hold. `skills` and `memory` list catalog and invoked skill text per skill and instruction-file text per path, with `skillsTokens` and `memoryTokens` pricing the surviving messages; both are subsets of `messageTokens`. `compactedAt` is the time of the newest `compaction/summary`, and `compactAt` the Session's threshold from the newest [`compaction/threshold`](../../compaction/compaction-basic/README.md) event. Recalled memory messages and the memory sections of a runtime-context snapshot count in `memoryTokens`.
 
 `deriveTurnTokenUsage(events)` folds one complete turn into exact per-attempt and whole-turn usage for browser consumers. It returns no result when lifecycle evidence is missing, counts are unsafe, or exact totals conflict; each corresponding aggregate appears only when every participating attempt reports its optional cache, reasoning, or route value.
 
@@ -67,7 +67,7 @@ Both plugins have usable defaults. The meter consumes only the optional `llm` se
 
 ### Reading the numbers
 
-Occupancy is a reference figure, not a billing record: nothing in the harness makes decisions from it, and compaction reads `measure()` instead. A UI computes occupancy by dividing measured pressure by the separately resolved capacity for the selected model. The `contextBreakdown` figures are estimates that will not sum to `projectedTokens`, whose provider anchor carries exactly the heuristic error — CJK text and JSON schemas underprice badly at four characters per token.
+Occupancy is a reference figure, not a billing record: nothing in the harness makes decisions from it, and compaction reads `measure()` instead. A UI computes occupancy by dividing measured pressure by the separately resolved capacity for the selected model. The `contextBreakdown` figures are estimates that will not sum to `projectedTokens`, whose provider anchor carries exactly the heuristic error — JSON schemas underprice at four characters per token.
 
 -----
 
@@ -88,7 +88,7 @@ The service is built on one fold and one anchor. Each session gets an isolated r
 | File | Role |
 |---|---|
 | [`src/index.ts`](src/index.ts) | The `TokenMeter` service: replay state, fold, `measure()` and `estimateMessage()` |
-| [`src/estimate.ts`](src/estimate.ts) | The fixed heuristic: four characters per token plus block and role overhead |
+| [`src/estimate.ts`](src/estimate.ts) | The fixed heuristic: four characters per token, one per CJK character, plus block and role overhead |
 | [`src/surface-fold.ts`](src/surface-fold.ts) | The positional surface fold shared with `measure()` |
 | [`src/surface-projection.ts`](src/surface-projection.ts) | Shadow-price protocol for the O(1) projection units |
 | [`src/usage-projection.ts`](src/usage-projection.ts) | `tokenUsage` and `contextPressure` projection definitions |
@@ -154,7 +154,7 @@ These limits define where the measurement stops and future work begins. They are
 
 This Dev Note is non-authoritative working context: notes for maintainers and open questions. Shipped behavior and accepted rationale live in the sections above, the package code, and the linked Agent Notes.
 
-- The fixed four-characters-per-token heuristic underprices CJK text and JSON schemas; the provider anchor carries exactly that error when usage is reused. Present the composition rows as an approximate composition, never as a total.
+- The fixed four-characters-per-token heuristic underprices JSON schemas; the provider anchor carries exactly that error when usage is reused. Present the composition rows as an approximate composition, never as a total.
 - A per-provider exact tokenizer is not decided; keeping one deterministic heuristic is what makes every consumer's measurement agree and replay-stable.
 
 </details>

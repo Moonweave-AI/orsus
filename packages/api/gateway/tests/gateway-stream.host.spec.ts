@@ -419,6 +419,7 @@ describe('Typert Remote streams', () => {
   it('validates the WebSocket heartbeat timer range and the stream inbox bound', () => {
     expect(TypertGatewayService.Config({})).toEqual({
       websocketHeartbeatIntervalMs: 2_000, websocketMissedHeartbeats: 2, websocketStallToleranceMs: 500,
+      websocketLocalMissedHeartbeats: 150,
       streamInboxBytes: 262_144,
     })
     expect(TypertGatewayService.Config({ websocketHeartbeatIntervalMs: MAX_TIMER_DELAY_MS, streamInboxBytes: 1 }))

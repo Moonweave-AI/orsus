@@ -116,6 +116,13 @@ describe('EnvironmentViewController', () => {
   const attach = (surface: 'browser' | 'desktop', abort = signal()): Collector<ViewFrame> => new Collector(controller.attach(fake.agent, surface, abort))
   const kinds = (collector: Collector<ViewFrame>): string[] => collector.items.map(frame => frame.type)
   const noView = brandString<ViewId>('no-view')
+  /** Read up to the `ready` frame, past the steps a desktop connection reports. */
+  async function readyFrame(iterator: AsyncIterator<ViewFrame>): Promise<void> {
+    let next: IteratorResult<ViewFrame, unknown> = await iterator.next()
+    while (next.done !== true && next.value.type === 'progress') next = await iterator.next()
+    expect(next.value).toMatchObject({ type: 'ready' })
+  }
+
   async function viewIdOf(collector: Collector<ViewFrame>): Promise<ViewId> {
     return vi.waitFor(() => {
       const ready = collector.items.find(frame => frame.type === 'ready')
@@ -624,7 +631,7 @@ describe('EnvironmentViewController', () => {
         { type: 'ready', surface: 'browser', viewId: null, takeover: null, controlling: false },
         { type: 'closed', reason: 'failed' },
       ])
-      expect(warn.mock.calls).toEqual([['The environment view could not connect its surface.', { surface: 'browser' }]])
+      expect(warn.mock.calls).toEqual([['The environment view could not connect its surface.', { surface: 'browser', failure: undefined, code: 'Error' }]])
       await ctx.fiber.dispose()
       withBrowserService = false
       await mount()
@@ -904,7 +911,7 @@ describe('EnvironmentViewController', () => {
     it('releases the old desktop relay even when the downlink is paused', async () => {
       const abort = new AbortController()
       const iterator = controller.attach(fake.agent, 'desktop', abort.signal)[Symbol.asyncIterator]()
-      expect((await iterator.next()).value).toMatchObject({ type: 'ready' })
+      await readyFrame(iterator)
       try {
         places.set(fake.agent, { ...isolated, environmentId: eid('env-b') })
         ctx.emit('environment/changed', fake.agent.id, fakeOf<EnvironmentChangedData>({ reason: 'command' }))
@@ -927,7 +934,7 @@ describe('EnvironmentViewController', () => {
       const close = vi.fn(() => Promise.resolve())
       late.resolve({ socket: channel, close })
       await collector.settled()
-      expect(collector.items).toEqual([{ type: 'closed', reason: 'unbound' }])
+      expect(collector.items.filter(frame => frame.type !== 'progress')).toEqual([{ type: 'closed', reason: 'unbound' }])
       expect(close).toHaveBeenCalledOnce()
     })
 
@@ -979,7 +986,7 @@ describe('EnvironmentViewController', () => {
       const abort = new AbortController()
       const stream = controller.attach(fake.agent, 'desktop', abort.signal)
       const iterator = stream[Symbol.asyncIterator]()
-      expect((await iterator.next()).value).toMatchObject({ type: 'ready' })
+      await readyFrame(iterator)
       for (let index = 0; index < 300; index += 1) channel.emit('data', Buffer.from('x'))
       expect(pause).toHaveBeenCalled()
       for (let index = 0; index < 300; index += 1) await iterator.next()

@@ -583,6 +583,8 @@ export interface DisplayInputReceipt {
   readonly verified: boolean
   /** Input delivery tier actually executed by the provider. */
   readonly tier: 1 | 2 | 3
+  /** One sentence for the model when the provider saw that the input changed nothing. */
+  readonly note?: string
 }
 
 /**

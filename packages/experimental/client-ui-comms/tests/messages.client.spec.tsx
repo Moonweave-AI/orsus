@@ -426,7 +426,13 @@ describe('Messages reactive self, typing indicator, delivery diagnostics, and st
               delivered: 0,
               skipped: 0,
               failed: 1,
-              failures: [{ resident: 'atlas', name: 'Atlas', status: 'failed', reason: 'unavailable', detail: 'No model configured' }],
+              failures: [{
+                resident: 'atlas',
+                name: 'Atlas',
+                status: 'failed',
+                reason: 'unavailable',
+                detail: '400: {"message":"This model\'s maximum context length is 128000"}',
+              }],
             },
           },
         }
@@ -469,7 +475,16 @@ describe('Messages reactive self, typing indicator, delivery diagnostics, and st
     fireEvent.input(box)
     fireEvent.click(screen.getByRole('button', { name: en.send }))
     await waitFor(() => {
-      expect(screen.getByRole('alert').textContent).toContain('No model configured')
+      // The sentence is plain; what the Host said stays in the closed details beside it.
+      const alert = screen.getByRole('alert')
+      expect(alert.querySelector('details')?.textContent).toContain('maximum context length')
+      const sentence = alert.cloneNode(true) as HTMLElement
+      sentence.querySelector('details')?.remove()
+      const alertText = sentence.textContent ?? ''
+      expect(alertText).toContain('Atlas')
+      expect(alertText).not.toContain('400:')
+      expect(alertText).not.toContain('{')
+      expect(alertText.toLowerCase()).toContain('too long')
     })
 
     // Starting a new DM with one person uses createDM even though self prop started as "".

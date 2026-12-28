@@ -171,5 +171,19 @@ describe('apply', () => {
     // A RUNNING parent-offline continuable yields the default composer, whose
     // disabled input still carries the primary Stop; stopped, it takes back over.
     expect(select(owner({ address, parentAvailable: false }, true))).toBeNull()
+
+    // Exposes the typed cliWorkers service on Context for cross-package summary views.
+    expect(ctx.cliWorkers).toBeDefined()
+    expect(ctx.cliWorkers?.state.getSnapshot().runs).toEqual([])
+    ctx.cliWorkers?.openWorker('hrun-9')
+    expect(face.actionCalls.at(-1)).toEqual({
+      method: 'openResource',
+      args: ['orsus-resource://cliworker/run/hrun-9', { kind: 'cliworker', preferNewPane: true }],
+    })
+    ctx.cliWorkers?.keep('hrun-9', true)
+    expect(ctx.cliWorkers?.state.getSnapshot().kept).toContain('hrun-9')
+    ctx.cliWorkers?.keep('hrun-9', false)
+    ctx.cliWorkers?.clearFinished(['hrun-9'])
+    expect(ctx.cliWorkers?.state.getSnapshot().cleared).toContain('hrun-9')
   })
 })

@@ -340,7 +340,7 @@ describe('connection node half', () => {
       expect(rows).toEqual([{
         kind: 'global', name: '__ORSUS_CONNECTION_RECOVERY__', value: {
           backoffBaseMs: 500, backoffFactor: 2, backoffMaxMs: 10_000,
-          generationReadyWarnMs: 3_000, generationReadyTimeoutMs: 25_000, lossNoticeMs: 5_000,
+          generationReadyWarnMs: 3_000, generationReadyTimeoutMs: 25_000, lossNoticeMs: 3_000,
           requestStallMs: 15_000, requestCheckTimeoutMs: 10_000, wakeGapMs: 90_000,
         },
       }])

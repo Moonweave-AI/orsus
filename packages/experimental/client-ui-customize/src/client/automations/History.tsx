@@ -81,7 +81,8 @@ function statusWords(t: CustomizeT, status: string): string {
 function receiptDetail(t: CustomizeT, receipt: ActionReceiptView): ReactNode {
   // Notification and page creation receipts store internal references in the legacy detail field.
   if (receipt.status === 'done' && (receipt.kind === 'notify' || receipt.kind === 'create-record')) return null
-  return receipt.detail ? <span className={css.help}>{detailWords(t, receipt.detail)}</span> : null
+  const lowered = receipt.fullAccessRefused === true ? <span className={css.help}>{t('au.fullRefused')}</span> : null
+  return receipt.detail ? <>{lowered}<span className={css.help}>{detailWords(t, receipt.detail)}</span></> : lowered
 }
 
 /**

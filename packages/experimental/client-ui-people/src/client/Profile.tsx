@@ -544,7 +544,7 @@ export function AgentProfile({
   } else if (tab === 'alone') {
     body = worksAlone === undefined
       ? <p className={css.note}>{t('alone.unavailable')}</p>
-      : <WorksAlone t={t} agentId={agent.id} api={worksAlone} />
+      : <WorksAlone t={t} agentId={agent.id} api={worksAlone} locale={locale} />
   } else {
     body = (
       <Activity

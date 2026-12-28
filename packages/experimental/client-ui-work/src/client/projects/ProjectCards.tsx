@@ -3,7 +3,7 @@
  * one picture (TrendChart when completion history exists, otherwise ProgressTrack), and next milestone.
  */
 
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { CalendarDays, Diamond, ExternalLink, Pencil, Target } from 'lucide-react'
 import {
   ChangeChip,
@@ -65,8 +65,9 @@ export function ProjectCardItem({
     project: p, hue, archived, doneCount, totalCount, pct, weekPoints,
     expectedShare, dotTone, cardStatus, nextMilestone,
   } = summary
+  const [menuOpen, setMenuOpen] = useState(false)
   const Icon = projectIcon(p.id)
-  const stackPeople = p.members.map(memberId => personFace(memberId, personOf(memberId), name))
+  const stackPeople = p.members.map(memberId => personFace(memberId, personOf(memberId), name, work.locale))
   const weekChange = projectWeekChange(weekPoints, t)
   const curve = useMemo(
     () => computeProjectProgressCurve(summary, work.runs, work.today, fmt, t),
@@ -74,7 +75,7 @@ export function ProjectCardItem({
   )
 
   return (
-    <div className={css['pj-pwrap']} data-archived={archived || undefined}>
+    <div className={css['pj-pwrap']} data-archived={archived || undefined} data-expanded={menuOpen || undefined}>
       <div className={css['pj-pcard']}>
         <button type="button" className={css['pj-card-hit']} onClick={() => { onOpen(p) }} aria-label={p.name[0]} />
         <span className={cx(css['row'], css['gap3'])} style={{ width: '100%' }}>
@@ -152,6 +153,7 @@ export function ProjectCardItem({
         <kit.Menu
           align="end"
           label={t('projectActions')}
+          onOpenChange={setMenuOpen}
           trigger={({ ref, onClick, open }) => (
             <kit.IconButton aria-expanded={open} icon={G.more} size="xs" label={t('projectActions')} onClick={onClick} ref={ref} />
           )}

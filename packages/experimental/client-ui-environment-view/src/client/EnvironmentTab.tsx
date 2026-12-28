@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, useSyncExternalStore } from 'react'
 import {
-  ArrowLeft, ArrowRight, Camera, ChevronRight, FolderOpen, Globe, History, Laptop, Monitor, Ellipsis, Hand,
-  MonitorUp, Plus, RefreshCw, ShieldAlert, Sparkles, Terminal,
+  ArrowLeft, ArrowRight, Globe, Laptop, Monitor, Ellipsis, Hand,
+  MonitorUp, Plus, RefreshCw, ShieldAlert,
 } from 'lucide-react'
 import { ErrorBar,
   Button, ConfirmDialog, MenuSurface, isComposingKey, EmptyState, ErrorState, IconButton, SkeletonRows, StepList,
@@ -12,8 +12,8 @@ import { ErrorBar,
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type {} from '@moonweaveai/orsus-client-ui-sidebar-right/client'
 import type { ComputerStep } from '../types.ts'
-import { MAX_BROWSER_VIEWPORT_EDGE, type ExecutionTargetSummary, type TakeoverId } from '../types.ts'
-import { ComputerSetup, NetworkLine } from './DeskOptions.tsx'
+import { MAX_BROWSER_VIEWPORT_EDGE, type TakeoverId } from '../types.ts'
+import { NetworkLine } from './DeskOptions.tsx'
 import { DeskStrip } from './DeskStrip.tsx'
 import { deskTitle } from './desk-title.ts'
 import { DockChip } from './DockChip.tsx'
@@ -57,8 +57,6 @@ export interface EnvironmentTabInjected {
   readonly onSetDockExpanded?: ((expanded: boolean) => void) | undefined
   /** Optional callback to close the split pane tab. */
   readonly onClose?: (() => void) | undefined
-  /** Optional callback opening another right-sidebar tab (`terminal` or `files`) from the workstation dock. */
-  readonly onOpenSidebarTab?: ((kind: 'terminal' | 'files') => void) | undefined
   /** Whether the Session waits on an unanswered approval; absent without a Session activity projection. */
   /** Whether the Session's latest computer operation ran on this computer; the tab then opens on it. */
   readonly operatesThisComputer?: HostObservable<boolean> | undefined
@@ -106,20 +104,6 @@ export function EnvironmentTitle({
   )
 }
 
-function targetKindLabel(target: ExecutionTargetSummary, t: EnvironmentTranslate): string {
-  if (target.kind === 'host') return t('targets.host')
-  if (target.kind === 'ssh') return target.label || t('targets.ssh')
-  return target.label || t('targets.container')
-}
-
-function targetMetaText(target: ExecutionTargetSummary): string | undefined {
-  const parts: string[] = []
-  if (target.latencyMs !== undefined) parts.push(`${target.latencyMs}ms`)
-  if (target.cpuPercent !== undefined) parts.push(`${target.cpuPercent}%`)
-  if (target.memoryMiB !== undefined) parts.push(`${target.memoryMiB}MB`)
-  return parts.length > 0 ? parts.join(' · ') : undefined
-}
-
 /**
  * Render the Environment tab body with clean split-pane chrome, overflow `[...]` menu,
  * live viewport with Virtual Cursor overlay, and bottom ownership control bar.
@@ -129,7 +113,7 @@ function targetMetaText(target: ExecutionTargetSummary): string | undefined {
 export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
   const {
     model, createViewer, sshProfiles, agentName: injectedAgentName,
-    onOpenSidebarTab, t,
+    t,
   } = props
   const translate = useCallback<EnvironmentTranslate>((key: EnvironmentViewKey, params) => t(key, params), [t])
   const state = props.useView(value => value)
@@ -137,7 +121,6 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
   const [webPrompt, setWebPrompt] = useState<TakeoverId>()
   const [sshOpen, setSshOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [advancedOpen, setAdvancedOpen] = useState(false)
   const [selectedSnapshot, setSelectedSnapshot] = useState('')
   const stageRef = useRef<HTMLDivElement>(null)
   const [urlDraft, setUrlDraft] = useState('')
@@ -145,10 +128,7 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
   const menuRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!menuOpen) return
-    const dismiss = (): void => {
-      setMenuOpen(false)
-      setAdvancedOpen(false)
-    }
+    const dismiss = (): void => { setMenuOpen(false) }
     const outside = (event: PointerEvent): void => {
       if (event.target instanceof Element && event.target.closest('[role="dialog"], [role="alertdialog"]') !== null) return
       if (event.target instanceof Node && !menuRef.current?.contains(event.target)) dismiss()
@@ -169,6 +149,16 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
   }, [menuOpen])
 
   useEffect(() => model.retain(), [model])
+  // A sleeping PC or a changed network stops the picture; its return connects again without a click.
+  useEffect(() => {
+    const resume = (): void => { if (document.visibilityState !== 'hidden') model.resume() }
+    window.addEventListener('online', resume)
+    document.addEventListener('visibilitychange', resume)
+    return () => {
+      window.removeEventListener('online', resume)
+      document.removeEventListener('visibilitychange', resume)
+    }
+  }, [model])
   const { operatesThisComputer } = props
   const onThisComputer = useSyncExternalStore(
     useCallback((listener: () => void) => operatesThisComputer?.subscribe(listener) ?? (() => {}), [operatesThisComputer]),
@@ -335,7 +325,6 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
       onSelectDesk={(deskId) => {
         if (!model.selectDesk(deskId)) return
         setMenuOpen(false)
-        setAdvancedOpen(false)
       }}
       onPollThumbnails={ids => model.refreshVisibleThumbnails(ids)}
       onLifecycleAction={req => model.runDeskLifecycle(req)}
@@ -390,93 +379,6 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
 
   const returnError = state.notice === 'return-log-failed' ? t('error.returnLog')
     : state.notice === 'input-release-failed' ? t('error.inputRelease') : undefined
-
-  const telemetry = controlPlane?.cuaTelemetry
-  const hasActivity = telemetry !== undefined && telemetry.l0Hits + telemetry.l1Hits + telemetry.l2Fallbacks > 0
-  const renderAdvancedPanel = (): ReactNode => {
-    return (
-      <div className={css.advancedPanel} data-advanced-panel="">
-        {renderDeskStrip()}
-        {desksSnapshot && <ComputerSetup runtime={desksSnapshot.containerRuntime} busy={state.deskBusy} t={translate}
-          onLifecycle={(request) => { void model.runDeskLifecycle(request) }} />}
-        {renderWorkstationTools()}
-        {controlPlane !== undefined && (
-          <div className={css.targetRow} role="group" aria-label={t('targets.label')}>
-            {controlPlane.targets.map((target) => {
-              const meta = targetMetaText(target)
-              return (
-                <Button
-                  key={target.id}
-                  size="xs"
-                  className={css.targetChip}
-                  data-target-id={target.id}
-                  data-target-kind={target.kind}
-                  data-active={target.active ? '' : undefined}
-                  data-health={target.health}
-                  disabled={state.controlBusy || (target.active && !(target.kind === 'ssh' && target.health === 'offline'))}
-                  onClick={() => { void model.switchTarget(target.id) }}
-                >
-                  <span className={css.targetDot} aria-hidden="true" />
-                  <span className={css.targetName}>{targetKindLabel(target, translate)}</span>
-                  {meta !== undefined && <span className={css.targetMeta}>{meta}</span>}
-                </Button>
-              )
-            })}
-          </div>
-        )}
-        {showContainerControls && (
-          <div className={css.containerBar} data-container-controls="">
-            <Button size="sm" variant="ghost" disabled={state.controlBusy} onClick={() => { void model.runContainerAction('start') }}>
-              {t('container.start')}
-            </Button>
-            <Button size="sm" variant="ghost" disabled={state.controlBusy} onClick={() => { void model.runContainerAction('stop') }}>
-              {t('container.stop')}
-            </Button>
-            <Button size="sm" variant="ghost" disabled={state.controlBusy} onClick={() => { void model.runContainerAction('snapshot') }}>
-              {t('container.snapshot')}
-            </Button>
-            {snapshots.length > 0 && (
-              <>
-                {/* Native: the menu closes on a press outside itself, which a portaled list would be. */}
-                <select
-                  className={css.snapshotSelect}
-                  aria-label={t('container.snapshotsLabel')}
-                  value={selectedSnapshot}
-                  onChange={(event) => { setSelectedSnapshot(event.target.value) }}
-                >
-                  {snapshots.map(snap => (
-                    <option key={snap.id} value={snap.id}>{snap.label}</option>
-                  ))}
-                </select>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={state.controlBusy || selectedSnapshot === ''}
-                  onClick={() => { void model.runContainerAction('restore', { snapshotId: selectedSnapshot }) }}
-                >
-                  {t('container.restore')}
-                </Button>
-              </>
-            )}
-            <Button size="sm" variant="ghost" disabled={state.controlBusy} onClick={() => { void model.runContainerAction('reset') }}>
-              {t('container.reset')}
-            </Button>
-          </div>
-        )}
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => {
-            setMenuOpen(false)
-            setAdvancedOpen(false)
-            setSshOpen(true)
-          }}
-        >
-          {t('targets.manageSsh')}
-        </Button>
-      </div>
-    )
-  }
 
   const handleOmniboxSubmit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault()
@@ -553,8 +455,9 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
     )
   }
 
-  const menuAvailable = controlPlane !== undefined || sshProfiles !== undefined || desksSnapshot !== undefined
-    || onOpenSidebarTab !== undefined || state.paused || (showBrowser && (browserMeta?.agentTab === undefined || browserMetaUrl !== ''))
+  const network = desksSnapshot?.containerRuntime.network
+  const menuAvailable = controlPlane !== undefined || network?.vpnConsent === true || state.paused
+    || (showBrowser && (browserMeta?.agentTab === undefined || browserMetaUrl !== ''))
   const renderOverflowMenu = (): ReactNode => !menuAvailable ? null : (
     <div className={css.headerActions}>
       <div className={css.menuWrap} ref={menuRef}>
@@ -564,10 +467,7 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
           aria-label={t('header.moreActions')}
           aria-expanded={menuOpen}
           data-environment-menu-trigger=""
-          onClick={() => {
-            setMenuOpen(prev => !prev)
-            if (menuOpen) setAdvancedOpen(false)
-          }}
+          onClick={() => { setMenuOpen(prev => !prev) }}
         >
           <Ellipsis size={16} aria-hidden="true" />
         </Button>
@@ -615,33 +515,51 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
                 <span>{t(state.paused ? 'action.resume' : 'action.pause')}</span>
               </button>
             )}
-            {(controlPlane !== undefined || sshProfiles !== undefined || desksSnapshot !== undefined || onOpenSidebarTab !== undefined) && (
-              <button
-                type="button"
-                role="menuitem"
-                className={css.menuItem}
-                aria-expanded={advancedOpen}
-                data-environment-advanced-trigger=""
-                onClick={() => { setAdvancedOpen(prev => !prev) }}
-              >
-                <span>{t('header.advanced')}</span>
-                <ChevronRight size={14} aria-hidden="true" />
+            {controlPlane !== undefined && (
+              <button type="button" role="menuitem" className={css.menuItem} disabled={state.controlBusy} data-compile-routine=""
+                onClick={() => { setMenuOpen(false); void model.compileRoutine() }}>
+                <span>{t(state.controlBusy ? 'dock.compilingRoutine' : 'dock.compileRoutine')}</span>
               </button>
             )}
-            {advancedOpen && renderAdvancedPanel()}
+            {showContainerControls && (
+              <button type="button" role="menuitem" className={css.menuItem} disabled={state.controlBusy} data-snapshot=""
+                onClick={() => { setMenuOpen(false); void model.runContainerAction('snapshot') }}>
+                <span>{t('container.snapshot')}</span>
+              </button>
+            )}
+            {showContainerControls && snapshots.length > 0 && (
+              <div className={css.containerBar} data-container-controls="">
+                {/* Native: the menu closes on a press outside itself, which a portaled list would be. */}
+                <select className={css.snapshotSelect} aria-label={t('container.snapshotsLabel')} value={selectedSnapshot}
+                  onChange={(event) => { setSelectedSnapshot(event.target.value) }}>
+                  {snapshots.map(snap => <option key={snap.id} value={snap.id}>{snap.label}</option>)}
+                </select>
+                <Button size="sm" variant="ghost" disabled={state.controlBusy || selectedSnapshot === ''}
+                  onClick={() => { setMenuOpen(false); void model.runContainerAction('restore', { snapshotId: selectedSnapshot }) }}>
+                  {t('container.restore')}
+                </Button>
+              </div>
+            )}
+            {network?.vpnConsent === true && (
+              <button type="button" role="menuitem" className={css.menuItem} disabled={state.deskBusy} data-network-stop=""
+                onClick={() => { setMenuOpen(false); void model.runDeskLifecycle({ action: 'vpn-access', allowed: false }) }}>
+                <span>{t('network.vpnStop')}</span>
+              </button>
+            )}
           </MenuSurface>
         )}
       </div>
     </div>
   )
 
+  // The strip switches between computers, so it is on screen only where a computer exists.
+  const showStrip = desksSnapshot?.desks.some(desk => desk.place === 'own') === true
   // A refused desk action is listed by the desk strip; without the strip on screen the pane reports it.
-  const deskFailure = deskError === undefined || (advancedOpen && desksSnapshot !== undefined) ? null
+  const deskFailure = deskError === undefined || showStrip ? null
     : <ErrorBar data-desk-action-error="" onDismiss={() => { model.clearDeskError() }}>{deskError}</ErrorBar>
   // Above the picture the route is told only when the computer has no internet; the device menu and Settings always carry it.
-  const network = desksSnapshot?.containerRuntime.network
   const asksRoute = network?.cause === 'vpn-consent' || network?.cause === 'proxy-dns-consent'
-  const networkLine = advancedOpen || !(asksRoute || (environment?.provider === 'docker' && network?.route === 'none')) ? null
+  const networkLine = !(asksRoute || (environment?.provider === 'docker' && network?.route === 'none')) ? null
     : <NetworkLine network={network} busy={state.deskBusy} t={translate} className={css.notice}
       onLifecycle={(request) => { void model.runDeskLifecycle(request) }} />
 
@@ -683,6 +601,7 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
         data-min-conversation-px={MIN_CONVERSATION_COLUMN_PX}
       >
         <header className={css.toolbar}>{renderOverflowMenu()}</header>
+        {showStrip && renderDeskStrip()}
         {state.signIn?.active === true && (
           <SignInViewportSlot
             signIn={state.signIn}
@@ -725,9 +644,16 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
             : state.notice === 'container-failed' ? t('container.actionFailed')
               : state.notice === 'pause-failed' ? t('pause.failed')
                 : returnError
+  const repairs = state.failure !== 'runtime' && model.repairTarget() !== undefined
   const failureText = state.failure === 'display' ? t('connection.display')
-    : state.failure === 'runtime' ? t('connection.runtime') : t('connection.failed')
-  const connection = state.connection === 'connecting' ? t('connection.connecting')
+    : state.failure === 'screen' ? t('connection.screen')
+      : state.failure === 'runtime' ? t('connection.runtime') : t(repairs ? 'connection.failedComputer' : 'connection.failed')
+  const retry = (): void => {
+    if (repairs) void model.repair()
+    else model.reconnect()
+  }
+  const retryLabel = t(repairs ? 'action.repair' : 'action.reconnect')
+  const connection = state.connection === 'connecting' ? t(state.step === undefined ? 'connection.connecting' : `connection.step.${state.step}`)
     : state.connection === 'waiting' ? t('connection.waiting')
       : state.connection === 'ended' ? t('connection.ended')
         : state.connection === 'failed' ? failureText
@@ -752,87 +678,6 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
       : state.routineResult?.kind === 'failed'
         ? t('dock.routineFailed')
         : undefined
-
-  function renderWorkstationTools(): ReactNode {
-    if (onOpenSidebarTab === undefined && controlPlane === undefined) return null
-    return (
-      <div className={css.workstationDock} role="toolbar" aria-label={t('dock.aria')} data-workstation-dock="">
-        <div className={css.dockModes}>
-          {onOpenSidebarTab !== undefined && (
-            <>
-              <Button
-                variant="ghost"
-                size="xs"
-                icon={<Terminal size={12} aria-hidden="true" />}
-                data-dock-mode="terminal"
-                onClick={() => { onOpenSidebarTab('terminal') }}
-              >
-                {t('surface.terminal')}
-              </Button>
-              <Button
-                variant="ghost"
-                size="xs"
-                icon={<FolderOpen size={12} aria-hidden="true" />}
-                data-dock-mode="files"
-                onClick={() => { onOpenSidebarTab('files') }}
-              >
-                {t('surface.files')}
-              </Button>
-            </>
-          )}
-        </div>
-        <div className={css.dockRight}>
-          {hasActivity && (
-            <span className={css.zeroTokenBadge} data-zero-token-badge="">
-              {t('telemetry.zeroToken', { pct: Math.round(telemetry.zeroTokenRatio * 100) })}
-            </span>
-          )}
-          {showContainerControls && (
-            <>
-              <Button
-                variant="secondary"
-                size="xs"
-                icon={<Camera size={12} aria-hidden="true" />}
-                disabled={state.controlBusy}
-                aria-label={t('dock.quickSnapshot')}
-                title={t('dock.quickSnapshot')}
-                data-quick-snapshot=""
-                onClick={() => { void model.runContainerAction('snapshot') }}
-              >
-                {t('dock.quickSnapshot')}
-              </Button>
-              {snapshots.length > 0 && (
-                <Button
-                  variant="secondary"
-                  size="xs"
-                  icon={<History size={12} aria-hidden="true" />}
-                  disabled={state.controlBusy || selectedSnapshot === ''}
-                  aria-label={t('dock.quickRestore')}
-                  title={t('dock.quickRestore')}
-                  data-quick-restore=""
-                  onClick={() => { void model.runContainerAction('restore', { snapshotId: selectedSnapshot }) }}
-                >
-                  {t('dock.quickRestore')}
-                </Button>
-              )}
-            </>
-          )}
-          {controlPlane !== undefined && (
-            <Button
-              variant="secondary"
-              size="xs"
-              icon={<Sparkles size={12} aria-hidden="true" />}
-              disabled={state.controlBusy}
-              data-compile-routine=""
-              onClick={() => { void model.compileRoutine() }}
-            >
-              {t(state.controlBusy ? 'dock.compilingRoutine' : 'dock.compileRoutine')}
-            </Button>
-          )}
-        </div>
-      </div>
-    )
-  }
 
   const agentBusy = state.cursor !== undefined && state.cursor.status !== 'idle'
   const showControl = !viewingThisComputer && !state.previewOnly && !signingIn && !stepInActive
@@ -890,6 +735,7 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
           {renderOverflowMenu()}
         </header>
       )}
+      {showStrip && renderDeskStrip()}
       {state.signIn?.active === true && (
         <SignInViewportSlot
           signIn={state.signIn}
@@ -995,15 +841,15 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
           <div className={css.overlay}>
             {state.screen === undefined && failed ? (
               <ErrorState
-                compact centered illustration="offline" title={t('connection.lostTitle')} desc={connection} retryLabel={t('action.reconnect')}
-                onRetry={() => { model.reconnect() }}
+                compact centered illustration="offline" title={t('connection.lostTitle')} desc={connection} retryLabel={retryLabel}
+                onRetry={retry}
               />
             ) : state.screen === undefined && state.connection === 'unavailable' ? (
               <EmptyState compact centered illustration="offline" title={t('connection.lostTitle')} body={connection} />
             ) : (
               <>
                 <p>{connection}</p>
-                {failed && <Button size="sm" variant="ghost" onClick={() => { model.reconnect() }}>{t('action.reconnect')}</Button>}
+                {failed && <Button size="sm" variant="ghost" onClick={retry}>{retryLabel}</Button>}
               </>
             )}
           </div>

@@ -57,6 +57,10 @@ export interface SshProfile {
   readonly host: string
   /** SSH TCP port (1..65535, default `22`). */
   readonly port: number
+  /** Name the person gave the entry; the alias stays the identity of the host. */
+  readonly label?: string | undefined
+  /** A host of the OpenSSH config file the person removed from the list; the file is not changed. */
+  readonly hidden?: boolean | undefined
   /** Remote SSH username (empty string defers to OpenSSH default / `~/.ssh/config`). */
   readonly username: string
   /** Authentication mechanism. */
@@ -351,6 +355,10 @@ declare module '@moonweaveai/orsus-typert-protocol' {
     'ssh-profiles/credentials-unavailable': { readonly message: string }
     /** Binding a session requires `ctx.environmentBindings` and the `ssh` provider. */
     'ssh-profiles/binding-unavailable': { readonly message: string }
+    /** A saved entry already reaches the same server with the same login. */
+    'ssh-profiles/duplicate-host': { readonly name: string }
+    /** A code hosting service gives no shell. */
+    'ssh-profiles/code-host': { readonly host: string }
     /** OpenSSH or the remote helper could not connect; `reason` holds the client's own words. */
     'ssh-profiles/connect-failed': { readonly alias: string; readonly problem: SshProblem; readonly reason: string }
     /** Listing remote directories over SSH failed. */

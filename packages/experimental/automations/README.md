@@ -127,7 +127,7 @@ Actions run in order and stop at the first `failed` or `denied` action; later ac
 | `set-property`, `move`, `assign` | Space performs the change on the event's record as the authorizer. |
 | `create-record` | Space creates a `content` or `task` page under `parentId`, or under the scope page. |
 | `notify` | An inbox `reminder` item addressed to the listed humans, sent in the authorizer's name. |
-| `ask-resident` | A `TriggerEvent` of kind `automation` targets the resident through `ctx.duties.deliver`. The event carries `limits` with `autonomyCap` and `budgetCap`. Duty admission drops a budget cap of zero, and `ctx.autonomy` allows no further action once a positive cap is spent, and installs the autonomy ceiling through `ctx.autonomy` before follow-up. The event keeps its trust, and record and event text is framed as data. |
+| `ask-resident` | A `TriggerEvent` of kind `automation` targets the resident through `ctx.duties.deliver`. The event carries `limits` with `autonomyCap`, `budgetCap`, and `permission` (`ask`, `auto`, or `full`; a step that states none runs as `auto`, "Approve for me"; a reply draft as `ask`). The person chooses it on the rule page; an agent cannot give a rule `full`. Only the owner of this computer or an owner or admin of the Space can save `full`; a rule whose authorizer may not give it runs as `auto`, and the run history says so. A stored `budgetCap` of 65536, the default of earlier releases, is delivered as 2000000. Duty admission drops a budget cap of zero, and `ctx.autonomy` allows no further action once a positive cap is spent, and installs the permission and the token limit through `ctx.autonomy` before follow-up. The event keeps its trust, and record and event text is framed as data. |
 | `mcp-call`, `http`, `a2a-call` | See below. |
 | `app-call` | Calls `operation` of a connected app through `ctx.integrations`, as the authorizer, under the rules of the connection. `{{event.<field>}}` in `input` is replaced once by the event value and never evaluated. |
 
@@ -196,7 +196,7 @@ The trigger text is appended as a new user message and does not change an alread
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- An `ask-resident` action whose ceiling cannot be installed, because `ctx.autonomy` is absent, is dropped. A positive `budgetCap` counts the tokens the resident's assistant messages report after the ceiling is installed; once spent, `ctx.autonomy` allows no further action, but a model response already in progress still completes.
+- An `ask-resident` action whose ceiling cannot be installed, because `ctx.autonomy` is absent, is dropped. A positive `budgetCap` limits the tokens of the whole run, over every turn that serves it, also after an approval or a restart; once spent, `ctx.autonomy` allows no further action, but a model response already in progress still completes. A run that keeps calling refused tools ends, and its history says whether the token limit or the refusals ended it.
 - Deployments must provide `ctx.a2aPeers` to use `a2a-call`. No shipped profile provides it. The Web editor offers agent, notification, HTTP, and MCP actions. `http` fails closed when the credential reference is set and the secret cannot be resolved.
 - Space property automations and buttons are listed but cannot be edited through this service.
 - A `notify` action sends an inbox reminder, not a Space page notice.

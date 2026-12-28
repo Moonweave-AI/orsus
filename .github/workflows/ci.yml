@@ -311,6 +311,7 @@ jobs:
             packages/experimental/cua/tests/windows-real.spec.ts `
             packages/experimental/computer-use-host-screen/tests/windows-real.spec.ts `
             packages/experimental/environment-ssh/tests/windows-real-ssh.spec.ts `
+            packages/experimental/environment-ssh/tests/windows-openssh.spec.ts `
             packages/experimental/environment-docker/tests/windows-real.spec.ts `
             packages/subagent/subagent-codex/tests/windows-real.spec.ts
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

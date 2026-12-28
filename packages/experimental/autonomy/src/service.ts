@@ -18,7 +18,8 @@ import { ActionClassifier, DEFAULT_ACTION_CLASS } from './classifier.ts'
 import { askWithoutRules } from './harness-action.ts'
 import type { HarnessActionDecision, HarnessActionRequest } from './harness-action-types.ts'
 import { inputTrustOf, turnPrompterAfter, type TurnPrompter } from './input-trust.ts'
-import { RiskPolicyEvaluator } from './risk-policy.ts'
+import { RiskPolicyEvaluator, type PermissionMode } from './risk-policy.ts'
+import { runMessagesOf, triggerPermissionOf, triggerRunOf, type TriggerRun } from './trigger-permission.ts'
 import type { AutonomyCapRecord } from './caps-types.ts'
 import {
   AutonomyInboxConflict, AutonomyNeverClassChanged, AutonomySensitiveClassRelaxed,
@@ -103,6 +104,8 @@ export class AutonomyServiceImpl implements AutonomyService {
   private readonly queuedTurns = new WeakMap<Session, number>()
   /** Token ceiling and spend of the trigger work that is still open on a Session. */
   private readonly budgets = new WeakMap<Session, { cap: number; spent: number }>()
+  /** Tokens that subagents used for a run, by the Session that serves the run; counted since this Host started. */
+  private readonly helperSpend = new WeakMap<Session, { readonly run: number; readonly spent: number }>()
   private harnessDecider: ((request: HarnessActionRequest) => Promise<HarnessActionDecision>) | undefined
   /** Who chose each remembered pattern of a Session, when known. */
   private readonly patternGrantors = new Map<SessionId, Map<string, PrincipalId>>()
@@ -136,6 +139,8 @@ export class AutonomyServiceImpl implements AutonomyService {
       readonly now?: (() => number) | undefined
       readonly onAudit?: ((entry: RiskAuditEntry) => void) | undefined
     },
+    /** Puts the permission a producer chose on the Session, so its sandbox, approvals, and pickers show it. */
+    private readonly usePermission: (session: Session, permission: PermissionMode) => void = () => {},
   ) {
     this.classifier = new ActionClassifier(mergeDeployPatterns)
     this.riskPolicy = new RiskPolicyEvaluator(riskPolicyOptions)
@@ -178,7 +183,7 @@ export class AutonomyServiceImpl implements AutonomyService {
   /** @inheritdoc */
   limitsFullAccess(session: Session, resident: ResidentId): boolean {
     const state = this.current(session)
-    if (state === null || this.budgetSpent(session)) return true
+    if (state === null) return true
     return [state?.limits?.duty?.autonomy, state?.limits?.taskOverride, this.capOf(resident)?.level]
       .some(level => level !== undefined && level < 4)
   }
@@ -541,10 +546,21 @@ export class AutonomyServiceImpl implements AutonomyService {
     }
   }
 
+  /**
+   * The token limit of the Session's triggered work once it is used up.
+   * @param session - the Session.
+   * @returns the limit in tokens, or undefined while the work may continue.
+   */
+  spentBudgetOf(session: Session): number | undefined {
+    if (!this.budgetSpent(session)) return undefined
+    const open = this.budgets.get(session)
+    return open !== undefined && open.spent >= open.cap ? open.cap : this.limitedRunOf(session)?.limit
+  }
+
   /** Whether the trigger budget of the Session is used up. Exhausted budgets allow no further action. */
   private budgetSpent(session: Session): boolean {
     const budget = this.budgets.get(session)
-    return budget !== undefined && budget.spent >= budget.cap
+    return budget !== undefined && budget.spent >= budget.cap || this.runSpent(session)
   }
 
   /** Unavailable authority denies during earlier append observers and immediately on detachment. */
@@ -580,9 +596,42 @@ export class AutonomyServiceImpl implements AutonomyService {
     return { outcome: 'allow' }
   }
 
+  /** Sessions whose permission this service is changing for triggered work right now. */
+  private readonly applyingPermission = new WeakSet<Session>()
+
+  /**
+   * Whether the permission change that the Session is receiving now comes from triggered work, such as an automation
+   * rule, and not from a person. A listener that keeps a person's choice elsewhere must skip it.
+   * @param session - the Session.
+   * @returns true while the change is being written.
+   */
+  appliesPermission(session: Session): boolean {
+    return this.applyingPermission.has(session)
+  }
+
+  /**
+   * The permission of the trigger that started the Session's latest work.
+   * @param session - the Session.
+   * @returns the permission, or undefined when a person or an agent asked for that work.
+   */
+  triggerPermission(session: Session): PermissionMode | undefined {
+    return triggerPermissionOf(session)
+  }
+
   /** @inheritdoc */
   applyTriggerLimits(session: Session, limits: TriggerLimitInput): boolean {
-    const dutyAutonomy: AutonomyLevel = limits.dutyAutonomy < limits.autonomyCap ? limits.dutyAutonomy : limits.autonomyCap
+    if (limits.permission !== undefined) {
+      this.applyingPermission.add(session)
+      try {
+        this.usePermission(session, limits.permission)
+      } finally {
+        this.applyingPermission.delete(session)
+      }
+    }
+    // A chosen permission states what the work may do, so only the producer's own ceiling limits its level.
+    const dutyAutonomy: AutonomyLevel = limits.permission === undefined && limits.dutyAutonomy < limits.autonomyCap
+      ? limits.dutyAutonomy
+      : limits.autonomyCap
     const incoming = { duty: { id: limits.dutyId, autonomy: dutyAutonomy }, taskOverride: limits.autonomyCap }
     const turn: TurnAutonomy = strictest([this.pendingLimits.get(session), this.sessions.get(session)?.limits], incoming)
     this.pendingLimits.set(session, turn)
@@ -596,13 +645,49 @@ export class AutonomyServiceImpl implements AutonomyService {
     return this.bindTurn(session, token, turn)
   }
 
-  /** Add the tokens one assistant message reported to the open trigger budget of the Session. */
+  /** Add the tokens one assistant message reported to the open trigger budget of the Session, and to the run a subagent works for. */
   private chargeBudget(session: Session, data: SessionEvent<'assistant/message'>['data']): void {
     const budget = this.budgets.get(session)
-    if (budget === undefined) return
+    if (budget !== undefined) budget.spent += this.newTokens(data)
+    const work = this.limitedRunOf(session)
+    if (work === undefined || work.holder === session) return
+    this.helperSpend.set(work.holder, { run: work.run.seq, spent: this.helperSpendOf(work.holder, work.run) + this.newTokens(data) })
+  }
+
+  private helperSpendOf(holder: Session, run: TriggerRun): number {
+    const counted = this.helperSpend.get(holder)
+    return counted?.run === run.seq ? counted.spent : 0
+  }
+
+  /** The run whose token limit covers the Session: its own, or for a subagent the run of the Session that started it. */
+  private limitedRunOf(session: Session): { readonly holder: Session; readonly run: TriggerRun; readonly limit: number } | undefined {
+    const visited = new Set<SessionId>()
+    let current: Session | undefined = session
+    while (current !== undefined && !visited.has(current.id)) {
+      visited.add(current.id)
+      const run = triggerRunOf(current)
+      if (run?.tokenLimit !== undefined) return { holder: current, run, limit: run.tokenLimit }
+      const { parentSession, origin }: Session['header'] = current.header
+      current = origin === 'subagent' && parentSession !== undefined ? this.getSession(parentSession) : undefined
+    }
+    return undefined
+  }
+
+  private newTokens(data: SessionEvent<'assistant/message'>['data']): number {
     const usage = data.usage ?? lastAssistantStreamChunk(data.stream, 'usage')?.usage
-    if (usage === undefined) return
-    budget.spent += usage.totalTokens ?? usage.inputTokens + usage.outputTokens
+    if (usage === undefined) return 0
+    // Text read again from the provider's cache is not new work.
+    return usage.totalTokens === undefined
+      ? usage.inputTokens + usage.outputTokens
+      : Math.max(0, usage.totalTokens - (usage.cacheReadTokens ?? 0))
+  }
+
+  /** Whether the run has used its limit over all its turns, which the Session log holds across restarts, and its subagents. */
+  private runSpent(session: Session): boolean {
+    const work = this.limitedRunOf(session)
+    if (work === undefined) return false
+    const messages = runMessagesOf(work.holder, work.run) as readonly SessionEvent<'assistant/message'>['data'][]
+    return messages.reduce((spent, data) => spent + this.newTokens(data), this.helperSpendOf(work.holder, work.run)) >= work.limit
   }
 
   /** @inheritdoc */

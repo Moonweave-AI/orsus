@@ -168,8 +168,31 @@ function formatErrorDetail(error: unknown): string {
   return 'The agent could not complete this reply.'
 }
 
-function formatTurnErrorNotice(detail: string): string {
-  return `Unable to reply: ${detail}`
+/** What people in the room read for a failure class; the provider's own text stays in the agent's Session. */
+const FAILURE_SENTENCES: Readonly<Record<string, string>> = {
+  QUOTA: 'The model account has no balance left.',
+  ACCOUNT_QUOTA: 'The model account has no balance left.',
+  AUTH: 'The model service refused the API key.',
+  MISSING_CREDENTIAL: 'There is no API key for the model yet.',
+  INVALID_CREDENTIAL: 'There is no API key for the model yet.',
+  UNKNOWN_MODEL: 'The chosen model is not available.',
+  NO_ADAPTER: 'The chosen model is not available.',
+  CONTEXT_WINDOW_EXCEEDED: 'The conversation is too long for the model.',
+  TRANSPORT: 'The model service cannot be reached.',
+  TIMEOUT: 'The model service cannot be reached.',
+  STREAM_CLOSED: 'The model service cannot be reached.',
+  LLM_STREAM_IDLE_TIMEOUT: 'The model service cannot be reached.',
+  RATE_LIMIT: 'The model service is busy.',
+  SERVER: 'The model service had a problem.',
+  EMPTY_RESPONSE: 'The model service had a problem.',
+  MALFORMED_RESPONSE: 'The model service had a problem.',
+}
+
+/** Word a failed turn: one sentence and the stable code for a known class, otherwise the reported text. */
+function formatTurnErrorNotice(error: unknown): string {
+  const code = error !== null && typeof error === 'object' && 'code' in error && typeof error.code === 'string' ? error.code : ''
+  const sentence = Object.hasOwn(FAILURE_SENTENCES, code) ? FAILURE_SENTENCES[code] : undefined
+  return `Unable to reply: ${sentence === undefined ? formatErrorDetail(error) : `${sentence} (${code})`}`
 }
 
 /** How the round sees the end of a turn, from the kind of its `turn/end` reason and the cause of an abort. */
@@ -807,7 +830,7 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
       const settle = (): void => { settleFloorAndMission(session.id, route, outcome) }
       if (kind === 'error') {
         const turnKey = `${session.id}:err:${data?.turn ?? event.seq}`
-        const notice = formatTurnErrorNotice(formatErrorDetail(data?.reason?.error))
+        const notice = formatTurnErrorNotice(data?.reason?.error)
         c.missionScheduler?.handleTurnFailed(session.id, route.channelId, route.resident, notice)
         if (rememberKey(turnKey)) {
           trackPendingPost(session.id, postAgentReply(route.resident, route.channelId, notice))
@@ -892,7 +915,7 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
       turnStates.delete(session.id)
       const data = event.data as { readonly turn?: number; readonly error?: unknown; readonly message?: unknown } | undefined
       const turnKey = `${session.id}:err:${data?.turn ?? event.seq}`
-      const notice = formatTurnErrorNotice(formatErrorDetail(data?.error ?? data?.message))
+      const notice = formatTurnErrorNotice(data?.error ?? data?.message)
       c.missionScheduler?.handleTurnFailed(session.id, route.channelId, route.resident, notice)
       if (rememberKey(turnKey)) {
         trackPendingPost(session.id, postAgentReply(route.resident, route.channelId, notice))

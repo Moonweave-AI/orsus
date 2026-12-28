@@ -5,6 +5,7 @@
  * @module @moonweaveai/orsus-experimental-environment-docker/provider
  */
 
+import { Duplex } from 'node:stream'
 import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import {
@@ -36,7 +37,7 @@ import {
 } from '@moonweaveai/orsus-remote-helper'
 import { z } from 'zod'
 import { withEngineStreams } from './admin-only.ts'
-import { bridgeReapCommandOf } from './bridge-script.ts'
+import { bridgeReapCommandOf, portRelayCommandOf } from './bridge-script.ts'
 import {
   containerBody,
   effectiveVolumes,
@@ -1464,6 +1465,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
       })
       await waitUnlessAborted(client.ready, signal)
       if (!isCurrentOpenGeneration(instance, generation)) throw this.releasedWhileOpening(instance)
+      this.forgetWhenLost(instance, client)
     } catch (error: unknown) {
       await client?.dispose().then(undefined, () => undefined)
       if (signal.aborted || !isCurrentOpenGeneration(instance, generation)) throw this.releasedWhileOpening(instance)
@@ -1475,6 +1477,69 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     }
     instance.helper = client
     return client
+  }
+
+  /**
+   * A helper session ends when the PC sleeps, the Engine restarts, or its exec pipe breaks. The client never reconnects,
+   * so the cached one is dropped and the next connection opens a new session.
+   */
+  private forgetWhenLost(instance: DockerInstance, client: HelperConnection): void {
+    if (!('onClose' in client) || typeof client.onClose !== 'function') return
+    const observe = client.onClose.bind(client) as (listener: (error: Error) => void) => void
+    observe(() => {
+      if (instance.helper !== client) return
+      instance.helper = undefined
+      this.warn(`The helper session of '${instance.name}' was lost; the next connection opens a new one.`)
+      // A failed client has released its channel; disposal only settles its bookkeeping.
+      void client.dispose().catch((error: unknown) => { void error })
+    })
+  }
+
+  /**
+   * Open a byte stream to a TCP port on the container's loopback through one Engine exec: no published port, no helper,
+   * and no Host listener, so no VPN, TUN, or proxy setting can affect it.
+   * @param id - provider instance identifier.
+   * @param port - TCP port inside the container.
+   * @param signal - cancels opening; the returned stream does not observe it afterwards.
+   * @returns the stream; it fails with the relay's reason when nothing listens. Destroying it ends the exec.
+   * @throws EnvironmentError when the container does not run or the Engine cannot start the exec.
+   */
+  async openPort(id: string, port: number, signal?: AbortSignal): Promise<Duplex> {
+    if (signal?.aborted) throw abortErrorOf(signal)
+    const instance = this.require(id)
+    if (!instance.running) throw this.notRunning(instance)
+    const runtime = this.docker.bridgeRuntime === '' ? 'node' : this.docker.bridgeRuntime
+    const command = portRelayCommandOf(runtime, port)
+    const session = await this.guard(instance.id, 'open a port', () => this.engine.openExecSession(
+      instance.name, command, { env: HELPER_ENV }, signal ?? new AbortController().signal,
+    ), signal)
+    const stream = new Duplex({
+      read: () => { session.input.resume() },
+      write: (chunk: Buffer, _encoding, callback) => { session.output.write(chunk, callback) },
+      final: (callback) => { session.output.end(() => { callback() }) },
+      destroy: (error, callback) => {
+        session.input.destroy()
+        void (async () => {
+          await session.terminate()
+          await this.engine.stopExec(instance.name, session, bridgeReapCommandOf(runtime, command), this.docker.streamLingerMs)
+        })().catch((stopError: unknown) => {
+          // A stopped container has no process left to end.
+          if (instance.running) this.warn(`A port relay of '${instance.name}' could not be ended: ${String(stopError)}`)
+        })
+        callback(error)
+      },
+    })
+    let answered = false
+    session.input.on('data', (chunk: Buffer) => {
+      answered = true
+      if (!stream.push(chunk)) session.input.pause()
+    })
+    session.input.once('end', () => {
+      if (stream.destroyed) return
+      if (answered) stream.push(null)
+      else stream.destroy(new Error(`Nothing answered on port ${port}: ${session.diagnostic?.().trim() ?? ''}`))
+    })
+    return stream
   }
 
   private transportOf(instance: DockerInstance): HelperTransport {

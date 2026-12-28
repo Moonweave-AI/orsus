@@ -13,7 +13,7 @@ export interface MemoryToolLimits {
   /** Most entities one remembered fact may name. */
   readonly maxEntities: number
   /** Estimated tokens a recall bundle may use when the call omits `tokenBudget`. */
-  readonly defaultTokenBudget: number
+  readonly defaultTokenBudget?: number | undefined
   /** Most estimated tokens one recall may request. */
   readonly maxTokenBudget: number
 }
@@ -30,7 +30,7 @@ export function assertConsistentLimits(limits: MemoryToolLimits): void {
       'MEMORY_TOOL_INVALID_CONFIG',
     )
   }
-  if (limits.defaultTokenBudget > limits.maxTokenBudget) {
+  if (limits.defaultTokenBudget !== undefined && limits.defaultTokenBudget > limits.maxTokenBudget) {
     throw new MemoryToolError(
       `memory tools: defaultTokenBudget (${limits.defaultTokenBudget}) exceeds maxTokenBudget (${limits.maxTokenBudget})`,
       'MEMORY_TOOL_INVALID_CONFIG',
@@ -97,11 +97,12 @@ export function checkRecallLimit(value: number | undefined, limits: MemoryToolLi
  * Check the recall token budget.
  * @param value - the model-supplied budget, or undefined for the default.
  * @param limits - default and maximum budget.
+ * @param providerDefault - the memory provider's setting, used when the limits name no default.
  * @returns the budget to compile with.
  * @throws {MemoryToolError} `MEMORY_TOOL_INVALID_ARGUMENT` when `value` is outside 1 to `maxTokenBudget`.
  */
-export function checkTokenBudget(value: number | undefined, limits: MemoryToolLimits): number {
-  if (value === undefined) return limits.defaultTokenBudget
+export function checkTokenBudget(value: number | undefined, limits: MemoryToolLimits, providerDefault?: number): number {
+  if (value === undefined) return limits.defaultTokenBudget ?? Math.min(providerDefault ?? 1500, limits.maxTokenBudget)
   if (value < 1 || value > limits.maxTokenBudget) {
     throw new MemoryToolError(`tokenBudget must be between 1 and ${limits.maxTokenBudget}, got ${value}`, 'MEMORY_TOOL_INVALID_ARGUMENT')
   }

@@ -106,8 +106,14 @@ export function apply(ctx: Context): void {
     }
   }, 'client-ui-people: load the organization')
   const members = typeof ctx.get === 'function' ? ctx.get('uiSpaceMembers') : undefined
-  const signedInName = {
-    getSnapshot: (): string | null => members?.getSnapshot().signedInName ?? null,
+  // Offered only where there is someone to switch between: a member signed in here, or another one who has a sign-in.
+  const switchOffered = {
+    getSnapshot: (): boolean => {
+      const directory = members?.getSnapshot()
+      if (directory === undefined) return false
+      return directory.signedInName !== null
+        || directory.members.some(member => !member.self && (member.email !== undefined || member.can.resetPassword))
+    },
     subscribe: (listener: () => void): (() => void) => members?.subscribe(listener) ?? (() => undefined),
   }
   const inviteListeners = new Set<() => void>()
@@ -251,7 +257,7 @@ export function apply(ctx: Context): void {
   const injected = () => ({
     ...computerProps(),
     worksAlone,
-    hooks: { model: commands.source, signedInName },
+    hooks: { model: commands.source, switchOffered },
     openMemberSignIn: members === undefined ? undefined : () => { members.openSignIn() },
     commands,
     openPeek,

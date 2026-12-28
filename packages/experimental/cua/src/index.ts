@@ -14,6 +14,7 @@ import { assertNever, type JsonValue } from '@moonweaveai/orsus-util-values'
 import { z } from 'zod'
 import { NativeClient, NativeError, type NativeClientConfig, type NativeChannelFactory } from './native-client.ts'
 import { CuaLookAgainGate } from './look-again.ts'
+import { screenModelFor } from './screen-model.ts'
 import { ApplicationAuthorizationResult, ApplicationAccess } from './application-access.ts'
 import type { CuaApplicationGrant, CuaApplicationId } from './application-types.ts'
 import type {
@@ -86,6 +87,7 @@ import {
 export { boundResidentOfAgent, cuaActionPoint, cuaCallerFields, declaredActionFields } from './action-fields.ts'
 export { CuaCoordinates } from './coordinates.ts'
 export { CUA_BURST_GUIDANCE, CuaLookAgainGate } from './look-again.ts'
+export { screenModelFor, type ScreenModel } from './screen-model.ts'
 export {
   AnnotateResult,
   CUA_METHOD_EFFECTS,
@@ -520,7 +522,8 @@ export function projectCuaPresentationMeta(args: unknown, value: JsonValue): Jso
  * @returns the model-visible content blocks.
  */
 export function renderResult(args: unknown, value: JsonValue): ContentBlock[] {
-  if ((args as CuaOperation).method !== 'screenshot') {
+  // A screenshot without a stored picture is the window as text.
+  if ((args as CuaOperation).method !== 'screenshot' || typeof value !== 'object' || value === null || !('attachment' in value)) {
     if (typeof value === 'object' && value !== null && !Array.isArray(value) && 'meta' in value) {
       const { meta: _meta, ...modelValue } = value
       return [{ type: 'text', text: JSON.stringify(modelValue) }]
@@ -536,15 +539,18 @@ async function screenshotStore(ctx: Context, execution: Readonly<CuaExecution>) 
   const attachments = ctx.get('attachments')
   if (!attachments) throw new Error('CUA screenshots require an attachment store')
   const agent = execution.agent
-  const routed = agent.session.requestHeader()?.config
-  const provider = routed?.provider ?? agent.options.provider
-  const model = routed?.model ?? agent.options.model
+  const route = await screenModelFor(ctx, agent, execution.signal)
+  if (!route.seesImages) {
+    throw new Error(`No configured model can see pictures, and "${route.model}" cannot. Work from the window text that getState returns, `
+      + 'by element numbers, and tell the person a model with image input would do better.')
+  }
   const llm = ctx.get('llm')
-  if (provider === undefined || model === undefined || llm === undefined) throw new Error('CUA screenshot model route could not be resolved')
-  const info = await llm.resolveModelInfo(provider, model, execution.signal)
-  execution.signal.throwIfAborted()
-  if (!info.inputModalities?.includes('image')) throw new Error(`CUA screenshots require model "${model}" to declare image input`)
-  return { attachments, target: (image: ImageAttachmentRef) => llm.imageRequestTarget(provider, model, image) }
+  if (!llm) throw new Error('CUA screenshot model route could not be resolved')
+  return {
+    attachments,
+    note: route.note,
+    target: (image: ImageAttachmentRef) => llm.imageRequestTarget(route.provider, route.model, image),
+  }
 }
 
 /** Platform executable, transport, and platform-specific operating instructions. */
@@ -799,7 +805,7 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
         return client.request(method, nativeParams, signal, execution.callId)
       }
       if (method === 'screenshot') {
-        const { attachments, target } = await screenshotStore(ctx, execution)
+        const { attachments, target, note } = await screenshotStore(ctx, execution)
         const screenshot = NativeScreenshotResult.parse(await requestNative())
         signal.throwIfAborted()
         const refs = await admitEncodedImages(attachments, [{ data: screenshot.data, mediaType: screenshot.mimeType }])
@@ -837,7 +843,8 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
           height: image.height,
         })
         return { ...screenshot, mimeType: image.mediaType, data: base64Data,
-          pixelWidth: image.width, pixelHeight: image.height, coordinateSpace: 'screenshot-pixels', attachment }
+          pixelWidth: image.width, pixelHeight: image.height, coordinateSpace: 'screenshot-pixels', attachment,
+          ...(note === undefined ? {} : { note }) }
       }
       const rawParams = parsedParams as Record<string, unknown>
       const appKey = typeof rawParams.appHandle === 'string' ? rawParams.appHandle : undefined

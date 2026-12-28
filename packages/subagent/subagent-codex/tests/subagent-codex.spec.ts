@@ -1,9 +1,9 @@
 import { mountWorkingDirectoryFixture } from '../../subagent/tests/working-directory-fixture.ts'
 import { randomUUID } from 'node:crypto'
 import { startExternalActivation, externalTestParent } from '../../subagent/tests/external-activation-helpers.ts'
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, resolve, delimiter } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import { Context } from '@moonweaveai/cordis'
@@ -359,6 +359,10 @@ function expectedFailureDiagnostic(
   return `Product subagent failure (${fields.join('; ')})`
 }
 
+// No test may start a `codex` installed on the machine that runs it.
+process.env['PATH'] = (process.env['PATH'] ?? '').split(delimiter)
+  .filter(folder => !existsSync(join(folder, 'codex'))).join(delimiter)
+
 describe('task admission and package contracts', () => {
   it('ships the provider with a global delegation tool', () => {
     const root = fileURLToPath(new URL('..', import.meta.url))
@@ -394,7 +398,6 @@ describe('task admission and package contracts', () => {
       process.execPath,
       resolve(dirname(codexPackageJson), codexManifest.bin.codex),
       'app-server',
-      '--stdio',
     ])
 
     const pathCodexDir = mkdtempSync(join(tmpdir(), 'orsus-codex-path-pref-'))
@@ -405,7 +408,6 @@ describe('task admission and package contracts', () => {
       expect(codexAppServerArgv({ PATH: pathCodexDir })).toEqual([
         pathCodexBin,
         'app-server',
-        '--stdio',
       ])
     } finally {
       rmSync(pathCodexDir, { recursive: true, force: true })
@@ -953,7 +955,7 @@ describe('CodexAppServerWire', () => {
     }
   })
 
-  it('uses unknown for version-external or malformed error info', async () => {
+  it('names version-external or malformed error info as other', async () => {
     for (const codexErrorInfo of [
       'futureError',
       { futureVariant: { message: 'SECRET_TOKEN' } },
@@ -971,10 +973,11 @@ describe('CodexAppServerWire', () => {
         message: 'SECRET_TOKEN in /private/secret.txt',
         codexErrorInfo,
       }))
-      await expect(result).rejects.toThrow('status failed: unknown')
+      await expect(result).rejects.toThrow('status failed: other')
       expect(wire.collectFailure()).toEqual({
         stage: 'turn',
-        category: 'unknown',
+        category: 'other',
+        output: expect.any(String) as string,
       })
       wire.close()
     }
@@ -1009,7 +1012,7 @@ describe('CodexAppServerWire', () => {
       await expect(pending).rejects.toThrow('turn/start turn id')
       expect(wire.collectFailure()).toEqual({
         stage: 'turn-start',
-        category: 'unknown',
+        category: 'protocol',
       })
       wire.close()
     }
@@ -1019,7 +1022,7 @@ describe('CodexAppServerWire', () => {
     const scenarios: Array<{
       readonly frames: JsonObject[]
       readonly message: string
-      readonly category: 'invalid-result' | 'unknown'
+      readonly category: 'invalid-result' | 'protocol' | 'other'
     }> = [
       {
         frames: [turnCompleted('completed')],
@@ -1038,32 +1041,32 @@ describe('CodexAppServerWire', () => {
       {
         frames: [agentMessage(42, 'final_answer')],
         message: 'invalid agent message',
-        category: 'unknown',
+        category: 'protocol',
       },
       {
         frames: [agentMessage('answer', 'future_phase')],
         message: 'unknown agent message phase',
-        category: 'unknown',
+        category: 'protocol',
       },
       {
         frames: [turnCompleted('failed', 'turn-1', 'thread-1', { message: 'no' })],
         message: 'status failed',
-        category: 'unknown',
+        category: 'other',
       },
       {
         frames: [turnCompleted('failed', 'turn-1', 'thread-1', 'SECRET_TOKEN')],
         message: 'status failed',
-        category: 'unknown',
+        category: 'other',
       },
       {
         frames: [turnCompleted('interrupted')],
         message: 'status interrupted',
-        category: 'unknown',
+        category: 'other',
       },
       {
         frames: [turnCompleted('inProgress')],
         message: 'invalid terminal turn status',
-        category: 'unknown',
+        category: 'protocol',
       },
     ]
     for (const scenario of scenarios) {
@@ -1074,7 +1077,7 @@ describe('CodexAppServerWire', () => {
       await nextTask()
       child.peer.send(...scenario.frames)
       await expect(result).rejects.toThrow(scenario.message)
-      expect(wire.collectFailure()).toEqual({
+      expect(wire.collectFailure()).toMatchObject({
         stage: 'turn',
         category: scenario.category,
       })
@@ -1618,7 +1621,7 @@ describe('run lifecycle and quiescence', () => {
       child.peer.respond(turnStart, { turn: { id: '' } })
       await expect(run.result).resolves.toEqual({
         output: [],
-        diagnostic: expectedFailureDiagnostic('turn-start', 'unknown'),
+        diagnostic: expectedFailureDiagnostic('turn-start', 'protocol'),
         stopReason: 'error',
       })
       await run.dispose()
@@ -1656,7 +1659,7 @@ describe('run lifecycle and quiescence', () => {
       ['internalServerError', 'service', 'error', undefined],
       [{ httpConnectionFailed: { httpStatusCode: 503 } }, 'transport', 'error', 503],
       [{ activeTurnNotSteerable: { turnKind: 'review' } }, 'product-error', 'error', undefined],
-      ['futureError', 'unknown', 'error', undefined],
+      ['futureError', 'other', 'error', undefined],
     ] as const
     for (const [codexErrorInfo, category, stopReason, httpStatus] of scenarios) {
       const { child, run, turnStart } = await publishRun()
@@ -1671,13 +1674,12 @@ describe('run lifecycle and quiescence', () => {
       const result = await run.result
       expect(result).toEqual({
         output: [{ type: 'text', text: 'partial answer' }],
+        // A failure of no known kind carries the program's own words; a known kind is told by its name alone.
         diagnostic: expectedFailureDiagnostic('turn', category, {
           ...(httpStatus === undefined ? {} : { httpStatus }),
-        }),
+        }) + (category === 'other' ? '\nError output:\nSECRET_TOKEN in /private/secret.txt' : ''),
         stopReason,
       })
-      expect(result.diagnostic).not.toContain('SECRET_TOKEN')
-      expect(result.diagnostic).not.toContain('/private/secret.txt')
       expect(result.diagnostic).not.toContain('turnKind')
       await run.dispose()
     }
@@ -1803,7 +1805,7 @@ describe('run lifecycle and quiescence', () => {
       child.fromChild.end()
       await expect(run.result).resolves.toEqual({
         output: [],
-        diagnostic: expectedFailureDiagnostic('turn', 'unknown'),
+        diagnostic: expectedFailureDiagnostic('turn', 'transport'),
         stopReason: 'error',
       })
       await run.dispose()
@@ -1989,7 +1991,7 @@ describe('run lifecycle and quiescence', () => {
     )
     expect(String(cleanupError)).toContain(expectedFailureDiagnostic(
       'teardown',
-      'unknown',
+      'process',
       { outcome: { exitCode: 0, signal: null } },
     ))
     expect(String(cleanupError)).not.toContain('SECRET_TOKEN')
@@ -2320,7 +2322,7 @@ describe('disposeCodexChild', () => {
     const disposal = disposeCodexChild(wire, child.handle)
     await expect(disposal).rejects.toThrow(expectedFailureDiagnostic(
       'teardown',
-      'unknown',
+      'process',
       { outcome: { exitCode: 0, signal: null } },
     ))
     await expect(disposal).rejects.not.toThrow('SECRET_TOKEN')
@@ -2339,7 +2341,7 @@ describe('disposeCodexChild', () => {
     await nextTask()
     expect(disposalError).toBeInstanceOf(Error)
     expect(String(disposalError)).toContain(
-      expectedFailureDiagnostic('teardown', 'unknown'),
+      expectedFailureDiagnostic('teardown', 'other'),
     )
     expect(String(disposalError)).not.toContain('SECRET_TOKEN')
     child.settle()

@@ -81,8 +81,8 @@ const DOWNLOAD_ATTEMPTS = 3
 
 /** A step of preparing a server, reported while a connection is opened. */
 export interface SshSetupProgress {
-  /** What is happening: examining the server, getting or sending Node.js, or starting the helper. */
-  readonly stage: 'examine' | 'download' | 'send' | 'start'
+  /** What is happening: signing in, examining the server, getting or sending Node.js, or starting the helper. */
+  readonly stage: 'connect' | 'examine' | 'download' | 'send' | 'start'
   /** Share of the download or transfer done, 0 to 100. */
   readonly percent?: number | undefined
 }

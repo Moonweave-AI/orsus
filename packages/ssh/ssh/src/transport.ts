@@ -5,17 +5,18 @@
  */
 
 import { isUtf8 } from 'node:buffer'
-import { spawn, execFile, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, posix, win32 } from 'node:path'
 import { createConnection, createServer, type AddressInfo, type Socket } from 'node:net'
-import { finished } from 'node:stream'
+import { finished, type Duplex, type Readable } from 'node:stream'
 import { assertNever } from '@moonweaveai/orsus-util-values'
-import { PendingOperations, RemoteHelperTransportError, STREAM_BRIDGE_COMMAND, awaitConnected } from '@moonweaveai/orsus-remote-helper'
+import { PendingOperations, RemoteHelperTransportError, STREAM_MUX_COMMAND, StreamMux, awaitConnected } from '@moonweaveai/orsus-remote-helper'
 import type { HelperChannel, HelperLaunch, HelperTransport, SshStreamEndpoint } from '@moonweaveai/orsus-remote-helper'
 import { createAskpassSession, localPath, type SshAskpassSession, type SshSecretResolver } from './askpass.ts'
 import { classifySshFailure } from './ssh-problem.ts'
+import type { PreparedSshSession } from './session.ts'
 import { StartMarkerFilter } from './start-marker.ts'
 
 /** Supported OpenSSH `StrictHostKeyChecking` policies. */
@@ -67,16 +68,16 @@ export interface SshTransportConfig extends SshConnectionOptions {
   readonly launch: HelperLaunch
   /** Absolute path to the installed, bundled helper entry. */
   readonly helper: string
-  /** Control-command and termination deadline in milliseconds. */
+  /** Termination deadline in milliseconds. */
   readonly requestTimeoutMs: number
+  /** Gives the signed-in session that prepared the server, which then carries the helper without a new sign-in. */
+  readonly takeSession?: (() => Promise<PreparedSshSession | undefined>) | undefined
 }
 
 /** Parameters accepted by {@link buildSshArgs}. */
 export interface SshArgOptions extends SshConnectionOptions {
   /** Remote shell command appended after the host destination. */
   readonly remoteCommand?: string | undefined
-  /** ControlMaster Unix socket path used on POSIX clients; ignored on Windows (`win32`). */
-  readonly controlPath?: string | undefined
   /** Whether `SSH_ASKPASS` is active, disabling `BatchMode=yes`. */
   readonly useAskpass?: boolean | undefined
   /** Disable TTY allocation (`-T`); defaults to `true`. */
@@ -86,6 +87,21 @@ export interface SshArgOptions extends SshConnectionOptions {
 }
 
 const STDERR_TAIL_BYTES = 4096
+/** Longest wait for the server's port; the sign-in and each command have budgets of their own. */
+const CONNECT_SECONDS = 15
+/** Longest sign-in without a byte from the server. */
+const SIGN_IN_MS = 60_000
+const PROXY_VARIABLES = /^(?:https?|all|ftp|no)_proxy$/iu
+
+/**
+ * The environment of an SSH client. SSH traffic is not web traffic, so the proxy variables of this computer
+ * are not handed to a `ProxyCommand` or to the client.
+ * @param env - environment to start from; defaults to the process environment.
+ * @returns the environment without proxy variables.
+ */
+export function sshEnvironment(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !PROXY_VARIABLES.test(name)))
+}
 
 /**
  * Decode OpenSSH error output. Windows writes system error texts in the console code page, which on a
@@ -204,9 +220,7 @@ export function buildSshHelperCommand(
 
 /**
  * Construct validated OpenSSH CLI arguments for macOS, Linux, and Windows clients.
- * Windows omits POSIX ControlMaster (`-M`, `-S`, `ControlPersist=no`) because OpenSSH on
- * Windows does not support Unix-socket control multiplexing.
- * @param options - connection, security, multiplexing, and remote-command options.
+ * @param options - connection, security, and remote-command options.
  * @returns argument vector suitable for `spawn` or `execFile` without a shell.
  */
 export function buildSshArgs(options: SshArgOptions): string[] {
@@ -228,15 +242,12 @@ export function buildSshArgs(options: SshArgOptions): string[] {
     args.push('-o', 'RemoteCommand=none')
   }
   if (options.disableTty !== false) args.push('-T')
-  if (!isWindows && options.controlPath !== undefined) {
-    args.push('-M', '-S', options.controlPath, '-o', 'ControlPersist=no')
-  }
   if (options.useAskpass !== true) {
     args.push('-o', 'BatchMode=yes')
   }
   const strict = options.strictHostKeyChecking ?? 'yes'
   const forwardAgent = options.forwardAgent === true ? 'yes' : 'no'
-  const keepalive = options.keepaliveSeconds ?? 10
+  const keepalive = options.keepaliveSeconds ?? 5
   const keepaliveCount = options.keepaliveCountMax ?? 3
   args.push(
     '-o', 'PermitLocalCommand=no',
@@ -285,13 +296,11 @@ export class SshTransport implements HelperTransport {
   private childClosed: Promise<void> | undefined
   private directory: string | undefined
   private askpass: SshAskpassSession | undefined
+  private mux: StreamMux | undefined
   private closed = false
   private readonly lifetime = new AbortController()
   private readonly operations = new PendingOperations()
   private readonly rawSockets = new Set<Socket>()
-  private readonly bridgeProcesses = new Set<ChildProcessWithoutNullStreams>()
-  private readonly bridgeExits = new Map<ChildProcessWithoutNullStreams, Promise<void>>()
-  private nextSocket = 0
   private channelClosing: Promise<void> | undefined
   private transportClosing: Promise<void> | undefined
   private detachOpenAbort: (() => void) | undefined
@@ -308,15 +317,16 @@ export class SshTransport implements HelperTransport {
     this.sshBinary = sshBinaryForPlatform(this.platform, config.sshBinary)
   }
 
-  /** Spawned OpenSSH master process, exposed for diagnostic teardown tests once open. */
+  /** Spawned OpenSSH process, exposed for diagnostic teardown tests once open. */
   get child(): ChildProcessWithoutNullStreams | undefined {
     return this.childProcess
   }
 
   /**
-   * Create the private control directory, spawn the OpenSSH client, and return its live {@link HelperChannel}.
-   * @param signal - lifetime cancellation signal aborting startup and pending control commands.
-   * @returns the live channel carrying framed RPC stdio and forwarded stream dialing.
+   * Start the helper over one SSH client, or over the session that prepared the server, and return its live
+   * {@link HelperChannel}. The helper's requests and every data stream share that client.
+   * @param signal - lifetime cancellation signal aborting startup and open streams.
+   * @returns the live channel carrying framed RPC and stream dialing.
    */
   async open(signal?: AbortSignal): Promise<HelperChannel> {
     if (signal !== undefined) {
@@ -330,45 +340,76 @@ export class SshTransport implements HelperTransport {
         this.detachOpenAbort = () => { signal.removeEventListener('abort', onAbort) }
       }
     }
-    const isWindows = this.platform === 'win32'
-    if (!isWindows) {
-      this.directory = await mkdtemp('/tmp/orsus-ssh-')
-    } else if (this.config.resolveSecret !== undefined) {
-      this.directory = await mkdtemp(join(tmpdir(), 'orsus-ssh-'))
-    }
     if (this.closed || signal?.aborted) throw new Error('SSH connection closed before startup')
-
-    if (this.config.resolveSecret !== undefined) {
-      this.askpass = await createAskpassSession(this.config.resolveSecret, {
-        platform: this.platform,
-        connection: this.config,
-        ...(this.directory === undefined ? {} : { directory: this.directory }),
-      })
-      if (this.isClosed() || signal?.aborted) throw new Error('SSH connection closed before startup')
+    const helper = `${buildSshHelperCommand(this.config.launch, this.config.helper)} ${STREAM_MUX_COMMAND}`
+    const prepared = this.config.takeSession === undefined ? undefined : await this.config.takeSession()
+    if (this.isClosed()) {
+      prepared?.close()
+      throw new Error('SSH connection closed before startup')
     }
-
-    // Marks where the helper's frames begin, after whatever the account's start-up files print.
-    const output = new StartMarkerFilter()
-    const command = `${output.print} ${buildSshHelperCommand(this.config.launch, this.config.helper)}`
-    const args = buildSshArgs({
-      ...this.config,
-      platform: this.platform,
-      controlPath: isWindows ? undefined : this.controlPath(),
-      useAskpass: this.askpass !== undefined,
-      remoteCommand: command,
-    })
-    const child = spawn(this.sshBinary, [...this.askpass?.args ?? [], ...args], {
-      stdio: ['pipe', 'pipe', 'pipe'],
-      windowsHide: true,
-      ...this.askpass?.processOptions(),
-    })
-    this.childProcess = child
-    this.childClosed = new Promise((resolve) => { child.once('close', () => { resolve() }) })
+    let child: ChildProcessWithoutNullStreams
+    let source: Readable
+    let started: Promise<undefined> | undefined
+    let startFault: () => string | undefined = () => undefined
     // The last output of the client names why a connection ended.
     let diagnostics: Buffer = Buffer.alloc(0)
-    child.stderr.on('data', (chunk: Buffer) => {
-      diagnostics = Buffer.concat([diagnostics, chunk]).subarray(-STDERR_TAIL_BYTES)
-    })
+    if (prepared === undefined) {
+      if (this.config.resolveSecret !== undefined) {
+        this.directory = await mkdtemp(this.platform === 'win32' ? join(tmpdir(), 'orsus-ssh-') : '/tmp/orsus-ssh-')
+        if (this.isClosed()) throw new Error('SSH connection closed before startup')
+        this.askpass = await createAskpassSession(this.config.resolveSecret, {
+          platform: this.platform,
+          connection: this.config,
+          directory: this.directory,
+        })
+        if (this.isClosed()) throw new Error('SSH connection closed before startup')
+      }
+      // Marks where the helper's frames begin, after whatever the account's start-up files print.
+      const output = new StartMarkerFilter()
+      const args = buildSshArgs({
+        ...this.config,
+        platform: this.platform,
+        useAskpass: this.askpass !== undefined,
+        connectTimeoutSeconds: CONNECT_SECONDS,
+        remoteCommand: `${output.print} ${helper}`,
+      })
+      const own = this.askpass?.processOptions()
+      child = spawn(this.sshBinary, [...this.askpass?.args ?? [], ...args], {
+        stdio: ['pipe', 'pipe', 'pipe'],
+        windowsHide: true,
+        env: sshEnvironment(own?.env),
+        ...(own?.cwd === undefined ? {} : { cwd: own.cwd }),
+      })
+      child.stderr.on('data', (chunk: Buffer) => {
+        diagnostics = Buffer.concat([diagnostics, chunk]).subarray(-STDERR_TAIL_BYTES)
+      })
+      // The reader sees the end only after the close, so that the failure it reports names the client's reason.
+      child.stdout.pipe(output, { end: false })
+      child.once('close', () => { output.end() })
+      source = output
+      const signedIn = Promise.withResolvers<undefined>()
+      // Any output of the server shows that the sign-in is over; silence has a limit of its own.
+      const limit = setTimeout(() => {
+        diagnostics = Buffer.from('SSH sign-in timed out')
+        child.kill('SIGTERM')
+      }, SIGN_IN_MS)
+      const settle = (): void => {
+        clearTimeout(limit)
+        signedIn.resolve(undefined)
+      }
+      child.stdout.once('data', settle)
+      child.once('close', settle)
+      child.once('error', settle)
+      started = signedIn.promise
+      startFault = () => output.fault()
+    } else {
+      const handed = prepared.handOff(helper)
+      child = handed.child
+      source = handed.output
+      child.once('close', () => { diagnostics = handed.diagnostics() })
+    }
+    this.childProcess = child
+    this.childClosed = new Promise((resolve) => { child.once('close', () => { resolve() }) })
     const closeListeners = new Set<(error: Error) => void>()
     const notifyClose = (error: Error): void => {
       for (const listener of [...closeListeners]) {
@@ -380,27 +421,22 @@ export class SshTransport implements HelperTransport {
       }
     }
     child.once('error', (error) => { notifyClose(error) })
-    // A failure the client names itself, such as a refused sign-in, needs no explanation about the helper.
-    const startupFault = (): string | undefined =>
-      classifySshFailure(decodeSshText(diagnostics)) === 'other' ? output.fault() : undefined
     child.once('close', () => {
       const said = decodeSshText(diagnostics).trim()
       notifyClose(new RemoteHelperTransportError(
         `SSH helper disconnected; remote outcomes and cleanup are unknown${said === '' ? '' : `\n${said}`}`,
         'TRANSPORT_DISCONNECTED',
       ))
-      output.end()
     })
-    // The reader sees the end only after the close, so that the failure it reports names the client's reason.
-    child.stdout.pipe(output, { end: false })
+    const mux = new StreamMux(source, child.stdin)
+    this.mux = mux
     return {
-      startupFault,
-      // OpenSSH can confirm the local listener before sshd decides whether to admit the stream.
-      streamResetHint: isWindows ? undefined
-        : 'Check helper availability and ask the server administrator to verify Unix socket forwarding for this account (AllowStreamLocalForwarding, DisableForwarding and key restrictions).',
-      input: output,
-      output: child.stdin,
-      openStream: (endpoint, streamSignal) => this.track(this.openForwardedStream(endpoint, streamSignal)),
+      // A failure the client names itself, such as a refused sign-in, needs no explanation about the helper.
+      startupFault: () => classifySshFailure(decodeSshText(diagnostics)) === 'other' ? startFault() : undefined,
+      ...(started === undefined ? {} : { started }),
+      input: mux.control,
+      output: mux.control,
+      openStream: (endpoint, streamSignal) => this.track(this.openMuxStream(mux, endpoint, streamSignal)),
       onClose: (listener) => {
         closeListeners.add(listener)
         return () => { closeListeners.delete(listener) }
@@ -410,7 +446,7 @@ export class SshTransport implements HelperTransport {
   }
 
   /**
-   * Release the SSH client, await all forwarding control commands, and remove temporary state.
+   * Release the SSH client, await its streams, and remove temporary state.
    * @returns after all transport-owned processes and temporary paths have settled.
    */
   close(): Promise<void> {
@@ -425,14 +461,10 @@ export class SshTransport implements HelperTransport {
       this.detachOpenAbort?.()
       this.detachOpenAbort = undefined
       for (const socket of [...this.rawSockets].reverse()) socket.destroy()
-      const exits = [...this.bridgeExits.values(), ...(this.childClosed === undefined ? [] : [this.childClosed])]
-      for (const bridge of [...this.bridgeProcesses]) bridge.kill('SIGTERM')
+      this.mux?.close()
       this.childProcess?.kill('SIGTERM')
-      const force = setTimeout(() => {
-        this.childProcess?.kill('SIGKILL')
-        for (const bridge of [...this.bridgeProcesses]) bridge.kill('SIGKILL')
-      }, this.config.requestTimeoutMs)
-      try { await Promise.all(exits) } finally { clearTimeout(force) }
+      const force = setTimeout(() => { this.childProcess?.kill('SIGKILL') }, this.config.requestTimeoutMs)
+      try { await this.childClosed } finally { clearTimeout(force) }
     })()
     return this.channelClosing
   }
@@ -449,97 +481,29 @@ export class SshTransport implements HelperTransport {
     }
   }
 
-  private async openForwardedStream(endpoint: SshStreamEndpoint, signal?: AbortSignal): Promise<Socket> {
+  /** A stream of the shared connection behind a private loopback socket pair, which TLS needs. */
+  private async openMuxStream(mux: StreamMux, endpoint: SshStreamEndpoint, signal?: AbortSignal): Promise<Socket> {
     const combined = signal === undefined ? this.lifetime.signal : AbortSignal.any([signal, this.lifetime.signal])
     combined.throwIfAborted()
-    // OpenSSH splits -L specs on ':'; the helper-root prefix is checked by the client, which knows the root.
     if (!endpoint.path.startsWith('/') || /[:\r\n\0]/u.test(endpoint.path)) {
       throw new Error('SSH helper returned an invalid stream path')
     }
-    if (this.platform === 'win32') {
-      return this.openWindowsBridgeStream(endpoint, combined)
-    }
-    const local = join(this.directory as string, `s${this.nextSocket++}`)
-    const forward = `${local}:${endpoint.path}`
-    const cancelForward = async (): Promise<void> => {
-      // An unavailable master already removed its forwarding listeners.
-      if (!this.closed) await this.controlCommand(['-O', 'cancel', '-L', forward]).catch(() => {})
-      await rm(local, { force: true })
-    }
-    try {
-      await this.controlCommand(['-O', 'forward', '-o', 'ExitOnForwardFailure=yes', '-L', forward], combined)
-    } catch (error) { await cancelForward(); throw error }
-    combined.throwIfAborted()
-    const socket = createConnection({ path: local, allowHalfOpen: true })
-    this.rawSockets.add(socket)
-    socket.once('close', () => {
-      this.rawSockets.delete(socket)
-      void this.track(cancelForward()).catch(() => {})
-    })
-    return awaitConnected(socket, combined, 'SSH connection closed before stream establishment')
-  }
-
-  /**
-   * Dial a helper stream on Windows via an independent `ssh.exe` `stream-bridge` channel
-   * bridged over a private loopback socket pair, avoiding unsupported Unix ControlMaster sockets.
-   */
-  private async openWindowsBridgeStream(endpoint: SshStreamEndpoint, signal: AbortSignal): Promise<Socket> {
-    signal.throwIfAborted()
-    const received = new StartMarkerFilter()
-    const command = `${received.print} ${buildSshHelperCommand(this.config.launch, this.config.helper, [STREAM_BRIDGE_COMMAND, endpoint.path])}`
-    const args = buildSshArgs({
-      ...this.config,
-      platform: this.platform,
-      useAskpass: this.askpass !== undefined,
-      remoteCommand: command,
-    })
-    const bridge = spawn(this.sshBinary, [...this.askpass?.args ?? [], ...args], {
-      stdio: ['pipe', 'pipe', 'pipe'],
-      windowsHide: true,
-      ...this.askpass?.processOptions(),
-    })
-    // A bridge that cannot start or loses a pipe also closes, and its close ends the stream.
-    const awaitClose = (): void => {}
-    bridge.on('error', awaitClose)
-    bridge.stdin.on('error', awaitClose)
-    bridge.stdout.on('error', awaitClose)
-    bridge.stderr.resume()
-    this.bridgeProcesses.add(bridge)
-    let bridgeClosed = false
-    this.bridgeExits.set(bridge, new Promise<void>((resolve) => {
-      bridge.once('close', () => {
-        bridgeClosed = true
-        this.bridgeProcesses.delete(bridge)
-        this.bridgeExits.delete(bridge)
-        resolve()
-      })
-    }))
-
+    let remote: Duplex | undefined
     const server = createServer({ allowHalfOpen: true }, (peer) => {
       server.close()
-      if (bridgeClosed) {
-        peer.destroy()
-        return
-      }
-      bridge.stdout.pipe(received).pipe(peer)
-      peer.pipe(bridge.stdin)
-      const teardown = (): void => {
-        peer.destroy()
-        bridge.kill('SIGTERM')
-      }
-      bridge.once('error', teardown)
-      received.once('error', teardown)
-      bridge.once('close', () => {
-        peer.unpipe(bridge.stdin)
-        peer.resume() // Unread input would keep the stream open after its bridge is gone.
-        // Bytes still in the filter are delivered before the stream ends.
-        finished(received, () => { peer.end() })
-        received.end()
+      const stream = mux.open(endpoint.path)
+      remote = stream
+      stream.pipe(peer)
+      peer.pipe(stream)
+      // Unread input would keep the socket open after its stream is gone; buffered bytes are delivered first.
+      stream.once('close', () => {
+        peer.unpipe(stream)
+        peer.resume()
+        finished(stream, () => { peer.end() })
       })
-      peer.once('error', teardown)
-      peer.once('close', () => { bridge.kill('SIGTERM') })
+      peer.once('error', () => { stream.destroy() })
+      peer.once('close', () => { stream.destroy() })
     })
-
     try {
       await new Promise<void>((resolve, reject) => {
         server.once('error', reject)
@@ -554,18 +518,14 @@ export class SshTransport implements HelperTransport {
       socket.once('close', () => {
         this.rawSockets.delete(socket)
         server.close()
-        bridge.kill('SIGTERM')
+        remote?.destroy()
       })
-      return await awaitConnected(socket, signal, 'SSH connection closed before stream establishment')
+      return await awaitConnected(socket, combined, 'SSH connection closed before stream establishment')
     } catch (error) {
       server.close()
-      bridge.kill('SIGTERM')
+      remote?.destroy()
       throw error
     }
-  }
-
-  private controlPath(): string {
-    return join(this.directory as string, 'master')
   }
 
   private isClosed(): boolean {
@@ -574,30 +534,5 @@ export class SshTransport implements HelperTransport {
 
   private track<T>(operation: Promise<T>): Promise<T> {
     return this.operations.track(operation)
-  }
-
-  private async controlCommand(args: string[], signal?: AbortSignal): Promise<void> {
-    const signals = [this.lifetime.signal, AbortSignal.timeout(this.config.requestTimeoutMs)]
-    if (signal !== undefined) signals.push(signal)
-    const combined = AbortSignal.any(signals)
-    combined.throwIfAborted()
-    const result = Promise.withResolvers<undefined>()
-    // The master is named by its socket. A configuration read here would add the host's own forwardings to the request.
-    const command = execFile(this.sshBinary, ['-F', 'none', '-S', this.controlPath(), ...args, this.config.host], {
-      signal: combined, maxBuffer: 64 * 1024, windowsHide: true,
-    }, (error) => { if (error === null) result.resolve(undefined); else result.reject(error) })
-    const closed = new Promise<void>((resolve) => { command.once('close', () => { resolve() }) })
-    let force: NodeJS.Timeout | undefined
-    const escalate = (): void => {
-      force = setTimeout(() => { command.kill('SIGKILL') }, this.config.requestTimeoutMs)
-      force.unref()
-    }
-    combined.addEventListener('abort', escalate, { once: true })
-    try { await result.promise }
-    finally {
-      await closed
-      combined.removeEventListener('abort', escalate)
-      if (force !== undefined) clearTimeout(force)
-    }
   }
 }

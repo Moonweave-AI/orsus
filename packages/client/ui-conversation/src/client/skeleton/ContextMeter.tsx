@@ -68,6 +68,24 @@ function formatTokens(value: number, t: ComposerBarProps['t']): string {
   return t('number.million', { value: String(Math.round(value / 10_000) / 100) })
 }
 
+/**
+ * Divide the provider's total among the estimated shares. Whole tokens, the largest remainders first,
+ * so the parts add up to the total exactly.
+ */
+function apportion(estimates: readonly number[], total: number): number[] {
+  const estimated = estimates.reduce((sum, value) => sum + value, 0)
+  const exact = estimates.map(value => value * total / estimated)
+  const parts = exact.map(Math.floor)
+  let rest = Math.round(total) - parts.reduce((sum, value) => sum + value, 0)
+  const order = exact.map((value, index) => ({ index, remainder: value % 1 })).sort((a, b) => b.remainder - a.remainder)
+  for (const { index } of order) {
+    if (rest <= 0) break
+    parts[index] = (parts[index] ?? 0) + 1
+    rest -= 1
+  }
+  return parts
+}
+
 /** The localized age of the newest compaction. */
 function compactedText(at: number | null, t: ComposerBarProps['t']): string {
   if (at === null) return t('context.compacted.never')
@@ -278,11 +296,28 @@ export function ContextMeter({ useProjection, t, side = 'bottom', budget: access
       add('system-deferred', t('context.deferredSystem'), 'indigo', detail.deferredSystemTokens, { deferred: true })
     }
   }
-  // The filled length is the provider-exact percent; the estimated rows only divide it.
+  // The filled length is the provider-exact percent; the estimated rows only divide it, and the
+  // figure of each row the request holds is its share of the provider's total.
   const used = Math.min(100, percent)
+  const sent = rows.filter(row => row.id !== 'free' && row.deferred !== true)
+  const estimated = sum(sent)
+  if (estimated > 0) {
+    const shares = apportion(sent.map(row => row.tokens), context.usedTokens)
+    const scale = context.usedTokens / estimated
+    for (const [index, row] of sent.entries()) {
+      rows[rows.indexOf(row)] = {
+        ...row,
+        tokens: shares[index] ?? 0,
+        ...row.items === undefined ? {} : { items: row.items.map(entry => ({ ...entry, tokens: Math.round(entry.tokens * scale) })) },
+      }
+    }
+  }
   const occupying = rows.filter(row => row.id !== 'free' && row.deferred !== true && row.tokens > 0)
   const occupyingTotal = sum(occupying)
-  const free: SharePart = { id: 'free', name: t('context.free'), hue: 'slate', value: 100 - used, text: formatTokens(Math.max(0, limit - context.usedTokens), t) }
+  const free: SharePart = {
+    id: 'free', name: t('context.free'), hue: 'slate', hint: t('context.freeHint'),
+    value: 100 - used, text: formatTokens(Math.max(0, limit - context.usedTokens), t),
+  }
   const parts: SharePart[] = occupyingTotal === 0
     ? [{ id: 'used', name: t('context.used'), hue: 'sky', value: used, text: formatTokens(context.usedTokens, t) }, free]
     : [...occupying.map(row => ({
@@ -335,7 +370,9 @@ export function ContextMeter({ useProjection, t, side = 'bottom', budget: access
           </div>
           <SplitBar className={css.split} label={t('context.meter')} parts={parts} formatShare={share => `${(share * 100).toFixed(1)}%`} />
           {occupyingTotal > 0 && <div className={css.note}>{t('context.estimate')}</div>}
-          {deferred !== undefined && <div className={css.note}>{`${deferred.label}: ${formatTokens(deferred.tokens, t)}`}</div>}
+          {deferred !== undefined && (
+            <div className={css.note} title={t('context.deferredHint')}>{`${deferred.label}: ${formatTokens(deferred.tokens, t)}`}</div>
+          )}
           {access !== undefined && budget !== undefined && budget.auto !== null && (
             <Budget
               budget={{ ...budget, auto: budget.auto }}
@@ -351,7 +388,8 @@ export function ContextMeter({ useProjection, t, side = 'bottom', budget: access
                 const expanded = expandedLists.includes(row.id)
                 return (
                   <section data-context-list={row.id} key={row.id}>
-                    <button type="button" aria-expanded={expanded} onClick={() => { toggle(row.id) }}>
+                    <button type="button" aria-expanded={expanded} title={row.deferred === true ? t('context.deferredHint') : undefined}
+                      onClick={() => { toggle(row.id) }}>
                       <IconChevronRightOutlineMedium size={14} />
                       <span className={css.grow}>{row.label}</span>
                       {row.items?.length}

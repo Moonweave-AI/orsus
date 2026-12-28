@@ -3,15 +3,14 @@ import { Duplex, PassThrough } from 'node:stream'
 import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
-import { SshRpcPeer } from '@moonweaveai/orsus-remote-helper'
+import { SshRpcPeer, StreamMux } from '@moonweaveai/orsus-remote-helper'
 import { SshConnection } from '../src/index.ts'
 import { runRemoteShell } from './fixtures/remote-shell.ts'
 
-const transport = vi.hoisted(() => ({ spawn: vi.fn(), execFile: vi.fn(), connect: vi.fn(), tlsConnect: vi.fn() }))
+const transport = vi.hoisted(() => ({ spawn: vi.fn(), connect: vi.fn(), tlsConnect: vi.fn() }))
 vi.mock('node:child_process', async importOriginal => ({
   ...await importOriginal<typeof import('node:child_process')>(),
   spawn: transport.spawn,
-  execFile: transport.execFile,
 }))
 vi.mock('node:net', async importOriginal => ({
   ...await importOriginal<typeof import('node:net')>(),
@@ -56,7 +55,7 @@ class HelperChild extends EventEmitter {
   }
 }
 
-async function setup(phase: 'connect' | 'authenticate', pauseControl?: 'forward' | 'cancel', holdHeartbeat = false, holdClose = false) {
+async function setup(phase: 'connect' | 'authenticate', holdHeartbeat = false, holdClose = false) {
   const child = new HelperChild()
   const heartbeat = Promise.withResolvers<null>()
   const ordinary = Promise.withResolvers<null>()
@@ -64,7 +63,8 @@ async function setup(phase: 'connect' | 'authenticate', pauseControl?: 'forward'
   const closing = Promise.withResolvers<null>()
   const closeEntered = Promise.withResolvers<undefined>()
   let heartbeatCalls = 0
-  const helper = new SshRpcPeer(child.stdin, child.stdout, 4096, 8, async (method) => {
+  const frames = new StreamMux(child.stdin, child.stdout)
+  const helper = new SshRpcPeer(frames.control, frames.control, 4096, 8, async (method) => {
     if (method === 'close') { closeEntered.resolve(undefined); return holdClose ? closing.promise : null }
     if (method === 'heartbeat') { heartbeatCalls++; return holdHeartbeat ? heartbeat.promise : null }
     if (method === 'ordinary') { ordinaryEntered.resolve(undefined); return ordinary.promise }
@@ -75,29 +75,9 @@ async function setup(phase: 'connect' | 'authenticate', pauseControl?: 'forward'
   const secureSocket = new PendingSocket()
   const authenticating = Promise.withResolvers<undefined>()
   const allocated = Promise.withResolvers<undefined>()
-  const controlEntered = Promise.withResolvers<undefined>()
-  const controlAborted = Promise.withResolvers<undefined>()
-  let finishControl: (() => void) | undefined
-  let controlChild: HelperChild | undefined
   transport.spawn.mockImplementation((_file: string, args: string[]) => {
     runRemoteShell(args, child.stdout)
     return child
-  })
-  transport.execFile.mockImplementation((
-    _file: string, args: string[], options: { signal: AbortSignal },
-    callback: (error: Error | null, stdout: string, stderr: string) => void,
-  ) => {
-    const command = new HelperChild()
-    if (pauseControl !== undefined && args.includes(pauseControl)) {
-      controlChild = command
-      finishControl = () => { command.kill() }
-      options.signal.addEventListener('abort', () => {
-        callback(new Error('control command cancelled'), '', '')
-        controlAborted.resolve(undefined)
-      }, { once: true })
-      controlEntered.resolve(undefined)
-    } else queueMicrotask(() => { callback(null, '', ''); command.kill() })
-    return command
   })
   transport.connect.mockImplementation(() => {
     allocated.resolve(undefined)
@@ -121,7 +101,6 @@ async function setup(phase: 'connect' | 'authenticate', pauseControl?: 'forward'
     heartbeat.resolve(null)
     ordinary.resolve(null)
     closing.resolve(null)
-    finishControl?.()
     rawSocket.destroy()
     secureSocket.destroy()
     helper.close()
@@ -133,12 +112,9 @@ async function setup(phase: 'connect' | 'authenticate', pauseControl?: 'forward'
   await fiber
   const pending = ctx.ssh.connectStream({ path: '/tmp/remote-helper/control', capability: 'b'.repeat(64) })
   const observed = pending.then(value => ({ value }), (error: unknown) => ({ error }))
-  if (pauseControl === 'forward') await controlEntered.promise
-  else await allocated.promise
+  await allocated.promise
   if (phase === 'authenticate') await authenticating.promise
-  return { service: ctx.ssh, socket, observed, controlEntered: controlEntered.promise,
-    controlAborted: controlAborted.promise, finishControl: () => { finishControl?.() },
-    controlSignals: () => controlChild?.signals, heartbeatCalls: () => heartbeatCalls,
+  return { service: ctx.ssh, socket, observed, heartbeatCalls: () => heartbeatCalls,
     ordinaryEntered: ordinaryEntered.promise, releaseOrdinary: () => { ordinary.resolve(null) },
     releaseHeartbeat: () => { heartbeat.resolve(null) }, closeEntered: closeEntered.promise,
     releaseClose: () => { closing.resolve(null) } }
@@ -146,7 +122,7 @@ async function setup(phase: 'connect' | 'authenticate', pauseControl?: 'forward'
 
 describe.skipIf(process.platform === 'win32')('SSH stream establishment disposal', () => {
   it.each(['ready continuation', 'already closing'] as const)('rejects new requests during the %s without sending them', async (phase) => {
-    const state = await setup('connect', undefined, false, true)
+    const state = await setup('connect', false, true)
     const request = () => state.service.request('ordinary', {}, z.null(), undefined, true)
       .then(() => ({ kind: 'completed' as const }), (error: unknown) => ({ kind: 'rejected' as const, error }))
     const pending = phase === 'ready continuation' ? request() : undefined
@@ -167,7 +143,7 @@ describe.skipIf(process.platform === 'win32')('SSH stream establishment disposal
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     let state: Awaited<ReturnType<typeof setup>> | undefined
     try {
-      state = await setup('connect', undefined, true)
+      state = await setup('connect', true)
       let ordinarySettled = false
       const pending = state.service.request('ordinary', {}, z.null(), undefined, true)
         .then(value => ({ value }), (error: unknown) => ({ error }))
@@ -190,36 +166,6 @@ describe.skipIf(process.platform === 'win32')('SSH stream establishment disposal
       await state?.service.dispose()
       vi.useRealTimers()
     }
-  })
-
-  it('force-kills a control command that outlives cancellation and joins its close', async () => {
-    const { service, observed, controlAborted, controlSignals } = await setup('connect', 'forward')
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    try {
-      const disposal = service.dispose()
-      await controlAborted
-      await vi.advanceTimersByTimeAsync(10_000)
-      await disposal
-      expect(controlSignals()).toContain('SIGKILL')
-      expect(await observed).toHaveProperty('error')
-    } finally { vi.useRealTimers() }
-  })
-
-  it.each(['forward', 'cancel'] as const)('joins a pending SSH %s command after its cancellation callback', async (command) => {
-    const { service, socket, observed, controlEntered, controlAborted, finishControl } = await setup('connect', command)
-    if (command === 'cancel') socket.destroy()
-    await controlEntered
-    let disposed = false
-    const disposal = service.dispose().then(() => { disposed = true })
-    await controlAborted
-    await new Promise<void>(resolve => setImmediate(resolve))
-    expect(disposed).toBe(false)
-    finishControl()
-    await disposal
-    expect(await observed).toHaveProperty('error')
-    const commands = transport.execFile.mock.calls.length
-    await expect(service.connectStream({ path: '/tmp/remote-helper/control', capability: 'b'.repeat(64) })).rejects.toThrow(/closed|disconnected|lost/)
-    expect(transport.execFile.mock.calls).toHaveLength(commands)
   })
 
   it.each(['connect', 'authenticate'] as const)('rejects a close-only socket while awaiting %s', async (phase) => {

@@ -268,9 +268,18 @@ export function createAcpHarnessAdapter(
       structuredDiff: true,
     },
     start(request: HarnessExecutionRequest): Promise<HarnessExecutionHandle> {
+      const preset = Object.hasOwn(ACP_HARNESS_PRESETS, config.harnessId)
+        ? ACP_HARNESS_PRESETS[config.harnessId as AcpHarnessPresetId]
+        : undefined
+      const usesDefaultPresetArgs = preset !== undefined
+        && config.args.length === preset.args.length
+        && config.args.every((arg, index) => arg === preset.args[index])
+      const resolvedArgs = usesDefaultPresetArgs && request.descriptor.args.length > 0
+        ? request.descriptor.args
+        : config.args
       return launchAcpHarnessRun(ctx, request, {
         command: config.command,
-        args: config.args,
+        args: resolvedArgs,
         permission: config.permission,
         env: config.env,
         disposeEofGraceMs: config.disposeEofGraceMs,

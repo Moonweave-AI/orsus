@@ -165,6 +165,7 @@ export function registerResidentIdentity(
               cwd: typeof meta?.cwd === 'string' ? meta.cwd : undefined,
               query: turnQuery.query,
               limit: 12,
+              contextWindow: agent.session.requestContext()?.contextWindow,
               recordUse: false,
               includeProcedures: true,
               signal,

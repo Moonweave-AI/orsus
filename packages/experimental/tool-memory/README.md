@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Work Sessions and residents can recall, remember, request deletion, and consolidate memory through `ctx.memory` and `ctx.memoryEngine`. The Session log preserves the model-visible result and the metadata used by chat cards. Ordinary conversations also use memory on every turn: each completed turn is saved for fact extraction, and memory recalled for each prompt is logged ahead of its request. These tools are experimental.
+Work Sessions and residents can recall, remember, request deletion, and consolidate memory through `ctx.memory` and `ctx.memoryEngine`. The Session log preserves the model-visible result and the metadata used by chat cards. Work Sessions also use memory on every turn: each completed top-level turn is saved for fact extraction, and memory recalled for each prompt from a person, another agent, or a schedule, in subagents too, is logged ahead of its request. A system prompt section tells the model when to call `memory_recall` and `memory_remember`. These tools are experimental.
 
 ## Table of Contents
 
@@ -41,7 +41,7 @@ Mount this package with a `ctx.memory` provider, and optionally `ctx.memoryEngin
 | `maxRecallLimit` | 25 | Most facts one recall may request |
 | `maxTextChars` | 1000 | Longest query, statement, reason, or entity name, counted in UTF-16 code units (`String.length`) |
 | `maxEntities` | 16 | Most entities one remembered fact may name |
-| `defaultTokenBudget` | 1500 | Estimated tokens a recall bundle may use when the call omits `tokenBudget` |
+| `defaultTokenBudget` | unset | Estimated tokens a recall bundle may use when the call omits `tokenBudget`; unset, the size chosen in Memory settings applies |
 | `maxTokenBudget` | 8000 | Most estimated tokens one recall may request |
 | `trustedResultTools` | `[]` | Tool names whose results may support an `internal` fact when `memory_remember` cites them |
 | `retainConversationTurns` | `true` | Save each completed turn of an ordinary Work Session to the memory provider for fact extraction |
@@ -163,7 +163,7 @@ When a step claims a person's prompt and memory holds matching items, the reques
 
 #### Token effect
 
-Each claimed prompt with matching memory adds at most `defaultTokenBudget` estimated tokens plus fixed wrapper text. The message stays in history until compaction.
+Each claimed prompt with matching memory adds at most `defaultTokenBudget`, or the size chosen in Memory settings, in estimated tokens plus fixed wrapper text. The block says how many further matches did not fit. The message stays in history until compaction.
 
 #### KV Cache effect
 

@@ -70,7 +70,7 @@ interface Config {
   strictHostKeyChecking?: SshStrictHostKeyChecking
   /** Whether to forward the local SSH agent; defaults to `false`. */
   forwardAgent?: boolean
-  /** Keepalive interval in seconds (`ServerAliveInterval`); defaults to `10`. */
+  /** Keepalive interval in seconds (`ServerAliveInterval`); defaults to `5`. */
   keepaliveSeconds?: number
   /** Maximum missed keepalives (`ServerAliveCountMax`); defaults to `3`. */
   keepaliveCountMax?: number
@@ -106,6 +106,8 @@ interface Config {
   platform?: NodeJS.Platform
   /** Optional OpenSSH client binary override. */
   sshBinary?: string
+  /** Gives the signed-in session that prepared the server (same-process only). */
+  takeSession?: () => Promise<PreparedSshSession | undefined>
 }
 ```
 
@@ -359,11 +361,60 @@ getProfile(idOrAlias: string): SshProfile | undefined
 @Remote async deleteProfile(id: string, signal?: AbortSignal): Promise<{ readonly deleted: boolean }>
 
 /**
+ * Whether the deployment configuration names this host.
+ * @param alias - SSH alias.
+ * @returns whether it is one of the static hosts.
+ */
+isStaticHost(alias: string): boolean
+
+/**
+ * Whether a saved entry names a code hosting service, which gives no shell.
+ * @param alias - SSH alias.
+ * @returns whether the entry cannot be a work device.
+ */
+isShelllessHost(alias: string): boolean
+
+/**
+ * Remove a host from the list. Its connections close and a remembered password is deleted. A host that the
+ * OpenSSH config file names is hidden and can be shown again; the file is never changed.
+ * @param nameOrId - profile id, alias, or config host.
+ * @param signal - optional cancellation signal.
+ * @returns whether the host was hidden rather than deleted; `removed: false` when there was none.
+ */
+@Remote async removeHost(nameOrId: string, signal?: AbortSignal): Promise<{ readonly removed: boolean; readonly hidden: boolean }>
+
+/**
+ * Show a hidden host in the list again.
+ * @param nameOrId - profile id or alias.
+ * @param signal - optional cancellation signal.
+ * @returns whether a hidden entry was found.
+ */
+@Remote async restoreHost(nameOrId: string, signal?: AbortSignal): Promise<{ readonly restored: boolean }>
+
+/**
+ * Give a host a name of the person's own, or take it away with an empty one. The host itself does not change.
+ * @param nameOrId - profile id, alias, or config host.
+ * @param label - new name.
+ * @param signal - optional cancellation signal.
+ * @returns whether the host was found.
+ */
+@Remote async renameHost(nameOrId: string, label: string, signal?: AbortSignal): Promise<{ readonly renamed: boolean }>
+
+/**
+ * Dial the saved hosts to show which answer, a few at a time. No sign-in is tried, so no password is used and
+ * the server records no failed login. A host reached through another server is left as it is.
+ * @param signal - optional cancellation signal.
+ * @returns how many hosts were measured; calls made while a check runs share it.
+ */
+@Remote checkHosts(signal?: AbortSignal): Promise<{ readonly checked: number }>
+
+/**
  * Hosts of the configured OpenSSH config file, so a device list can offer them before they are saved.
  * @param signal - cancels the read.
- * @returns the alias of every concrete host; empty when the file is missing.
+ * @returns the alias of every concrete host that can be a work device and is not in the list already;
+ *   empty when the file is missing.
  */
-async listConfigHosts(signal?: AbortSignal): Promise<readonly string[]>
+@Remote async listConfigHosts(signal?: AbortSignal): Promise<readonly string[]>
 
 /**
  * Import concrete `Host` entries from the local `~/.ssh/config` into durable SSH profiles.

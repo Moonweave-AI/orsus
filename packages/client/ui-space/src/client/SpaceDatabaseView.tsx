@@ -222,7 +222,7 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
   if (filterProperty !== undefined && filter.filterEquals !== null) {
     rows = rows.filter(
       row =>
-        cellText(row, filterProperty, props.values, props.pages, properties, props.members) ===
+        cellText(row, filterProperty, props.values, props.pages, properties, props.members, props.t('db.formulaInvalid')) ===
         filter.filterEquals,
     )
   }
@@ -233,9 +233,10 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
     rows = [...rows].sort((left, right) => direction * key(left).localeCompare(key(right)))
   }
   if (sortProperty !== undefined) {
+    const invalidFormulaLabel = props.t('db.formulaInvalid')
     rows = [...rows].sort((left, right) => {
-      const first = cellText(left, sortProperty, props.values, props.pages, properties, props.members)
-      const second = cellText(right, sortProperty, props.values, props.pages, properties, props.members)
+      const first = cellText(left, sortProperty, props.values, props.pages, properties, props.members, invalidFormulaLabel)
+      const second = cellText(right, sortProperty, props.values, props.pages, properties, props.members, invalidFormulaLabel)
       return direction * (sortProperty.type === 'number' || sortProperty.type === 'formula'
         ? Number(first) - Number(second)
         : first.localeCompare(second))
@@ -634,7 +635,7 @@ function DatabaseBody<V extends ViewSummary = ViewSummary>(
       buttonAgents={props.buttonAgents}
       configuredAgents={props.triggers?.filter(trigger => trigger.propertyId === property.id).map(trigger => trigger.agentId)}
       onConfigure={onConfigureButton === undefined ? undefined : agentId => onConfigureButton(row.id, property.id, agentId)}
-      value={cellText(row, property, values, pages, properties, members)}
+      value={cellText(row, property, values, pages, properties, members, t('db.formulaInvalid'))}
       onExecute={() => {
         onButton(row.id, property.id)
       }}
@@ -677,7 +678,7 @@ function DatabaseBody<V extends ViewSummary = ViewSummary>(
       ? systemLabel(row, filter.groupPropertyId, props.assignment, t)
       : groupProperty === undefined
         ? kind === 'board' && row.status !== null ? t(`status.${row.status}`) : ''
-        : cellText(row, groupProperty, values, pages, properties, members)
+        : cellText(row, groupProperty, values, pages, properties, members, t('db.formulaInvalid'))
     const group = grouped.get(key) ?? []
     group.push(row)
     grouped.set(key, group)
@@ -769,12 +770,12 @@ function DatabaseBody<V extends ViewSummary = ViewSummary>(
     const dated = rows
       .flatMap((row) => {
         const date =
-          dateProperty === undefined ? row.dueAt : cellText(row, dateProperty, values, pages, properties, members)
+          dateProperty === undefined ? row.dueAt : cellText(row, dateProperty, values, pages, properties, members, t('db.formulaInvalid'))
         if (date == null) return []
         const from = calendarDay(date)
         if (from === undefined) return []
         const end = kind === 'timeline' && endProperty !== undefined
-          ? calendarDay(cellText(row, endProperty, values, pages, properties, members))
+          ? calendarDay(cellText(row, endProperty, values, pages, properties, members, t('db.formulaInvalid')))
           : undefined
         return [{ row, day: date.slice(0, 10), start: from, end: Math.max(from, end ?? from) }]
       })
@@ -1081,7 +1082,7 @@ function RowGroup({
                 property={property}
                 options={propertyOptions(property, values, pages, members)}
                 t={t}
-                value={cellText(row, property, values, pages, properties, members)}
+                value={cellText(row, property, values, pages, properties, members, t('db.formulaInvalid'))}
                 onExecute={() => {
                   onButton(row.id, property.id)
                 }}
@@ -1455,6 +1456,7 @@ function cellText(
   pages: readonly Row[],
   properties: readonly Property[],
   members: readonly Member[],
+  invalidFormulaLabel: string,
 ): string {
   const stored = values.find(value => value.pageId === page.id && value.propertyId === property.id)?.text ?? ''
   if (property.type === 'created-time') return page.createdAt
@@ -1481,7 +1483,7 @@ function cellText(
         : stored
     } catch (error) {
       // A malformed user formula remains editable as its original expression.
-      return error instanceof Error ? `${stored} — ${error.message}` : stored
+      return error instanceof Error ? `${stored} — ${invalidFormulaLabel}` : stored
     }
   }
   if (property.type === 'person') return members.find(member => member.id === stored)?.name ?? ''
@@ -1613,7 +1615,7 @@ export function SpacePageProperties(props: Omit<ButtonConfiguration, 'onConfigur
                 configuredAgents={props.triggers?.filter(trigger => trigger.propertyId === property.id).map(trigger => trigger.agentId)}
                 onConfigure={agentId => onConfigureButton(pageId, property.id, agentId)}
                 property={property}
-                value={cellText(page, property, values, pages, properties, members)}
+                value={cellText(page, property, values, pages, properties, members, t('db.formulaInvalid'))}
                 retainedDraft={props.cellDrafts?.[pageId]?.[property.id]}
                 rawValue={raw}
                 options={propertyOptions(property, values, pages, members)}

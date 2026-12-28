@@ -301,15 +301,19 @@ describe('WorkspaceFilesTab tree', () => {
     empty.view.unmount()
     const none = mount(text, { listDirectory: async () => ({ path: '', entries: [], truncated: false }) })
     await waitFor(() => { expect(none.view.getByText(en['files.emptyDir'])).toBeTruthy() })
+    expect(none.view.container.querySelector('[data-folder-empty]')).not.toBeNull()
     fireEvent.click(none.view.getByRole('button', { name: en['files.newFile'] }))
     expect(none.view.getByRole('textbox', { name: en['files.newFile'] })).toBeTruthy()
     none.view.unmount()
     const refused = mount(text, { listDirectory: async () => { throw new Error('permission denied') } })
-    await waitFor(() => { expect(alertText(refused.view)).toContain('permission denied') })
+    await waitFor(() => {
+      expect(alertText(refused.view)).toContain(en['files.error.list'])
+      expect(alertText(refused.view)).not.toContain('permission denied')
+    })
     refused.view.unmount()
     // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- A rejection may carry any value.
     const silent = mount(text, { listDirectory: () => Promise.reject(null) })
-    await waitFor(() => { expect(alertText(silent.view)).toBe(en['files.error.list']) })
+    await waitFor(() => { expect(alertText(silent.view)).toContain(en['files.error.list']) })
   })
 
   it('lists files unmarked when Git cannot answer, and reports an unreadable file', async () => {
@@ -324,7 +328,9 @@ describe('WorkspaceFilesTab tree', () => {
     await waitFor(() => { expect(row(view, 'a.txt')).not.toBeNull() })
     expect(view.container.querySelector('[data-mark]')).toBeNull()
     fireEvent.click(row(view, 'a.txt')!)
-    await waitFor(() => { expect(alertText(view)).toBe('gone') })
+    await waitFor(() => {
+      expect(alertText(view)).toBe(en['files.error.read'])
+    })
     fireEvent.click(view.getByRole('button', { name: 'Dismiss error' }))
     expect(view.queryByRole('alert')).toBeNull()
     fireEvent.click(row(view, 'z.txt')!)
@@ -370,7 +376,8 @@ describe('WorkspaceFilesTab tree menu', () => {
 
     actions(view, en['files.newFolder'])
     submitName(view, en['files.newFolder'], 'api')
-    await waitFor(() => { expect(alertText(view)).toBe('exists') })
+    await waitFor(() => { expect(alertText(view)).toBe(en['files.error.create']) })
+    fireEvent.click(view.getByRole('button', { name: 'Dismiss error' }))
     submitName(view, en['files.newFolder'], 'api')
     await waitFor(() => { expect(alertText(view)).toBe(en['files.error.create']) })
     fireEvent.click(button(en['files.createCancel']))
@@ -395,7 +402,7 @@ describe('WorkspaceFilesTab tree menu', () => {
     await waitFor(() => { expect(row(view, 'a.txt')).not.toBeNull() })
     actions(view, en['files.newFolder'])
     submitName(view, en['files.newFolder'], 'taken')
-    await waitFor(() => { expect(alertText(view)).toBe('already exists') })
+    await waitFor(() => { expect(alertText(view)).toBe(en['files.error.create']) })
     submitName(view, en['files.newFolder'], 'mute')
     await waitFor(() => { expect(alertText(view)).toBe(en['files.error.create']) })
     submitName(view, en['files.newFolder'], 'lib')
@@ -426,7 +433,7 @@ describe('WorkspaceFilesTab tree menu', () => {
     send()
     await waitFor(() => { expect(uploadBytes).toHaveBeenLastCalledWith(SESSION, 'h.txt', 'aGk=', expect.any(AbortSignal)) })
     send()
-    await waitFor(() => { expect(alertText(view)).toBe('too large') })
+    await waitFor(() => { expect(alertText(view)).toBe(en['files.error.upload']) })
     send()
     await waitFor(() => { expect(alertText(view)).toBe(en['files.error.upload']) })
     fireEvent.change(uploadField(view), { target: { files: [] } })
@@ -516,7 +523,7 @@ describe('WorkspaceFilesTab open file commands', () => {
 
     fireEvent.change(field, { target: { value: 'edited\n' } })
     rename('b.txt')
-    await waitFor(() => { expect(alertText(view)).toBe('denied') })
+    await waitFor(() => { expect(alertText(view)).toBe(en['files.error.rename']) })
     rename('b.txt')
     await waitFor(() => { expect(alertText(view)).toBe(translate('files.error.exists', { path: 'b.txt' })) })
     rename('b.txt')
@@ -548,7 +555,7 @@ describe('WorkspaceFilesTab open file commands', () => {
     await waitFor(() => { expect(revoke).toHaveBeenCalledWith('blob:1') })
     expect(names).toEqual(['a.txt'])
     download()
-    await waitFor(() => { expect(alertText(view)).toBe('unreadable') })
+    await waitFor(() => { expect(alertText(view)).toBe(en['files.error.download']) })
     download()
     await waitFor(() => { expect(alertText(view)).toBe(en['files.error.download']) })
     click.mockRestore()
@@ -581,7 +588,7 @@ describe('WorkspaceFilesTab open file commands', () => {
     fireEvent.keyDown(dialog()!, { key: 'Escape' })
     expect(dialog()).toBeNull()
     confirm()
-    await waitFor(() => { expect(alertText(view)).toBe('busy') })
+    await waitFor(() => { expect(alertText(view)).toBe(en['files.error.delete']) })
     confirm()
     await waitFor(() => { expect(alertText(view)).toBe(en['files.error.delete']) })
     confirm()
@@ -623,7 +630,7 @@ describe('WorkspaceFilesTab open file commands', () => {
     const field = await openFile(view)
     fireEvent.change(field, { target: { value: 'new\n' } })
     fireEvent.click(save(view))
-    await waitFor(() => { expect(alertText(view)).toBe('disk full') })
+    await waitFor(() => { expect(alertText(view)).toBe(en['files.error.save']) })
     fireEvent.click(save(view))
     await waitFor(() => { expect(alertText(view)).toBe(en['files.error.save']) })
     fireEvent.click(save(view))
@@ -631,11 +638,11 @@ describe('WorkspaceFilesTab open file commands', () => {
     expect(requests.at(-1)).toEqual({ sessionId: SESSION, op: 'write', path: 'a.txt', content: 'new\n' })
   })
 
-  it('repeats the reason a save failed', async () => {
+  it('reports a plain save failure without raw system text', async () => {
     const { view } = mount(text, { writeFile: () => Promise.reject(new Error('read-only file system')) })
     fireEvent.change(await openFile(view), { target: { value: 'new\n' } })
     fireEvent.click(save(view))
-    await waitFor(() => { expect(alertText(view)).toBe('read-only file system') })
+    await waitFor(() => { expect(alertText(view)).toBe(en['files.error.save']) })
   })
 
   it('names a save failure that carries no error', async () => {
@@ -736,10 +743,10 @@ describe('WorkspaceFilesTab in an isolated environment', () => {
     const denied = mount(text, { fetcher: isolated({ ok: false, error: 'denied' }) })
     await waitFor(() => { expect(row(denied.view, 'in.txt')).not.toBeNull() })
     fireEvent.click(row(denied.view, 'in.txt')!)
-    await waitFor(() => { expect(alertText(denied.view)).toBe('denied') })
+    await waitFor(() => { expect(alertText(denied.view)).toBe(en['files.error.read']) })
     denied.view.unmount()
     const unlisted = mount(text, { fetcher: isolated(undefined, { ok: false, error: 'container stopped' }) })
-    await waitFor(() => { expect(alertText(unlisted.view)).toBe('container stopped') })
+    await waitFor(() => { expect(alertText(unlisted.view)).toContain(en['files.error.list']) })
   })
 
   it('says why the environment cannot be shown, and drops Host entries when the Session is bound', async () => {

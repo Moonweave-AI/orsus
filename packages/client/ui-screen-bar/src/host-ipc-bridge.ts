@@ -8,6 +8,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import { DEFAULT_SCREEN_BAR_CONFIG } from './config.ts'
+import { screenBarNoticeOf, type ScreenBarNoticeCode } from './notices.ts'
 import { ScreenVoiceStreamBridge, type ScreenBarSpeechServiceFacade } from './voice-bridge.ts'
 import type { PendingApprovalSnapshot } from '@moonweaveai/orsus-user-approval/types'
 import { parentIpcChannel, type ParentIpcChannel } from '@moonweaveai/orsus-native-command'
@@ -45,6 +46,10 @@ export interface DesktopScreenHostBridgeOptions {
   readonly liveTextMaxChars?: number | undefined
   /** Optional streaming speech-to-text provider identifier passed to `ctx.speechToText.resolveStream`. */
   readonly speechProviderId?: string | undefined
+  /** Longest wait for screen control to start; defaults to {@link DEFAULT_SCREEN_BAR_CONFIG}. */
+  readonly screenReadyWaitMs?: number | undefined
+  /** How long the agent for this computer may take to get ready. */
+  readonly agentReadyWaitMs?: number | undefined
 }
 
 interface ScreenSessionSnapshotLike {
@@ -71,6 +76,13 @@ interface ScreenSessionServiceLike {
   stop(id: string, actor: { readonly kind: 'human'; readonly id: string }, reason: { readonly kind: 'user' }): Promise<void>
   close(id: string): Promise<void>
 }
+
+interface HostScreenLike {
+  checkPermissions(): Promise<{ readonly problem?: { readonly code: string; readonly message: string; readonly stopsCapture: boolean } }>
+}
+
+/** How often a start of screen control is looked for while the bar waits. */
+const READY_POLL_MS = 250
 
 interface SessionControllerLike {
   create(request: { sessionId: string }): Promise<{ sessionId: string }>
@@ -243,6 +255,8 @@ export class DesktopScreenHostBridge {
   private readonly askingBySession = new Map<string, string>()
   private readonly liveTextMaxChars: number
   private readonly speechProviderId: string | undefined
+  private readonly screenReadyWaitMs: number
+  private readonly agentReadyWaitMs: number
   /** Latest progress per work Session with an open screen session; entries end with the screen session. */
   private readonly liveBySession = new Map<string, ScreenBarLiveActivity>()
   private voiceBridge: ScreenVoiceStreamBridge | undefined
@@ -266,9 +280,11 @@ export class DesktopScreenHostBridge {
     this.defaultAgentName = options.defaultAgentName ?? 'Orsus'
     this.liveTextMaxChars = options.liveTextMaxChars ?? DEFAULT_SCREEN_BAR_CONFIG.liveTextMaxChars
     this.speechProviderId = options.speechProviderId
+    this.screenReadyWaitMs = options.screenReadyWaitMs ?? DEFAULT_SCREEN_BAR_CONFIG.screenReadyWaitMs
+    this.agentReadyWaitMs = options.agentReadyWaitMs ?? DEFAULT_SCREEN_BAR_CONFIG.agentReadyWaitMs
     this.onMessageBound = (message: unknown) => {
       void this.handleIncoming(message).catch((error: unknown) => {
-        this.report('screen-unavailable')
+        this.report('open-failed')
         this.ctx.logger.warn('screen host bridge: failed handling desktop message', {
           error: error instanceof Error ? error.message : String(error),
         })
@@ -373,7 +389,7 @@ export class DesktopScreenHostBridge {
           if (current?.id === active.id && current.state.kind === 'working') screen.finish(current.id, outcome)
         } catch (error) {
           this.ctx.logger.warn('screen host bridge: failed to finish screen session', error)
-          this.report('screen-unavailable')
+          this.report('stop-failed')
         }
       })
     }))
@@ -458,6 +474,11 @@ export class DesktopScreenHostBridge {
       if (stepLabel !== undefined) screenSession?.updateStep?.(active.id, { label: stepLabel })
     }))
 
+    this.cleanups.push(rootBus.on('screen/protect-windows', (raw) => {
+      if (this.disposed || !isRecord(raw)) return
+      this.send({ type: 'screen.protect-windows', stepAside: raw.stepAside === true })
+    }))
+
     this.cleanups.push(rootBus.on('screen/first-use-reset', () => {
       if (this.disposed) return
       this.send({ type: 'screen.first-use.reset' })
@@ -501,11 +522,8 @@ export class DesktopScreenHostBridge {
   }
 
   private async handleShortcut(message: Record<string, unknown>): Promise<void> {
-    const screenSession = this.resolveScreenSession()
-    if (screenSession === undefined) {
-      this.report('screen-unavailable')
-      return
-    }
+    const screenSession = await this.readyScreenSession()
+    if (screenSession === undefined) return
     const active = this.findLiveSession(screenSession)
     if (message.id === 'toggle-bar') {
       if (active === undefined) {
@@ -546,12 +564,13 @@ export class DesktopScreenHostBridge {
   private async handleCommand(command: Record<string, unknown>): Promise<void> {
     const action = command.action
     if (typeof action !== 'string') return
-    const screenSession = this.resolveScreenSession()
-    const active = screenSession?.list()[0]
-    if (!screenSession) {
-      this.report('screen-unavailable', action === 'send' && typeof command.text === 'string' ? command.text : undefined)
-      return
-    }
+    // Only a command that asks for the agent waits for screen control; closing what is not there does nothing.
+    const wanted = action === 'open' || action === 'show' || action === 'send' || action === 'newTask'
+    const screenSession = wanted
+      ? await this.readyScreenSession(action === 'send' && typeof command.text === 'string' ? command.text : undefined)
+      : this.resolveScreenSession()
+    if (screenSession === undefined) return
+    const active = screenSession.list()[0]
 
     if (action === 'hide' || action === 'stop' || action === 'openConversation') this.openingController?.abort()
     switch (action) {
@@ -763,15 +782,14 @@ export class DesktopScreenHostBridge {
     if (this.openingController?.signal.aborted) await this.opening
     if (this.disposed) return undefined
     if (!this.opening) {
-      if (!screenSession.displayProvider?.()) {
-        this.report('screen-unavailable')
-        return undefined
-      }
       const controller = new AbortController()
       this.openingController = controller
       this.opening = this.openSession(screenSession, preferredSessionId, controller.signal)
         .catch((error: unknown) => {
-          if (!controller.signal.aborted) throw error
+          if (controller.signal.aborted) return undefined
+          this.ctx.logger.warn('screen host bridge: screen control did not open', error)
+          const notice = screenBarNoticeOf(error)
+          this.report(notice.code, undefined, notice.detail)
           return undefined
         })
         .finally(() => {
@@ -780,7 +798,12 @@ export class DesktopScreenHostBridge {
         })
     }
     const opened = await this.opening
-    if (!this.connected || (preferredSessionId !== undefined && opened?.spec.session !== preferredSessionId)) return undefined
+    if (!this.connected) return undefined
+    if (preferredSessionId !== undefined && opened !== undefined && opened.spec.session !== preferredSessionId) {
+      // The request joined an opening for another Session; say which one has the screen.
+      this.report('busy', undefined, undefined, opened.spec.session)
+      return undefined
+    }
     return opened
   }
 
@@ -795,7 +818,7 @@ export class DesktopScreenHostBridge {
     if (existing !== undefined) {
       if (existing.state.kind !== 'finished') {
         if (preferredSessionId && existing.spec.session !== preferredSessionId) {
-          this.report('screen-unavailable')
+          this.report('busy', undefined, undefined, existing.spec.session)
           return undefined
         }
         return existing
@@ -804,7 +827,7 @@ export class DesktopScreenHostBridge {
     }
     const controller = this.resolveController()
     if (!controller) {
-      this.report('screen-unavailable')
+      this.report('not-started')
       return undefined
     }
     // A reopened bar may resume only its own still-live work in this Host.
@@ -812,7 +835,7 @@ export class DesktopScreenHostBridge {
     const owned = this.ownedSession === undefined ? undefined : store?.get(this.ownedSession)
     const resume = owned !== undefined && owned === this.ownedWork?.deref() ? this.ownedSession : undefined
     const session = preferredSessionId ?? existing?.spec.session ?? resume
-      ?? await this.computerSession(controller)
+      ?? await this.computerSession(controller, signal)
     if (!this.connected) return undefined
     signal.throwIfAborted()
     const spec = await screenSession.resolveWithModelCheck({ session }, signal)
@@ -842,20 +865,72 @@ export class DesktopScreenHostBridge {
   }
 
   /** Computer work started from the bar continues the one Session of this computer. */
-  private async computerSession(controller: SessionControllerLike): Promise<string> {
+  private async computerSession(controller: SessionControllerLike, signal: AbortSignal): Promise<string> {
     if (controller.forWork === undefined) return (await controller.create({ sessionId: randomUUID() })).sessionId
-    const { sessionId } = await controller.forWork({ kind: 'computer', ref: 'this-computer' })
-    // The screen service binds live Sessions only, and a continued one may be at rest.
-    await controller.resolveAgent?.(sessionId)
-    return sessionId
+    const forWork = controller.forWork.bind(controller)
+    const ready = async (): Promise<string> => {
+      const { sessionId } = await forWork({ kind: 'computer', ref: 'this-computer' })
+      // The screen service binds live Sessions only, and a continued one may be at rest.
+      await controller.resolveAgent?.(sessionId)
+      return sessionId
+    }
+    const ended = AbortSignal.any([signal, AbortSignal.timeout(this.agentReadyWaitMs)])
+    const expired = new Promise<never>((_, reject) => {
+      ended.addEventListener('abort', () => {
+        reject(Object.assign(new Error('The agent for this computer did not get ready in time.'), { code: 'AGENT_NOT_READY' }))
+      }, { once: true })
+    })
+    return await Promise.race([ready(), expired])
+  }
+
+  /**
+   * Screen control once it has started. While it starts, the bar says it is getting ready and this waits; a lasting
+   * reason is reported as soon as it is known.
+   * @param undelivered - Instruction returned to the text field when screen control does not start.
+   * @returns The service, or `undefined` after the reason was reported.
+   */
+  private async readyScreenSession(undelivered?: string): Promise<ScreenSessionServiceLike | undefined> {
+    let waited = 0
+    for (;;) {
+      const service = this.resolveScreenSession()
+      if (service?.displayProvider?.()) return service
+      const problem = await this.hostScreenProblem()
+      if (problem !== undefined) {
+        const notice = screenBarNoticeOf(problem)
+        this.report(notice.code, undelivered, notice.detail)
+        return undefined
+      }
+      if (this.disposed) return undefined
+      if (waited >= this.screenReadyWaitMs) break
+      if (waited === 0) this.report('preparing')
+      await new Promise<void>((resolve) => { setTimeout(resolve, READY_POLL_MS) })
+      waited += READY_POLL_MS
+    }
+    this.report('not-started', undelivered)
+    return undefined
+  }
+
+  /** Why the screen of this computer cannot be captured, when its driver says so. */
+  private async hostScreenProblem(): Promise<{ readonly code: string; readonly message: string } | undefined> {
+    const host = this.ctx.get('hostScreen' as string) as HostScreenLike | undefined
+    if (host === undefined) return undefined
+    try {
+      const { problem } = await host.checkPermissions()
+      return problem?.stopsCapture === true ? problem : undefined
+    } catch (error) {
+      return screenBarNoticeOf(error).code === 'open-failed' ? undefined : error as { code: string; message: string }
+    }
   }
 
   private report(
-    code: 'screen-unavailable' | 'review-unavailable' | 'prompt-failed' | 'speech-stream-unavailable',
+    code: ScreenBarNoticeCode | 'review-unavailable' | 'prompt-failed' | 'speech-stream-unavailable',
     undelivered?: string,
+    detail?: string,
+    sessionId?: string,
   ): void {
     this.send({ type: 'screen.voice', event: {
       kind: 'error', code, message: code, ...(undelivered === undefined ? {} : { text: undelivered }),
+      ...(detail === undefined ? {} : { detail }), ...(sessionId === undefined ? {} : { sessionId }),
     } })
   }
 
@@ -863,8 +938,9 @@ export class DesktopScreenHostBridge {
     this.admission?.abort()
     try {
       this.resolveController()?.cancel({ sessionId: active.spec.session })
-    } catch (_error) {
-      this.report('screen-unavailable')
+    } catch (error) {
+      this.ctx.logger.warn('screen host bridge: the running task could not be cancelled', error)
+      this.report('stop-failed')
     }
   }
 

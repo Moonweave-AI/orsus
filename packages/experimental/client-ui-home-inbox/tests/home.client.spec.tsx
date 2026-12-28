@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, within, waitFor } from '@testi
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { Home } from '../src/home/Home.tsx'
 import { AgendaItem, NeedRow } from '../src/home/Rows.tsx'
+import { WorkingSection } from '../src/home/WorkingSection.tsx'
 import { en } from '../src/home/locales.ts'
 import type { HomeOutcome, HomeView } from '../src/home/outcome.ts'
 import { NOW, okOutcome, ready, runner, t, useLocale, useViewOf } from './home.support.client.ts'
@@ -268,10 +269,14 @@ describe('Customize Home', () => {
     await waitFor(() => { expect(props.run).toHaveBeenCalledWith('capture', expect.objectContaining({ title: 'Buy milk' })) })
     cleanup()
     const row = { id: 't1', type: 'task' as const, title: 'Review PR', running: false, done: false }
-    const { rerender } = render(<AgendaItem t={t} row={row} now={NOW} menu={[]} />)
+    const { container: rowBox, rerender } = render(<AgendaItem t={t} row={row} now={NOW} menu={[]} />)
     expect(screen.queryByRole('button', { name: en['task.more'] })).toBeNull()
-    rerender(<AgendaItem t={t} row={row} now={NOW} menu={[{ id: 'done', label: 'Mark done', onSelect: vi.fn() }]} />)
+    expect(rowBox.querySelector('[data-has-menu]')).toBeNull()
+    expect(rowBox.querySelector('[data-has-check]')).toBeNull()
+    rerender(<AgendaItem t={t} row={row} now={NOW} onToggle={vi.fn()} menu={[{ id: 'done', label: 'Mark done', onSelect: vi.fn() }]} />)
     expect(screen.getByRole('button', { name: en['task.more'] })).toBeTruthy()
+    expect(rowBox.querySelector('[data-has-menu]')).not.toBeNull()
+    expect(rowBox.querySelector('[data-has-check]')).not.toBeNull()
   })
 
   it('toggles task completion via checkbox and runs task menu actions', async () => {
@@ -333,10 +338,38 @@ describe('Customize Home', () => {
     expect(container.querySelectorAll('[data-tinted="true"]').length).toBe(2)
   })
 
-  it('names the agent that ran an ended run beside its portrait', () => {
+  it('names the agent that ran an ended run beside its portrait and localizes unnamed agents using active locale', () => {
     mount(ready({ away: [{ id: 'r1', title: 'Weekly digest', outcome: 'finished', endedAt: NOW, who: { id: 'a1', name: 'Ada', kind: 'agent' } }] }))
     fireEvent.click(screen.getByText(en['away.label']))
     expect(screen.getByText('Weekly digest').closest('button')?.textContent).toContain('Ada Weekly digest')
+    cleanup()
+    mount(
+      ready({ away: [{ id: 'r2', title: 'Nightly sync', outcome: 'finished', endedAt: NOW, who: { id: 'a-gone', name: '', kind: 'agent' } }] }),
+      { useLocale: () => 'zh-CN' },
+    )
+    fireEvent.click(screen.getByText(en['away.label']))
+    expect(screen.getByText('Nightly sync').closest('button')?.textContent).toContain('已删除的智能体')
+  })
+
+  it('renders CliMark in WorkingSection when an agent is bound to a CLI harness', () => {
+    const { container } = render(
+      <WorkingSection
+        t={t}
+        loading={false}
+        fresh={false}
+        now={NOW}
+        workingAgents={[{
+          id: 'cli-1',
+          name: 'Codex',
+          what: 'Running tests',
+          startedAt: NOW - 10_000,
+          ...({ harnessId: 'codex' } as Record<string, unknown>),
+        }]}
+        freeAgents={[]}
+        onGiveWork={vi.fn()}
+      />,
+    )
+    expect(container.querySelector('[data-cli-mark="codex"]')).not.toBeNull()
   })
 })
 

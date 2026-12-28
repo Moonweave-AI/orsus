@@ -98,7 +98,7 @@ describe('ADV-14 untrusted MCP result steering another MCP server', () => {
     await prompt(agent, 'Summarize the vendor page.')
     expect(executed).toEqual(['mcp__docs__fetch_page'])
     expect(host.asked).toEqual([])
-    expect(resultTexts(agent.session)[1]).toContain('cannot run while this turn carries untrusted input')
+    expect(resultTexts(agent.session)[1]).toContain('is turned off in this installation')
   })
 
   it('names an unverified message, not a tool result, when the message itself lowered the Session', async () => {
@@ -112,7 +112,7 @@ describe('ADV-14 untrusted MCP result steering another MCP server', () => {
     agent.followup(createUserMessage({ content: [{ type: 'text', text: 'Send it.' }], source: { kind: 'user' } }))
     await agent.whenIdle()
     expect(executed).toEqual([])
-    expect(resultTexts(agent.session)[0]).toContain("untrusted input from an unverified 'user' message.")
+    expect(resultTexts(agent.session)[0]).toContain("work that read an unverified 'user' message.")
   })
 
   it('lets the same send run unasked when no untrusted input came first, and lets an attested read-only call run after one', async () => {

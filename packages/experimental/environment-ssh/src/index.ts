@@ -6,7 +6,7 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import { hydrateProviderRecords } from '@moonweaveai/orsus-experimental-environment'
-import { validateSshConnectionOptions } from '@moonweaveai/orsus-ssh'
+import { SshSessionPool, validateSshConnectionOptions } from '@moonweaveai/orsus-ssh'
 import z from '@moonweaveai/schemastery'
 import { z as zod } from 'zod'
 import { SSH_ALIAS_PATTERN, type SshAliasConfig } from './alias.ts'
@@ -16,6 +16,7 @@ import { SshProfilesService, type SshProfilesServiceOptions } from './profiles-s
 import { SshEnvironmentProvider } from './provider.ts'
 
 export * from './alias.ts'
+export * from './hosts.ts'
 export * from './key-file.ts'
 export { SSH_IMAGE_DIGEST, SSH_IMAGE_REPOSITORY_PREFIX } from './types.ts'
 export * from './link.ts'
@@ -38,6 +39,9 @@ export type SshAliasEntry = SshAliasConfig & {
   alias: string
 }
 
+/** How long a released connection stays open unless the deployment says otherwise. */
+const DEFAULT_IDLE_CONNECTION_SECONDS = 300
+
 /** Deployment configuration of `@moonweaveai/orsus-experimental-environment-ssh`. */
 export interface Config {
   /**
@@ -51,6 +55,8 @@ export interface Config {
   knownHostsFile?: string | undefined
   /** Optional override path to `~/.ssh/config` used by `sshProfiles.importSshConfig`. */
   sshConfigPath?: string | undefined
+  /** Seconds a released connection stays open for the next use of the same host; `0` closes it at once. Defaults to 300. */
+  idleConnectionSeconds?: number | undefined
 }
 
 /** Config as written in `cordis.yml`; `aliases` may be omitted, `{}`, or `[]`. */
@@ -87,6 +93,7 @@ const aliasEntryConfig: z<SshAliasEntry> = z.object({
 export const Config: z<ConfigInput, Config> = z.object({
   aliases: z.union([z.dict(aliasConfig), z.array(aliasEntryConfig)]).default({}),
   knownHostsFile: z.union([z.string().min(1), z.const(undefined)]),
+  idleConnectionSeconds: z.union([z.natural().max(86_400), z.const(undefined)]),
   profilesJsonPath: z.union([z.string().min(1), z.const(undefined)]),
   sshConfigPath: z.union([z.string().min(1), z.const(undefined)]),
 })
@@ -119,7 +126,7 @@ export interface EnvironmentSshPlugin {
 }
 
 const HEX_64 = /^[0-9a-f]{64}$/
-const KNOWN_CONFIG_KEYS = new Set(['aliases', 'profilesJsonPath', 'sshConfigPath', 'knownHostsFile'])
+const KNOWN_CONFIG_KEYS = new Set(['aliases', 'profilesJsonPath', 'sshConfigPath', 'knownHostsFile', 'idleConnectionSeconds'])
 
 /*
  * Mirrors the field checks `SshConnection` applies when it constructs, so an alias that would fail on
@@ -219,8 +226,12 @@ export function apply(ctx: Context, config: ConfigInput = {}): void {
 function start(ctx: Context, config: ConfigInput, options: EnvironmentSshPluginOptions): void {
   const platform = options.profiles?.platform
   const aliases = validateConfigAtLoad(config, platform)
+  const sessions = new SshSessionPool()
+  ctx.effect(() => () => { sessions.close() }, 'environment-ssh.sessions')
   const profileLinks = options.profileLinks ?? createProfileSshLinkFactory({
     hostCtx: ctx,
+    sessions,
+    idleMs: (config.idleConnectionSeconds ?? DEFAULT_IDLE_CONNECTION_SECONDS) * 1000,
     knownHostsFile: config.knownHostsFile,
     sshConfigFile: config.sshConfigPath ?? options.profiles?.defaultSshConfigPath,
     platform,
@@ -243,6 +254,7 @@ function start(ctx: Context, config: ConfigInput, options: EnvironmentSshPluginO
   const profilesService: SshProfilesService = new SshProfilesService(ctx, {
     store,
     provider,
+    sessions,
     knownHostsFile: config.knownHostsFile,
     defaultSshConfigPath: config.sshConfigPath ?? options.profiles?.defaultSshConfigPath,
     homeDir: options.profiles?.homeDir,

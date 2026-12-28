@@ -141,7 +141,7 @@ Supply operational overrides under `config.pipeline` (`retain`, `reflect`, `reca
 | `runtime.retain_max_output_tokens` / `reflect_max_output_tokens` / `writer_diagnostic_max_rows` | `8192` / `8192` / `64` | Retain/Reflect structured output token caps and sampled rejected Writer rows per trace. |
 | `runtime.transient_retry_attempts` / `transient_retry_base_ms` | `3` / `1000` | Jittered exponential backoff retry attempts (`0` disables) and base delay (ms). |
 | `runtime.invalid_answer_limit` | `5` | Rejected model answers one source window may cost before it is given up. A window cut into several slices gets one more for each further slice. |
-| `runtime.model_requests_per_hour` / `model_tokens_per_hour` | `600` / `5000000` | Structured model requests and reported tokens memory may spend in any sixty minutes, across tenants of one plugin instance. |
+| `runtime.model_requests_per_hour` / `model_tokens_per_hour` | `3000` / `30000000` | Structured model requests and reported tokens memory may spend in any sixty minutes; Memory settings can replace the request limit or remove both. |
 | `runtime.storage_queue_limit` / `storage_call_timeout_ms` | `2048` / `60000` | Embedded store: calls that may wait for the storage thread, and the time one call may take before it fails (ms). |
 | `maintenance.max_replay_jobs_per_run` / `max_replay_token_budget` / `archive_inactive_days` | `25` / `32000` / `90` | Replay batch limit, replay token budget, and inactive memory archival window (days). |
 
@@ -149,7 +149,7 @@ Set `pipeline.recall.max_context_tokens` under `config.pipeline` on the `memory-
 
 A rejected structured answer is retried with the input cut in half, after a pause that starts at `transient_retry_base_ms` and doubles up to 30 seconds. When the window has no tries left, nothing more is sent for it: its messages stay saved and searchable, and the interval is recorded as not organised. The embedded store lists these intervals; Memory shows their number and retries up to `maintenance.max_replay_jobs_per_run` of them through the `retry_rejected_pieces` repair action. The PostgreSQL store counts them as unresolved and does not list them.
 
-Identical requests in flight are sent once. When the hourly limit is used up, extraction and reconciliation wait and the messages stay pending, the background worker claims only encoding jobs, and recall answers without the model. The count is kept in memory and starts again when the process does. It limits requests and tokens, not money, because providers do not report prices.
+Identical requests in flight are sent once, and a background summary is written again only when the records it covers change. When the hourly limit is used up, extraction and reconciliation wait and the messages stay pending, the background worker claims only encoding jobs, and recall answers without the model; waiting turns resume when the limit frees up or the person raises it. A summary refresh or retry that a person asks for is not stopped by the limit. A request that got no answer is not counted. The count is kept in memory and starts again when the process does. It limits requests and tokens, not money, because providers do not report prices.
 
 A recall ends its model calls when its caller cancels or its `budget.deadline_ms` passes, and returns what storage and fusion found without them. The query embedding and the question of which time the query asks about run side by side.
 

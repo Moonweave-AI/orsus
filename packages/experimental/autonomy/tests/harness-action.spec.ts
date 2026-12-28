@@ -86,9 +86,11 @@ describe('a command-line agent that no Session started', () => {
   it('follows the mode of the run', async () => {
     const s = await rules()
     const asking = s.run({ permissionMode: 'ask' })
-    expect((await s.decide({ kind: 'write', paths: [`${WORKTREE}/a.ts`] }, asking)).action).toBe('ask')
+    expect((await s.decide({ kind: 'write', paths: [`${WORKTREE}/a.ts`] }, asking)).action).toBe('allow')
+    expect((await s.decide({ kind: 'write', paths: ['/elsewhere/a.ts'] }, asking)).action).toBe('ask')
     expect((await s.decide({ kind: 'read', paths: [`${WORKTREE}/a.ts`] }, asking)).action).toBe('allow')
     expect((await s.decide(command('npm publish'), s.run({ permissionMode: 'full' }))).action).toBe('allow')
+    expect((await s.decide(command('rm -rf /'), s.run({ permissionMode: 'full' }))).action).toBe('ask')
     expect(s.reviewed).toEqual([])
   })
 

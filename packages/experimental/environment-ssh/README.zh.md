@@ -31,6 +31,8 @@ kind: "package-reference"
 
 挂载存储时，Host 会从 `$ORSUS_HOME/ssh-profiles.json` 导入缺失的配置，保留数据库中已有的同 ID 记录，写入成功后归档 JSON 文件。设置 `profilesJsonPath` 可单独使用指定 JSON 文件。过期的探测结果不会恢复已删除的配置或将已修改的配置标为健康。
 
+`removeHost` 删除已保存的主机、关闭其连接并忘记密码；OpenSSH 配置文件中列出的主机则改为隐藏，配置文件从不改动，`restoreHost` 可让它重新显示。`renameHost` 设置显示名称。服务器、端口、用户、跳板机和密钥都相同的第二个条目会被拒绝，`github.com` 等代码托管服务不会被列出。`checkHosts` 每次并行拨号四台已保存的主机，不做登录。释放后的连接保持 `idleConnectionSeconds` 秒，再次使用该主机无需重新登录；编辑或移除主机会关闭它。
+
 ### 最小配置
 
 ```yaml
@@ -50,6 +52,7 @@ kind: "package-reference"
 | `aliases` | 可选 | 静态 OpenSSH 主机别名，使用动态配置时可为空列表。设备选择器仅在没有已保存配置时通过 `importSshConfig({ alias })` 导入所选别名。名称以字母或数字开头，仅含字母、数字、`_`、`.` 与 `-`。 |
 | `knownHostsFile` | OpenSSH 默认值 | 部署方指定的 known_hosts 文件绝对路径。仅允许直连并严格校验，忽略本地 SSH 配置，禁用 ProxyJump。`knownHostFingerprint` 仅供展示。 |
 | `sshConfigPath` | `~/.ssh/config` | 导入别名时读取的文件。 |
+| `idleConnectionSeconds` | `300` | 释放后的连接为下次使用保持打开的秒数；`0` 表示立即关闭。默认 300。 |
 | `aliases.<alias>.launch` | 必填 | `{ kind: executable }` 或 `{ kind: node-script, node, bootstrapPath?, bootstrapHash? }`，使用远端绝对路径，且引导路径与哈希成对出现。 |
 | `aliases.<alias>.helper` | 必填 | 已安装辅助程序入口的远端绝对路径。 |
 | `aliases.<alias>.helperHash` | 必填 | 该辅助程序的小写 SHA-256；摘要不同则拒绝连接。 |

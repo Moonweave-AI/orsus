@@ -122,11 +122,14 @@ describe.each([['an ordinary Session', false], ['a resident Agent', true]])('"Ap
     expect(s.asked[0]).not.toHaveProperty('similar')
   })
 
-  it('never runs what the safety floor refuses, whatever the reviewer says', async () => {
+  it('asks a person about what can destroy the computer, whatever the reviewer says', async () => {
     const s = await session({ resident, verdict: allow })
+    s.state.answer = 'rejected'
     expect(await s.bash('rm -rf /')).toBe(false)
     expect(s.reviewed).toEqual([])
-    expect(s.asked).toEqual([])
+    expect(s.asked).toHaveLength(1)
+    expect(s.asked[0]).toMatchObject({ freshApproval: true })
+    expect(s.asked[0]).not.toHaveProperty('similar')
   })
 
   it('reads and searches the web without a question, also after outside text, unless the address carries data', async () => {
@@ -269,13 +272,15 @@ describe.each([['an ordinary Session', false], ['a resident Agent', true]])('"Ap
 })
 
 describe('"Ask for approval" with lasting answers', () => {
-  it('asks once for file changes in the folder and then no more', async () => {
+  it('changes files in the folder without a question, and asks about the rest', async () => {
     const s = await session({ preset: 'read-only' })
     s.state.answer = fromNowOn
     await s.bash('mkdir out')
     await s.bash('touch out/a.txt')
     await s.host.run(s.agent, 'write', { file_path: `${WORKTREE}/b.ts` })
-    expect(s.asked.map(item => item.similar?.en)).toEqual(['changes to files in this folder'])
+    expect(s.asked).toEqual([])
+    await s.bash('npm install left-pad')
+    expect(s.asked).toHaveLength(1)
   })
 })
 
@@ -378,19 +383,21 @@ describe('questions of command-line agents', () => {
     expect(s.asked).toEqual([])
   })
 
-  it('runs everything under full access and asks for changes in "Ask for approval"', async () => {
+  it('runs everything under full access, and in "Ask for approval" asks for what leaves the folder', async () => {
     const full = await session({ preset: 'danger-full-access' })
     expect((await decide(full, { kind: 'command', command: 'npm install left-pad' })).action).toBe('allow')
     const ask = await session({ preset: 'read-only' })
     expect((await decide(ask, { kind: 'read', paths: [`${WORKTREE}/a.ts`] })).action).toBe('allow')
-    expect((await decide(ask, { kind: 'write', paths: [`${WORKTREE}/a.ts`] })).action).toBe('ask')
+    expect((await decide(ask, { kind: 'write', paths: [`${WORKTREE}/a.ts`] })).action).toBe('allow')
+    expect((await decide(ask, { kind: 'write', paths: ['/elsewhere/a.ts'] })).action).toBe('ask')
+    expect((await decide(full, { kind: 'command', command: 'rm -rf /' })).action).toBe('ask')
   })
 
   it('refuses a file action without a file and lets a person decide on an unknown one', async () => {
     const s = await session({ verdict: unsure })
     expect(await decide(s, { kind: 'write', paths: [] })).toMatchObject({ action: 'deny' })
     expect(await decide(s, { kind: 'other', input: { any: 'thing' } })).toMatchObject({ action: 'ask' })
-    expect(await decide(s, { kind: 'command', command: 'rm -rf /' })).toMatchObject({ action: 'deny' })
+    expect(await decide(s, { kind: 'command', command: 'rm -rf /' })).toMatchObject({ action: 'ask' })
   })
 
   it('stores nothing for an action that may only be allowed one time', async () => {

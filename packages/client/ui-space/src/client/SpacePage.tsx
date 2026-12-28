@@ -1,5 +1,5 @@
 import { formatReadableWorkspaceName } from '@moonweaveai/orsus-api-session-controller/readable-names'
-import { SpaceErrorBanner, spaceErrorText, spaceFailureText } from './SpaceErrorBanner.tsx'
+import { SpaceErrorBanner, spaceErrorText, spaceFailureText, spaceSaidText } from './SpaceErrorBanner.tsx'
 import { contentReferenceLink, parseContentReferenceLink } from '@moonweaveai/orsus-space/references'
 import { appLocale } from './format-locale.ts'
 import { SpaceBacklinks } from './SpaceBacklinks.tsx'
@@ -1480,8 +1480,8 @@ export function AgentModelPicker({ models, error, loading, value, t, onChange, o
       </div>
     </Menu>
     {error === null && failures.length === 0 ? null : <ErrorBar>
-      {error === null ? null : <span>{error}</span>}
-      {failures.map(failure => <span key={failure.id}>{failure.name}: {failure.message}</span>)}
+      {error === null ? null : <span>{spaceErrorText(error, t)}</span>}
+      {failures.map(failure => <span key={failure.id}>{t('agent.modelProviderFailed', { name: failure.name })}{spaceSaidText(failure.message, t)}</span>)}
       <Button size="sm" variant="ghost" disabled={loading} onClick={() => { void onRetry() }}>
         <IconRefreshOutlineRegular size={14} />{t('editor.retry')}
       </Button>

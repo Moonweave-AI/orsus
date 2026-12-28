@@ -1584,7 +1584,7 @@ export function WorkspaceBrowser({
           itself is wide-only. */}
       <div className={css.listArea}>
         {wide && hierarchy.error !== null ? <div className={css.hierarchyFeedback} role="alert">
-          <span>{hierarchy.error}</span><Button size="sm" variant="secondary" onClick={retrySessionHierarchy}>{t('hierarchy.retry')}</Button>
+          <span title={hierarchy.error}>{t('hierarchy.failed')}</span><Button size="sm" variant="secondary" onClick={retrySessionHierarchy}>{t('hierarchy.retry')}</Button>
         </div> : wide && hierarchy.pending ? <div className={css.hierarchyFeedback} role="status" aria-label={t('picker.loading')}>
           <SkeletonRows rows={3} label={t('picker.loading')} />
         </div> : null}
@@ -1701,7 +1701,7 @@ export function WorkspaceBrowser({
         {renameDuplicate && (
           <div className={css.renameError} role="alert">{t('conflict.named', { name: renameTrimmed })}</div>
         )}
-        {renameError !== null && <div className={css.renameError} role="alert">{renameError}</div>}
+        {renameError !== null && <div className={css.renameError} role="alert" title={renameError}>{t('rename.workspace.failed')}</div>}
       </Modal>
 
       <Modal
@@ -1726,7 +1726,7 @@ export function WorkspaceBrowser({
         )}
       >
         {deleting && <div className={css.deleteStatus} role="status">{t('delete.pending')}</div>}
-        {deleteError !== null && <div className={css.renameError} role="alert">{deleteError}</div>}
+        {deleteError !== null && <div className={css.renameError} role="alert" title={deleteError}>{t('delete.workspace.failed')}</div>}
       </Modal>
     </div>
   )

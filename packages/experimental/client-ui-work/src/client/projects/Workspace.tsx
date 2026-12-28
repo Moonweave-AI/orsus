@@ -4,7 +4,7 @@
  * inside a single `.pj-head` header bar.
  */
 
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronRight } from 'lucide-react'
 import { ApprovalBanners } from './Activity.tsx'
@@ -182,6 +182,26 @@ export function ProjectWorkspace({
   }, [])
   const [toolbarHost, setToolbarHost] = useState<HTMLDivElement | null>(null)
   const [peekHost, setPeekHost] = useState<HTMLDivElement | null>(null)
+  const [peekCompact, setPeekCompact] = useState(false)
+
+  useEffect(() => {
+    if (peekHost === null || typeof MutationObserver === 'undefined') {
+      setPeekCompact(false)
+      return undefined
+    }
+    const sync = (): void => {
+      setPeekCompact(peekHost.hasAttribute('data-ovp-stacked') || peekHost.querySelector('[data-compact="true"]') !== null)
+    }
+    sync()
+    const observer = new MutationObserver(sync)
+    observer.observe(peekHost, {
+      attributes: true,
+      subtree: true,
+      childList: true,
+      attributeFilter: ['data-ovp-stacked', 'data-compact'],
+    })
+    return () => { observer.disconnect() }
+  }, [peekHost])
 
   const value = useMemo<ProjectWorkspaceContextValue>(() => ({
     tab, setTab, view, setView, projectView, setProjectView, projectZoom, setProjectZoom,
@@ -204,7 +224,7 @@ export function ProjectWorkspace({
     <WorkspaceContext.Provider value={value}>
       <div className={css['pj-frame']}>
         <div className={css['pj-area']} data-project-tab={tab}>
-          <div className={css['pj']}>
+          <div className={css['pj']} data-peek-compact={peekCompact || undefined}>
             <div className={css['pj-main']}>
               <div className={css['pj-head']} data-window-drag>
                 {showTrail ? (

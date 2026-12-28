@@ -1658,6 +1658,15 @@ describe('Duty Admission Subsystem', () => {
     expect(decision.topicKey).toBe('duty:duty-watch:duty-watch')
   })
 
+  it('states the token limit of the work on the trigger message, which the Session log keeps', async () => {
+    const event: TriggerEvent = {
+      id: TriggerEventId('ev-limit'), kind: 'feed', origin: { source: 'test' }, trust: 'verified', dedupeKey: 'limit-1',
+      occurredAt: clock.now(), payload: [], targets: [residentA], limits: { autonomyCap: 4, budgetCap: 500, permission: 'auto' },
+    }
+    await executeAdmission(event, residentA, createDummyDuty(dutyWatch), undefined, ctx.residents)
+    expect(followupMessages.at(-1)?.source).toMatchObject({ permission: 'auto', tokenLimit: 500 })
+  })
+
   it('ignores targets when residents.get throws in routeTriggerEvent', () => {
     const event: TriggerEvent = {
       id: TriggerEventId('ev-route-throw'),

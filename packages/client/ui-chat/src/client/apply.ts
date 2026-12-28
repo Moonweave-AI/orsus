@@ -255,6 +255,9 @@ export function apply(ctx: Context): void {
     }
   }
   registerChatNodeRenderers(ctx, performanceUsage, presentation, sessionId => ({
+    ...ctx.get('settingsNavigation') === undefined ? {} : { openModelSettings: () => {
+      (ctx.get('settingsNavigation') as { readonly openSection: (id: string) => void } | undefined)?.openSection('models')
+    } },
     resume: () => {
       void ctx.sessions.binding(sessionId)?.session.prompt([{ type: 'text', text: t('message.resume') }], 'queue').catch(() => {
         // Submission errors surface through the session snapshot's promptError state.

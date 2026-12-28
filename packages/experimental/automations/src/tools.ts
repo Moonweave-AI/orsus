@@ -12,7 +12,7 @@ import type {} from '@moonweaveai/orsus-experimental-taint'
 import type {} from '@moonweaveai/orsus-user-approval'
 import { defineTool, type PreToolDecision, type ToolDefinition } from '@moonweaveai/orsus-tools'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
-import { describeRule } from './dispatch.ts'
+import { DEFAULT_RUN_TOKENS, describeRule } from './dispatch.ts'
 import { AutomationForbidden, AutomationInvalid, AutomationNotFound } from './errors.ts'
 import { automationLocalText, automationMessage } from './locales.ts'
 import { NOTHING_NEW_TOOL } from './follow.ts'
@@ -56,7 +56,8 @@ const CONDITION_HELP = `Test that must pass, omitted to always run: {"kind": one
   + 'label {mode: any | all | none, labels}; time-window {days, fromMinute, toMinute, utcOffsetMinutes}.'
 const ACTION_HELP = `Steps in order, each {"kind": one of ${ACTION_KINDS.join(', ')}}. notify {to: [member ids], text}; `
   + 'create-record {title, recordKind: content | task, parentId?}; set-property {propertyId, value}; move {parentId}; '
-  + 'assign {agentId}; ask-resident {instruction, page?, resident?, autonomyCap?: 0-4, budgetCap?: tokens per run}. '
+  + 'assign {agentId}; ask-resident {instruction, page?, resident?, permission?: "ask" | "auto", budgetCap?: tokens per run}. '
+  + 'permission is "auto" (approve for me) unless the member wants to be asked; only the member can give full access, on the automation page. '
   + 'Anything an agent should do again and again (research, collecting news, writing or updating a page) is ONE ask-resident step: '
   + 'instruction holds the whole task in the member\'s own words and language, page the title of the page the result goes to. '
   + 'The agent itself searches, chooses, removes duplicates and appends; never spell such work out as http or app-call steps. '
@@ -109,11 +110,14 @@ export interface AutomationAgent {
 }
 
 /** Limits of an agent step that the call leaves out, the same as a new step in the editor. */
-const AGENT_STEP = { autonomyCap: 2, budgetCap: 65_536 } as const
+const AGENT_STEP = { autonomyCap: 4, budgetCap: DEFAULT_RUN_TOKENS } as const
 
 /** Complete an agent step: the Session's own agent by default, a named agent by id, and the default limits. */
 function agentStep(action: unknown, own: string | undefined, agents: readonly AutomationAgent[]): unknown {
   if (typeof action !== 'object' || action === null || !('kind' in action) || action.kind !== 'ask-resident') return action
+  if ('permission' in action && action.permission === 'full') {
+    throw new AutomationInvalid('only a person can give an automation full access; leave permission out, and the member can change it on the automation page')
+  }
   const asked = 'resident' in action && typeof action.resident === 'string' && action.resident !== '' ? action.resident : undefined
   const named = asked === undefined ? undefined : agents.find(agent => agent.id === asked) ?? agents.find(agent => agent.name === asked)
   const resident = named?.id ?? asked ?? own ?? (agents.length === 1 ? agents[0]?.id : undefined)
@@ -178,7 +182,7 @@ function cardText(
         automationMessage('card.who', { agent: agents.find(agent => agent.id === step.resident)?.name ?? step.resident }, locale),
         automationMessage('card.what', { instruction: step.instruction }, locale),
         ...(step.page === undefined ? [] : [automationMessage('card.page', { page: step.page }, locale)]),
-        automationMessage(step.autonomyCap > 2 ? 'card.alone' : 'card.asks', {}, locale),
+        automationMessage(step.permission === 'ask' ? 'card.asks' : 'card.alone', {}, locale),
       ]),
       ...(rest === 0 ? [] : [automationMessage('card.also', { count: String(rest) }, locale)]),
     ].join('\n')

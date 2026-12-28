@@ -77,4 +77,19 @@ describe('SessionHeaderTitle', () => {
     view.rerender(<SessionHeaderTitle {...props} displayTitle="" />)
     expect(view.container.textContent).toBe(zh['session.untitled'])
   })
+
+  it('shows a localized actionable error without leaking raw failure text when rename fails', async () => {
+    const renameSession = vi.fn(async () => { throw new Error('SQLITE_READONLY') })
+    const props = {
+      sessionId: 's1', displayTitle: 'Fix login timeout', useWorkspaces: active, renameSession, t: makeTranslate(zh),
+    } as never as Parameters<typeof SessionHeaderTitle>[0]
+    const view = render(<SessionHeaderTitle {...props} />)
+    fireEvent.click(view.container.querySelector('[data-title-pencil]')!)
+    const input = screen.getByRole<HTMLInputElement>('textbox')
+    fireEvent.change(input, { target: { value: 'New title' } })
+    await act(async () => { fireEvent.blur(input) })
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toBe(zh['rename.session.failed'])
+    expect(alert.textContent).not.toContain('SQLITE_READONLY')
+  })
 })

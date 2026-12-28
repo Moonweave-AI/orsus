@@ -87,6 +87,8 @@ export interface Config {
   guiIdleStopMinutes: number
   /** Milliseconds the helper waits between the terminate signal and the forced kill of an on-demand GUI service. */
   guiProcessGraceMs: number
+  /** Times an on-demand service is started before its early exit fails the start; a later one may need an earlier one. */
+  guiStartAttempts: number
   /** Default milliseconds exclusive human input waits for already-admitted agent operations to drain. */
   inputDrainTimeoutMs: number
   /** Optional default digest-pinned image reference used by `resolve()` for non-host providers. */
@@ -126,6 +128,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   leaseWaitSeconds: z.number().step(1).min(1).max(MAX_LEASE_WAIT_SECONDS).default(120),
   guiIdleStopMinutes: z.number().step(1).min(1).max(MAX_IDLE_SUSPEND_MINUTES).default(10),
   guiProcessGraceMs: z.number().step(1).min(1).max(MAX_CLOCK_DELAY_MS).default(5_000),
+  guiStartAttempts: z.number().step(1).min(1).default(4),
   inputDrainTimeoutMs: z.number().step(1).min(1).max(MAX_CLOCK_DELAY_MS).default(DEFAULT_INPUT_DRAIN_TIMEOUT_MS),
   defaultImage: z.union([z.string().min(1), z.const(undefined)]),
   defaultCpus: z.number().min(0.1).default(2),
@@ -177,6 +180,7 @@ const KNOWN_CONFIG_KEYS: readonly string[] = [
   'leaseWaitSeconds',
   'guiIdleStopMinutes',
   'guiProcessGraceMs',
+  'guiStartAttempts',
   'inputDrainTimeoutMs',
   'defaultImage',
   'defaultCpus',
@@ -265,6 +269,7 @@ async function start(ctx: Context, config: Config, options: EnvironmentPluginOpt
     maxTotalMemoryMiB: config.maxTotalMemoryMiB,
     leaseWaitSeconds: config.leaseWaitSeconds,
     guiIdleStopMinutes: config.guiIdleStopMinutes,
+    guiStartAttempts: config.guiStartAttempts,
     ...(defaultImage === undefined ? {} : { defaultImage }),
     defaultCpus: config.defaultCpus,
     defaultMemoryMiB: config.defaultMemoryMiB,

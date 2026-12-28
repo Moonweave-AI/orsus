@@ -17,7 +17,10 @@ export class StartMarkerFilter extends Transform {
   /** Command that prints the marker; put it before the remote command. */
   readonly print: string
   private readonly marker: Buffer
-  private started = false
+  private seen = false
+  private readonly arrival = Promise.withResolvers<undefined>()
+  /** Resolves when the marker arrives, which is when the server has signed the client in. */
+  readonly started: Promise<undefined> = this.arrival.promise
   private held: Buffer = Buffer.alloc(0)
   private first: Buffer = Buffer.alloc(0)
   private skipped = 0
@@ -36,7 +39,7 @@ export class StartMarkerFilter extends Transform {
    * @param done - receives the bytes to pass on.
    */
   override _transform(chunk: Buffer, _encoding: BufferEncoding, done: TransformCallback): void {
-    if (this.started) {
+    if (this.seen) {
       done(null, chunk)
       return
     }
@@ -44,7 +47,8 @@ export class StartMarkerFilter extends Transform {
     const held = Buffer.concat([this.held, chunk])
     const at = held.indexOf(this.marker)
     if (at >= 0) {
-      this.started = true
+      this.seen = true
+      this.arrival.resolve(undefined)
       this.held = Buffer.alloc(0)
       const rest = held.subarray(at + this.marker.length)
       done(null, rest.length === 0 ? undefined : rest)
@@ -62,7 +66,7 @@ export class StartMarkerFilter extends Transform {
    * @returns what happened and what to do, or `undefined` once the marker has arrived.
    */
   fault(): string | undefined {
-    if (this.started) return undefined
+    if (this.seen) return undefined
     return noStartText(this.first.toString('utf8'))
   }
 }

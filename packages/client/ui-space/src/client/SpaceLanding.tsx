@@ -140,7 +140,7 @@ export function SpaceLanding({ snapshot, t, onOpen, onNavigate, onBrowseFiles, o
   const moreItems: MenuEntry[] = MORE.map(id => ({ id, label: t(moreLabels[id]) }))
   return <section className={css.wide}>
     <SpaceLandingHeading title={snapshot.space.title}
-      mark={<SpaceIdentityTile icon={snapshot.space.settings.icon} accent={snapshot.space.settings.accent} size={20} />}
+      mark={<SpaceIdentityTile icon={snapshot.space.settings.icon} size={20} />}
       subtitle={snapshot.space.settings.purpose || t('space.noPurpose')}
       actions={<>
         {trashed > 0 && <Button size="sm" variant="ghost" icon={<IconTrashOutlineRegular size={16} />}

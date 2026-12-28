@@ -755,6 +755,31 @@ describe('connect', () => {
     expect(helpers.clients).toHaveLength(1)
   })
 
+  it('opens a new helper session after the open one is lost', async () => {
+    const instanceId = await running()
+    await provider.connect(instanceId)
+    helpers.clients[0]!.lose()
+    await provider.connect(instanceId)
+    expect(helpers.clients).toHaveLength(2)
+    expect(helpers.clients[0]!.disposals).toBe(1)
+  })
+
+  it('carries a port of the environment over one exec, and says when nothing answers there', async () => {
+    const instanceId = await running()
+    const stream = await provider.openPort(instanceId, 5900, new AbortController().signal)
+    const echoed = new Promise<string>((resolve) => { stream.once('data', (chunk: Buffer) => { resolve(chunk.toString()) }) })
+    stream.write('ping')
+    expect(await echoed).toBe('ping')
+    expect([...engine.execs.values()].some(exec => exec.cmd.at(-1) === '5900')).toBe(true)
+    stream.destroy()
+
+    engine.session = (socket) => { socket.end() }
+    const silent = await provider.openPort(instanceId, 5900, new AbortController().signal)
+    const failure = new Promise<string>((resolve) => { silent.once('error', (error) => { resolve(error.message) }) })
+    silent.resume()
+    expect(await failure).toContain('Nothing answered on port 5900')
+  })
+
   it('opens one verified helper session per environment and forwards requests until closed', async () => {
     const instanceId = await running()
     const [first, second] = await Promise.all([provider.connect(instanceId), provider.connect(instanceId)])

@@ -31,14 +31,14 @@ import { PageInput } from './page-input.ts'
 import { RfbInput } from './rfb-input.ts'
 import { EnvironmentTakeover, takeoverView, type TakeoverRecord } from './takeover.ts'
 import type {
-  CompileRoutineResult, ComputerUseSettingsPatch, ComputerUseSettingsSnapshot, ContainerActionKind,
+  CompileRoutineResult, ComputerUseCheckStep, ComputerUseSettingsPatch, ComputerUseSettingsSnapshot, ContainerActionKind,
   ContainerRuntimeReadiness, ContainerSnapshotSummary, CuaTelemetrySummary, DeskLifecycleRequest, DeskListSnapshot,
   DeskSignInState, DeskThumbnailBatch, DockBoundsRect, EnvironmentControlPlane, EnvironmentViewStatus,
   ExecutionTargetSummary, OpenFullScreenResult, TakeoverId, TakeoverView, ViewFrame, ViewId,
   ViewInput, ViewSurface, VirtualCursorActionStatus, VirtualCursorBounds, VirtualCursorState,
 } from './types.ts'
 import { VIEW_SURFACES } from './types.ts'
-import { relayVncOpener, type VncOpener } from './vnc.ts'
+import { answeringVncOpener, portVncOpener, relayVncOpener, type VncOpener } from './vnc.ts'
 import { leasedDesktopWorld } from './world.ts'
 import type {} from '@moonweaveai/orsus-experimental-environment'
 
@@ -210,6 +210,7 @@ function remoteOf(error: unknown): unknown {
     case 'AGENT_TAB_UNAVAILABLE':
     case 'VIEW_SURFACE_UNAVAILABLE':
     case 'VIEW_CONNECT':
+    case 'VIEW_SCREEN_SILENT':
     case 'VIEW_CLOSED': return new RemoteError('environmentView/unavailable', error.message, {})
   }
 }
@@ -276,8 +277,13 @@ export default class EnvironmentViewController extends TypertRemoteService {
     ctx.effect(() => () => {
       this.desks.dispose()
     }, 'environmentView.desks')
-    this.vnc = options.vnc ?? relayVncOpener(options.worlds ?? leasedDesktopWorld(ctx), {
-      relayCommand: config.relayCommand, port: config.vncPort, graceMs: config.stopGraceMs,
+    this.vnc = options.vnc ?? answeringVncOpener([
+      portVncOpener(async (environmentId, port, signal) => ctx.environments.openPort(environmentId, port, signal), config.vncPort),
+      relayVncOpener(options.worlds ?? leasedDesktopWorld(ctx), {
+        relayCommand: config.relayCommand, port: config.vncPort, graceMs: config.stopGraceMs,
+      }),
+    ], {
+      clock: this.clock, fallbackMs: config.vncFallbackMs, retryMs: config.vncRetryMs, answerTimeoutMs: config.vncAnswerTimeoutMs,
     })
   }
 
@@ -649,6 +655,22 @@ export default class EnvironmentViewController extends TypertRemoteService {
   }
 
   /**
+   * Try screen control on this computer: load, displays, one picture kept in memory, pointer, input path.
+   * @param agent - Session owner supplied by the Gateway.
+   * @param signal - cancels the check.
+   * @returns every step with its result.
+   */
+  @Remote
+  async checkComputerUse(agent: Agent, signal: AbortSignal): Promise<readonly ComputerUseCheckStep[]> {
+    void agent
+    try {
+      return await this.computerUseSettings.check(signal)
+    } catch (error) {
+      throw remoteOf(error)
+    }
+  }
+
+  /**
    * Reset the full-screen first-use introduction sheet flag so `"Show again"` displays it (`CU-11`).
    * @param agent - Session owner supplied by the Gateway.
    * @param signal - cancels the request.
@@ -714,13 +736,15 @@ export default class EnvironmentViewController extends TypertRemoteService {
         continue
       }
       const active = activeEnvId === record.id
+      // A connection record without a host name cannot be opened again, so it is listed only while in use.
+      if (record.provider === 'ssh' && !active) continue
       const health = record.state === 'running'
         ? (kind === 'container' && !dockerRunning ? 'offline' : 'healthy')
         : record.state === 'failed' || record.state === 'destroyed' ? 'offline' : 'degraded'
       targets.push({
         id: record.id,
         kind,
-        label: kind === 'host' ? 'Host' : '',
+        label: kind === 'host' ? 'Host' : kind === 'ssh' ? record.provider === 'ssh' ? record.image : record.provider : '',
         provider: record.provider,
         active,
         state: record.state,
@@ -742,7 +766,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
       })
     }
 
-    // Saved profiles, then hosts of the OpenSSH config file, then hosts only an environment record names.
+    // Saved profiles, then hosts of the OpenSSH config file, then hosts only a live environment record names.
     const profilesByAlias = new Map<string, Record<string, unknown>>()
     const rawSshProfiles: unknown = this.ctx.get('sshProfiles' as string)
     if (typeof rawSshProfiles === 'object' && rawSshProfiles !== null
@@ -756,11 +780,20 @@ export default class EnvironmentViewController extends TypertRemoteService {
         this.ctx.logger.warn('environment-view: the saved SSH profiles could not be listed', error)
       }
     }
-    const aliases = new Set([...profilesByAlias.keys(), ...await this.sshConfigHosts(signal), ...sshRecords.keys()])
+    const aliases = new Set([...profilesByAlias.keys(), ...await this.sshConfigHosts(signal)])
+    for (const [alias, hostRecords] of sshRecords) {
+      const inUse = hostRecords.some(record => record.id === activeEnvId || record.state === 'running')
+      const profiles = this.ctx.get('sshProfiles')
+      if (inUse || typeof profiles?.isStaticHost !== 'function' || profiles.isStaticHost(alias)) aliases.add(alias)
+    }
     for (const alias of aliases) {
       const profile = profilesByAlias.get(alias)
       const hostRecords = sshRecords.get(alias) ?? []
       const active = hostRecords.some(record => record.id === activeEnvId)
+      if (profile?.hidden === true && !active) continue
+      // An entry saved earlier for a code hosting service is not a device; the management dialog still removes it.
+      const service = this.ctx.get('sshProfiles')
+      if (!active && typeof service?.isShelllessHost === 'function' && service.isShelllessHost(alias)) continue
       const lastHealth = typeof profile?.lastHealth === 'object' && profile.lastHealth !== null
         ? profile.lastHealth as Record<string, unknown>
         : undefined
@@ -773,7 +806,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
       targets.push({
         id: `ssh:${alias}`,
         kind: 'ssh',
-        label: alias,
+        label: typeof profile?.label === 'string' && profile.label !== '' ? profile.label : alias,
         provider: 'ssh',
         active,
         ...(setup === undefined ? {} : { setup }),
@@ -1225,8 +1258,13 @@ export default class EnvironmentViewController extends TypertRemoteService {
     }
 
     let pump: Promise<void> | undefined
+    // Opening an isolated computer can take a while; each step it runs reaches the person before `ready`.
+    const progress = new FrameMailbox(HIGH_WATER_FRAMES, () => {})
     try {
-      opening = this.connect(agent, binding, surface, authority, mailbox, connectionSignal, cleanups, (next) => { resume = next })
+      opening = this.connect(agent, binding, surface, authority, mailbox, connectionSignal, cleanups, (next) => { resume = next },
+        (step) => { progress.push({ type: 'progress', step }) })
+      void opening.then(() => { progress.end() }, () => { progress.end() })
+      yield* progress.drain(connectionSignal)
       const connected = await opening
       if (!currentBinding() && !invalidated.signal.aborted) invalidate()
       if (!connectionSignal.aborted) {
@@ -1269,6 +1307,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
   private async connect(
     agent: Agent, binding: EnvironmentBinding, surface: ViewSurface, authority: HumanInput, mailbox: FrameMailbox, signal: AbortSignal,
     cleanups: Array<() => void | Promise<void>>, onResume: (resume: () => void) => void,
+    report: (step: 'computer' | 'screen') => void,
   ): Promise<Surface | undefined> {
     const close = (reason: 'unavailable' | 'ended' | 'failed'): void => {
       mailbox.push({ type: 'closed', reason })
@@ -1284,13 +1323,15 @@ export default class EnvironmentViewController extends TypertRemoteService {
           clock: this.clock,
         })
       }
-      return await this.connectDesktop(binding, authority, mailbox, signal, cleanups, close, onResume)
+      return await this.connectDesktop(binding, authority, mailbox, signal, cleanups, close, onResume, report)
     } catch (error) {
       if (signal.aborted) throw error
       const code = error instanceof Error && 'code' in error ? error.code : undefined
       const failure = code === 'ENVIRONMENT_PROVIDER_UNAVAILABLE' ? 'runtime'
-        : code === 'ENVIRONMENT_GUI_FAILED' || code === 'ENVIRONMENT_GUI_UNAVAILABLE' ? 'display' : undefined
-      this.ctx.logger.warn('The environment view could not connect its surface.', { surface, failure })
+        : code === 'ENVIRONMENT_GUI_FAILED' || code === 'ENVIRONMENT_GUI_UNAVAILABLE' ? 'display'
+          : code === 'VIEW_SCREEN_SILENT' ? 'screen' : undefined
+      // Messages can carry private transport paths, so only the failure's stable code is logged.
+      this.ctx.logger.warn('The environment view could not connect its surface.', { surface, failure, code: typeof code === 'string' ? code : asError(error).name })
       mailbox.endWith({ type: 'closed', reason: 'failed', ...(failure === undefined ? {} : { failure }) })
       return undefined
     }
@@ -1422,20 +1463,26 @@ export default class EnvironmentViewController extends TypertRemoteService {
     binding: EnvironmentBinding, authority: HumanInput, mailbox: FrameMailbox, signal: AbortSignal,
     cleanups: Array<() => void | Promise<void>>,
     close: (reason: 'unavailable' | 'ended' | 'failed') => void, onResume: (resume: () => void) => void,
+    report: (step: 'computer' | 'screen') => void,
   ): Promise<Surface | undefined> {
     const { environmentId, workspacePath } = binding.data
+    report('computer')
     await this.ctx.environments.ensureGui(environmentId, signal)
     signal.throwIfAborted()
+    report('screen')
     // The computer-use provider can serve the configured port on an image with only a display service.
     const channel = await this.vnc(environmentId, workspacePath, signal)
     cleanups.push(() => channel.close())
     const { socket } = channel
     onResume(() => { socket.resume() })
     const rfb = new RfbInput(this.config.maxVncChunkBytes)
-    socket.on('data', (chunk: Buffer) => {
+    const deliver = (chunk: Buffer): void => {
       rfb.observe(chunk)
       if (mailbox.push({ type: 'vnc', data: chunk.toString('base64') })) socket.pause()
-    })
+    }
+    if (channel.greeting !== undefined) deliver(channel.greeting)
+    socket.on('data', deliver)
+    socket.resume()
     socket.once('error', () => { close('failed') })
     socket.once('close', () => { close('ended') })
     const writeRaw = (bytes: Buffer): Promise<void> => new Promise((resolve, reject) => {

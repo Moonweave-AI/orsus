@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net'
 import { brandString } from '@moonweaveai/orsus-brand'
 import { createAppHttp } from '@moonweaveai/orsus-experimental-integrations/http'
 import type { AppContext, AppId, ConnectionId, ConnectionView, IntegrationsService } from '@moonweaveai/orsus-experimental-integrations/types'
+import { installProxyFromEnvironment } from '@moonweaveai/orsus-http-proxy'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { asReviewError } from '../src/errors.ts'
 import { optional } from '../src/shared.ts'
@@ -460,5 +461,19 @@ describe('an unreachable code server', () => {
     expect(failed(slow)).toMatchObject({ text: { en: expect.stringContaining('did not answer in time') as never } })
     const refused = new TypeError('fetch failed', { cause: Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }) })
     expect(failed(refused)).toMatchObject({ text: { zh: expect.stringContaining('ECONNREFUSED') as never } })
+  })
+
+  it('names the proxy that broke the connection or is not running, and says that the sign-in is valid', async () => {
+    const fetchError = (code: string): Error => new TypeError('fetch failed', { cause: Object.assign(new Error('x'), { code }) })
+    expect(failed(fetchError('UND_ERR_SOCKET'))).toMatchObject({ text: { zh: expect.stringContaining('登录仍然有效') as never } })
+    const dispose = await installProxyFromEnvironment({
+      systemProxy: false, get: name => name === 'HTTPS_PROXY' ? { value: 'http://127.0.0.1:7890' } : undefined,
+    }, () => {})
+    try {
+      expect(failed(fetchError('UND_ERR_SOCKET'))).toMatchObject({ text: { zh: expect.stringMatching(/代理 127\.0\.0\.1:7890 多次中断/u) as never } })
+      expect(failed(fetchError('ECONNREFUSED'))).toMatchObject({ text: { zh: expect.stringContaining('没有运行') as never } })
+    } finally {
+      await dispose()
+    }
   })
 })

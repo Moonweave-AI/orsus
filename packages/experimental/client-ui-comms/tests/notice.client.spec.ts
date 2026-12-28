@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { en, zh } from '../src/messages/locales.ts'
 import { failureText } from '../src/messages/failure.ts'
-import { messageText, stepSummaryText, turnNoticeText } from '../src/messages/notice.ts'
+import { messageText, stepSummaryText, turnNoticeCause, turnNoticeText } from '../src/messages/notice.ts'
 
 const t = makeTranslate(en)
 
@@ -30,8 +30,32 @@ describe('the line for a turn that ended early', () => {
     expect(turnNoticeText(z, 'Reply was interrupted before completion.')).toBe(zh['turnNotice.interrupted'])
     expect(turnNoticeText(z, 'Stopped after reaching the maximum number of steps before finishing the reply.'))
       .toBe(zh['turnNotice.stepLimit'])
-    expect(turnNoticeText(z, 'Unable to reply: 401 bad key')).toContain('无法回复（401 bad key）')
-    expect(turnNoticeText(t, 'Unable to reply: 401 bad key')).toContain('Could not reply (401 bad key).')
+    const zAuth = turnNoticeText(z, 'Unable to reply: 401 bad key')
+    expect(zAuth).not.toContain('401 bad key')
+    expect(zAuth).toContain('密钥')
+    const enAuth = turnNoticeText(t, 'Unable to reply: 401 bad key')
+    expect(enAuth).not.toContain('401 bad key')
+    expect(enAuth.toLowerCase()).toContain('key')
+    const zCtx = turnNoticeText(z, 'Unable to reply: 400: {"message":"This model\'s maximum context length is 128000"}')
+    expect(zCtx).not.toContain('400:')
+    expect(zCtx).not.toContain('{')
+    expect(zCtx).toContain('太长')
+    const enCtx = turnNoticeText(t, 'Unable to reply: 400: {"message":"This model\'s maximum context length is 128000"}')
+    expect(enCtx).not.toContain('400:')
+    expect(enCtx).not.toContain('{')
+    expect(enCtx.toLowerCase()).toContain('too long')
+    expect(turnNoticeText(z, 'Unable to reply: The model service cannot be reached. (TRANSPORT)')).toBe('无法回复：连不上模型服务。请检查网络或代理，然后点“继续”。')
+    expect(turnNoticeText(t, 'Unable to reply: The model service cannot be reached. (TRANSPORT)')).not.toContain('(TRANSPORT)')
+    expect(turnNoticeText(t, 'Unable to reply: The model account has no balance left. (QUOTA)')).toContain('no balance left')
+    expect(turnNoticeText(t, 'Unable to reply: The model account has no balance left. (QUOTA)')).not.toContain('(QUOTA)')
+  })
+
+  it('keeps the error itself, with keys masked, for the details a person can open', () => {
+    expect(turnNoticeCause('Unable to reply: 401 bad key sk-abcdef0123456789')).toBe('401 bad key •••')
+    expect(turnNoticeCause('Unable to reply: proxy http://me:pw@127.0.0.1:7890 refused Authorization: Bearer abc.def-123456'))
+      .toBe('proxy http://•••@127.0.0.1:7890 refused Authorization: •••')
+    expect(turnNoticeCause('Completed bash: Error: no such file')).toContain('no such file')
+    expect(turnNoticeCause('Completed bash: ok')).toBeUndefined()
   })
 
   it('leaves an ordinary reply alone', () => {
@@ -43,7 +67,9 @@ describe('the line for a turn that ended early', () => {
 describe('a recorded step summary', () => {
   it('reads in the reader\'s language and leaves other replies alone', () => {
     const z = makeTranslate(zh)
-    expect(turnNoticeText(z, 'Completed bash: Error: no such file')).toMatch(/出错：no such file$/u)
+    const failedStep = turnNoticeText(z, 'Completed bash: Error: no such file')
+    expect(failedStep).not.toContain('no such file')
+    expect(failedStep).toContain('失败')
     expect(turnNoticeText(z, 'Completed bash: ok')).not.toContain('Completed')
     expect(turnNoticeText(z, 'Presented deliverables: a.md')).toBe('已交付：a.md')
     expect(stepSummaryText(z, 'bash: three files', 'bash')).not.toContain('bash:')

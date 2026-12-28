@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { BrowserWindowConstructorOptions, IpcMainEvent, IpcMainInvokeEvent } from 'electron'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import {
   decodeScreenAudioFrame,
   type DesktopToHostScreenMessage,
@@ -337,7 +337,39 @@ describe('ScreenBarWindow CU-14 permissions, first-use & CU-15 MessagePort OAF1 
     expect(ipc.handlers.size).toBe(0)
   })
 
+  it('ends the starting sentence when no Host comes, and returns what was typed', () => {
+    vi.useFakeTimers()
+    onTestFinished(() => { vi.useRealTimers() })
+    const ipc = createFakeIpcMain()
+    let bar!: FakeWindow
+    const shell = new DesktopScreenShell({
+      barPreloadPath: '/app/lib/screen-bar-preload.cjs',
+      overlayPreloadPath: '/app/lib/screen-overlay-preload.cjs',
+      platform: 'win32',
+      shortcutBackend: { register: () => true, unregister: () => {}, isRegistered: () => false },
+      screenFacade: new FakeScreen(),
+      ipcMainFacade: ipc.facade,
+      firstUseCompleted: true,
+      createBarWindow: (opts) => { bar = new FakeWindow(opts); return bar },
+      createOverlayWindow: opts => new FakeWindow(opts),
+      sendToHost: () => false,
+    })
+    onTestFinished(() => { shell.dispose() })
+    shell.start()
+    shell.openFromEntry()
+    bar.webContents.mainFrame.url = SCREEN_BAR_URL
+    ipc.invoke(SCREEN_BAR_IPC.command, { sender: bar.webContents, senderFrame: bar.webContents.mainFrame },
+      { action: 'send', text: 'Open calendar' })
+    const notice = expect.objectContaining({ args: [{ kind: 'error', code: 'host-missing', message: 'host-missing', text: 'Open calendar' }] }) as object
+    vi.advanceTimersByTime(59_000)
+    expect(bar.sentMessages).not.toContainEqual(notice)
+    vi.advanceTimersByTime(1000)
+    expect(bar.sentMessages).toContainEqual(notice)
+  })
+
   it('protects both Windows surfaces and keeps failed control commands actionable', () => {
+    let reachable = false
+    const sent: unknown[] = []
     const ipc = createFakeIpcMain()
     const callbacks = new Map<string, () => void>()
     let bar!: FakeWindow
@@ -357,7 +389,10 @@ describe('ScreenBarWindow CU-14 permissions, first-use & CU-15 MessagePort OAF1 
       firstUseCompleted: true,
       createBarWindow: (opts) => { bar = new FakeWindow(opts); return bar },
       createOverlayWindow: (opts) => { overlay = new FakeWindow(opts); return overlay },
-      sendToHost: () => false,
+      sendToHost: (message) => {
+        if (reachable) sent.push(message)
+        return reachable
+      },
     })
     shell.start()
     expect(bar.setContentProtection).toHaveBeenCalledWith(true)
@@ -373,9 +408,17 @@ describe('ScreenBarWindow CU-14 permissions, first-use & CU-15 MessagePort OAF1 
     expect(shell.inspect()).toMatchObject({ bar: { visible: true }, state: { kind: 'ready' } })
     const unavailable = {
       channel: SCREEN_BAR_EXTENDED_IPC.voiceEvent,
-      args: [{ kind: 'error', code: 'screen-unavailable', message: 'screen-unavailable' }],
+      args: [{ kind: 'error', code: 'host-starting', message: 'host-starting' }],
     }
-    expect(bar.sentMessages.at(-1)).toEqual(unavailable)
+    expect(bar.sentMessages).toContainEqual(unavailable)
+    // What was asked while the Host started reaches it once it is ready.
+    reachable = true
+    shell.hostReady()
+    expect(sent).toContainEqual(expect.objectContaining({ type: 'screen.shortcut', id: 'toggle-bar' }))
+    const delivered = sent.length
+    shell.hostReady()
+    expect(sent).toHaveLength(delivered)
+    reachable = false
     const working = { type: 'screen.state', state: { kind: 'working' }, sessionId: 's1', barVisible: true } as const
     shell.handleHostMessage({ ...working, stopHint: true })
     const beforeLocale = bar.sentMessages.length
@@ -391,9 +434,10 @@ describe('ScreenBarWindow CU-14 permissions, first-use & CU-15 MessagePort OAF1 
     expect(ipc.invoke(SCREEN_BAR_IPC.stateGet, owned)).not.toHaveProperty('stopHint')
     ipc.invoke(SCREEN_BAR_IPC.command, owned, { action: 'stop' })
     expect(shell.inspect()).toMatchObject({ escapeRegistered: true, state: { kind: 'working' } })
-    expect(bar.sentMessages.at(-1)).toEqual(unavailable)
+    expect(bar.sentMessages.at(-1)?.args[0]).toMatchObject({ kind: 'error', code: 'stop-failed' })
     ipc.invoke(SCREEN_BAR_IPC.command, owned, { action: 'send', text: 'Open calendar' })
-    expect(bar.sentMessages.at(-1)).toEqual({ ...unavailable, args: [{ ...unavailable.args[0], text: 'Open calendar' }] })
+    // The instruction waits for the Host, so it is not handed back to the text field.
+    expect(bar.sentMessages.at(-1)).toEqual(unavailable)
     // A running bar collapses to the orb only through the Host; without it the bar stays and reports the failure.
     shell.toggleBarFromTray()
     expect(shell.inspect()).toMatchObject({ bar: { visible: true }, state: { kind: 'working' } })
@@ -402,7 +446,7 @@ describe('ScreenBarWindow CU-14 permissions, first-use & CU-15 MessagePort OAF1 
     expect(overlay.isVisible()).toBe(true)
     shell.stopFromTray()
     expect(shell.inspect()).toMatchObject({ bar: { visible: true }, state: { kind: 'working' } })
-    expect(bar.sentMessages.at(-1)).toEqual(unavailable)
+    expect(bar.sentMessages.at(-1)?.args[0]).toMatchObject({ kind: 'error', code: 'stop-failed' })
     shell.handleHostMessage({ type: 'screen.voice', event: { kind: 'error', code: 'prompt-failed', message: 'prompt-failed' } })
     expect(bar.sentMessages.at(-1)?.args[0]).toMatchObject({ kind: 'error', code: 'prompt-failed' })
     shell.handleHostMessage({ type: 'screen.state', state: { kind: 'finished', outcome: 'stopped' } })

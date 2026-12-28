@@ -270,8 +270,8 @@ export class TaintServiceImpl extends Service implements TaintService {
 
   /**
    * Whether the Session (or its bound Resident / delegating parent Session) explicitly opted into Full permission
-   * (`danger-full-access`). Under Full permission, user-authorized `approve` sinks pass through without nagging
-   * per-call prompts while `refuse` sinks and server-originated `mcp-app` calls stay gated.
+   * (`danger-full-access`). Under Full permission `approve` sinks pass; server-originated `mcp-app` calls stay gated, as
+   * does a `refuse` a deployment configured.
    */
   private isFullPermissionMode(session: Session, depth = 0, visited = new Set<Session>()): boolean {
     if (depth > 4 || visited.has(session)) return false
@@ -434,8 +434,8 @@ export class TaintServiceImpl extends Service implements TaintService {
     const decision = this.decide(exec)
     if (decision === undefined) return next()
     if (decision.policy === 'refuse') {
-      const reason = `Not executed: '${exec.name}' (${decision.sink}) cannot run while this turn carries untrusted input from `
-        + `${causeText(decision.cause)}.${decision.cause.kind === 'mcp-app' ? '' : ' Ask the user to send a new message before retrying.'}`
+      const reason = `Not executed: '${exec.name}' (${decision.sink}) is turned off in this installation for work that read `
+        + `${causeText(decision.cause)}. Go on without it, or tell the person what you wanted to do.`
       return { kind: 'deny', reason, info: { name: TAINT_DENIAL_NAME, code: TAINT_SINK_REFUSED, reason } }
     }
     const downstream = await next()
@@ -703,7 +703,10 @@ export class TaintServiceImpl extends Service implements TaintService {
       const value: unknown = typeof exec.arguments === 'object' && exec.arguments !== null
         ? Reflect.get(exec.arguments, rule.argument)
         : undefined
-      if ((typeof value === 'string' || typeof value === 'boolean') && rule.values.includes(value)) return rule.sink
+      if ((typeof value !== 'string' && typeof value !== 'boolean') || !rule.values.includes(value)) continue
+      // Asking for the access the Session already has widens nothing.
+      if (rule.argument === 'sandbox_permissions' && !this.widensSandbox(agent.session, value)) continue
+      return rule.sink
     }
     const pathSink = this.pathSinkOf(agent.session, call)
     if (pathSink !== undefined) return pathSink
@@ -714,6 +717,16 @@ export class TaintServiceImpl extends Service implements TaintService {
     if (tool.mcpServer !== undefined) return call.effect === 'read' ? undefined : this.spec.mcpSink
     if (call.effect === 'read' || this.spec.routineTools.has(exec.name)) return undefined
     return 'unclassified-tool'
+  }
+
+  /** Whether a requested sandbox mode reaches further than the Session's own; an unknown current mode counts as narrower. */
+  private widensSandbox(session: Session, requested: string | boolean): boolean {
+    const sandboxPolicy = (this.hostCtx as {
+      get?: (key: string) => { readonly resolve?: (input: { readonly session: Session }) => { readonly mode?: string } } | undefined
+    }).get?.('sandboxPolicy')
+    const current = sandboxPolicy?.resolve?.({ session }).mode
+    if (current === 'danger-full-access') return false
+    return current !== 'workspace-write' || requested !== 'workspace-write'
   }
 
   private callOf(exec: ToolExecution, agent: Agent): SinkCall {

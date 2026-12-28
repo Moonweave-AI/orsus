@@ -67,11 +67,94 @@ describe('round bar rows', () => {
     expect(screen.queryByRole('button', { name: 'Open the session of Nova' })).toBeNull()
   })
 
-  it('folds to one line once every agent is done', () => {
-    mount([turn('a1', 'done'), turn('a2', 'done')])
+  it('folds to one line once every agent is done and shows a chevron disclosure icon', () => {
+    const { view } = mount([turn('a1', 'done'), turn('a2', 'done')])
     expect(screen.queryByText('Atlas')).toBeNull()
+    expect(view.container.querySelectorAll('li')).toHaveLength(0)
+    const toggle = screen.getByRole('button', { name: 'Round done · 2 agents' })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(toggle.querySelector('svg')).not.toBeNull()
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByText('Atlas')).toBeTruthy()
+  })
+
+  it('auto-folds when all agents finish even after manual toggles while working, and remembers manual choice across remounts of that turn', () => {
+    const running = [turn('a1', 'running', { since: 1_000 }), turn('a2', 'queued', { since: 1_000 })]
+    const allFinished = [turn('a1', 'done', { since: 2_000 }), turn('a2', 'done', { since: 2_000 })]
+    const first = mount(running, {
+      conv: 'conv-turn-memory',
+      queue: { position: 1, total: 2, waiting: [], agents: running, round: 'turn-alpha' },
+    })
+    expect(screen.getByText('Atlas')).toBeTruthy()
+
+    // Person folds while working -> choice is remembered across timer ticks and remounts of the same turn.
+    fireEvent.click(screen.getByRole('button', { name: /This round/u }))
+    expect(screen.queryByText('Atlas')).toBeNull()
+    void act(() => vi.advanceTimersByTime(5_000))
+    expect(screen.queryByText('Atlas')).toBeNull()
+    first.view.unmount()
+
+    const remounted = mount(running, {
+      conv: 'conv-turn-memory',
+      queue: { position: 1, total: 2, waiting: [], agents: running, round: 'turn-alpha' },
+    })
+    expect(screen.queryByText('Atlas')).toBeNull()
+
+    // Person opens it back while working; once everyone finishes, it folds to one line automatically.
+    fireEvent.click(screen.getByRole('button', { name: /This round/u }))
+    expect(screen.getByText('Atlas')).toBeTruthy()
+    remounted.rerender({
+      conv: 'conv-turn-memory',
+      queue: { position: 2, total: 2, waiting: [], agents: allFinished, round: 'turn-alpha' },
+    })
+    expect(screen.queryByText('Atlas')).toBeNull()
+
+    // Person opens the finished turn -> remembered across remounts of turn-alpha, while turn-beta starts fresh.
     fireEvent.click(screen.getByRole('button', { name: 'Round done · 2 agents' }))
     expect(screen.getByText('Atlas')).toBeTruthy()
+    remounted.view.unmount()
+
+    const reopened = mount(allFinished, {
+      conv: 'conv-turn-memory',
+      queue: { position: 2, total: 2, waiting: [], agents: allFinished, round: 'turn-alpha' },
+    })
+    expect(screen.getByText('Atlas')).toBeTruthy()
+    reopened.view.unmount()
+
+    mount(allFinished, {
+      conv: 'conv-turn-memory',
+      queue: { position: 2, total: 2, waiting: [], agents: allFinished, round: 'turn-beta' },
+    })
+    expect(screen.queryByText('Atlas')).toBeNull()
+  })
+
+  it('stays folded through a failure or a restart, and opens only when an agent needs an answer', () => {
+    const queueOf = (agents: ReturnType<typeof turn>[]) => ({ position: 1, total: 2, waiting: [], agents, round: 'turn-fail' })
+    const running = [turn('a1', 'running', { since: 1_000 }), turn('a2', 'done', { since: 1_000 })]
+    const failed = [turn('a1', 'failed', { since: 2_000, reason: 'model-failed' }), turn('a2', 'done', { since: 1_000 })]
+    const { rerender } = mount(running, { conv: 'conv-stays-folded', queue: queueOf(running) })
+    fireEvent.click(screen.getByRole('button', { name: /This round/u }))
+
+    rerender({ conv: 'conv-stays-folded', queue: queueOf(failed) })
+    expect(screen.queryByText('Atlas')).toBeNull()
+    expect(screen.getByRole('button', { name: /1 failed/u })).toBeTruthy()
+    rerender({ conv: 'conv-stays-folded', queue: queueOf(running) })
+    expect(screen.queryByText('Atlas')).toBeNull()
+
+    const asking = [turn('a1', 'waiting-approval', { since: 3_000 }), turn('a2', 'done', { since: 1_000 })]
+    rerender({ conv: 'conv-stays-folded', queue: queueOf(asking) })
+    expect(screen.getByText('Atlas')).toBeTruthy()
+  })
+
+  it('renders CliMark when a resident is bound to a CLI harness', () => {
+    const cliDir = createDirectory([{ ...person('a1', 'Codex Resident'), harnessId: 'codex' } as PersonEntity])
+    const { view } = mount([turn('a1', 'running')], {
+      dir: cliDir,
+      conv: 'conv-cli',
+      queue: { position: 1, total: 1, waiting: [], agents: [turn('a1', 'running')], round: 'turn-cli' },
+    })
+    expect(view.container.querySelector('[data-cli-mark="codex"]')).not.toBeNull()
   })
 
   it('answers an approval from the row of the agent that waits', () => {

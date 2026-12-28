@@ -1,6 +1,6 @@
 .section { margin-top: 28px; min-width: 0; }
 .sectionHeading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-.sectionHeading h2, .section h3 { margin: 0; font-size: var(--dsw-font-size-15); font-weight: var(--dsw-font-weight-semibold); }
+.sectionHeading h2, .section h3 { margin: 0; font-size: var(--dsw-font-size-15); font-weight: 500; }
 .sectionHeading > span:not([class]) {
   display: inline-grid;
   place-items: center;

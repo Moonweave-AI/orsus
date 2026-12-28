@@ -6,7 +6,7 @@
 
 import { Buffer } from 'node:buffer'
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/orsus-agent'
+import type { ScreenModel } from '@moonweaveai/orsus-cua'
 import { admitEncodedImages, type ImageAttachmentRef } from '@moonweaveai/orsus-attachment'
 import type { DisplayBounds, DisplayId } from '@moonweaveai/orsus-experimental-screen-session/types'
 import type {} from '@moonweaveai/orsus-llm'
@@ -133,7 +133,7 @@ async function encodePipeline(
  * Admit a captured display frame into `ctx.attachments` and project it to the calling model's
  * `imageRequestTarget` dimensions and media type.
  * @param ctx - Host Cordis context with `attachments` and `llm`.
- * @param agent - executing Agent whose model route determines `imageRequestTarget`.
+ * @param route - model with image input that reads the picture; it determines `imageRequestTarget`.
  * @param capture - captured full-resolution display frame.
  * @param config - resolved host-screen configuration (`captureFormat`, `captureQuality`).
  * @param signal - cancellation signal.
@@ -141,7 +141,7 @@ async function encodePipeline(
  */
 export async function prepareModelScreenshotFrame(
   ctx: Context,
-  agent: Agent,
+  route: ScreenModel,
   capture: DriverCaptureResult,
   config: ResolvedConfig,
   signal: AbortSignal,
@@ -150,18 +150,9 @@ export async function prepareModelScreenshotFrame(
   if (attachments === undefined) {
     throw new Error('CUA screenshots require an attachment store')
   }
-  const routed = agent.session.requestHeader()?.config
-  const provider = routed?.provider ?? agent.options.provider
-  const model = routed?.model ?? agent.options.model
+  const { provider, model } = route
   const llm = ctx.get('llm')
-  if (provider === undefined || model === undefined || llm === undefined) {
-    throw new Error('CUA screenshot model route could not be resolved')
-  }
-  const info = await llm.resolveModelInfo(provider, model, signal)
-  signal.throwIfAborted()
-  if (!info.inputModalities?.includes('image')) {
-    throw new Error(`CUA screenshots require model "${model}" to declare image input`)
-  }
+  if (llm === undefined) throw new Error('CUA screenshot model route could not be resolved')
   const desiredMime = mimeTypeForFormat(config.captureFormat)
   const encoded = capture.mimeType === desiredMime
     ? { bytes: capture.bytes, mimeType: capture.mimeType, width: capture.pixelWidth, height: capture.pixelHeight }

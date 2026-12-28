@@ -13,6 +13,7 @@ import type {
   ScreenBarPreloadBridge,
   ScreenBarStateSnapshot,
 } from '../types.ts'
+import { isScreenBarNoticeCode, screenBarNotice, type ScreenBarNoticeAction, type ScreenBarNoticeCode } from '../notices.ts'
 import { ScreenBarVoiceCapture } from './audio-worklet.ts'
 import {
   createScreenBarTranslator,
@@ -21,7 +22,7 @@ import {
   type ScreenBarTranslate,
 } from './locales.ts'
 import { hasRequiredScreenPermissions } from './FirstUseSheet.tsx'
-import { type ProgressStep, ScreenBar } from './ScreenBar.tsx'
+import { type ProgressStep, ScreenBar, type ScreenBarCommandNotice } from './ScreenBar.tsx'
 import { SpeculativeVoiceController, type SpeculativeVoiceSnapshot } from './speculative-voice.ts'
 import {
   createScreenBarPreferencesStore,
@@ -43,6 +44,8 @@ export const CLIENT_DEFAULT_SCREEN_BAR_CONFIG: ResolvedScreenBarConfig = {
   audioFrameMs: 20,
   defaultAgentName: 'Orsus',
   liveTextMaxChars: 280,
+  screenReadyWaitMs: 30_000,
+  agentReadyWaitMs: 20_000,
 }
 
 /**
@@ -65,6 +68,8 @@ export function resolveClientScreenBarConfig(input: ScreenBarConfigInput = {}): 
     audioFrameMs: input.audioFrameMs ?? CLIENT_DEFAULT_SCREEN_BAR_CONFIG.audioFrameMs,
     defaultAgentName: input.defaultAgentName ?? CLIENT_DEFAULT_SCREEN_BAR_CONFIG.defaultAgentName,
     liveTextMaxChars: input.liveTextMaxChars ?? CLIENT_DEFAULT_SCREEN_BAR_CONFIG.liveTextMaxChars,
+    screenReadyWaitMs: input.screenReadyWaitMs ?? CLIENT_DEFAULT_SCREEN_BAR_CONFIG.screenReadyWaitMs,
+    agentReadyWaitMs: input.agentReadyWaitMs ?? CLIENT_DEFAULT_SCREEN_BAR_CONFIG.agentReadyWaitMs,
   }
 }
 
@@ -191,7 +196,16 @@ export function ScreenBarApp({
   const collapsed = snapshot.orbMode === true
   const iconShown = snapshot.docked ?? collapsed
   const [firstUse, setFirstUse] = useState(() => internalStore.getSnapshot().firstUse)
-  const [commandError, setCommandError] = useState<ScreenBarKey>()
+  const [commandFailure, setCommandFailure] = useState<{
+    readonly key: ScreenBarKey
+    readonly code?: ScreenBarNoticeCode
+    readonly detail?: string | undefined
+    readonly sessionId?: string | undefined
+  }>()
+  const commandError = commandFailure?.key
+  const setCommandError = useCallback((key: ScreenBarKey | undefined) => {
+    setCommandFailure(key === undefined ? undefined : { key })
+  }, [])
   const [undelivered, setUndelivered] = useState('')
   const [stepsFolded, setStepsFolded] = useState(() => internalStore.getSnapshot().stepsFolded)
   const keepUndelivered = useCallback((text: string) => {
@@ -297,8 +311,8 @@ export function ScreenBarApp({
           setCommandError('bar.promptFailed')
           return
         }
-        if (event.code === 'screen-unavailable') {
-          setCommandError('bar.screenUnavailable')
+        if (isScreenBarNoticeCode(event.code)) {
+          setCommandFailure({ key: `bar.notice.${event.code}`, code: event.code, detail: event.detail, sessionId: event.sessionId })
           return
         }
         if (event.code === 'review-unavailable') {
@@ -516,12 +530,12 @@ export function ScreenBarApp({
     void completion.then(() => {
       internalStore.completeFirstUse()
       setCommandError(undefined)
-    }).catch(() => { setCommandError('bar.screenUnavailable') })
+    }).catch(() => { setCommandError('bar.commandFailed') })
   }, [bridge, internalStore])
 
   const handleDismissFirstUse = useCallback(() => {
     // Keep setup active until the window is hidden. Clearing it here can start microphone capture.
-    void bridge.screen.command.hide().catch(() => { setCommandError('bar.screenUnavailable') })
+    void bridge.screen.command.hide().catch(() => { setCommandError('bar.commandFailed') })
   }, [bridge])
 
   const handleShowFirstUseAgain = useCallback(() => {
@@ -565,6 +579,31 @@ export function ScreenBarApp({
   const currentOperation = finished ? undefined : snapshot.steps.find(step => 'operation' in step)
   const newest = snapshot.steps[0]
 
+  const runNoticeAction = (action: ScreenBarNoticeAction, sessionId: string | undefined): Promise<unknown> | undefined => {
+    switch (action) {
+      case 'retry': return bridge.screen.command.show()
+      case 'open-conversation': return bridge.screen.command.openConversation(sessionId)
+      case 'allow-screen-recording': return bridge.screen.command.openPermissionSettings?.('screen-recording')
+    }
+  }
+  const noticeView = (
+    code: ScreenBarNoticeCode,
+    failure: { readonly detail?: string | undefined; readonly sessionId?: string | undefined },
+  ): ScreenBarCommandNotice => {
+    const { action, waiting } = screenBarNotice(code)
+    return {
+      waiting: waiting === true,
+      detail: failure.detail === undefined ? undefined : { label: t('bar.notice.details'), text: failure.detail },
+      action: action === undefined ? undefined : {
+        label: t(`bar.notice.action.${action}`),
+        run: () => {
+          setCommandError(undefined)
+          void runNoticeAction(action, failure.sessionId)?.catch(() => { setCommandError('bar.commandFailed') })
+        },
+      },
+    }
+  }
+
   return (
     <ScreenBar
       state={snapshot.state}
@@ -574,6 +613,7 @@ export function ScreenBarApp({
       thinking={newest !== undefined && 'text' in newest}
       picture={currentOperation !== undefined && 'picture' in currentOperation ? currentOperation.picture : undefined}
       commandError={commandError === undefined ? undefined : t(commandError)}
+      commandNotice={commandFailure?.code === undefined ? undefined : noticeView(commandFailure.code, commandFailure)}
       undelivered={undelivered}
       onUndeliveredRestored={() => { setUndelivered('') }}
       snapPosition={snapshot.snapPosition}

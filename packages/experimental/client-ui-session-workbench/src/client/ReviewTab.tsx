@@ -29,6 +29,7 @@ import type {
   WorkbenchGitStatusResponse,
 } from '../types.ts'
 import { fetchGitDiff, fetchGitStatus, postGitAction, type WorkbenchFetch } from './api.ts'
+import { Cause, causeText } from './error-cause.tsx'
 import type { NS } from './locales.ts'
 import css from './Workbench.module.css'
 
@@ -117,7 +118,11 @@ export function ReviewTab(props: ReviewTabProps): ReactNode {
   const { sessionId, sendToChat, insertIntoDraft, fetcher, t } = props
   const [status, setStatus] = useState<Extract<WorkbenchGitStatusResponse, { readonly ok: true }> | null>(null)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [failure, setFailure] = useState<{ readonly text: string; readonly cause: string } | null>(null)
+  const error = failure?.text ?? null
+  const setError = useCallback((text: string | null, cause?: unknown): void => {
+    setFailure(text === null ? null : { text, cause: causeText(cause) })
+  }, [])
   const [selected, setSelected] = useState<SelectedFile | null>(null)
   const [diffMode, setDiffMode] = useState<DiffMode>('unified')
   const [diff, setDiff] = useState<Extract<WorkbenchGitDiffResponse, { readonly ok: true }> | null>(null)
@@ -141,7 +146,7 @@ export function ReviewTab(props: ReviewTabProps): ReactNode {
     void fetchGitStatus(sessionId, controller.signal, fetcher)
       .then((res) => {
         if (!res.ok) {
-          setError(res.error || t('review.error.load'))
+          setError(t('review.error.load'), res.error)
           setStatus(null)
           return
         }
@@ -160,7 +165,7 @@ export function ReviewTab(props: ReviewTabProps): ReactNode {
       })
       .catch((cause: unknown) => {
         if (controller.signal.aborted) return
-        setError(cause instanceof Error ? cause.message : t('review.error.load'))
+        setError(t('review.error.load'), cause)
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false)
@@ -179,7 +184,7 @@ export function ReviewTab(props: ReviewTabProps): ReactNode {
     void fetchGitDiff(sessionId, selected.path, selected.group === 'staged', controller.signal, fetcher)
       .then((res) => {
         if (!res.ok) {
-          setError(res.error || t('review.error.diff'))
+          setError(t('review.error.diff'), res.error)
           setDiff(null)
           return
         }
@@ -187,7 +192,7 @@ export function ReviewTab(props: ReviewTabProps): ReactNode {
       })
       .catch((cause: unknown) => {
         if (controller.signal.aborted) return
-        setError(cause instanceof Error ? cause.message : t('review.error.diff'))
+        setError(t('review.error.diff'), cause)
         setDiff(null)
       })
       .finally(() => {
@@ -205,10 +210,10 @@ export function ReviewTab(props: ReviewTabProps): ReactNode {
         action,
         ...(path === undefined ? {} : { path }),
       }, undefined, fetcher)
-      if (!res.ok) setError(res.error || t('review.error.action'))
+      if (!res.ok) setError(t('review.error.action'), res.error)
       else refresh()
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : t('review.error.action'))
+      setError(t('review.error.action'), cause)
     } finally {
       setBusy(false)
     }
@@ -232,7 +237,7 @@ export function ReviewTab(props: ReviewTabProps): ReactNode {
       setCommentNotice(t('review.comment.sent'))
     } catch (cause: unknown) {
       setComment(current => current === '' ? written : current)
-      setError(cause instanceof Error ? cause.message : t('review.error.action'))
+      setError(t('review.error.action'), cause)
     }
   }
 
@@ -461,12 +466,22 @@ export function ReviewTab(props: ReviewTabProps): ReactNode {
         </div>
       </div>
 
-      {error !== null && status !== null && <ErrorBar key={error}>{error}</ErrorBar>}
+      {error !== null && status !== null && (
+        <>
+          <ErrorBar key={error} onDismiss={() => { setError(null) }}>{error}</ErrorBar>
+          <Cause cause={failure?.cause ?? ''} label={t('summary.errorDetails')} />
+        </>
+      )}
 
       {loading && status === null
         ? <SkeletonRows className={css.loadingRows ?? ''} label={t('review.loading')} />
         : status === null && error !== null
-          ? <ErrorState compact centered title={t('review.error.title')} desc={error} retryLabel={t('review.retry')} onRetry={refresh} />
+          ? (
+            <>
+              <ErrorState compact centered title={t('review.error.title')} desc={error} retryLabel={t('review.retry')} onRetry={refresh} />
+              <Cause cause={failure?.cause ?? ''} label={t('summary.errorDetails')} />
+            </>
+          )
           : status !== null && !status.isRepo
             ? <EmptyState compact centered illustration="code" title={t('review.notRepo')} body={t('review.notRepoBody')} />
             : status !== null && totalCount === 0

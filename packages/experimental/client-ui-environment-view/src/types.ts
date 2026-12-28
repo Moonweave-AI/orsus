@@ -183,7 +183,7 @@ export interface ExecutionTargetSummary {
   /** Operating system family when known. */
   readonly os?: string | undefined
   /** The step an SSH connection being opened is at, with the share of a download or transfer done. */
-  readonly setup?: { readonly stage: 'examine' | 'download' | 'send' | 'start'; readonly percent?: number | undefined } | undefined
+  readonly setup?: { readonly stage: 'connect' | 'examine' | 'download' | 'send' | 'start'; readonly percent?: number | undefined } | undefined
   /** Why an SSH host is connected for files only. */
   readonly limit?: {
     readonly reason: 'no-node' | 'unsupported-system' | 'musl' | 'old-glibc' | 'old-macos' | 'no-space' | 'noexec'
@@ -337,6 +337,8 @@ export interface DeskItem {
   readonly place: DeskPlace
   /** SSH host behind the desk; empty for an agent computer, which the Client names itself. */
   readonly label: string
+  /** Tells apart computers that have no agent or host name: 1, 2, … in list order. */
+  readonly ordinal?: number | undefined
   /** Owning agent display name when `place` is `'tab'` or `'own'`. */
   readonly agentName?: string | undefined
   /** Owning resident id when backed by a resident charter. */
@@ -542,6 +544,17 @@ export type VoiceStreamingModeSetting = 'local' | 'cloud'
 /** Idle sleep timeout for agent virtual computers (`DK-7`). */
 export type IdleSleepTimeoutSetting = '5m' | '15m' | '1h' | 'never'
 
+/** One step of the computer-use check in Settings. */
+export interface ComputerUseCheckStep {
+  /** Native parts loaded, displays listed, one picture taken, pointer read, input path ready. */
+  readonly id: 'load' | 'displays' | 'picture' | 'pointer' | 'input'
+  readonly ok: boolean
+  /** What the failure means for the person, with the same codes as the desktop preview. */
+  readonly screenState?: HostDesktopStatusCode | undefined
+  /** Technical text of the failure, shown on request. */
+  readonly detail?: string | undefined
+}
+
 /** Live OS permission status row in Settings › Computer use › Full screen. */
 export interface ScreenPermissionItem {
   /** OS permission identifier. */
@@ -705,6 +718,12 @@ export type ViewFrame =
     readonly type: 'waiting'
   }
   | {
+    /** A step of opening the computer's screen that is running now, sent before `ready`. */
+    readonly type: 'progress'
+    /** The computer and its screen services are starting, or the screen is being connected. */
+    readonly step: 'computer' | 'screen'
+  }
+  | {
     /** One browser screencast frame. */
     readonly type: 'frame'
     /** Base64 JPEG image. */
@@ -774,7 +793,7 @@ export type ViewFrame =
     /** Why it ended. */
     readonly reason: ViewClosedReason
     /** Startup phase that failed, without private paths or transport messages. */
-    readonly failure?: 'runtime' | 'display'
+    readonly failure?: 'runtime' | 'display' | 'screen'
   }
 
 /** Mouse button of a pointer input. */

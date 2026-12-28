@@ -3,7 +3,7 @@ import type { WorksAloneApi } from './WorksAlone.tsx'
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Bot, Clock, Inbox, MessageSquare, Network, Pencil, Plus, Users } from 'lucide-react'
 import {
-  Button, EmptyState, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular,
+  Button, CliMark, EmptyState, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular,
   IconNetworkOutlineRegular, IconPlusOutlineRegular, IconTrashOutlineRegular,
   IconUserOutlineRegular, SearchField, Skeleton, Spark, StatCard, StatRow, Tabs, TrayCard,
   isComposingKey, kit, popupSelector, useRowWindow, type ChangeChipProps, type FigurePart, type WeekFigure,
@@ -11,7 +11,7 @@ import {
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import { Activity } from './Activity.tsx'
 import { modelName, outcomeErrorText, type OrgApproval, type OrgController, type OrgModel, type Outcome } from './controller.ts'
-import { BulkRetireDialog, InviteDialog, NewAgentDialog, PurgeDialog, QuickDialog, RestoreDialog, RetireDialog, RoleDialog, TeamEditDialog } from './Dialogs.tsx'
+import { BulkRetireDialog, InviteDialog, NewAgentDialog, PurgeDialog, QuickDialog, RestoreDialog, RetireDialog, RoleDialog, TeamEditDialog, readAgentHarnessId } from './Dialogs.tsx'
 import { agentRunSparksByAgent, orgFinishedRunsFigure, type AgentRunSpark } from './figures.ts'
 import { GraphView } from './Graph.tsx'
 import type { GraphNode } from './graph-layout.ts'
@@ -87,8 +87,8 @@ export interface OrgInjected {
 export interface OrgProps extends OrgInjected {
   readonly t: PeopleT
   readonly useModel: SnapshotSelectorHook<OrgModel>
-  /** Name of the explicitly signed-in Space member, or `null`, from the `signedInName` source. */
-  readonly useSignedInName: SnapshotSelectorHook<string | null>
+  /** Whether this Space has a member to switch to or from, from the `switchOffered` source. */
+  readonly useSwitchOffered: SnapshotSelectorHook<boolean>
 }
 
 type View = 'chart' | 'graph' | 'teams' | 'roles' | 'roster' | 'activity'
@@ -407,6 +407,7 @@ function FreeCard({
   const liveActivity = item.kind === 'agent' ? live.activity : undefined
   const state = presence(item, liveActivity)
   const word = item.kind === 'agent' ? stateLabel(t, state, liveActivity) : ''
+  const harnessId = item.kind === 'agent' ? readAgentHarnessId(item) : 'orsus'
   const subtitle = item.status === 'invited' ? t('invited.pending') : item.kind === 'agent' ? t('agent') : t('member')
   return (
     <div className={css.ocard} data-un>
@@ -424,6 +425,7 @@ function FreeCard({
         </span>
         {item.kind === 'agent' && (
           <span className={css.ocardMeta}>
+            {harnessId !== 'orsus' && <CliMark id={harnessId} size={14} />}
             <AgentSparkBadge t={t} locale={locale} name={item.name} spark={spark} now={now} />
           </span>
         )}
@@ -467,6 +469,7 @@ function HeldRoleCard({
   const liveActivity = holder.kind === 'agent' ? live.activity : undefined
   const holderState = presence(holder, liveActivity)
   const word = holder.kind === 'agent' ? stateLabel(t, holderState, liveActivity) : ''
+  const harnessId = holder.kind === 'agent' ? readAgentHarnessId(holder) : 'orsus'
   const roleSubtitle = isLead === true ? `${t('team.lead')} · ${role.name}` : role.name
   return (
     <div className={css.ocard}>
@@ -493,6 +496,7 @@ function HeldRoleCard({
         )}
         {holder.kind === 'agent' && (
           <span className={css.ocardMeta}>
+            {harnessId !== 'orsus' && <CliMark id={harnessId} size={14} />}
             <AgentSparkBadge t={t} locale={locale} name={holder.name} spark={spark} now={now} />
           </span>
         )}
@@ -1086,6 +1090,7 @@ function RoleRow({
               : 'state.active',
       )
   const candidates = people.filter(item => !isInactivePerson(item) && item.roleId === undefined && item.title === undefined)
+  const holderHarnessId = holder?.kind === 'agent' ? readAgentHarnessId(holder) : 'orsus'
   return (
     <tr className={css.trow} data-sel={selectedId === rowTarget || undefined} onClick={() => { onOpen(rowTarget) }}>
       <td>
@@ -1106,6 +1111,7 @@ function RoleRow({
             <span className={css.line}>
               <PresenceAvatar person={holder} state={holderState} size={20} />
               <span className={css.name}>{holder.name}</span>
+              {holderHarnessId !== 'orsus' && <CliMark id={holderHarnessId} size={14} />}
               {holder.kind === 'agent' && holder.model !== undefined && <Badge>{modelName(modelOptions, holder.model)}</Badge>}
             </span>
           )}
@@ -1233,6 +1239,7 @@ function RosterRow({
   const live = kit.useAgentActivity(item.kind === 'agent' ? item.id : '')
   const liveActivity = item.kind === 'agent' ? live.activity : undefined
   const itemState = presence(item, liveActivity)
+  const harnessId = item.kind === 'agent' ? readAgentHarnessId(item) : 'orsus'
   return (
     <div className={css.lrow}>
       {item.kind === 'agent' && !viewer && (
@@ -1252,6 +1259,7 @@ function RosterRow({
             : `${role.name} · ${teamDisplayName(team, t) ?? ''}`)}
         </span>
         {item.kind === 'agent' && <AgentSparkBadge t={t} locale={locale} name={item.name} spark={spark} now={now} />}
+        {harnessId !== 'orsus' && <CliMark id={harnessId} size={14} />}
         {item.kind === 'agent' && item.model !== undefined && <Badge>{modelName(modelOptions, item.model)}</Badge>}
         <span className={`${css.caption} ${css.stCol}`}>{stateLabel(t, itemState, liveActivity)}</span>
       </button>
@@ -1409,10 +1417,10 @@ function Roster({
  */
 export function Org({
   t, useModel, commands, locale, worksAlone, openModelSettings, openMessages, openInbox, openEntity,
-  inviteTrigger, profileTrigger, memberPageTrigger, launchSwarm, openMemberSignIn, useSignedInName, openComputer,
+  inviteTrigger, profileTrigger, memberPageTrigger, launchSwarm, openMemberSignIn, useSwitchOffered, openComputer,
 }: OrgProps): ReactNode {
   const model = useModel(state => state)
-  const signedInName = useSignedInName(name => name)
+  const switchOffered = useSwitchOffered(offered => offered)
   const [view, setView] = useState<View>('chart')
   const [filters, setFilters] = useState<Filters>({ team: 'all', kind: 'all', q: '' })
   const [creating, setCreating] = useState<'agent' | 'role' | 'team' | 'invite' | null>(null)
@@ -1452,15 +1460,19 @@ export function Org({
     readonly tone: 'success' | 'danger'
     readonly undo?: (() => Promise<Outcome>) | undefined
   } | null>(null)
+  const { people, teams, roles } = model
+  const viewer = people.some(item => item.self === true && item.spaceRole === 'guest')
+  // Only an owner or admin may invite, so non-manager members never get Invite people or removed-member emails.
+  const mayInvite = people.some(item => item.self === true && (item.spaceRole === 'owner' || item.spaceRole === 'admin'))
+  const canInvite = !viewer && !people.some(item => item.self === true && item.spaceRole === 'member')
   useEffect(() => commands.onPersonAction(() => { setNotice(null) }), [commands])
-  useEffect(() => inviteTrigger?.subscribe(() => { setCreating('invite') }), [inviteTrigger])
+  useEffect(() => inviteTrigger?.subscribe(() => { if (canInvite) setCreating('invite') }), [inviteTrigger, canInvite])
   useEffect(() => profileTrigger?.subscribe((req) => { setProfileTarget(req) }), [profileTrigger])
   useEffect(() => memberPageTrigger?.subscribe((personId) => {
     setPeekId(undefined)
     setMemberPageId(personId)
   }), [memberPageTrigger])
 
-  const { people, teams, roles } = model
   const ready = model.status === 'ready'
   const [hash, setHash] = useState(() => window.location.hash)
   useEffect(() => {
@@ -1482,8 +1494,10 @@ export function Org({
   useEffect(() => {
     const route = parseOrgRoute(hash)
     if (!ready || route === undefined) return
-    if (!('target' in route)) setCreating(route.action === 'invite' ? 'invite' : 'agent')
-    else {
+    if (!('target' in route)) {
+      if (route.action === 'invite') { if (canInvite) setCreating('invite') }
+      else if (!viewer) setCreating('agent')
+    } else {
       const found = people.find(item => item.id === route.target)
         ?? people.find(item => [item.name, item.email?.split('@')[0]].some(key => key?.toLowerCase() === route.target.toLowerCase()))
       if (found !== undefined) {
@@ -1494,14 +1508,11 @@ export function Org({
     }
     window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#/org`)
     setHash('#/org')
-  }, [hash, ready, people])
+  }, [hash, ready, people, canInvite, viewer])
 
   const defaultTeam = useMemo(() => findDefaultTeam(teams), [teams])
   const filtered = filters.team !== 'all' || filters.kind !== 'all' || filters.q !== ''
   const active = useMemo(() => people.filter(item => !isInactivePerson(item)), [people])
-  const viewer = people.some(item => item.self === true && item.spaceRole === 'guest')
-  // Only an owner or admin may invite, so only they learn that an address belonged to a removed member.
-  const mayInvite = people.some(item => item.self === true && (item.spaceRole === 'owner' || item.spaceRole === 'admin'))
   const counts = {
     agents: active.filter(item => item.kind === 'agent').length,
     people: active.filter(item => item.kind === 'human').length,
@@ -1725,10 +1736,8 @@ export function Org({
 
   const newMenu = (
     <div className={css.headActions}>
-      {openMemberSignIn !== undefined && (
-        <Button size="sm" variant="ghost" onClick={openMemberSignIn}>
-          {t(signedInName === null ? 'member.signIn' : 'member.switch')}
-        </Button>
+      {switchOffered && openMemberSignIn !== undefined && (
+        <Button size="sm" variant="ghost" onClick={openMemberSignIn}>{t('member.switch')}</Button>
       )}
       <Button size="sm" variant="ghost" aria-label={t('swarm.launch')} icon={<IconNetworkOutlineRegular size={16} />} onClick={dispatchOrgSwarm}>
         <span className={css.wideLabel}>{t('swarm.launch')}</span>
@@ -1754,7 +1763,7 @@ export function Org({
         >
           {close => (
             <>
-              {(['agent', 'role', 'team', 'invite'] as const).map(entry => (
+              {([...['agent', 'role', 'team'] as const, ...(canInvite ? ['invite'] as const : [])]).map(entry => (
                 <button
                   key={entry}
                   type="button"

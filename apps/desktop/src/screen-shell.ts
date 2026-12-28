@@ -130,6 +130,8 @@ export interface DesktopScreenShellOptions {
   readonly isPrimaryWindowVisible?: () => boolean
   /** Notified whenever the screen session active status changes (for sidebar/composer indicator dots). */
   readonly onActiveChange?: (active: boolean) => void
+  /** The Host is about to take a picture (or act) and one of this process's windows would be in it. */
+  readonly onProtectWindows?: (stepAside: boolean) => void
   /** Synchronize tray screen-session controls when session activity or bar visibility changes. */
   readonly onTraySessionChange?: (session: DesktopTrayScreenSession) => void
   /** Receives every change of the status shown inside the Orsus window. */
@@ -139,6 +141,11 @@ export interface DesktopScreenShellOptions {
   /** Optional sink receiving timing entries when `timingsEnabled` is true. */
   readonly onTiming?: (entry: DesktopScreenTimingEntry) => void
 }
+
+/** A request older than this is handed back to the person instead of being sent to a late Host. */
+const HOST_WAIT_MS = 60_000
+/** Most requests kept while the Host starts. */
+const HOST_WAIT_QUEUE = 8
 
 /**
  * Single lifecycle owner for the Electron full-screen computer-use shell modules.
@@ -157,6 +164,7 @@ export class DesktopScreenShell {
   private readonly onRestoreMainWindow: (() => void) | undefined
   private readonly isPrimaryWindowVisible: (() => boolean) | undefined
   private readonly onActiveChange: ((active: boolean) => void) | undefined
+  private readonly onProtectWindows: ((stepAside: boolean) => void) | undefined
   private readonly onTraySessionChange: ((session: DesktopTrayScreenSession) => void) | undefined
   private readonly onStatusChange: ((status: DesktopScreenStatus) => void) | undefined
   private lastStatusKey: string | undefined
@@ -166,6 +174,10 @@ export class DesktopScreenShell {
   private lastActive = false
   private disposed = false
   private waitingForPermissions: boolean
+  /** Requests made while the Host was starting, sent once it is ready. */
+  private readonly waitingForHost: { readonly message: DesktopToHostScreenMessage; readonly since: number }[] = []
+  /** Ends the "starting" sentence when no Host comes. */
+  private hostTimer: ReturnType<typeof setTimeout> | undefined
 
   /** @param options - Preload paths, host message forwarders, and optional testing facades. */
   constructor(options: DesktopScreenShellOptions) {
@@ -198,6 +210,7 @@ export class DesktopScreenShell {
     this.onRestoreMainWindow = options.onRestoreMainWindow
     this.isPrimaryWindowVisible = options.isPrimaryWindowVisible
     this.onActiveChange = options.onActiveChange
+    this.onProtectWindows = options.onProtectWindows
     this.onTraySessionChange = options.onTraySessionChange
     this.onStatusChange = options.onStatusChange
     this.timingsEnabled = options.timingsEnabled ?? (process.env.ORSUS_DESKTOP_TIMINGS === '1')
@@ -381,6 +394,9 @@ export class DesktopScreenShell {
       }
       case 'screen.voice':
         this.barWindow.pushVoiceEvent(message.event)
+        break
+      case 'screen.protect-windows':
+        this.onProtectWindows?.(message.stepAside)
         break
       case 'screen.first-use.reset':
         this.showFirstUseAgain()
@@ -636,6 +652,7 @@ export class DesktopScreenShell {
   dispose(): void {
     if (this.disposed) return
     this.disposed = true
+    this.stopHostTimer()
     this.state = { kind: 'idle' }
     this.shortcuts.dispose()
     this.barWindow.dispose()
@@ -788,19 +805,70 @@ export class DesktopScreenShell {
     }
   }
 
+  /**
+   * A Host has started. It has no screen session of an earlier one, and it gets what was asked while it started.
+   */
+  hostReady(): void {
+    if (this.disposed) return
+    this.stopHostTimer()
+    if (this.isActive && this.state.kind !== 'ready') this.applyLocalStop()
+    for (const { message, since } of this.waitingForHost.splice(0)) {
+      if (this.now() - since <= HOST_WAIT_MS) this.forwardToHost(message)
+      else this.pushNotice('open-failed', message)
+    }
+  }
+
+  private pushNotice(code: string, message: DesktopToHostScreenMessage): void {
+    this.barWindow.pushVoiceEvent({ kind: 'error', code, message: code,
+      ...(message.type === 'screen.command' && message.command.action === 'send' ? { text: message.command.text } : {}) })
+  }
+
+  /** A request for the agent waits for a starting Host; anything else is reported as not done. */
   private forwardToHost(message: DesktopToHostScreenMessage): boolean {
     try {
       if (this.sendToHost(message) !== false) return true
     } catch (error) {
       console.error('screen shell: failed forwarding message to Host', error)
     }
-    if (message.type === 'screen.shortcut' || message.type === 'screen.command') {
-      if (message.type === 'screen.command' && message.command.action === 'stop' && !this.barWindow.isVisible) {
-        this.barWindow.show()
-      }
-      this.barWindow.pushVoiceEvent({ kind: 'error', code: 'screen-unavailable', message: 'screen-unavailable',
-        ...(message.type === 'screen.command' && message.command.action === 'send' ? { text: message.command.text } : {}) })
+    if (message.type !== 'screen.shortcut' && message.type !== 'screen.command') return false
+    if (message.type === 'screen.command' && (message.command.action === 'approve' || message.command.action === 'deny')) {
+      this.pushNotice('review-unavailable', message)
+      return false
     }
+    const asksForAgent = message.type === 'screen.shortcut'
+      ? message.id === 'toggle-bar'
+      : ['open', 'show', 'send', 'newTask'].includes(message.command.action)
+    if (!asksForAgent) {
+      const stopping = message.type === 'screen.shortcut' || message.command.action === 'stop'
+      if (stopping && !this.barWindow.isVisible) this.barWindow.show()
+      if (stopping) this.pushNotice('stop-failed', message)
+      else {
+        this.pushNotice('host-starting', message)
+        this.awaitHost()
+      }
+      return false
+    }
+    this.waitingForHost.push({ message, since: this.now() })
+    if (this.waitingForHost.length > HOST_WAIT_QUEUE) this.waitingForHost.shift()
+    // The sentence stands for itself; the instruction returns to the text field only if it cannot be sent later.
+    this.barWindow.pushVoiceEvent({ kind: 'error', code: 'host-starting', message: 'host-starting' })
+    this.awaitHost()
     return false
+  }
+
+  private awaitHost(): void {
+    this.hostTimer ??= setTimeout(() => {
+      this.hostTimer = undefined
+      const waiting = this.waitingForHost.splice(0)
+      // A typed instruction goes back to the text field with the sentence.
+      const typed = waiting.find(({ message }) => message.type === 'screen.command' && message.command.action === 'send')
+      this.pushNotice('host-missing', typed?.message ?? { type: 'screen.command', command: { action: 'show' }, timestamp: this.now() })
+    }, HOST_WAIT_MS)
+    this.hostTimer.unref()
+  }
+
+  private stopHostTimer(): void {
+    clearTimeout(this.hostTimer)
+    this.hostTimer = undefined
   }
 }

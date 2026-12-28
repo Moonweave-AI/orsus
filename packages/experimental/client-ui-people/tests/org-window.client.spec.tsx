@@ -4,7 +4,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Org } from '../src/client/Org.tsx'
 import type { OrgModel } from '../src/client/controller.ts'
-import { controller, model, people, t, useModelOf, useSignedInNameOf } from './support.client.tsx'
+import { controller, model, people, t, useModelOf, useSwitchOfferedOf } from './support.client.tsx'
 
 afterEach(() => {
   cleanup()
@@ -27,7 +27,7 @@ const crowd: OrgModel = {
 describe('large organisation', () => {
   it('draws part of the cards and tells each its place', () => {
     const { container } = render(
-      <Org t={t} useSignedInName={useSignedInNameOf()} useModel={useModelOf(crowd)} commands={controller()} />,
+      <Org t={t} useSwitchOffered={useSwitchOfferedOf()} useModel={useModelOf(crowd)} commands={controller()} />,
     )
     const cards = container.querySelectorAll('[data-window-row]')
     expect(cards.length).toBeGreaterThan(10)

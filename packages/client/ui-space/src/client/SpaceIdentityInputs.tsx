@@ -39,7 +39,8 @@ export function SpaceIdentityInputs({ icon, accent, setIcon, setAccent, disabled
     </div>
     <fieldset className={settingsCss.spaceAccentPicker} disabled={disabled} aria-describedby={`${id}-accent-help`}>
       <legend>{t('space.accent')}</legend>
-      {accents.map(choice => <label key={choice} className={settingsCss.spaceAccentChoice} data-accent={choice}>
+      {accents.map(choice => <label key={choice} className={settingsCss.spaceAccentChoice} data-accent={choice}
+        data-checked={accent === choice || undefined} data-disabled={disabled || undefined}>
         <input type="radio" name={`${id}-accent`} aria-label={t(`space.accent.${choice}`)} checked={accent === choice}
           onChange={() => { setAccent(choice) }} />
         <span aria-hidden="true">{accent === choice && <IconCheckOutlineRegular size={16} />}</span>

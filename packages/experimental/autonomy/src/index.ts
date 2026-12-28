@@ -14,7 +14,7 @@ import type {} from '@moonweaveai/orsus-session-projection'
 import type {} from '@moonweaveai/orsus-storage-domain'
 import type { PrincipalId, ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { SessionId } from '@moonweaveai/orsus-session/types'
-import { endsSessionGrants } from '@moonweaveai/orsus-session'
+import { endsSessionGrants, type Session } from '@moonweaveai/orsus-session'
 import type {} from '@moonweaveai/orsus-working-directory'
 import { createContinuationWaker } from './continuation-wake.ts'
 import { AllowanceController } from './allowance-controller.ts'
@@ -29,6 +29,7 @@ import { approvalWaitKey, registerAutonomyEnforcement } from './enforcement.ts'
 import { createHumanInboxPort } from './inbox.ts'
 import { residentInputTrustProjection } from './input-trust.ts'
 import type { RiskAuditEntry, RiskRule } from './risk-policy.ts'
+import { PRESET_OF_PERMISSION } from './trigger-permission.ts'
 import { AutonomyServiceImpl } from './service.ts'
 import {
   DEFAULT_DURABLE_RISK_AUDIT_MAX,
@@ -79,6 +80,8 @@ export interface Config {
    * so a longer call is refused instead of being approved unseen.
    */
   maxApprovalArgumentChars: number
+  /** Refused calls in a row after which a run that a trigger started, such as an automation rule's, ends. */
+  maxRefusalsInRow: number
   /**
    * Whether a prompt the Host owner submits in a resident's own thread lifts the untrusted-input limit for
    * that turn, while the Session log holds no unverified input. When false, only a Host producer that calls
@@ -106,6 +109,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   fallbackApprovers: z.array(z.string().min(1)).default([]),
   maxArgumentChars: z.number().step(1).min(16).default(2000),
   maxApprovalArgumentChars: z.number().step(1).min(16).default(100_000),
+  maxRefusalsInRow: z.number().step(1).min(1).default(5),
   verifyHumanPrompts: z.boolean().default(false),
   sessionAllowanceMinutes: z.number().step(1).min(1).default(480),
   allowanceSweepSeconds: z.number().step(1).min(1).default(60),
@@ -162,6 +166,17 @@ export function createAutonomyPlugin(options: AutonomyPluginOptions): AutonomyPl
  */
 export const apply = (ctx: Context, config: Config): Promise<void> =>
   start(ctx, config, { clock: systemClock })
+
+/** The part of `ctx.permissionPresets` a chosen permission needs; the plugin is optional. */
+interface PresetFace {
+  current(session: Session): string | undefined
+  set(session: Session, name: string): void
+}
+
+/** How much a permission mode holds back: a lower number holds back more. */
+function strictness(mode: string): number {
+  return mode === 'ask' ? 0 : mode === 'auto' ? 1 : 2
+}
 
 function start(ctx: Context, config: Config, options: AutonomyPluginOptions): Promise<void> {
   for (const pattern of config.mergeDeployPatterns) {
@@ -263,6 +278,18 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
         riskAuditStore.record(entry)
         ctx.emit('autonomy/risk-audited', entry)
       },
+    },
+    (session, permission) => {
+      const presets = (ctx as { get?: (key: string) => PresetFace | undefined }).get?.('permissionPresets')
+      if (presets === undefined) return
+      // A turn already running keeps a stricter permission; the trigger then queued for later is set when it is delivered next.
+      const held = Object.entries(PRESET_OF_PERMISSION).find(([, preset]) => preset === presets.current(session))?.[0]
+      if (service.turnToken(session) !== undefined && held !== undefined && strictness(held) < strictness(permission)) return
+      try {
+        presets.set(session, PRESET_OF_PERMISSION[permission])
+      } catch (error: unknown) {
+        ctx.logger.warn(`autonomy: the chosen permission was not set on '${session.id}': ${String(error)}`)
+      }
     },
   )
   // Waits for the Space services; hosts without them serve no Remote.
@@ -461,6 +488,7 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
     }).dispose
     yield registerAutonomyEnforcement(ctx, service, {
       maxApprovalArgumentChars: config.maxApprovalArgumentChars,
+      maxRefusalsInRow: config.maxRefusalsInRow,
       allowances,
       workAllowances,
       activeWaits,

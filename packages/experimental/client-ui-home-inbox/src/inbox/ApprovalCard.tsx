@@ -31,10 +31,113 @@ export interface ApprovalCardProps {
 /** Longest argument text shown as a row. */
 const INLINE_ARGUMENTS = 60
 
+function actionClassWords(actionClass: string, t: ApprovalCardProps['t']): string {
+  switch (actionClass.trim().toLowerCase().replaceAll('_', '-')) {
+    case 'read-only':
+    case 'workspace-read':
+    case 'read-workspace': return t('actionClass.workspaceRead')
+    case 'workspace-write':
+    case 'write-workspace':
+    case 'file-write':
+    case 'edit': return t('actionClass.workspaceWrite')
+    case 'workspace-delete':
+    case 'delete-workspace':
+    case 'file-delete': return t('actionClass.workspaceDelete')
+    case 'external-fs-read':
+    case 'read-external': return t('actionClass.externalRead')
+    case 'external-fs-write':
+    case 'write-external': return t('actionClass.externalWrite')
+    case 'external-send':
+    case 'external-comms':
+    case 'send-external': return t('actionClass.externalSend')
+    case 'shell-exec':
+    case 'bash':
+    case 'command':
+    case 'exec': return t('actionClass.shellExec')
+    case 'network-public':
+    case 'network':
+    case 'http':
+    case 'web':
+    case 'fetch': return t('actionClass.networkPublic')
+    case 'network-local': return t('actionClass.networkLocal')
+    case 'browser-automation':
+    case 'browser': return t('actionClass.browser')
+    case 'desktop-control':
+    case 'computer': return t('actionClass.computer')
+    case 'credential-access':
+    case 'credentials': return t('actionClass.credentials')
+    case 'git-local': return t('actionClass.gitLocal')
+    case 'git-remote':
+    case 'git-push': return t('actionClass.gitRemote')
+    case 'merge-deploy':
+    case 'deploy': return t('actionClass.mergeDeploy')
+    case 'privilege-change':
+    case 'permissions':
+    case 'autonomy': return t('actionClass.permissions')
+    case 'system-settings': return t('actionClass.systemSettings')
+    case 'scheduled-persistent':
+    case 'schedule':
+    case 'automation': return t('actionClass.schedule')
+    case 'financial-transaction': return t('actionClass.financial')
+    default: return t('actionClass.other')
+  }
+}
+
+function capabilityWords(capability: string, t: ApprovalCardProps['t']): string {
+  switch (capability.trim().toLowerCase().replaceAll('_', '-')) {
+    case 'shell-exec':
+    case 'bash':
+    case 'terminal':
+    case 'command':
+    case 'exec': return t('capability.shellExec')
+    case 'network':
+    case 'network-public':
+    case 'http':
+    case 'web-fetch':
+    case 'web-search': return t('capability.network')
+    case 'fs-write':
+    case 'file-write':
+    case 'workspace-write':
+    case 'edit-file':
+    case 'write-file': return t('capability.fileWrite')
+    case 'fs-read':
+    case 'file-read':
+    case 'workspace-read':
+    case 'read-file': return t('capability.fileRead')
+    case 'file-delete':
+    case 'workspace-delete': return t('capability.fileDelete')
+    case 'write-external':
+    case 'external-fs-write': return t('capability.externalWrite')
+    case 'external-send':
+    case 'external-comms':
+    case 'send-external': return t('capability.externalSend')
+    case 'browser':
+    case 'browser-use':
+    case 'browser-automation': return t('capability.browser')
+    case 'computer':
+    case 'computer-use':
+    case 'desktop-control': return t('capability.computer')
+    case 'git':
+    case 'git-local':
+    case 'git-remote':
+    case 'git-push': return t('capability.git')
+    case 'mcp': return t('capability.mcp')
+    case 'credential-access':
+    case 'credentials': return t('capability.credentials')
+    default: return t('capability.other')
+  }
+}
+
 /** The recorded reason the policy asked, in the reader's language. */
 function sourceText(source: NonNullable<InboxEntity['askedBy']>, agent: string, t: ApprovalCardProps['t']): string {
-  const values = { agent, actionClass: source.actionClass, level: source.level, rule: source.rule ?? '' }
-  return t(`decisionSource.${source.by}`, values)
+  const action = actionClassWords(source.actionClass, t)
+  switch (source.by) {
+    case 'level': return t('decisionSource.level', { agent, action })
+    case 'mode': return t('decisionSource.mode', { agent })
+    case 'sensitive-class': return t('decisionSource.sensitive-class', { action })
+    case 'rule': return t('decisionSource.rule', { action })
+    default: return t('decisionSource.inputCheck', { agent, action })
+  }
 }
 
 /**
@@ -51,10 +154,11 @@ export function ApprovalCard({ item, agent, approver, t, globalKeys = true, onAl
   // A capability the call's own arguments spell out (`git push` in the command) needs no row of its own.
   const spelledOut = item.capability !== undefined && call?.arguments?.includes(item.capability) === true
   const rows: [string, ReactNode][] = [
-    ...askedBy === undefined ? [] : [[t('decisionSource'), sourceText(askedBy, asker, t)] satisfies [string, ReactNode]],
+    ...askedBy === undefined ? []
+      : [[t('decisionSource'), <span key="source" title={askedBy.actionClass}>{sourceText(askedBy, asker, t)}</span>] satisfies [string, ReactNode]],
     ...item.capability === undefined || spelledOut
       ? []
-      : [[t('capability'), <span key="cap" className={css.mono}>{item.capability}</span>] satisfies [string, ReactNode]],
+      : [[t('capability'), <span key="cap" title={item.capability}>{capabilityWords(item.capability, t)}</span>] satisfies [string, ReactNode]],
   ]
   const card = cards === undefined || call === undefined
     ? undefined

@@ -36,6 +36,7 @@ Plain `fetch()` is proxied, and so is any SDK that reaches `globalThis.fetch` �
 | A plain request, or an SDK that reaches `globalThis.fetch` | nothing — the global dispatcher already routes it |
 | A call that must branch on whether this request is proxied | `proxyRouteFor(url)` |
 | An SDK that takes a proxy URL of its own | `proxyRouteFor(url)`, and pass `route.proxy` |
+| A client that opens its own socket, such as `ws` | `proxiedSocket(url, signal)`, and hand the socket to `createConnection` |
 | A spawn whose environment you build yourself | apply `proxyEnvironmentForChild()` to it (`undefined` means remove) |
 | A harness that must reach its own fixture server | apply `clearedProxyEnv()` to the spawn |
 
@@ -59,6 +60,8 @@ When no `HTTP_PROXY`, `HTTPS_PROXY`, or `ALL_PROXY` is set (and `ORSUS_DISABLE_S
 
 A proxy value the package cannot use — a SOCKS or PAC URL, an unparseable string, an unsupported scheme — is reported and skipped, and that scheme connects directly. The variable may have been exported for other tools, so it must not stop the agent from starting.
 
+A connection can also break after the policy is installed, because proxy and VPN apps drop idle tunnels, change servers, or restart. A request without a body and with method `GET`, `HEAD`, or `OPTIONS` is then sent up to two more times, after 100 ms and 600 ms. A request that changes something is sent again only when no connection was made. Unused connections through a followed proxy close after four seconds. When the followed system proxy is on this computer and nothing listens on its port, requests connect directly for 15 seconds before the proxy is tried again, and this is reported once; a proxy on another computer or one named by the environment is never passed by. While a policy is installed, the process resolves names with IPv4 first and gives each address one second before the next one is tried beside it.
+
 -----
 
 <a id="understand-the-implementation"></a>
@@ -78,6 +81,8 @@ The environment egress service reads `systemRouteEnv`, which adds SOCKS and PAC 
 |---|---|
 | `src/policy.ts` | Resolution and bypass matching; a diagnostic names the variable, never its value. Imports no transport, so it stays loadable where undici is absent. |
 | `src/install.ts` | The global dispatcher, the active-policy record, the route, and the child environment. Imports undici dynamically. |
+| `src/recovery.ts` | Which failures allow a request to be sent again, and the interceptor that does so. |
+| `src/tunnel.ts` | Tunnels through an HTTP or SOCKS5 proxy for clients that open their own sockets. |
 | `src/index.ts` | The package face: four functions and one type. |
 
 ### Bypass matching

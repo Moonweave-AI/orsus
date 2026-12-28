@@ -304,8 +304,19 @@ export type ScreenBarVoiceEvent =
   | { readonly kind: 'partial'; readonly text: string }
   | { readonly kind: 'speech-end' }
   | { readonly kind: 'final'; readonly text: string; readonly startMs: number; readonly endMs: number }
-  /** `text` carries an instruction that did not reach the agent. */
-  | { readonly kind: 'error'; readonly code: string; readonly message: string; readonly text?: string }
+  /**
+   * `text` carries an instruction that did not reach the agent. `code` may name a reason of the notices table, with
+   * `detail` as the technical text shown on request.
+   */
+  | {
+    readonly kind: 'error'
+    readonly code: string
+    readonly message: string
+    readonly text?: string
+    readonly detail?: string
+    /** Work Session holding the screen, for the reason `busy`. */
+    readonly sessionId?: string
+  }
 
 /** Metadata attached to each binary PCM-S16LE audio frame sent to the desktop preload. */
 export interface ScreenBarAudioFrameMetadata {
@@ -435,6 +446,10 @@ export interface ResolvedScreenBarConfig {
   readonly defaultAgentName: string
   /** Most characters of each live task or thought text sent to the bar and the Orsus window (default 280). */
   readonly liveTextMaxChars: number
+  /** Longest wait in milliseconds for screen control to finish starting before the bar says why it cannot (default 30000). */
+  readonly screenReadyWaitMs: number
+  /** How long the agent for this computer may take to get ready. */
+  readonly agentReadyWaitMs: number
   /** Optional streaming speech-to-text provider identifier passed to `ctx.speechToText.resolveStream`. */
   readonly speechProviderId?: string
 }

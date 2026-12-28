@@ -200,7 +200,7 @@
 @media (hover: hover) and (pointer: fine) { .agentSpanWrap:not(:hover, :focus-within) .agentQuickOpen { opacity: 0; } }
 @media (hover: none) { .monthAdd { opacity: 1; } }
 
-/* ---- Responsive container queries (960, 720, 560 / 390) ---- */
+/* ---- Responsive container queries (960, 720, 680 / 390) ---- */
 @container cal-root (max-width: 960px) {
   .calLayout { grid-template-columns: minmax(0, 1fr); }
   .rail { position: absolute; top: 0; right: 0; bottom: 0; width: min(284px, 100%); z-index: 5; box-shadow: var(--dsw-elevation-float); }
@@ -220,10 +220,12 @@
   .monthMarkers { display: flex; gap: 3px; height: 4px; }
   .agenda { display: flex; }
 }
-@container cal-root (max-width: 560px) {
+@container cal-root (max-width: 680px) {
   .calBar { flex-wrap: wrap; padding: 8px 12px; row-gap: 8px; }
-  .calTitle { font-size: var(--dsw-font-size-16); }
   .barRight { width: 100%; justify-content: space-between; }
+}
+@container cal-root (max-width: 560px) {
+  .calTitle { font-size: var(--dsw-font-size-16); }
 }
 @media (prefers-reduced-motion: reduce) {
   .calRoot *, .popoverCard * { transition: none !important; animation: none !important; }

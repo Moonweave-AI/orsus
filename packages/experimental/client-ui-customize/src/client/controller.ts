@@ -48,6 +48,8 @@ export interface ActionReceiptView {
   readonly durationMs?: number | undefined
   readonly sessionId?: string | undefined
   readonly createdPageId?: string | undefined
+  /** The step asks for Full access that its rule's authorizer cannot give, so it ran as "Approve for me". */
+  readonly fullAccessRefused?: boolean | undefined
 }
 
 /** One execution log entry of a schedule or automation. */

@@ -77,6 +77,26 @@ export interface ProjectSourceScenesInput {
 export class ReflectionScan {
   readonly #pendingTokens = new Map<string, number>()
   readonly #inflight = new Map<string, Promise<void>>()
+  readonly #summarised = new Map<string, string>()
+
+  /**
+   * Whether a summary was already written from exactly this evidence in this process.
+   * @param key - scope and community of the summary.
+   * @param evidence - digest of the evidence.
+   * @returns true when asking the model again would repeat the same work.
+   */
+  hasSummarised(key: string, evidence: string): boolean {
+    return this.#summarised.get(key) === evidence
+  }
+
+  /**
+   * Remember the evidence a committed summary was written from.
+   * @param key - scope and community of the summary.
+   * @param evidence - digest of the evidence.
+   */
+  recordSummarised(key: string, evidence: string): void {
+    this.#summarised.set(key, evidence)
+  }
 
   #key(tenantId: string, namespace: QualifiedNamespace): string {
     return `${tenantId}\0${namespace}`
@@ -518,8 +538,15 @@ export async function reflectScope(
     previousTrust: V9TrustLevel | undefined,
     items: readonly CommunityEvidenceItem[],
     entities: readonly string[],
-  ): Promise<{ readonly syn: V9SynthesisRecord | undefined; readonly modelRunId?: string }> => {
+  ): Promise<{ readonly syn: V9SynthesisRecord | undefined; readonly modelRunId?: string; readonly unchanged?: V9SynthesisRecord }> => {
     if (items.length === 0) return { syn: undefined }
+    // The scope's log moves with every new message; only changed evidence is worth another model request.
+    const summaryKey = `${scope.tenant_id}\0${scope.namespace}\0${communityKey}`
+    const evidence = sha256Hex(JSON.stringify([entities, items.map(item => [item.text, item.valid_from, item.valid_to, item.trust])]))
+    const current = existingByKey.get(communityKey)
+    if (input.force !== true && current !== undefined && !current.dirty && deps.reflectionScan.hasSummarised(summaryKey, evidence)) {
+      return { syn: undefined, unchanged: current }
+    }
     const payload = JSON.stringify({
       community_key: communityKey,
       entities,
@@ -631,6 +658,7 @@ export async function reflectScope(
       now_iso: nowIso,
       trust: synthesisTrust,
     })
+    deps.reflectionScan.recordSummarised(summaryKey, evidence)
     return { syn, modelRunId }
   }
 
@@ -665,8 +693,12 @@ export async function reflectScope(
     }
 
     // Refresh `scope_rolling_summary` from the active community syntheses (or top chronological items).
-    const summarySourceItems: CommunityEvidenceItem[] = updatedSyntheses.length > 0
-      ? updatedSyntheses.map(({ syn: s }) => ({
+    const unchanged = bucketResults.flatMap(({ outcome }) => outcome.unchanged === undefined ? [] : [outcome.unchanged])
+    const current = [...updatedSyntheses.map(({ syn }) => syn), ...unchanged]
+    const nothingNew = updatedSyntheses.length === 0 && unchanged.length > 0
+      && scopeSummaryExisting !== undefined && !scopeSummaryExisting.dirty
+    const summarySourceItems: CommunityEvidenceItem[] = nothingNew ? [] : current.length > 0
+      ? current.map(s => ({
         id: `L3:${s.synthesis_id}:v${String(s.revision)}`,
         kind: 'episode' as const,
         valid_from: s.valid_from,

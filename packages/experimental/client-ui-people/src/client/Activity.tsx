@@ -63,7 +63,7 @@ export function activityText(t: PeopleT, entry: ActivityEntry): string {
   if (text !== key) return text
   const opKey = `act.op.${entry.op}` as PeopleKey
   const opText = t(opKey, params)
-  return opText === opKey ? entry.op : opText
+  return opText === opKey ? t('act.op.generic') : opText
 }
 
 /**

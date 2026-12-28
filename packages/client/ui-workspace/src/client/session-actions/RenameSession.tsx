@@ -43,7 +43,7 @@ export function SessionHeaderTitle({ sessionId, displayTitle, useWorkspaces, ren
     return <span className={clsx(headerCss.title, headerCss.fixed)}><span className={headerCss.name}>{displayTitle || t('session.untitled')}</span></span>
   }
   return (
-    <>
+    <span className={headerCss.host}>
       {draft === undefined ? (
         <button type="button" className={headerCss.title} title={displayTitle || t('session.untitled')}
           aria-label={t('rename.session.title')} disabled={saving}
@@ -65,8 +65,8 @@ export function SessionHeaderTitle({ sessionId, displayTitle, useWorkspaces, ren
             event.currentTarget.blur()
           }} />
       )}
-      {error !== undefined && <span className={headerCss.error} role="alert" title={error}>{error}</span>}
-    </>
+      {error !== undefined && <span className={headerCss.error} role="alert" title={error}>{t('rename.session.failed')}</span>}
+    </span>
   )
 }
 
@@ -196,7 +196,7 @@ function RenameForm({ request, renameSession, onSettle, t }: {
         value={draft} label={t('field.sessionName')} disabled={renaming}
         onChange={(value) => { setDraft(value); setError(null) }} onConfirm={confirm}
       />
-      {error !== null && <div className={css.renameError} role="alert">{error}</div>}
+      {error !== null && <div className={css.renameError} role="alert" title={error}>{t('rename.session.failed')}</div>}
     </Modal>
   )
 }

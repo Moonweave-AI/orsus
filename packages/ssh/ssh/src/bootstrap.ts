@@ -20,6 +20,7 @@ import {
 } from '@moonweaveai/orsus-remote-helper'
 import { createAskpassSession, type SshAskpassSession } from './askpass.ts'
 import { execSshCommand, probeHost, type SshCommandExecutor, type SshHostProbeResult, type SshHostProbeTarget } from './probe.ts'
+import { fedBy } from './session.ts'
 import {
   describeRuntimeLimit,
   installRemoteRuntime,
@@ -62,6 +63,62 @@ export const REMOTE_NODE_HELPER_SOURCE = [
   '  sock.on("close", () => { process.stdout.write("", () => { process.exit(0) }) })',
   '} else {',
   '  const entryPath = fileURLToPath(import.meta.url)',
+  '  // With "mux" every stream shares this connection: [u32 length][u32 stream][u8 type][payload].',
+  '  const MUX = process.argv[2] === "mux"',
+  '  const WINDOW = 262144',
+  '  const links = new Map()',
+  '  const sendFrame = (id, type, payload = Buffer.alloc(0)) => {',
+  '    const hdr = Buffer.alloc(9)',
+  '    hdr.writeUInt32BE(payload.length, 0)',
+  '    hdr.writeUInt32BE(id, 4)',
+  '    hdr.writeUInt8(type, 8)',
+  '    process.stdout.write(Buffer.concat([hdr, payload]))',
+  '  }',
+  '  const writeControl = (bytes) => { if (MUX) sendFrame(0, 2, bytes); else process.stdout.write(bytes) }',
+  '  const openLink = async (id, path) => {',
+  '    const link = { sock: null, credit: WINDOW, queue: [], waiting: [], ended: false }',
+  '    links.set(id, link)',
+  '    try {',
+  '      const info = await lstat(path)',
+  '      if (!isAbsolute(path) || posix.normalize(path) !== path || !info.isSocket() || info.uid !== process.getuid()) throw new Error("not a helper socket")',
+  '    } catch { links.delete(id); sendFrame(id, 4); return }',
+  '    if (links.get(id) !== link) return',
+  '    const sock = createConnection({ path, allowHalfOpen: true })',
+  '    link.sock = sock',
+  '    link.flush = () => {',
+  '      while (link.queue.length && link.credit > 0) {',
+  '        const chunk = link.queue[0]',
+  '        const part = chunk.subarray(0, Math.min(32768, link.credit))',
+  '        if (part.length === chunk.length) link.queue.shift()',
+  '        else link.queue[0] = chunk.subarray(part.length)',
+  '        link.credit -= part.length',
+  '        sendFrame(id, 2, part)',
+  '      }',
+  '      if (link.queue.length) sock.pause()',
+  '      else {',
+  '        sock.resume()',
+  '        if (link.ended) { link.ended = false; sendFrame(id, 3); if (sock.destroyed) links.delete(id) }',
+  '      }',
+  '    }',
+  '    sock.on("data", (chunk) => { link.queue.push(chunk); link.flush() })',
+  '    sock.on("end", () => { link.ended = true; link.flush() })',
+  '    sock.on("error", () => {})',
+  '    sock.on("close", () => {',
+  '      if (!sock.readableEnded) { if (links.delete(id)) sendFrame(id, 4) }',
+  '      else if (!link.queue.length && !link.ended) links.delete(id)',
+  '    })',
+  '    for (const act of link.waiting.splice(0)) act()',
+  '  }',
+  '  const muxFrame = (id, type, payload) => {',
+  '    if (type === 1) { void openLink(id, payload.toString("utf8")); return }',
+  '    const link = links.get(id)',
+  '    if (!link) return',
+  '    if (type === 4) { links.delete(id); link.sock?.destroy(); return }',
+  '    if (!link.sock) { link.waiting.push(() => muxFrame(id, type, payload)); return }',
+  '    if (type === 2) link.sock.write(payload, () => { const n = Buffer.alloc(4); n.writeUInt32BE(payload.length); sendFrame(id, 5, n) })',
+  '    else if (type === 3) link.sock.end()',
+  '    else if (type === 5) { link.credit += payload.readUInt32BE(0); link.flush() }',
+  '  }',
   '  let workspace = process.cwd()',
   '  let socketRoot = ""',
   '  let initialized = false',
@@ -283,7 +340,7 @@ export const REMOTE_NODE_HELPER_SOURCE = [
   '    const body = Buffer.from(JSON.stringify(frame))',
   '    const hdr = Buffer.alloc(4)',
   '    hdr.writeUInt32BE(body.length)',
-  '    process.stdout.write(Buffer.concat([hdr, body]))',
+  '    writeControl(Buffer.concat([hdr, body]))',
   '  }',
   '  const fail = (message, code) => {',
   '    const err = new Error(message)',
@@ -778,7 +835,7 @@ export const REMOTE_NODE_HELPER_SOURCE = [
   '    throw fail(`Unknown SSH helper operation: ${method}`)',
   '  }',
   '  let buf = Buffer.alloc(0)',
-  '  process.stdin.on("data", (chunk) => {',
+  '  const onControl = (chunk) => {',
   '    buf = Buffer.concat([buf, chunk])',
   '    while (buf.length >= 4) {',
   '      const size = buf.readUInt32BE(0)',
@@ -792,6 +849,21 @@ export const REMOTE_NODE_HELPER_SOURCE = [
   '        (value) => { writeFrame({ type: "result", id: frame.id, value: value === undefined ? null : value }) },',
   '        (err) => { writeFrame({ type: "error", id: frame.id, error: { name: err.name || "Error", message: err.message || String(err), ...(err.code ? { code: String(err.code) } : {}) } }) },',
   '      )',
+  '    }',
+  '  }',
+  '  let muxed = Buffer.alloc(0)',
+  '  process.stdin.on("data", (chunk) => {',
+  '    if (!MUX) { onControl(chunk); return }',
+  '    muxed = Buffer.concat([muxed, chunk])',
+  '    while (muxed.length >= 9 && muxed.length >= 9 + muxed.readUInt32BE(0)) {',
+  '      const size = muxed.readUInt32BE(0)',
+  '      const id = muxed.readUInt32BE(4)',
+  '      const type = muxed.readUInt8(8)',
+  '      const payload = muxed.subarray(9, 9 + size)',
+  '      muxed = muxed.subarray(9 + size)',
+  '      if (id !== 0) muxFrame(id, type, payload)',
+  '      else if (type === 2) onControl(payload)',
+  '      else if (type === 3) void shutdown()',
   '    }',
   '  })',
   '  process.stdin.on("end", () => { void shutdown() })',
@@ -832,6 +904,8 @@ export type SshBootstrapResult =
     readonly helper: string
     readonly helperHash: string
     readonly workspace: string
+    /** Shell lines the session must run before the helper starts; absent when the server has every file. */
+    readonly install?: string | undefined
   }
   | {
     readonly mode: 'bootstrapped-node'
@@ -839,6 +913,8 @@ export type SshBootstrapResult =
     readonly helper: string
     readonly helperHash: string
     readonly workspace: string
+    /** Shell lines the session must run before the helper starts; absent when the server has every file. */
+    readonly install?: string | undefined
   }
   | {
     readonly mode: 'posix-fallback'
@@ -1168,14 +1244,25 @@ export async function bootstrapRemoteHelper(
   executor: SshCommandExecutor = execSshCommand,
 ): Promise<SshBootstrapResult> {
   signal?.throwIfAborted()
-  target.onProgress?.({ stage: 'examine' })
-  const probe = target.probe ?? await probeHost(target, signal, executor)
+  target.onProgress?.({ stage: target.session !== undefined && !target.session.pool.has(target.session.key) ? 'connect' : 'examine' })
+  const ptcHash = target.ptcBootstrap === undefined ? undefined
+    : createHash('sha256').update(target.ptcBootstrap, 'utf8').digest('hex')
+  const cacheName = (name: string, hash: string): string => `${name}-${hash.slice(0, 16)}.mjs`
+  const probe = target.probe ?? await probeHost(target.session === undefined ? target : {
+    ...target,
+    cachedFiles: [
+      { name: cacheName('ssh-helper', REMOTE_NODE_HELPER_HASH), sha256: REMOTE_NODE_HELPER_HASH },
+      ...(ptcHash === undefined ? [] : [{ name: cacheName('ptc-worker', ptcHash), sha256: ptcHash }]),
+    ],
+  }, signal, executor)
   if (!probe.ok) {
     throw new Error(`SSH host "${target.host}" is unreachable: ${probe.error ?? 'probe failed'}`)
   }
+  if (target.session !== undefined) target.onProgress?.({ stage: 'examine' })
 
   const platform = target.platform ?? process.platform
   const binary = sshBinaryForPlatform(platform, target.sshBinary)
+  const run = target.session === undefined ? executor : target.session.pool.executor(target.session.key, executor)
   const runCommand = async (
     remoteCommand: string,
     stdin?: string | Uint8Array,
@@ -1193,7 +1280,7 @@ export async function bootstrapRemoteHelper(
         useAskpass: askpass !== undefined,
         remoteCommand,
       })
-      const output = await executor(binary, [...askpass?.args ?? [], ...args], {
+      const output = await run(binary, [...askpass?.args ?? [], ...args], {
         stdin,
         // A large transfer on a slow line has no total deadline; keepalives end a dead connection.
         ...(stdin instanceof Uint8Array ? {} : { timeoutMs: target.timeoutMs ?? 20_000 }),
@@ -1214,11 +1301,24 @@ export async function bootstrapRemoteHelper(
     ? target.remoteWorkdir
     : probe.workdir ?? ((await runCommand('echo; pwd')).trim().replace(/^[\s\S]*\n/u, '') || '/tmp')
 
+  const install: string[] = []
   const upload = async (name: string, source: string, hash: string): Promise<string> => {
+    // With a signed-in session the file travels with the start of the helper, and only when the server lacks it.
+    if (target.session !== undefined && probe.home?.startsWith('/') === true) {
+      const file = cacheName(name, hash)
+      const path = `${probe.home}/.cache/orsus/${file}`
+      if (probe.cached?.includes(file) !== true) {
+        const quoted = quotePosixShellArg(path)
+        const folder = quotePosixShellArg(`${probe.home}/.cache/orsus`)
+        install.push(fedBy(`mkdir -p ${folder} && chmod 700 ${folder} && base64 -d`,
+          ` > ${quoted}.$$.tmp && chmod 600 ${quoted}.$$.tmp && mv -f ${quoted}.$$.tmp ${quoted}`, source))
+      }
+      return path
+    }
     const installScript = [
       'dir="${HOME:-/tmp}/.cache/orsus"',
       'mkdir -p "$dir" && chmod 700 "$dir"',
-      `target="$dir/${name}-${hash.slice(0, 16)}.mjs"`,
+      `target="$dir/${cacheName(name, hash)}"`,
       'tmp="$target.$$.tmp"',
       'cat > "$tmp" && chmod 600 "$tmp" && mv -f "$tmp" "$target"',
       'printf "\\n%s\\n" "$target"',
@@ -1231,9 +1331,8 @@ export async function bootstrapRemoteHelper(
     return uploadedPath
   }
   const nodeLaunch = async (node: string): Promise<Extract<HelperLaunch, { kind: 'node-script' }>> => {
-    if (target.ptcBootstrap === undefined) return { kind: 'node-script', node }
-    const bootstrapHash = createHash('sha256').update(target.ptcBootstrap, 'utf8').digest('hex')
-    return { kind: 'node-script', node, bootstrapPath: await upload('ptc-worker', target.ptcBootstrap, bootstrapHash), bootstrapHash }
+    if (target.ptcBootstrap === undefined || ptcHash === undefined) return { kind: 'node-script', node }
+    return { kind: 'node-script', node, bootstrapPath: await upload('ptc-worker', target.ptcBootstrap, ptcHash), bootstrapHash: ptcHash }
   }
 
   const installed = target.helperPath !== undefined && target.helperHash !== undefined && probe.hasHelper
@@ -1262,7 +1361,10 @@ export async function bootstrapRemoteHelper(
 
   if (installed !== undefined) {
     const launch: HelperLaunch = script ? await nodeLaunch(node ?? '/usr/bin/node') : { kind: 'executable' }
-    return { mode: 'installed', launch, helper: installed.path, helperHash: installed.hash, workspace: resolvedWorkspace }
+    return {
+      mode: 'installed', launch, helper: installed.path, helperHash: installed.hash, workspace: resolvedWorkspace,
+      ...(install.length === 0 ? {} : { install: install.join('\n') }),
+    }
   }
 
   if (node !== undefined) {
@@ -1276,6 +1378,7 @@ export async function bootstrapRemoteHelper(
       helper,
       helperHash: REMOTE_NODE_HELPER_HASH,
       workspace: resolvedWorkspace,
+      ...(install.length === 0 ? {} : { install: install.join('\n') }),
     }
   }
 

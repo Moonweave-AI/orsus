@@ -439,7 +439,7 @@ describe('contextBreakdown session projection', () => {
       ctx.sessionProjections.checkpoint(session),
     )) as ReturnType<typeof ctx.sessionProjections.checkpoint>
     const row = checkpoint['contextBreakdown']!
-    expect(row.ver).toBe(8)
+    expect(row.ver).toBe(9)
     expect(ctx.sessionProjections.viewCheckpoint(checkpoint).contextBreakdown).toEqual(projected(ctx, session))
     appendSummaryMeter(ctx, session, first, last)
     const meter = session.snapshotEvents().at(-1)!
@@ -463,7 +463,7 @@ describe('contextBreakdown session projection', () => {
       stale, session.snapshotEvents(), SessionLogOffset(0), session.header, session.inheritedEventCount,
     )
     expect(replayed.snapshot.values.contextBreakdown).toEqual(projected(ctx, session))
-    expect(replayed.checkpoint['contextBreakdown']?.ver).toBe(8)
+    expect(replayed.checkpoint['contextBreakdown']?.ver).toBe(9)
     const invalid = {
       ...checkpoint,
       contextBreakdown: {
@@ -502,7 +502,7 @@ describe('contextBreakdown session projection', () => {
         systemTokens: 8, toolsTokens: staleValue.toolsTokens, messageTokens: 9, filesTokens: 0,
       })
       expect(restored.checkpoint).toEqual(current)
-      expect(restored.checkpoint['contextBreakdown']?.ver).toBe(8)
+      expect(restored.checkpoint['contextBreakdown']?.ver).toBe(9)
     } finally {
       await ctx.fiber.dispose()
     }
@@ -649,6 +649,22 @@ describe('context detail by source', () => {
     expect(after?.skills).toEqual([])
     expect(after?.memory).toEqual([])
     expect(after?.compactedAt).toEqual(expect.any(Number))
+  })
+
+  it('counts recalled memory and the memory part of a context snapshot as memory', async () => {
+    const { ctx, session } = await harness()
+    sourced(session, { kind: 'memory-recall' }, '记'.repeat(100))
+    const afterRecall = projected(ctx, session)
+    expect(afterRecall.detail?.memoryTokens).toBeGreaterThanOrEqual(100)
+
+    const identity = 'you are the planner. '.repeat(20)
+    sourced(session, {
+      kind: 'runtime-context',
+      sections: [{ name: 'resident:identity', text: identity }, { name: 'memory:layered', text: '忆'.repeat(50) }],
+    }, identity + '忆'.repeat(50))
+    const after = projected(ctx, session)
+    expect((after.detail?.memoryTokens ?? 0) - (afterRecall.detail?.memoryTokens ?? 0)).toBe(50)
+    expect(after.messageTokens).toBeGreaterThan(after.detail?.memoryTokens ?? 0)
   })
 
   it('names no skill for a catalog that records no entries', async () => {

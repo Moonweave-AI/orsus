@@ -367,6 +367,8 @@ export interface KindAdapter {
    * @returns true to serve the row without its label and excerpt.
    */
   withholds?(id: EntityId, actor: WorkspaceActor): boolean
+  /** Serves one page of the client only: `listKinds()` leaves it out, so agents are not offered it. */
+  readonly internal?: true
 }
 
 /** One applied change batch, or the Remote stream's initial subscription confirmation. */

@@ -7,10 +7,20 @@
   right: calc(22px + var(--dsw-right-chrome-shift, 0px));
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   z-index: 2;
   pointer-events: auto;
   -webkit-app-region: no-drag;
+}
+
+.errorPopover {
+  position: absolute;
+  top: calc(100% + 6px);
+  inset-inline-end: 0;
+  z-index: 40;
+  width: max-content;
+  max-width: min(280px, calc(100vw - 24px));
+  box-shadow: var(--dsw-elevation-sm);
 }
 
 /* macOS desktop aligns the 30px top-right chrome to y=9..39px (center y=24px),
@@ -37,25 +47,24 @@
 }
 
 .leading {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
+  display: contents;
 }
 
-/* The page-level actions and the panel toggle are separated by a divider. */
-.leading:not(:empty) {
-  padding-inline-end: 10px;
-  border-inline-end: 1px solid var(--dsw-border-subtle);
+/* The page-level actions and the panel toggle are separated by a divider when leading controls render. */
+.chrome:not([data-toggle-hidden]) .leading > :global([data-slot]:not(:empty))::after {
+  content: '';
+  width: 1px;
+  height: 16px;
+  margin-inline: 2px;
+  background: var(--dsw-border-subtle);
 }
 
 @media (max-width: 600px) {
   :global(html:not([data-windows-titlebar])) .chrome:not([data-toggle-hidden]) { right: calc(18px + var(--dsw-right-chrome-shift, 0px)); }
-  .leading { gap: 4px; }
-  .leading:not(:empty) { padding-inline-end: 6px; }
+  .chrome { gap: 4px; }
 }
 
-.leading:empty,
-.leading:has(> [data-slot]:empty) {
+.leading:empty {
   display: none;
 }
 

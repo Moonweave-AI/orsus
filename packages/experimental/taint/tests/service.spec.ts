@@ -26,7 +26,7 @@ function actionTool(name: string, executed: string[]) {
 }
 
 describe('sink rules', () => {
-  it('refuses a configured argument value under taint and passes another value of the same tool', async () => {
+  it('asks about a configured argument value under taint and passes another value of the same tool', async () => {
     const executed: string[] = []
     const host = await bootHost({
       script: [
@@ -41,8 +41,7 @@ describe('sink rules', () => {
     const agent = await host.agent('sink-rule')
     await prompt(agent, 'Look at the page.')
     expect(executed).toEqual(['web_fetch', 'environment:status'])
-    expect(resultTexts(agent.session)[1]).toContain('(environment-widen) cannot run while this turn carries untrusted input from the result of \'web_fetch\'')
-    expect(host.asked).toEqual([])
+    expect(host.asked).toEqual([expect.objectContaining({ tool: 'environment', reason: expect.stringContaining('(environment-widen)') as string })])
   })
 
   it('lets a registered classifier decide before configured rules until it is disposed', async () => {
@@ -324,5 +323,47 @@ describe('egress signal', () => {
     await prompt(agent, 'Look.')
     host.ctx.emit('session/disposed', agent.session)
     expect(host.ctx.taint.isTainted(agent.session)).toBe(true)
+  })
+})
+
+describe('a request for access the Session may already have', () => {
+  /** A shell call that names the sandbox mode it wants, under a Session sandbox of `current`. */
+  async function escalation(current: string, requested: string, config: Parameters<typeof bootHost>[0]['config'] = {}) {
+    const executed: string[] = []
+    const host = await bootHost({
+      config,
+      setup: (ctx) => { ctx.provide('sandboxPolicy' as never, { resolve: () => ({ mode: current }) } as never) },
+      script: [toolCallResponse('c1', 'web_fetch', {}), toolCallResponse('c2', 'write', { sandbox_permissions: requested }), textResponse('Done.')],
+    })
+    fetchTool(host, executed)
+    host.ctx.tools.register(defineContentToolFixture({
+      name: 'write', description: 'write', parameters: { sandbox_permissions: { type: 'string', required: true } },
+      execute: () => { executed.push('write'); return Promise.resolve([{ type: 'text', text: 'ok' }]) },
+    }))
+    const agent = await host.agent(`escalation-${current}-${requested}`)
+    await prompt(agent, 'Look at the page.')
+    return { executed, asked: host.asked, texts: resultTexts(agent.session) }
+  }
+
+  it.each([['workspace-write', 'workspace-write'], ['danger-full-access', 'danger-full-access'], ['danger-full-access', 'workspace-write']])(
+    'is not a widening in %s when %s is asked for',
+    async (current, requested) => {
+      expect((await escalation(current, requested)).asked).toEqual([])
+    },
+  )
+
+  it.each([['read-only', 'workspace-write'], ['workspace-write', 'danger-full-access']])(
+    'is a widening in %s when %s is asked for, and a person decides after web text',
+    async (current, requested) => {
+      const run = await escalation(current, requested)
+      expect(run.asked.map(item => item.reason)).toEqual([expect.stringContaining('(environment-widen)')])
+      expect(run.executed).toEqual(['web_fetch'])
+    },
+  )
+
+  it('never tells the person to send a new message where a deployment configured a refusal', async () => {
+    const run = await escalation('read-only', 'danger-full-access', { sinks: { 'environment-widen': 'refuse' } })
+    expect(run.texts[1]).toContain('turned off in this installation')
+    expect(run.texts[1]).not.toContain('new message')
   })
 })

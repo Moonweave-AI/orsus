@@ -44,7 +44,7 @@ import { DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError 
 import { DesktopPlatformView, PLATFORM_IPC, platformBounds } from './platform-view.ts'
 import { installDesktopDirectoryPicker } from './directory-picker.ts'
 import { installMicrophonePermissions } from './microphone-permissions.ts'
-import { DesktopBackendController } from './backend-controller.ts'
+import { DesktopBackendController, DesktopHostRestarts } from './backend-controller.ts'
 import { registerDesktopFeedIpc } from './feed-ipc.ts'
 import {
   DESKTOP_IPC,
@@ -112,6 +112,7 @@ import { SCREEN_BAR_HOST, SCREEN_OVERLAY_HOST } from './screen-ipc.ts'
 import { serveScreenBarDocument } from './screen-bar-window.ts'
 import { serveScreenOverlayDocument } from './screen-overlay-window.ts'
 import { DesktopScreenShell } from './screen-shell.ts'
+import { ScreenWindowProtection } from './screen-protection.ts'
 
 let focusPrimaryWindow = (): void => {}
 let handleDeepLink = (_url: string): void => {}
@@ -548,6 +549,31 @@ async function main(): Promise<void> {
   let screenTray: DesktopTray | undefined
   let mainWindowSteppedAsideForScreen = false
   let screenShell: DesktopScreenShell | undefined
+  /** Creates the screen shell and returns why it could not; set once startup reaches it. */
+  const screenShellStarter: { start?: () => unknown } = {}
+  let offeringScreenShell: Promise<void> | undefined
+  const offerScreenShell = async (): Promise<void> => {
+    while (screenShell === undefined && screenShellStarter.start !== undefined && !shuttingDown) {
+      const failure = screenShellStarter.start()
+      // A new shell learns here of a Host that started before it existed.
+      if (failure === undefined) {
+        if (backendReady) (screenShell as DesktopScreenShell | undefined)?.hostReady()
+        return
+      }
+      const { response } = await ordinaryMessageBox({
+        type: 'warning', title: locale.messages.screenStartFailedTitle, message: locale.messages.screenStartFailed,
+        detail: failure instanceof Error ? failure.message : '',
+        buttons: [locale.messages.retryStart, locale.messages.updateAcknowledge], defaultId: 0, cancelId: 1,
+      })
+      if (response !== 0) return
+    }
+  }
+  const windowProtection = process.platform === 'win32'
+    ? new ScreenWindowProtection({ windows: () => BrowserWindow.getAllWindows(), mainWindow: () => mainWindow })
+    : undefined
+  if (windowProtection !== undefined) {
+    app.on('browser-window-created', (_event, window) => { windowProtection.windowCreated(window) })
+  }
   let agentTabViews: DesktopAgentTabViews | undefined
   let activeDesktopHost: DesktopHostProcess | undefined
   /**
@@ -803,8 +829,41 @@ async function main(): Promise<void> {
       sendAgentTabMessage: (message: DesktopToHostAgentTabMessage) => host.sendAgentTabMessage(message),
     }
   }, (state) => {
-    if (state.phase === 'error') reportFatal(state.failure, 'host')
-    else if (!shuttingDown) backendReady = state.phase === 'ready'
+    if (state.phase === 'error') {
+      // A Host that ends during use is replaced; a first start that fails is shown to the person at once.
+      if (backendReady || restartingHost) void hostRestarts.failed(state.failure)
+      else reportFatal(state.failure, 'host')
+    } else if (!shuttingDown) {
+      backendReady = state.phase === 'ready'
+      // Only a ready backend hands out its Host, so what was asked while it started is sent from here.
+      if (backendReady) screenShell?.hostReady()
+    }
+  })
+  let restartingHost = false
+  const hostRestarts = new DesktopHostRestarts({
+    allowed: () => !isQuitting() && !shuttingDown && !recovery.active && updateState.phase !== 'installing',
+    record: (failure) => {
+      restartingHost = true
+      console.error(failure)
+      void persistCrashReport(failure, 'host')
+    },
+    start: async () => {
+      const hostReady = backend.start(prepareHostEnvironment)
+      startup = hostReady
+      try { await hostReady }
+      finally { if (startup === hostReady) startup = undefined }
+    },
+    resume: async () => {
+      restartingHost = false
+      if (!enteredWorkspace) return
+      // The replacement has a new port and credential, so the page loads again.
+      navigation = undefined
+      await navigateMain(applicationUrl)
+    },
+    giveUp: (failure) => {
+      restartingHost = false
+      if (!isQuitting()) reportFatal(failure, 'host')
+    },
   })
 
   const updateErrors = new WeakMap<DesktopUpdateState, Promise<void>>()
@@ -1202,10 +1261,15 @@ async function main(): Promise<void> {
     const detail = typeof rawDetail === 'object' && rawDetail !== null ? rawDetail as Record<string, unknown> : undefined
     const source = typeof detail?.source === 'string' ? detail.source : undefined
     const sessionId = typeof detail?.sessionId === 'string' ? detail.sessionId : undefined
-    screenShell?.openFromEntry({
-      ...(source === undefined ? {} : { source }),
-      ...(sessionId === undefined ? {} : { sessionId }),
-    })
+    const open = (): void => {
+      screenShell?.openFromEntry({
+        ...(source === undefined ? {} : { source }),
+        ...(sessionId === undefined ? {} : { sessionId }),
+      })
+    }
+    if (screenShell !== undefined) {  open(); return }
+    offeringScreenShell ??= offerScreenShell().finally(() => { offeringScreenShell = undefined })
+    return offeringScreenShell.then(open)
   })
   ipcMain.handle(DESKTOP_IPC.screenIsActive, (event) => {
     assertProductSender(event)
@@ -1618,7 +1682,6 @@ async function main(): Promise<void> {
   }
   const createMainWindow = (): BrowserWindow => {
     const window = createWindow(appPreload, false, true)
-    if (process.platform === 'win32' && screenShell?.isActive) window.setContentProtection(true)
     mainWindow = window
     const feedOwner = window.webContents
     feedOwner.once('destroyed', () => { void feedBrowser.releaseOwner(feedOwner).catch(console.error) })
@@ -2004,108 +2067,116 @@ async function main(): Promise<void> {
     const durationMs = Number(process.hrtime.bigint() - mainWindowStartNs) / 1_000_000
     console.info(`[orsus-timing] desktop.main-window-create ${durationMs.toFixed(3)}ms`)
   }
-  const screenShellStartNs = desktopTimingsEnabled ? process.hrtime.bigint() : undefined
   const screenFirstUseMarker = join(app.getPath('userData'), 'screen-first-use-completed')
-  try {
-    screenShell = new DesktopScreenShell({
-      locale: locale.id,
-      barPreloadPath: fileURLToPath(new URL('./screen-bar-preload.cjs', import.meta.url)),
-      overlayPreloadPath: fileURLToPath(new URL('./screen-overlay-preload.cjs', import.meta.url)),
-      barLayout: { topMargin: 8 },
-      permissionIdentity: {
-        executablePath: app.getPath('exe'),
-        userDataPath: app.getPath('userData'),
-        salt: app.getVersion(),
-      },
-      // Runs only after the person clicks "Quit and reopen" in the permissions sheet.
-      relaunchApp: () => {
-        app.relaunch()
-        quitWithoutConfirmation()
-      },
-      firstUseCompleted: existsSync(screenFirstUseMarker),
-      onFirstUseChange: (next) => {
-        void (next.completed
-          ? writeFile(screenFirstUseMarker, 'completed\n')
-          : unlink(screenFirstUseMarker)
-        ).catch(() => undefined)
-      },
-      sendToHost: message => backend.host?.sendScreenMessage(message) ?? false,
-      sendAudioFrame: (packet) => {
-        if (!backend.host?.sendScreenMessage({ type: 'screen.audio', dataBase64: Buffer.from(packet).toString('base64') })) {
-          screenShell?.pushVoiceEvent({ kind: 'error', code: 'screen-unavailable', message: 'screen-unavailable' })
-        }
-      },
-      onOpenConversation: (sessionId) => {
-        mainWindowSteppedAsideForScreen = false
-        focusPrimaryWindow()
-        if (sessionId && enteredWorkspace && mainWindow && !mainWindow.isDestroyed() && !isMandatory()) {
-          mainWindow.webContents.send(DESKTOP_IPC.screenStateChanged, {
-            active: screenShell?.isActive ?? false,
-            openSessionId: sessionId,
-          })
-        }
-      },
-      onStepAsideMainWindow: () => {
-        const activeTray = ensureScreenTray()
-        const win = mainWindow
-        if (win !== undefined && !win.isDestroyed() && win.isVisible()) {
-          mainWindowSteppedAsideForScreen = true
-          if (activeTray !== undefined || process.platform === 'darwin') hideMainWindow(win)
-          else win.minimize()
-        }
-      },
-      onRestoreMainWindow: () => {
-        if (!mainWindowSteppedAsideForScreen) return
-        mainWindowSteppedAsideForScreen = false
-        focusPrimaryWindow()
-      },
-      isPrimaryWindowVisible: () => mainWindow !== undefined && !mainWindow.isDestroyed() && mainWindow.isVisible(),
-      onActiveChange: (active) => {
-        if (process.platform === 'win32' && mainWindow !== undefined && !mainWindow.isDestroyed()) {
-          mainWindow.setContentProtection(active)
-        }
-      },
-      onStatusChange: (status) => {
-        if (mainWindow !== undefined && !mainWindow.isDestroyed()) {
-          const event: DesktopScreenStateEvent = { active: status.active, status }
-          mainWindow.webContents.send(DESKTOP_IPC.screenStateChanged, event)
-        }
-      },
-      onTraySessionChange: (next) => {
-        if (tray !== undefined) {
-          tray.setScreenSession(next)
-          return
-        }
-        if (next.active || next.barVisible) {
-          ensureScreenTray()?.setScreenSession(next)
-        } else {
-          disposeScreenTray()
-        }
-      },
-      timingsEnabled: desktopTimingsEnabled,
-    })
-    const status = screenShell.start()
-    if (screenShellStartNs !== undefined) {
-      const durationMs = Number(process.hrtime.bigint() - screenShellStartNs) / 1_000_000
-      console.info(`[orsus-timing] desktop.screen-shell-init ${durationMs.toFixed(3)}ms`)
-    }
-    if (status.conflict) {
-      console.warn(`desktop screen shortcut: could not register ${status.accelerator}: ${status.reason}`)
-    }
-    const inspectFile = process.env.ORSUS_DESKTOP_SCREEN_INSPECT_FILE
-    if (inspectFile !== undefined && inspectFile !== '') {
-      const activeShell = screenShell
-      void activeShell.probePermissions().then(
-        permissions => writeFile(inspectFile, `${JSON.stringify({ shell: activeShell.inspect(), permissions }, null, 2)}\n`),
-      ).catch((inspectError: unknown) => {
-        console.warn('desktop screen shell: failed writing inspection snapshot', inspectError)
+  screenShellStarter.start = (): unknown => {
+    const screenShellStartNs = desktopTimingsEnabled ? process.hrtime.bigint() : undefined
+    try {
+      screenShell = new DesktopScreenShell({
+        locale: locale.id,
+        barPreloadPath: fileURLToPath(new URL('./screen-bar-preload.cjs', import.meta.url)),
+        overlayPreloadPath: fileURLToPath(new URL('./screen-overlay-preload.cjs', import.meta.url)),
+        barLayout: { topMargin: 8 },
+        permissionIdentity: {
+          executablePath: app.getPath('exe'),
+          userDataPath: app.getPath('userData'),
+          salt: app.getVersion(),
+        },
+        // Runs only after the person clicks "Quit and reopen" in the permissions sheet.
+        relaunchApp: () => {
+          app.relaunch()
+          quitWithoutConfirmation()
+        },
+        firstUseCompleted: existsSync(screenFirstUseMarker),
+        onFirstUseChange: (next) => {
+          void (next.completed
+            ? writeFile(screenFirstUseMarker, 'completed\n')
+            : unlink(screenFirstUseMarker)
+          ).catch(() => undefined)
+        },
+        sendToHost: message => backend.host?.sendScreenMessage(message) ?? false,
+        sendAudioFrame: (packet) => {
+          if (!backend.host?.sendScreenMessage({ type: 'screen.audio', dataBase64: Buffer.from(packet).toString('base64') })) {
+            screenShell?.pushVoiceEvent({ kind: 'error', code: 'host-starting', message: 'host-starting' })
+          }
+        },
+        onOpenConversation: (sessionId) => {
+          mainWindowSteppedAsideForScreen = false
+          focusPrimaryWindow()
+          if (sessionId && enteredWorkspace && mainWindow && !mainWindow.isDestroyed() && !isMandatory()) {
+            mainWindow.webContents.send(DESKTOP_IPC.screenStateChanged, {
+              active: screenShell?.isActive ?? false,
+              openSessionId: sessionId,
+            })
+          }
+        },
+        onStepAsideMainWindow: () => {
+          const activeTray = ensureScreenTray()
+          const win = mainWindow
+          if (win !== undefined && !win.isDestroyed() && win.isVisible()) {
+            mainWindowSteppedAsideForScreen = true
+            if (activeTray !== undefined || process.platform === 'darwin') hideMainWindow(win)
+            else win.minimize()
+          }
+        },
+        onRestoreMainWindow: () => {
+          if (!mainWindowSteppedAsideForScreen) return
+          mainWindowSteppedAsideForScreen = false
+          focusPrimaryWindow()
+        },
+        isPrimaryWindowVisible: () => mainWindow !== undefined && !mainWindow.isDestroyed() && mainWindow.isVisible(),
+        onActiveChange: (active) => { windowProtection?.setActive(active) },
+        onProtectWindows: (stepAside) => {
+          windowProtection?.request()
+          if (stepAside && mainWindow !== undefined && !mainWindow.isDestroyed() && mainWindow.isVisible()) {
+            mainWindowSteppedAsideForScreen = true
+            mainWindow.minimize()
+          }
+        },
+        onStatusChange: (status) => {
+          if (mainWindow !== undefined && !mainWindow.isDestroyed()) {
+            const event: DesktopScreenStateEvent = { active: status.active, status }
+            mainWindow.webContents.send(DESKTOP_IPC.screenStateChanged, event)
+          }
+        },
+        onTraySessionChange: (next) => {
+          if (tray !== undefined) {
+            tray.setScreenSession(next)
+            return
+          }
+          if (next.active || next.barVisible) {
+            ensureScreenTray()?.setScreenSession(next)
+          } else {
+            disposeScreenTray()
+          }
+        },
+        timingsEnabled: desktopTimingsEnabled,
       })
+      const status = screenShell.start()
+      if (screenShellStartNs !== undefined) {
+        const durationMs = Number(process.hrtime.bigint() - screenShellStartNs) / 1_000_000
+        console.info(`[orsus-timing] desktop.screen-shell-init ${durationMs.toFixed(3)}ms`)
+      }
+      if (status.conflict) {
+        console.warn(`desktop screen shortcut: could not register ${status.accelerator}: ${status.reason}`)
+      }
+      const inspectFile = process.env.ORSUS_DESKTOP_SCREEN_INSPECT_FILE
+      if (inspectFile !== undefined && inspectFile !== '') {
+        const activeShell = screenShell
+        void activeShell.probePermissions().then(
+          permissions => writeFile(inspectFile, `${JSON.stringify({ shell: activeShell.inspect(), permissions }, null, 2)}\n`),
+        ).catch((inspectError: unknown) => {
+          console.warn('desktop screen shell: failed writing inspection snapshot', inspectError)
+        })
+      }
+      return undefined
+    } catch (screenShellError) {
+      console.warn('desktop screen shell: initialization failed; continuing without full-screen shell', screenShellError)
+      screenShell?.dispose()
+      screenShell = undefined
+      return screenShellError
     }
-  } catch (screenShellError) {
-    console.warn('desktop screen shell: initialization failed; continuing without full-screen shell', screenShellError)
-    screenShell?.dispose()
-    screenShell = undefined
   }
+  screenShellStarter.start()
   if (typeof manifest !== 'object' || manifest === null) throw new Error('desktop policy: invalid application manifest')
   const developmentPolicy = app.isPackaged ? undefined : process.env.ORSUS_DESKTOP_MANDATORY_UPDATE_CONFIG
   const policyInput: unknown = app.isPackaged

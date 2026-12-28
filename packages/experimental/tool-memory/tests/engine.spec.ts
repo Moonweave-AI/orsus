@@ -15,7 +15,7 @@ import AgentLoop from '@moonweaveai/orsus-agent-loop'
 import {
   createFakeClock, MemoryStorageMedia, mountAgentLoopTestDependencies, mountMemoryStorageDomain,
 } from '@moonweaveai/orsus-agent-loop-testkit'
-import { FactId, ResidentId, type MemoryScope } from '@moonweaveai/orsus-experimental-memory'
+import { FactId, formatCompiledMemoryPrompt, ResidentId, type MemoryScope } from '@moonweaveai/orsus-experimental-memory'
 import type {
   ActionClass, AutonomyInboxPort, AutonomyService, AutonomyTurnToken, InboxItemId, InputTrust, MemoryConfirmationHandler,
 } from '@moonweaveai/orsus-experimental-autonomy'
@@ -872,5 +872,61 @@ describe('tool-memory on OrsusMemoryEngineService', () => {
     expect(missing.isError).toBe(true)
     expect(missing.error?.info?.code).toBe('MEMORY_FACT_NOT_FOUND')
     expect(spy).not.toHaveBeenCalled()
+  })
+})
+
+describe('recall of invented conversations', () => {
+  const FACTS = [
+    'The deployment freeze window is Thursdays at 16:00 UTC.',
+    'Mei prefers short answers without emoji.',
+    'We decided the billing service uses PostgreSQL, not MongoDB.',
+    '张伟喜欢喝无糖的乌龙茶。',
+    '项目代号海豚的发布日期定在三月五日。',
+    '我们决定前端统一使用深色主题。',
+  ]
+  const QUESTIONS: readonly (readonly [string, string])[] = [
+    ['When is the deployment freeze?', 'Thursdays at 16:00'],
+    ['How should I answer Mei?', 'short answers'],
+    ['Which database did we choose for billing?', 'PostgreSQL'],
+    ['张伟喜欢喝什么茶？', '乌龙茶'],
+    ['海豚项目什么时候发布？', '三月五日'],
+    ['上次前端主题是怎么决定的？', '深色主题'],
+  ]
+
+  it('finds each fact from a natural question without asking a model', async () => {
+    const { ctx } = await setupEngine()
+    // Far more facts than one recall returns, so a fact is found only when it is ranked for its question.
+    const others = Array.from({ length: 20 }, (_, index) => [
+      `Room ${index} on floor ${index % 4} is booked for onboarding.`,
+      `第 ${index} 号会议室周五需要打扫。`,
+    ]).flat()
+    for (const [seq, statement] of [...FACTS, ...others].entries()) {
+      await ctx.memory.remember({ resident: alice, statement, entities: [], trust: 'internal', validFrom: NOW, source: { session: SessionId('resident-session'), seq }, scope: { layer: 'agent', id: alice } })
+    }
+
+    const missed: string[] = []
+    for (const [question, expected] of QUESTIONS) {
+      const bundle = await ctx.memory.compileLayered({
+        residentId: alice, sessionId: 'resident-session', query: question, limit: 8, modelSteps: false,
+      })
+      if (!formatCompiledMemoryPrompt(bundle).includes(expected)) missed.push(question)
+    }
+
+    expect(missed).toEqual([])
+  })
+})
+
+describe('memory settings chosen by the person', () => {
+  it('apply at once to the hourly limit and to the size of a recalled block', async () => {
+    const { ctx } = await setupEngine()
+    const before = await ctx.memoryEngine!.getEngineStatus()
+    expect(before.recallSize).toBe('auto')
+    expect(ctx.memory.recallTokenBudget?.(1_000_000)).toBe(6000)
+
+    const after = await ctx.memoryEngine!.updateEngineSettings({ modelCallsPerHour: 0, recallSize: 'small' })
+
+    expect(after.recallSize).toBe('small')
+    expect(after.modelUse).toMatchObject({ limit: 0, requests: 0 })
+    expect(ctx.memory.recallTokenBudget?.(1_000_000)).toBe(800)
   })
 })

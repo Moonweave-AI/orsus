@@ -73,21 +73,66 @@ describe('DesktopScreenHostBridge', () => {
     await ctx.fiber.dispose()
   })
 
+  it('says that the agent for this computer did not get ready in time', async () => {
+    const ctx = new Context()
+    const ipc = createFakeChannel()
+    ctx.provide('sessionController' as never, { create: vi.fn(), forWork: () => new Promise<never>(() => {}) } as never)
+    ctx.provide('screenSession' as never, { displayProvider: () => ({}), list: () => [], open: vi.fn(), resolveWithModelCheck: vi.fn() } as never)
+    const bridge = new DesktopScreenHostBridge(ctx, { channel: ipc.channel, agentReadyWaitMs: 100 })
+    ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'open' } })
+    await vi.waitFor(() => {
+      expect(ipc.sent).toContainEqual(expect.objectContaining({
+        type: 'screen.voice', event: expect.objectContaining({ kind: 'error', code: 'agent-slow' }) as object,
+      }))
+    })
+    await bridge.dispose()
+    await ctx.fiber.dispose()
+  })
+
+  it('tells a second opening for another Session which one has the screen', async () => {
+    const ctx = new Context()
+    const ipc = createFakeChannel()
+    const release = Promise.withResolvers<undefined>()
+    let active: { id: string; spec: { session: string }; state: { kind: string }; hidden: boolean } | undefined
+    ctx.provide('sessionController' as never, { create: vi.fn() } as never)
+    ctx.provide('screenSession' as never, {
+      displayProvider: () => ({}),
+      list: () => active === undefined ? [] : [active],
+      resolveWithModelCheck: async (request: { session: string }) => { await release.promise; return request },
+      open: async (spec: { session: string }) => {
+        active = { id: 'screen-1', spec, state: { kind: 'ready' }, hidden: false }
+        return { id: 'screen-1' }
+      },
+      setHidden: () => {},
+    } as never)
+    const bridge = new DesktopScreenHostBridge(ctx, { channel: ipc.channel })
+    for (const sessionId of ['first', 'second']) ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'open', sessionId } })
+    await new Promise(resolve => setImmediate(resolve))
+    release.resolve(undefined)
+    await vi.waitFor(() => {
+      expect(ipc.sent).toContainEqual(expect.objectContaining({
+        type: 'screen.voice', event: expect.objectContaining({ code: 'busy', sessionId: 'first' }) as object,
+      }))
+    })
+    await bridge.dispose()
+    await ctx.fiber.dispose()
+  })
+
   it('hands an instruction that did not reach the agent back to the bar with its text', async () => {
     const ctx = new Context()
     const ipc = createFakeChannel()
-    const bridge = new DesktopScreenHostBridge(ctx, { channel: ipc.channel })
+    const bridge = new DesktopScreenHostBridge(ctx, { channel: ipc.channel, screenReadyWaitMs: 0 })
     const send = (text: string) => { ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'send', text } }) }
     const failure = (code: string, text: string) => ({ type: 'screen.voice', event: { kind: 'error', code, message: code, text } })
 
     send('No screen')
-    await vi.waitFor(() => { expect(ipc.sent).toContainEqual(failure('screen-unavailable', 'No screen')) })
+    await vi.waitFor(() => { expect(ipc.sent).toContainEqual(failure('not-started', 'No screen')) })
 
-    // A command that carries no instruction reports the missing screen without text to return.
+    // Closing a bar while screen control is not there says nothing.
+    const reported = ipc.sent.length
     ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'hide' } })
-    await vi.waitFor(() => { expect(ipc.sent).toContainEqual({
-      type: 'screen.voice', event: { kind: 'error', code: 'screen-unavailable', message: 'screen-unavailable' },
-    }) })
+    await new Promise(resolve => setImmediate(resolve))
+    expect(ipc.sent).toHaveLength(reported)
 
     let active: { id: string; spec: { session: string }; state: { kind: string }; hidden: boolean } | undefined
     ctx.provide('screenSession' as never, {
@@ -498,13 +543,13 @@ describe('DesktopScreenHostBridge', () => {
     const ipc = createFakeChannel()
     const bridge = new DesktopScreenHostBridge(ctx, { channel: ipc.channel, defaultAgentName: 'Orsus' })
 
+    // The provider mounts late: the bar says it is getting ready and then opens by itself.
     ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'open' } })
     await vi.waitFor(() => { expect(ipc.sent).toContainEqual({
-      type: 'screen.voice', event: { kind: 'error', code: 'screen-unavailable', message: 'screen-unavailable' },
+      type: 'screen.voice', event: { kind: 'error', code: 'preparing', message: 'preparing' },
     }) })
     expect(activeSession).toBeUndefined()
     provider.current = { displayUnderPointer: () => ({ id: 'display-primary' }) }
-    ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'open' } })
     await vi.waitFor(() => { expect(activeSession?.state.kind).toBe('ready') })
 
     // 2. Send -> Working -> Escape returns { kind: 'hint' } object -> stopHint: true forwarded.
@@ -789,6 +834,66 @@ describe('DesktopScreenHostBridge without an injected channel', () => {
     ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'stop' } })
     await vi.waitFor(() => { expect(stop).toHaveBeenCalledOnce() })
     expect(close).not.toHaveBeenCalled()
+    await bridge.dispose()
+    await ctx.fiber.dispose()
+  })
+
+  async function reasonFor(provide: (ctx: Context) => void, command: Record<string, unknown> = { action: 'open' }) {
+    const ctx = new Context()
+    const ipc = createFakeChannel()
+    provide(ctx)
+    const bridge = new DesktopScreenHostBridge(ctx, { channel: ipc.channel, screenReadyWaitMs: 0 })
+    ipc.dispatchIncoming({ type: 'screen.command', command })
+    await vi.waitFor(() => { expect(ipc.sent).not.toHaveLength(0) })
+    await bridge.dispose()
+    await ctx.fiber.dispose()
+    return ipc.sent.at(-1)
+  }
+
+  it.each([
+    ['SCREEN_SESSION_DISABLED', 'switched-off'],
+    ['HELPER_UNAVAILABLE', 'component-blocked'],
+    ['DISPLAY_UNAVAILABLE', 'no-display'],
+    ['PERMISSION_DENIED', 'permission'],
+    ['SOMETHING_ELSE', 'open-failed'],
+  ])('names the reason when opening fails with %s', async (code, reason) => {
+    const sent = await reasonFor((ctx) => {
+      ctx.provide('sessionController' as never, { create: async () => ({ sessionId: 'work' }) } as never)
+      ctx.provide('screenSession' as never, {
+        displayProvider: () => ({}), list: () => [], open: async () => ({ id: 'screen-1' }),
+        resolveWithModelCheck: async () => { throw Object.assign(new Error('the technical text'), { code }) },
+      } as never)
+    })
+    expect(sent).toEqual({ type: 'screen.voice', event: { kind: 'error', code: reason, message: reason, detail: 'the technical text' } })
+  })
+
+  it('gives the reason of the screen driver at once when there is no screen to work on', async () => {
+    const sent = await reasonFor((ctx) => {
+      ctx.provide('hostScreen' as never, {
+        checkPermissions: async () => ({ problem: { code: 'CAPTURE_UNSUPPORTED', message: 'old build', stopsCapture: true } }),
+      } as never)
+    }, { action: 'send', text: 'Do it' })
+    expect(sent).toEqual({
+      type: 'screen.voice', event: { kind: 'error', code: 'system-too-old', message: 'system-too-old', text: 'Do it', detail: 'old build' },
+    })
+  })
+
+  it('says which work holds the screen when another job is on it', async () => {
+    const sent = await reasonFor((ctx) => {
+      ctx.provide('screenSession' as never, {
+        displayProvider: () => ({}), resolveWithModelCheck: async () => ({}), open: async () => ({ id: 'screen-1' }),
+        list: () => [{ id: 'screen-9', spec: { session: 'other-work' }, state: { kind: 'working' }, hidden: false }],
+      } as never)
+    }, { action: 'open', sessionId: 'mine' })
+    expect(sent).toEqual({ type: 'screen.voice', event: { kind: 'error', code: 'busy', message: 'busy', sessionId: 'other-work' } })
+  })
+
+  it('asks the desktop to protect its windows when the screen driver says a picture would contain one', async () => {
+    const ctx = new Context()
+    const ipc = createFakeChannel()
+    const bridge = new DesktopScreenHostBridge(ctx, { channel: ipc.channel })
+    emitRoot(ctx, 'screen/protect-windows', { stepAside: true })
+    expect(ipc.sent).toEqual([{ type: 'screen.protect-windows', stepAside: true }])
     await bridge.dispose()
     await ctx.fiber.dispose()
   })

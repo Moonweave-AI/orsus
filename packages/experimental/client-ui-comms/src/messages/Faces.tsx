@@ -1,8 +1,24 @@
-import { kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { CliMark, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { Directory } from './model.ts'
 import { dmPeer } from './model.ts'
 import type { GroupEntity } from './entities.ts'
 import css from './Messages.module.css'
+
+const HARNESS_PROMPT_RE = /^\[orsus:harness=([a-z0-9][a-z0-9_-]{0,47})\]/iu
+
+function cliHarnessOf(dir: Directory, id: string): string | undefined {
+  const person = dir.person(id) as ({ readonly harnessId?: unknown; readonly prompt?: unknown } | undefined)
+  if (person !== undefined) {
+    const direct = typeof person.harnessId === 'string' ? person.harnessId.trim().toLowerCase() : ''
+    if (direct !== '' && direct !== 'orsus') return direct
+    const prompt = typeof person.prompt === 'string' ? person.prompt : ''
+    const matched = HARNESS_PROMPT_RE.exec(prompt)?.[1]?.toLowerCase() ?? ''
+    if (matched !== '' && matched !== 'orsus') return matched
+    return undefined
+  }
+  const cli = dir.cli.find(row => row.id === id)
+  return cli !== undefined && cli.id !== 'orsus' ? cli.id : undefined
+}
 
 /** Props of {@link PersonAvatar}. */
 export interface PersonAvatarProps {
@@ -42,6 +58,14 @@ export function PersonAvatar({
 }: PersonAvatarProps) {
   if (dir.human(id)) {
     return <kit.Avatar kind="human" name={dir.name(id)} size={size} state={state} />
+  }
+  const harnessId = cliHarnessOf(dir, id)
+  if (harnessId !== undefined) {
+    return (
+      <span className={css.cliFace} style={{ width: size, height: size }}>
+        <CliMark id={harnessId} size={Math.max(14, Math.round(size * 0.82))} />
+      </span>
+    )
   }
   const activity = explicitActivity ?? activityFromState(state)
   return (

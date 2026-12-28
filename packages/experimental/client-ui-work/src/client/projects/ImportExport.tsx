@@ -53,7 +53,7 @@ export function parseCsv(src: string): string[][] {
  * @param props.onClose - closes the dialog.
  * @returns the dialog.
  */
-export function ExportDialog({ tasks, onClose }: { tasks: Task[]; onClose: () => void }) {
+export function ExportDialog({ tasks, onClose }: { tasks: readonly Task[]; onClose: () => void }) {
   const t = useT(); const work = useWork(); const push = kit.useLabToast()
   const [fmt, setFmt] = useState<'csv' | 'json'>('csv')
   const [cols, setCols] = useState<Set<Col>>(new Set(COLS))
@@ -93,6 +93,16 @@ export function ExportDialog({ tasks, onClose }: { tasks: Task[]; onClose: () =>
     push({ v: 'success', title: t('exportedTasks', { length: tasks.length }) })
     onClose()
   }
+  const colLabel = (c: Col): string => ({
+    id: t('export.col.id'),
+    title: t('export.col.title'),
+    status: t('status'),
+    priority: t('priority'),
+    assignee: t('assignee'),
+    project: t('project'),
+    labels: t('labels'),
+    due: t('dueDate'),
+  })[c]
   return (
     <Dialog title={t('exportTasks')} description={t('exportsTheTasksInThe', { length: tasks.length })} width={560} closeLabel={t('close')} onClose={onClose}
       onSubmit={() => { if (cols.size > 0 && tasks.length > 0) save() }}
@@ -110,10 +120,13 @@ export function ExportDialog({ tasks, onClose }: { tasks: Task[]; onClose: () =>
       <kit.SettingRow label={t('format')} control={<kit.Segmented aria-label={t('format')} value={fmt} onChange={setFmt} items={FORMATS.map(id => ({ id, label: id.toUpperCase() }))} />} />
       <kit.SettingRow layout="stacked" label={t('columns')} control={
         <div className={cx(css['row'], css['pj-wrap'], css['gap2'])} role="group" aria-label={t('columns')}>
-          {COLS.map(c => (
-            <PropertyPill key={c} label={c} active={cols.has(c)} aria-pressed={cols.has(c)}
-              onClick={() => { const n = new Set(cols); if (n.has(c)) n.delete(c); else n.add(c); setCols(n) }}>{c}</PropertyPill>
-          ))}
+          {COLS.map((c) => {
+            const label = colLabel(c)
+            return (
+              <PropertyPill key={c} label={label} active={cols.has(c)} aria-pressed={cols.has(c)}
+                onClick={() => { const n = new Set(cols); if (n.has(c)) n.delete(c); else n.add(c); setCols(n) }}>{label}</PropertyPill>
+            )
+          })}
         </div>
       } />
       {cols.size === 0 && <p className={cx(css['t-caption'], css['pj-perr'])} role="alert"><TriangleAlert size={12} />{t('pickAtLeastOneColumn')}</p>}

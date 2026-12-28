@@ -196,6 +196,30 @@ describe('CU-11 / BT-3 / DK-7 Settings -> Computer use slot and subsections', ()
     expect(view.getByDisplayValue('https://editing.example')).toBe(mirror)
   })
 
+  it('runs the computer-use check and shows each step in the same words as the desktop notices', async () => {
+    const snapshot = makeSettingsSnapshot()
+    const getComputerUseSettings = vi.fn<NonNullable<EnvironmentViewRemote['getComputerUseSettings']>>()
+      .mockResolvedValue(ok(snapshot))
+    const checkComputerUse = vi.fn<NonNullable<EnvironmentViewRemote['checkComputerUse']>>().mockResolvedValue(ok([
+      { id: 'load', ok: true },
+      { id: 'picture', ok: false, screenState: 'HOST_SCREEN_NO_DISPLAY', detail: 'EnumDisplayDevicesW' },
+    ]))
+    const view = render(
+      <ComputerUseSettingsSection
+        useMountedSession={select => select(undefined)}
+        remote={Object.assign(new FakeRemote(), { getComputerUseSettings, checkComputerUse })}
+        resolveSessionId={() => Promise.resolve(SESSION)}
+        t={makeTranslator(en)}
+      />,
+    )
+    await view.findByDisplayValue(snapshot.fullScreen.preferencesText)
+    await act(async () => { fireEvent.click(view.container.querySelector('[data-cu-check]')!) })
+    const steps = view.container.querySelectorAll('[data-check-step]')
+    expect(steps[0]?.textContent).toContain('Works')
+    expect(steps[1]?.textContent).toContain(en['dockSize.hostNoDisplay'])
+    expect(steps[1]?.querySelector('details')?.open).toBe(false)
+  })
+
   it('shows the progress of a computer setup by itself and keeps what is being typed', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {

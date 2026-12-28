@@ -45,6 +45,8 @@ A new change withdraws the earlier Undo notice. Text in blur-saving fields is st
 
 A task list with more than 60 tasks, and a board column with more than 20 cards, draw only the rows near the window. Keyboard movement, the dragged card and each row's position for screen readers cover the whole list.
 
+The board reads counts and one page of each open column from the Host `work_task_board` kind, which applies every filter and the search, so it does not load the task list. A column that fails to load says so and waits for Retry. Changes that arrive close together share one refresh, which reads only the columns whose cards changed; a card a person moves shows its new column at once and returns with the reason if the Host refuses. Export, the trash, labels, milestones, import and delete read the whole list first and show that they are reading it, and so does the task drawer before it shows relations. Columns fold to a strip remembered per person and board, and a done column with 20 or more cards starts folded.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
@@ -73,11 +75,11 @@ For a Space viewer (`spaceRole` `guest`), which the Host refuses to let change a
 <a id="model-experience"></a>
 ## Model Experience
 
-None, as the pages register no model-facing input.
+The pages register no model-facing input. The Host half registers the read-only `work_task_board` kind, so its name appears in the registered entity kinds that the workspace tools' system prompt section lists.
 
 #### KV Cache effect
 
-Independent; the package contributes nothing to a model request.
+The package adds one kind name to that list, which stays the same between requests of a running Host.
 
 ## Known Limitations and Deferred Work
 

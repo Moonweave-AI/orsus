@@ -361,7 +361,7 @@ export class PiAiAdapter extends LlmAdapter {
     const resolvedModel = this.modelOf(snapshot, provider, model)
     const defaultLevel = describableReasoningLevel(resolvedModel, profile.reasoning)
     // Only a cap the deployment configured is a request default; the
-    // catalog's `maxTokens` sizes the model and stops there.
+    // catalog's `maxTokens` bounds the answer length the LLM service fits to each request.
     const configuredMaxTokens = profile.configuredMaxTokens.get(model)
     return {
       provider,
@@ -369,6 +369,7 @@ export class PiAiAdapter extends LlmAdapter {
       name: resolvedModel.name,
       inputModalities: [...resolvedModel.input],
       context: { contextWindow: resolvedModel.contextWindow },
+      maxOutputTokens: resolvedModel.maxTokens,
       ...profile.jsonSchemaOutputModels?.includes(model) === true ? { supportsJsonSchemaOutput: true } : {},
       ...configuredMaxTokens === undefined ? {} : { defaultMaxTokens: configuredMaxTokens },
       ...reasoningInfo(resolvedModel, defaultLevel),

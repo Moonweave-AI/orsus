@@ -13,7 +13,7 @@ import {
   resolveConfig,
 } from '@moonweaveai/orsus-compaction-basic/src/config.ts'
 import type { CompactionResult } from '@moonweaveai/orsus-compaction'
-import LlmRuntime, { createUserMessage, ToolCallId, CONTEXT_WINDOW_EXCEEDED_CODE, createSystemMessage, createToolResultMessage, LlmAdapter , createMessage } from '@moonweaveai/orsus-llm'
+import LlmRuntime, { createUserMessage, ToolCallId, CONTEXT_WINDOW_EXCEEDED_CODE, createSystemMessage, createToolResultMessage, LlmAdapter , createMessage, LlmError } from '@moonweaveai/orsus-llm'
 import type { ContextFormed } from '@moonweaveai/orsus-llm'
 import type {
   ContentBlock,
@@ -318,7 +318,7 @@ describe('compact configuration and defaults', () => {
       summarizationModel: '',
       maxTokens: 65_536,
       compactionRetries: 1,
-      maxOverflowRetries: 1,
+      maxOverflowRetries: 3,
       modelPolicies: [],
       auto: true,
       thresholdChoices: [1_000_000, 500_000, 400_000, 300_000, 200_000, 100_000],
@@ -2061,6 +2061,21 @@ describe('automatic listener and loader composition', () => {
     })
 
     await expect(recover(ctx, agent(session, MODEL), overflow())).resolves.toBe(false)
+  })
+
+  it('summarizes a smaller older part when the whole history is too long for the summary request', async () => {
+    const ctx = createContext()
+    const compact = new TestCompactionEngine(ctx)
+    const session = conversation(4)
+    const sizes: number[] = []
+    compact.mutateDuringSummary = () => {
+      sizes.push(compact.calls.at(-1)?.input.messages.length ?? 0)
+      if (sizes.length === 1) throw new LlmError('prompt is too long', CONTEXT_WINDOW_EXCEEDED_CODE)
+    }
+
+    expect(await recover(ctx, agent(session, MODEL), overflow())).toBe(true)
+    expect(sizes).toHaveLength(2)
+    expect(sizes[1]).toBeLessThan(sizes[0] ?? 0)
   })
 
   it('honors retry caps and ignores non-context failures', async () => {

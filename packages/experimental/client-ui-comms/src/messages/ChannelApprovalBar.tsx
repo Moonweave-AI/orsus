@@ -11,6 +11,32 @@ import type { ApprovalCards } from '../shared/approval-cards.ts'
 import { InlineApprovalBar, stripApprovalTitlePrefix } from '../shared/InlineApprovalBar.tsx'
 import type { ActFn, MessagesT } from './types.ts'
 
+const IMPACT_SCOPES = [
+  'workspace-read',
+  'workspace-write',
+  'workspace-delete',
+  'external-fs-read',
+  'external-fs-write',
+  'shell-exec',
+  'process-control',
+  'network-local',
+  'network-public',
+  'credential-access',
+  'browser-automation',
+  'desktop-control',
+  'external-comms',
+  'external-send',
+  'write-external',
+  'financial-transaction',
+  'identity-auth',
+  'system-settings',
+  'privilege-change',
+  'scheduled-persistent',
+  'git-local',
+  'git-remote',
+  'merge-deploy',
+] as const
+
 /** Props of {@link ChannelApprovalBar}. */
 export interface ChannelApprovalBarProps {
   /** Active conversation/channel id. */
@@ -83,6 +109,25 @@ export function ApprovalRequest({ current, pendingCount, agentName, act, t, card
         failed: t('approval.failed'),
         details: t('approval.details'),
         hideDetails: t('approval.hideDetails'),
+        riskLevel: (level) => {
+          switch (level.toLowerCase()) {
+            case 'low': return t('approval.risk.low')
+            case 'medium':
+            case 'moderate':
+            case 'warn':
+            case 'warning': return t('approval.risk.medium')
+            case 'high':
+            case 'danger':
+            case 'severe': return t('approval.risk.high')
+            case 'critical': return t('approval.risk.critical')
+            default: return undefined
+          }
+        },
+        impactScope: (scope) => {
+          const name = scope.trim().toLowerCase().replaceAll('_', '-')
+          const known = IMPACT_SCOPES.find(item => item === name)
+          return known === undefined ? undefined : t(`approval.scope.${known}`)
+        },
       }}
     />
   )

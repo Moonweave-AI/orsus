@@ -257,6 +257,7 @@ export function Home({
             ribbon={live.dayRibbon}
             locked={locked}
             openCalendar={openCalendar}
+            onRetry={order.includes('needs') ? undefined : reload}
             onOpenSession={openSession}
             onToggleTask={toggleTask}
             taskMenu={taskMenu}
@@ -296,6 +297,7 @@ export function Home({
           <AwayAndNotesSection
             key="away"
             t={t}
+            locale={locale}
             home={home}
             locked={locked}
             openSession={openSession}
@@ -376,6 +378,7 @@ export function Home({
         {!loading && home?.worksAlone !== undefined && !order.includes('away') && (
           <AwayAndNotesSection
             t={t}
+            locale={locale}
             home={{ ...home, away: [] }}
             locked={locked}
             openSession={openSession}

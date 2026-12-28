@@ -147,4 +147,22 @@ describe('WorkspaceBrowser.module.css list', () => {
     expect(declarations('.rail .iconButton')?.get('width')).toBe('36px')
     expect(declarations('.rail .search')?.get('width')).toBe('36px')
   })
+
+  it('uses explicit attributes instead of :has() in Rows.module.css and prevents SessionManager column overlap', () => {
+    const managerCss = readFileSync(fileURLToPath(new URL('../src/client/manager/SessionManager.module.css', import.meta.url)), 'utf8')
+    const titleCss = readFileSync(fileURLToPath(new URL('../src/client/session-actions/SessionTitle.module.css', import.meta.url)), 'utf8')
+    expect(rowsCss).not.toContain(':has(')
+    expect(rowDeclarations('.projectRow[data-has-menu] > .rowMain')?.get('padding-inline-end')).toBe('30px')
+    expect(rowDeclarations('.slot[data-slot-active] > .status')?.get('display')).toBe('none')
+    // A slot seat keeps its wrapper when nothing fills it, so only a filled one may replace the kind icon.
+    expect(rowDeclarations('.slot > [data-slot]:not(:empty) ~ .kindIcon')?.get('display')).toBe('none')
+
+    expect(declarationsFrom(managerCss, '.header')?.get('flex-wrap')).toBe('wrap')
+    expect(declarationsFrom(managerCss, '.table td')?.get('overflow')).toBe('hidden')
+    expect(declarationsFrom(managerCss, '.table th:nth-child(2)')?.get('inline-size')).toBe('124px')
+    expect(declarationsFrom(managerCss, '.table th:last-child')?.get('inline-size')).toBe('48px')
+
+    expect(declarationsFrom(titleCss, '.title')?.get('font-weight')).toBe('500')
+    expect(declarationsFrom(titleCss, '.error')?.get('position')).toBe('absolute')
+  })
 })

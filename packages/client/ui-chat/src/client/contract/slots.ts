@@ -328,6 +328,8 @@ export interface PresentationInjected {
 export interface TurnNoticeInjected {
   /** Ask the agent to continue the unfinished work. */
   resume: () => void
+  /** Show the model settings page; absent while no settings shell is mounted. */
+  openModelSettings?: (() => void) | undefined
   hooks: {
     /** Display name of the agent working in this Session. */
     agentName: ObservableSnapshot<string | undefined>

@@ -499,6 +499,38 @@ describe('agent picker keyboard dismissal', () => {
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('menu')).toBeNull()
   })
+  it('clamps the agent picker inside a 360px viewport and renders CliMark for CLI-backed agents', () => {
+    const origWidth = window.innerWidth
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 360 })
+    try {
+      const selection = createSessionAgentSelectionStore({ act: vi.fn() } as never as WorkspaceStore)
+      const emptySessions: KindView<SessionEntity> = { status: 'ready', refreshing: false, items: [], byId: new Map() }
+      const cliPeople: readonly PersonEntity[] = [
+        people[0] as PersonEntity,
+        { ...(people[1] as PersonEntity), harnessId: 'claude-code' } as PersonEntity,
+      ]
+      render(
+        <WorkspaceAgentChip
+          sessionId={'prod-narrow' as SessionId}
+          useWorkSessions={select => select(emptySessions)}
+          usePeople={select => select(cliPeople)}
+          selection={selection}
+          t={t}
+        />,
+      )
+      const trigger = screen.getByRole('button', { name: 'Choose agent' })
+      expect(trigger.querySelector('[data-cli-mark="claude-code"]')).not.toBeNull()
+      trigger.getBoundingClientRect = () => ({
+        x: 220, y: 40, width: 110, height: 28, top: 40, left: 220, right: 330, bottom: 68, toJSON: () => ({}),
+      })
+      fireEvent.click(trigger)
+      const menu = screen.getByRole('menu', { name: 'Choose agent' })
+      expect(Number.parseFloat(menu.style.left)).toBeLessThanOrEqual(32)
+      expect(menu.querySelector('[data-cli-mark="claude-code"]')).not.toBeNull()
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: origWidth })
+    }
+  })
 })
 
 describe('session agent selection store persistence', () => {
@@ -547,9 +579,9 @@ describe('session agent selection store persistence', () => {
 describe('runWithActionErrorToast', () => {
   const flush = async (): Promise<void> => { await new Promise(resolve => setTimeout(resolve, 0)) }
 
-  it('says what failed and why, or nothing when the action succeeded', async () => {
+  it('shows the localized reason and the Host words with secrets masked, never exception text', async () => {
     const push = vi.fn<(toast: { v: 'error'; title: string; desc?: string }) => void>()
-    runWithActionErrorToast({ ok: false, reason: { params: { message: '  Agent is busy  ' } } }, push, 'Fallback')
+    runWithActionErrorToast({ ok: false, reason: { params: { message: 'denied for api_key=sk-abcdef0123456789' } } }, push, 'Fallback')
     runWithActionErrorToast({ ok: false, reason: { params: { message: '   ' } } }, push, 'Fallback')
     runWithActionErrorToast({ ok: false }, push, 'Fallback')
     runWithActionErrorToast(Promise.resolve({ ok: true }), push, 'Fallback')
@@ -558,15 +590,15 @@ describe('runWithActionErrorToast', () => {
     runWithActionErrorToast({ ok: false, status: 'forbidden' }, push, 'Fallback', status => `why ${status}`)
     await flush()
     expect(push.mock.calls.map(([toast]) => [toast.title, toast.desc])).toEqual([
-      ['Fallback', 'Agent is busy'], ['Fallback', undefined], ['Fallback', undefined], ['Fallback', 'why forbidden'],
+      ['Fallback', 'denied for api_key=•••'], ['Fallback', undefined], ['Fallback', undefined], ['Fallback', 'why forbidden'],
     ])
   })
 
-  it('reports a rejected action with the error as its reason', async () => {
+  it('reports a rejected action through the localized status mapper instead of raw error.message', async () => {
     const push = vi.fn()
-    runWithActionErrorToast(Promise.reject(new Error('offline')), push, 'Fallback')
+    runWithActionErrorToast(Promise.reject(new Error('offline stack trace')), push, 'Fallback', status => `why ${status}`)
     await flush()
-    expect(push).toHaveBeenCalledWith({ v: 'error', title: 'Fallback', desc: 'offline' })
+    expect(push).toHaveBeenCalledWith({ v: 'error', title: 'Fallback', desc: 'why unavailable' })
   })
 })
 

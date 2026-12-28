@@ -94,7 +94,7 @@ Client waterfall 的 Context 解析保持同步。解析器可以返回借用的
 - `$stream()` 监督载体替换，但不推断回放语义；各领域自行拥有恢复 cursor 或替换 baseline 的校验，以及正常结束的分类。Connection generation 会重开内部 `$events` 流；单向通知不会重放，仍处于 pending 的 scoped waterfall 则沿用同一个 event id 重放。
 - lookup 解析器按 key 配置；当前无法让单个 Remote 参数或 endpoint 在同一 `agent`/`session` key 下选择 live-only 策略。
 - 被转发的事件到达 `$on` 时不做业务载荷投影或脱敏。普通通知在重连后不重放；Agent-scoped waterfall 只投影选择 Client Context 所需的顶层 Agent 身份，并自行携带 pending 生命周期。
-- `websocketHeartbeatIntervalMs` 同时是 Ping 周期和活动截止时间。对端在 Host 可读取的连续 `websocketMissedHeartbeats` 个周期内没有活动时，Host 会终止连接；如果部署的网络可能停顿更久，必须调大其中一项。只有当 Host 事件循环的短暂阻塞仍会断开连接时，才调低 `websocketStallToleranceMs`。
+- `websocketHeartbeatIntervalMs` 同时是 Ping 周期和活动截止时间。对端在 Host 可读取的连续 `websocketMissedHeartbeats` 个周期内没有活动时，Host 会终止连接；如果部署的网络可能停顿更久，必须调大其中一项。只有当 Host 事件循环的短暂阻塞仍会断开连接时，才调低 `websocketStallToleranceMs`。从本机打开的 socket 改按 `websocketLocalMissedHeartbeats`（默认 150）判断：这类对端退出时操作系统会立即通知，因此没有应答只表示它繁忙。
 - 排队写入完成只说明 TCP 对端确认了数据。经过带缓冲的反向代理时，该对端是代理，因此持续下行期间 Client 消失，要等代理不再接收数据后才会被检测到。
 - Gateway 通过 `invocation.uplinkWindow` 提供每条 WebSocket 流的 inbox 容量与 JSON 封装开销；没有编码帧 inbox 限额的载体省略该字段。领域协议可以公布该窗口并通过确认约束在途字节数。Gateway 本身不发放额度：Client 发送快于方法读取，或发给从未取用 uplink 的方法时，其流以 `gateway/uplink-overflow` 失败；上行项不会跨载体代际重放，需要恢复上行的领域在重开的请求里自带确认游标。
 

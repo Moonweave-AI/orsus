@@ -56,7 +56,7 @@ export function RuleSentence({ rule, ...names }: RuleNames & { readonly rule: Au
 const REASONS = [
   'no-route', 'duplicate', 'cooldown', 'daily-cap', 'token-cap', 'concurrency-limit', 'paused', 'lifecycle', 'autonomy-cap', 'quiet-hours',
   'activated', 'coalesced', 'agent-busy', 'waiting-for-you', 'still-running', 'interrupted', 'declined', 'request-expired',
-  'not-started', 'stopped', 'blocked', 'step-cap', 'page-not-written', 'already-there', 'daily-limit', 'loop', 'no-access', 'no-connection', 'cancelled',
+  'not-started', 'stopped', 'token-limit', 'refused-repeatedly', 'blocked', 'step-cap', 'page-not-written', 'already-there', 'daily-limit', 'loop', 'no-access', 'no-connection', 'cancelled',
 ] as const
 
 /** Start of the detail of a step whose agent reported that there was nothing new. */

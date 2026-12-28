@@ -189,6 +189,86 @@ describe('a platform that cannot capture', () => {
   })
 })
 
+describe('a job whose model cannot read pictures', () => {
+  class Models extends LlmAdapter {
+    constructor(private readonly models: Readonly<Record<string, readonly ('text' | 'image')[]>>) { super() }
+    stream(): AsyncIterable<StreamChunk> { return (async function* () {})() }
+    override resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
+      return Promise.resolve({ provider, id: model, name: model, inputModalities: [...this.models[model] ?? ['text']] })
+    }
+
+    override listModels(provider: string) {
+      return Promise.resolve(Object.entries(this.models).map(([id, inputModalities]) => ({ provider, id, name: id, inputModalities })))
+    }
+  }
+
+  async function blindHarness(models: Readonly<Record<string, readonly ('text' | 'image')[]>>, driver?: FakeHostScreenDriver) {
+    const h = await setupHarness({ ...driver === undefined ? {} : { driver }, withAttachments: true })
+    h.ctx.llm.registerAdapter(['blind'], new Models(models))
+    const handle = await h.ctx.agents.create({
+      sessionId: SessionId('blind-session'),
+      agentOptions: { provider: 'blind', model: 'text-only' },
+    })
+    let calls = 0
+    const execute = (method: string, params: Record<string, unknown> = {}) => h.ctx.tools.execute({
+      agent: handle.agent,
+      signal: new AbortController().signal,
+      callId: ToolCallId(`blind-${++calls}`),
+      name: 'cua',
+      arguments: { method, params },
+    })
+    return { ...h, execute }
+  }
+
+  it('borrows a configured model that can and says so', async () => {
+    const h = await blindHarness({ 'text-only': ['text'], seeing: ['text', 'image'] })
+    const result = JSON.stringify((await h.execute('screenshot')).content)
+    expect(result).toContain('text-only cannot see pictures, so seeing continues')
+    expect(result).toContain('"type":"image"')
+  })
+
+  it('works from the text of the front window when no configured model can, and clicks by number', async () => {
+    const driver = new FakeHostScreenDriver({})
+    const displayId = DisplayId('display-1')
+    const dispatched: unknown[] = []
+    const inner = driver.dispatchInput.bind(driver)
+    const texts = Object.assign(driver, {
+      readFrontWindow: async () => ({ displayId, elements: [{ role: 'button', name: 'Send', x: 10, y: 20, width: 30, height: 10 }] }),
+      dispatchInput: async (...args: Parameters<typeof inner>) => {
+        dispatched.push(args[1])
+        return await inner(...args)
+      },
+    })
+    const h = await blindHarness({ 'text-only': ['text'] }, texts)
+    // The fixture adapter of the harness reads pictures; a person without it has only these models.
+    vi.spyOn(h.ctx.llm, 'listProviders').mockReturnValue([{ id: 'blind' }] as ReturnType<typeof h.ctx.llm.listProviders>)
+    const screen = JSON.stringify((await h.execute('screenshot')).content)
+    expect(screen).toContain('a model with image input would do better')
+    expect(screen).toContain('0 button')
+    const snapshotId = /window-text-\d+/u.exec(screen)?.[0]
+    const clicked = await h.execute('click', { appHandle: 'screen', snapshotId, elementIndex: 0 })
+    expect(clicked.isError).toBeFalsy()
+    expect(dispatched).toMatchObject([{ kind: 'click', x: 25, y: 25 }])
+    const stale = JSON.stringify((await h.execute('click', { appHandle: 'screen', snapshotId: 'old', elementIndex: 0 })).content)
+    expect(stale).toContain('Take a new screenshot')
+  })
+})
+
+describe('the computer-use check', () => {
+  it('tries every part without sending input and names the one that fails', async () => {
+    const driver = new FakeHostScreenDriver({})
+    const h = await setupHarness({ driver })
+    const good = await h.ctx.hostScreen.selfTest()
+    expect(good.map(step => step.id)).toEqual(['load', 'displays', 'picture', 'pointer', 'input'])
+    expect(good.filter(step => !step.ok)).toEqual([])
+    expect(driver.dispatchedInputs).toEqual([])
+    driver.captureDisplay = () => Promise.reject(Object.assign(new Error('no picture'), { code: 'X' }))
+    const bad = await h.ctx.hostScreen.selfTest()
+    expect(bad.filter(step => !step.ok)).toEqual([{ id: 'picture', ok: false, code: 'HELPER_UNAVAILABLE', detail: 'no picture' }])
+    expect(bad).toHaveLength(5)
+  })
+})
+
 describe('CU-3 host-screen capture exclusion', () => {
   it('excludes Orsus Electron PID tree windows so 0 Orsus pixels appear in captured frames', async () => {
     const displayId = DisplayId('display-1')
@@ -538,6 +618,13 @@ describe('CU-3 helper crash recovery and display reconfiguration pause', () => {
     expect(JSON.stringify(exhausted.content)).toContain('HELPER_RESTART_EXHAUSTED')
     expect(driver.restartCount).toBe(1)
     expect(screenHandle.snapshot()?.state).toMatchObject({ kind: 'finished', outcome: 'stopped' })
+
+    // The next job gets the full restart budget again.
+    await h.ctx.screenSession.close(screenHandle.id)
+    await h.ctx.screenSession.resolveWithModelCheck({ session: h.agent.id })
+    driver.scheduleHelperCrash(1, false)
+    expect(JSON.stringify((await h.execute('screenshot', {})).content)).not.toContain('HELPER_RESTART_EXHAUSTED')
+    expect(driver.restartCount).toBe(2)
   })
 
   it('pauses active screen session and invalidates geometry on display hotplug/resolution change', async () => {

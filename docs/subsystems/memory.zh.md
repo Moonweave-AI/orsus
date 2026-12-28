@@ -573,6 +573,13 @@ adoptWorkSessionSources?( resident: ResidentId, session: SessionId, sources: rea
 registerWorkSourceProjection?(residents: () => readonly ResidentId[]): () => Promise<void>
 
 /**
+ * Most tokens a recall should use when its caller names none. Absent on a provider without a setting.
+ * @param contextWindow - context window of the model that will read the result, when known.
+ * @returns the ceiling in estimated tokens.
+ */
+recallTokenBudget?(contextWindow?: number): number
+
+/**
  * Publish the original text of one completed conversation turn in `scope` and queue normal memory derivation for it.
  * The provider derives facts from the published text later, in the same scope.
  * @param scope - scope that owns the published text and the facts derived from it.

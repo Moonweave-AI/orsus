@@ -283,7 +283,7 @@ function SideChatPage(props: SideChatTabProps): ReactNode {
         )}
       </div>
 
-      {renameError && <ErrorBar>{t('sideChat.renameFailed')}</ErrorBar>}
+      {renameError && <ErrorBar onDismiss={() => { setRenameError(false) }}>{t('sideChat.renameFailed')}</ErrorBar>}
 
       <div className={css.sideChatBody}>
         {failed

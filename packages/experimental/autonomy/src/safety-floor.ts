@@ -1,12 +1,15 @@
 /**
  * Deterministic shell safety floor applied before automatic execution, including under Full access.
  * Catches catastrophic host-wipe commands (filesystem root/home deletion, raw disk formatting/overwrite,
- * and shell fork bombs) without interfering with ordinary development or research commands.
+ * and shell fork bombs, in POSIX and Windows forms) without interfering with ordinary development or research commands.
  * @module @moonweaveai/orsus-experimental-autonomy/safety-floor
  */
 
+import { windowsFloorVerdict } from './safety-floor-windows.ts'
+
 /** Stable identifier of a safety-floor rule violation. */
 export type SafetyFloorRule = 'delete-root' | 'delete-home' | 'format-disk' | 'overwrite-disk' | 'fork-bomb'
+  | 'delete-registry' | 'delete-backups' | 'unreadable-command'
 
 /** Outcome when a shell command trips the deterministic safety floor. */
 export interface SafetyFloorVerdict {
@@ -66,5 +69,5 @@ export function safetyFloorVerdict(command: string | undefined): SafetyFloorVerd
     const hit = hasCatastrophicRmTarget(match[0])
     if (hit !== undefined) return hit
   }
-  return undefined
+  return windowsFloorVerdict(command)
 }

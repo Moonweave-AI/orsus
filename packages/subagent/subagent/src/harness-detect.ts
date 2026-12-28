@@ -1,5 +1,6 @@
 /**
- * Find a command-line agent on this computer and build the argv that starts it, on POSIX and Windows.
+ * Find a command-line agent on this computer and build the argv that starts it, on POSIX and Windows. A copy that
+ * exists only inside WSL is found but not started.
  *
  * @module @moonweaveai/orsus-subagent/harness-detect
  */
@@ -48,18 +49,36 @@ function environment(at: HarnessPlatform, name: string): string | undefined {
   return key === undefined ? undefined : at.env[key]
 }
 
+function listDirectory(at: HarnessPlatform, folder: string): readonly string[] {
+  if (at.listDir !== undefined) return at.listDir(folder)
+  try {
+    return readdirSync(folder)
+  } catch (_unreadable) {
+    return []
+  }
+}
+
 /** Versions of Node that nvm installed, newest first; a desktop application does not run the shell hook that picks one. */
 function nvmFolders(at: HarnessPlatform): readonly string[] {
   const root = posix.join(environment(at, 'NVM_DIR') ?? posix.join(at.home, '.nvm'), 'versions', 'node')
-  const list = at.listDir ?? ((folder: string): readonly string[] => {
-    try {
-      return readdirSync(folder)
-    } catch (_noNvm) {
-      return []
-    }
-  })
-  return list(root).toSorted((left, right) => right.localeCompare(left, undefined, { numeric: true }))
+  return listDirectory(at, root)
+    .toSorted((left, right) => right.localeCompare(left, undefined, { numeric: true }))
     .map(version => posix.join(root, version, 'bin'))
+}
+
+/** Windows user Python `Scripts` folders (`Python312\Scripts`, etc.), newest first. */
+function windowsPythonScriptsFolders(at: HarnessPlatform, localAppData: string, appData: string): readonly string[] {
+  const roots = [win32.join(localAppData, 'Programs', 'Python'), win32.join(appData, 'Python')]
+  const found: string[] = []
+  for (const root of roots) {
+    const versions = listDirectory(at, root)
+      .filter(entry => /^Python\d+/iu.test(entry))
+      .toSorted((left, right) => right.localeCompare(left, undefined, { numeric: true }))
+    for (const version of versions) {
+      found.push(win32.join(root, version, 'Scripts'))
+    }
+  }
+  return found
 }
 
 /** The global folder `npm config set prefix` chose; a desktop application may not have it on `PATH`. */
@@ -90,11 +109,13 @@ export function installFolders(at: HarnessPlatform, homeDirs: readonly string[] 
     .map(folder => path.join(at.home, folder))
   const pnpmHome = environment(at, 'PNPM_HOME')
   const pnpm = pnpmHome === undefined ? [] : [pnpmHome]
+  const uvBin = environment(at, 'UV_TOOL_BIN_DIR')
+  const uv = uvBin === undefined ? [] : [uvBin]
   if (at.platform !== 'win32') {
     const system = at.platform === 'darwin'
       ? [path.join(at.home, 'Library', 'pnpm'), '/opt/homebrew/bin', '/usr/local/bin', '/opt/local/bin']
       : [path.join(at.home, '.local/share/pnpm'), path.join(at.home, '.linuxbrew/bin'), '/home/linuxbrew/.linuxbrew/bin', '/usr/local/bin', '/snap/bin']
-    return [...own, ...pnpm, ...system, ...nvmFolders(at)]
+    return [...own, ...pnpm, ...uv, ...system, ...nvmFolders(at)]
   }
   const appData = environment(at, 'APPDATA') ?? path.join(at.home, 'AppData', 'Roaming')
   const localAppData = environment(at, 'LOCALAPPDATA') ?? path.join(at.home, 'AppData', 'Local')
@@ -102,11 +123,16 @@ export function installFolders(at: HarnessPlatform, homeDirs: readonly string[] 
   const nvmSymlink = environment(at, 'NVM_SYMLINK')
   const prefix = npmPrefix(at)
   return [
-    ...own, ...pnpm, ...(nvmSymlink === undefined ? [] : [nvmSymlink]), ...(prefix === undefined ? [] : [prefix]),
+    ...own, ...pnpm, ...uv,
+    ...(nvmSymlink === undefined ? [] : [nvmSymlink]),
+    ...(prefix === undefined ? [] : [prefix]),
     path.join(appData, 'fnm', 'aliases', 'default'),
-    // Node from a conda base environment keeps npm's global programs beside `node.exe`.
-    path.join(at.home, 'miniconda3'), path.join(at.home, 'anaconda3'),
+    // Node and Python from conda environments keep shims in the root and `Scripts`.
+    path.join(at.home, 'miniconda3'), path.join(at.home, 'miniconda3', 'Scripts'),
+    path.join(at.home, 'anaconda3'), path.join(at.home, 'anaconda3', 'Scripts'),
     path.join(appData, 'npm'), path.join(localAppData, 'pnpm'), path.join(localAppData, 'Yarn', 'bin'),
+    ...windowsPythonScriptsFolders(at, localAppData, appData),
+    path.join(appData, 'Python', 'Scripts'),
     path.join(localAppData, 'Programs'), path.join(localAppData, 'Programs', 'Antigravity', 'bin'),
     path.join(localAppData, 'Programs', 'cursor', 'resources', 'app', 'bin'), path.join(localAppData, 'cursor-agent'),
     path.join(localAppData, 'Programs', 'claude'),
@@ -120,22 +146,29 @@ function isWindowsFolderInWsl(at: HarnessPlatform, folder: string): boolean {
   return at.platform === 'linux' && environment(at, 'WSL_DISTRO_NAME') !== undefined && /^\/mnt\/[a-z](?:\/|$)/iu.test(folder)
 }
 
+function isPosixShebangOnWindows(candidate: string, extension: string, at: HarnessPlatform): boolean {
+  if (at.platform !== 'win32' || extension !== '' || /\.[a-z0-9]{2,4}$/iu.test(candidate)) return false
+  const read = at.readText ?? readTextFile
+  return read(candidate)?.startsWith('#!') === true
+}
+
 /**
  * Resolve the first executable among the given names on `PATH` and the usual install folders.
+ * On Windows, `.ps1` shims are searched after `PATHEXT`, while extensionless POSIX `#!` scripts are skipped.
  * @param binaries - executable names or explicit paths, tried in order.
  * @param at - platform facts.
  * @param homeDirs - vendor installer folders under the home directory.
- * @returns the absolute path, or `undefined` when the CLI is not installed.
+ * @returns the absolute path, or `undefined` when the CLI is not installed on the host OS.
  */
 export function findExecutable(binaries: readonly string[], at: HarnessPlatform, homeDirs?: readonly string[]): string | undefined {
   const windows = at.platform === 'win32'
   const path = windows ? win32 : posix
   const isExecutable = at.isExecutable ?? executableOnDisk(at.platform)
-  // On Windows the extension decides what runs; npm installs `.cmd` shims next to extensionless shell scripts.
-  const extensions = windows
+  const pathext = windows
     ? (environment(at, 'PATHEXT') ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean)
       .map(extension => (extension.startsWith('.') ? extension : `.${extension}`).toLowerCase())
     : ['']
+  const extensions = windows && !pathext.includes('.ps1') ? [...pathext, '.ps1'] : pathext
   // Windows allows a quoted `PATH` entry.
   const inherited = (environment(at, 'PATH') ?? '').split(path.delimiter).map(folder => windows ? folder.replace(/^"|"$/gu, '') : folder)
   const folders = [...inherited.filter(Boolean), ...installFolders(at, homeDirs)].filter(folder => !isWindowsFolderInWsl(at, folder))
@@ -146,7 +179,7 @@ export function findExecutable(binaries: readonly string[], at: HarnessPlatform,
     if (name.includes('/') || name.includes('\\')) {
       for (const extension of !windows || named ? [''] : [...extensions, '']) {
         const candidate = `${name}${extension}`
-        if (isExecutable(candidate)) return candidate
+        if (isExecutable(candidate) && !isPosixShebangOnWindows(candidate, extension, at)) return candidate
       }
       continue
     }
@@ -160,17 +193,117 @@ export function findExecutable(binaries: readonly string[], at: HarnessPlatform,
   return undefined
 }
 
+// Prints each asked program that a folder of the WSL `PATH` or a usual install folder holds. Folders under
+// `/mnt/<drive>` belong to Windows.
+const WSL_PROBE_SCRIPT = [
+  'dirs=""',
+  'while [ "$1" != "--" ]; do dirs="$dirs $HOME/$1"; shift; done',
+  'shift',
+  'for d in .local/bin .npm-global/bin .bun/bin .cargo/bin .volta/bin .yarn/bin .deno/bin bin; do dirs="$dirs $HOME/$d"; done',
+  'for d in "$HOME"/.nvm/versions/node/*/bin; do dirs="$dirs $d"; done',
+  'for p in $(printf %s "$PATH" | tr ":" " "); do',
+  '  case "$p" in /mnt/[a-zA-Z]|/mnt/[a-zA-Z]/*) ;; *) dirs="$dirs $p" ;; esac',
+  'done',
+  'for b in "$@"; do',
+  '  for d in $dirs /usr/local/bin /home/linuxbrew/.linuxbrew/bin /snap/bin; do',
+  '    if [ -f "$d/$b" ] && [ -x "$d/$b" ]; then printf "%s\\n" "$b"; break; fi',
+  '  done',
+  'done',
+].join('\n')
+
+/** Runs one short command and resolves its exit status and standard output. */
+type ShortCommand = (command: string, args: readonly string[]) => Promise<{ readonly exitCode: number | null; readonly stdout: string }>
+
 /**
- * Build the argv that starts an executable. A Windows `.cmd`/`.bat` shim cannot be spawned directly: the program or
- * Node script an npm, pnpm or yarn shim names is started itself, so no shell reads the arguments. Any other batch
- * file goes through `cmd.exe`, refusing an argument `cmd` would read as syntax.
+ * Which of the named programs a running WSL distribution has. Only a distribution that already runs is asked: looking
+ * never starts the Linux machine.
+ * @param binaries - executable names.
+ * @param homeDirs - vendor installer folders under the home directory.
+ * @param run - short command runner.
+ * @param at - platform facts.
+ * @returns the names found; empty off Windows, without WSL, or with no running distribution.
+ */
+export async function findWslPrograms(
+  binaries: readonly string[],
+  homeDirs: readonly string[],
+  run: ShortCommand,
+  at: HarnessPlatform,
+): Promise<ReadonlySet<string>> {
+  const none = new Set<string>()
+  const names = binaries.filter(name => /^[\w.-]+$/u.test(name))
+  if (at.platform !== 'win32' || names.length === 0) return none
+  const wsl = findExecutable(['wsl.exe'], at)
+  if (wsl === undefined) return none
+  try {
+    const list = await run(wsl, ['--list', '--running', '--quiet'])
+    // `wsl.exe` writes UTF-16. Docker's own distributions hold no tools of the person.
+    const distribution = list.exitCode === 0
+      ? list.stdout.replaceAll(/[\0\uFEFF\uFFFD]/gu, '').split(/\r?\n/u).map(line => line.trim())
+        .find(line => /^[\w.-]+$/u.test(line) && !line.startsWith('docker-desktop'))
+      : undefined
+    if (distribution === undefined) return none
+    const found = await run(wsl, [
+      '--distribution', distribution, '--exec', 'sh', '-c', WSL_PROBE_SCRIPT, 'orsus-wsl-probe', ...homeDirs, '--', ...names,
+    ])
+    return new Set(found.stdout.split(/\r?\n/u).map(line => line.trim()).filter(line => names.includes(line)))
+  } catch (_noWsl) {
+    return none
+  }
+}
+
+function unwrapPowerShellShim(executable: string, args: readonly string[], at: HarnessPlatform): string[] | undefined {
+  const read = at.readText ?? readTextFile
+  const text = read(executable) ?? ''
+  if (text.length === 0) return undefined
+  const dir = win32.dirname(executable)
+  const nodeScript = [...text.matchAll(
+    /(?:&\s*)?"(?:\$basedir[\\/])?node(?:\$exe|\.exe)?"\s+"\$basedir[\\/]([^"$\r\n]+)"/giu,
+  )]
+    .map(match => match[1] as string)
+    .at(-1)
+  if (nodeScript !== undefined) {
+    return [process.execPath, win32.normalize(win32.join(dir, nodeScript.replaceAll('/', '\\'))), ...args]
+  }
+  const directTarget = [...text.matchAll(
+    /(?:&\s*)?"\$basedir[\\/]([^"$\r\n]+?\.(?:exe|c?js|mjs))"/giu,
+  )]
+    .map(match => match[1] as string)
+    .filter(target => !/(?:^|[\\/])node(?:\$exe|\.exe)$/iu.test(target))
+    .at(-1)
+  if (directTarget !== undefined) {
+    const full = win32.normalize(win32.join(dir, directTarget.replaceAll('/', '\\')))
+    return /\.exe$/iu.test(full) ? [full, ...args] : [process.execPath, full, ...args]
+  }
+  return undefined
+}
+
+function powerShellHostBinary(at: HarnessPlatform): string {
+  const found = findExecutable(['pwsh.exe', 'powershell.exe'], at)
+  if (found !== undefined) return found
+  const systemRoot = environment(at, 'SystemRoot')
+  return systemRoot === undefined
+    ? 'powershell.exe'
+    : win32.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+}
+
+/**
+ * Build the argv that starts an executable.
+ * - Windows `.cmd`/`.bat` and `.ps1` shims from npm/pnpm/yarn are started through the program they name.
+ * - Another `.ps1` script runs in PowerShell under the person's own execution policy.
+ * - Another `.cmd`/`.bat` file runs via `cmd.exe /d /c call`, refusing arguments `cmd.exe` would parse as shell syntax.
  * @param executable - resolved executable path.
  * @param args - arguments for the program.
  * @param at - platform facts.
- * @returns argv whose first element can be spawned.
+ * @returns argv whose first element can be spawned directly.
  */
 export function launchArgv(executable: string, args: readonly string[], at: HarnessPlatform): string[] {
-  if (at.platform !== 'win32' || !/\.(?:cmd|bat)$/iu.test(executable)) return [executable, ...args]
+  if (at.platform !== 'win32') return [executable, ...args]
+  if (/\.ps1$/iu.test(executable)) {
+    const unwrapped = unwrapPowerShellShim(executable, args, at)
+    if (unwrapped !== undefined) return unwrapped
+    return [powerShellHostBinary(at), '-NoLogo', '-NoProfile', '-NonInteractive', '-File', executable, ...args]
+  }
+  if (!/\.(?:cmd|bat)$/iu.test(executable)) return [executable, ...args]
   const read = at.readText ?? readTextFile
   // A shim names `node.exe` first, to find its interpreter; the last other program or script is its target.
   const text = read(executable) ?? ''

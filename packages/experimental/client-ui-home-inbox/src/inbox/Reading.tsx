@@ -169,7 +169,7 @@ export function Reading(props: ReadingProps) {
     } catch (_error: unknown) {
       if (!mountedRef.current) return
       setBusy(false)
-      setError(t('failed'))
+      setError(t('couldNotReachTheWorkspace'))
       setAttempt(count => count + 1)
       return
     }
@@ -260,7 +260,7 @@ export function Reading(props: ReadingProps) {
       )}
       {!locked && open && item.kind === 'question' && !needsAnswerForm(item.questions) && (
         <form className={css.reply} onSubmit={(event) => { event.preventDefault(); if (reply.trim() !== '') answer({ text: reply.trim() }) }}>
-          <div className={css.grow}>
+          <div className={css.replyField}>
             <QuietField value={reply} onChange={setReply} placeholder={t('writeYourAnswer')} label={t('answer')} width="100%" />
           </div>
           <Button size="sm" variant="primary" type="submit" disabled={busy || reply.trim() === ''}>{t('send')}</Button>

@@ -46,6 +46,7 @@ The layer inserts Host rows only, so any profile can select it, including the sh
 | `env` | `{}` | Explicit SDK/CLI environment layered over the credential-scrubbed parent environment |
 | `permissionMode` | `dontAsk` | Native non-interactive permission policy fixed for every run from this provider instance |
 | `disposeGraceMs` | `3000` | Grace between the shared managed-range owner's termination tiers |
+| `startTimeoutMs` | `120000` | Time allowed for the first SDK message before failing as `time-limit` |
 
 | `permissionMode` value | Native behavior |
 |---|---|
@@ -84,7 +85,7 @@ The completion notice contains the final Claude Code answer, or the stop reason 
 
 ### Failure and recovery
 
-An install that omits optional dependencies, uses an unsupported platform, or loses the selected payload leaves the provider dormant and fails the first delegation at the SDK startup boundary with a safe `query-start` / `unknown` failure fact; there is no host-CLI fallback. The original product error stays on the internal cause chain and in the provider's Host log. A cancelled run settles as `aborted`.
+An install that omits optional dependencies, uses an unsupported platform, or loses the selected payload leaves the provider dormant and fails the first delegation at the SDK startup boundary with a safe `query-start` / `not-installed` failure fact when no installed `claude` executable was resolved. The original product error stays on the internal cause chain and in the provider's Host log. A cancelled run settles as `aborted`.
 
 -----
 
@@ -153,7 +154,7 @@ Independent of the parent request cache. Reuse depends only on Claude Code's own
 
 #### What the model sees
 
-Through `orsus-tool-subagent`, the parent model first receives a child id, then the final Claude Code answer or a failure notice with its stop reason and safe diagnostic. Diagnostics contain fixed stage, category, and observed protocol or process facts. A failed start or early exit is named `not-installed`, `too-old`, `sign-in`, `process-start` (with the operating system's `code`), or `process`, and ends with at most eight lines of the CLI's error output with secrets replaced; a missing working folder is `configuration`. Product reasoning, intermediate messages, tool activity, usage, product identifiers, commands, paths, and raw protocol payloads are not copied into the parent Session.
+Through `orsus-tool-subagent`, the parent model first receives a child id, then the final Claude Code answer or a failure notice with its stop reason and safe diagnostic. Diagnostics contain fixed stage, category, and observed protocol or process facts. A failed start or early exit is named `not-installed`, `too-old`, `sign-in`, `proxy`, `script-blocked`, `time-limit`, `process-start` (with the operating system's `code`), `transport`, `protocol`, `process`, or `other` (none of these was observed), and ends with at most eight lines of the CLI's error output without colour codes and with secrets replaced; a missing working folder is `configuration`. Product reasoning, intermediate messages, tool activity, usage, product identifiers, commands, paths, and raw protocol payloads are not copied into the parent Session.
 
 #### Token effect
 
@@ -173,7 +174,7 @@ These limits define when this provider is a poor fit or needs special operationa
 - **One fresh query and process per run** — there is no continuation, resume, pooling, progress stream, or product-session persistence.
 - **Static instance selection** — Profile rows fix provider names, optional models, and tool bindings; calls cannot choose or change either a provider or model dynamically, and every exposed tool needs a unique `toolName`.
 - **Host settings are intentionally authoritative** — when `model` is omitted, project and user settings choose it; native settings always retain the remaining tools and behavior, and the provider does not provide a filtered or hermetic production mode.
-- **Authentication and account state remain native** — the Bundle supplies the CLI but does not create an account, log in, or rewrite Claude settings; configuration and authentication failures surface with their lifecycle stage and the safe `unknown` fallback rather than a separate public classification.
+- **Authentication and account state remain native** — the Bundle supplies the CLI but does not create an account, log in, or rewrite Claude settings; authentication, proxy, startup-timeout, and protocol failures surface with their lifecycle stage and concrete failure category.
 - **The Claude Code program is required at delegation time** — without an installed `claude`, and without a copy for this platform beside the SDK, the first query fails.
 - **No human interaction path** — `AskUserQuestion` is disabled, permission prompts are denied, MCP elicitation is declined, and blocking dialogs fail closed instead of suspending.
 - **Assistant payload is final text only** — failed runs can also expose a separate safe diagnostic; reasoning, intermediate messages, tool traffic, usage, stderr, and workspace diffs remain outside the parent Session. Task identity and terminal results are retained in the parent log.

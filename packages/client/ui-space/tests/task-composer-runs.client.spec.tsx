@@ -77,7 +77,7 @@ it('continues an existing conversation, reports a session feed failure, and send
     return <SpaceTaskComposer screen={shown} actions={real} t={t} />
   }
   render(<Composer />)
-  expect((await screen.findByRole('alert')).textContent).toContain('Sessions offline')
+  expect((await screen.findByRole('alert')).textContent).toContain(en['space.actionError'])
   fireEvent.click(screen.getByRole('button', { name: en['editor.retry'] }))
   await waitFor(() => { expect(sessionFeed).toHaveBeenCalledTimes(2) })
   expect(await screen.findByText(en['execution.sessionDirectoryMismatch'])).toBeTruthy()
@@ -154,10 +154,10 @@ it('reports a run that was not prepared and a failure of the Host command beside
   expect((await screen.findByRole('alert')).textContent).toBe(en['record.unsaved'])
   prepare.mockRejectedValueOnce(new Error('Host is down'))
   fireEvent.click(screen.getByRole<HTMLButtonElement>('button', { name: en['execution.review'] }))
-  await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('Host is down') })
+  await waitFor(() => { expect(screen.getByRole('alert').textContent).toContain(en['space.actionError']) })
   prepare.mockRejectedValueOnce('plain refusal')
   fireEvent.click(screen.getByRole<HTMLButtonElement>('button', { name: en['execution.review'] }))
-  await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('plain refusal') })
+  await waitFor(() => { expect(screen.getByRole('alert').textContent).toContain(en['space.actionError']) })
 })
 
 it('offers no linked folder for a project command when the Space lists none', async () => {

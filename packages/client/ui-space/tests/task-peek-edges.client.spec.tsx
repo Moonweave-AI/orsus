@@ -98,9 +98,9 @@ it('lets a person start, submit and accept their task and reports a refused step
   const field = screen.getByRole('textbox', { name: en['teams.submission'] })
   fireEvent.change(field, { target: { value: 'Totals attached' } })
   await act(async () => { fireEvent.submit(field.closest('form')!) })
-  expect(screen.getByRole('alert').textContent).toBe('Not allowed')
+  expect(screen.getByRole('alert').textContent).toContain(en['space.actionError'])
   await act(async () => { fireEvent.submit(field.closest('form')!) })
-  expect(screen.getByRole('alert').textContent).toBe('offline')
+  expect(screen.getByRole('alert').textContent).toContain(en['space.actionError'])
   await act(async () => { fireEvent.submit(field.closest('form')!) })
   expect(humanTask).toHaveBeenLastCalledWith(value.taskId, 'submit', 'Totals attached')
   expect((screen.getByRole<HTMLInputElement>('textbox', { name: en['teams.submission'] })).value).toBe('')
@@ -172,7 +172,7 @@ it('shows run phases, failures, sessions and metrics on the execution tab', asyn
     run(id, { id: 'r3', phase: 'done', endedAt: '2026-11-27T09:04:00.000Z', startedAt: '2026-11-27T09:04:00.000Z', sessionId: null, stageLabel: 'Done stage' }),
   ]
   const { props } = peek(value, { props: { initialTab: 'execution' }, snapshot: () => ({ runs, acceptances: [{ id: 'a', runId: 'r3', acceptedAt: '2026-11-27T09:10:00.000Z' }] }) as object })
-  expect(screen.getByText('Provider stopped')).toBeTruthy()
+  expect(screen.getByText(en['space.actionError'], { exact: false })).toBeTruthy()
   await click(screen.getAllByRole('button', { name: new RegExp(en['session.open']) })[0]!)
   expect(props.openSession).toHaveBeenCalledWith('session-a')
   cleanup()
@@ -251,7 +251,7 @@ it('names a task outside every project, a withdrawn assignment and a trash that 
       projects: [{ projectId: 'p', title: 'Proj', taskIds: [value.taskId], milestones: [] }, ...snapshot.projects] }) as object })
   expect(screen.getByText(/Proj/u)).toBeTruthy()
   await click(screen.getByRole('button', { name: en['work.task.trash'] }))
-  expect(screen.getByText('plain trash failure')).toBeTruthy()
+  expect(screen.getByText(en['space.actionError'], { exact: false })).toBeTruthy()
 })
 
 it('clears a due date in the work layout and lets only owners and admins moderate comments', async () => {

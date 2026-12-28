@@ -12,6 +12,19 @@ import type { EpochHeader } from '@moonweaveai/orsus-session'
 /** Fixed text-density estimate used until exact tokenization is needed. */
 export const CHARS_PER_TOKEN = 4
 
+/** Characters from the CJK radicals block upward, which cost about one token each. */
+const WIDE_CHARS = /[\u2E80-\u{10FFFF}]/gu
+
+/**
+ * Price one piece of text under the fixed density heuristic, counting each CJK character as a token.
+ * @param text - text as the model receives it.
+ * @returns heuristic tokens.
+ */
+export function estimateTextTokens(text: string): number {
+  const wide = text.match(WIDE_CHARS)?.length ?? 0
+  return Math.ceil((text.length - wide) / CHARS_PER_TOKEN) + wide
+}
+
 /** Per-block structural overhead for JSON framing and type tags. */
 const BLOCK_OVERHEAD = 4
 
@@ -29,9 +42,9 @@ export const ROLE_OVERHEAD = 4
 export function estimateStructuralBlock(block: ContentBlock): number {
   if (block.type === 'image') {
     const { offloaded: _offloaded, ...reference } = block
-    return BLOCK_OVERHEAD + Math.ceil(JSON.stringify(reference).length / CHARS_PER_TOKEN)
+    return BLOCK_OVERHEAD + estimateTextTokens(JSON.stringify(reference))
   }
-  return BLOCK_OVERHEAD + Math.ceil(JSON.stringify(block).length / CHARS_PER_TOKEN)
+  return BLOCK_OVERHEAD + estimateTextTokens(JSON.stringify(block))
 }
 
 /**
@@ -45,11 +58,11 @@ export function estimateContent(blocks: readonly ContentBlock[]): number {
     switch (block.type) {
       case 'text':
       case 'reasoning':
-        tokens += Math.ceil(block.text.length / CHARS_PER_TOKEN) + BLOCK_OVERHEAD
+        tokens += estimateTextTokens(block.text) + BLOCK_OVERHEAD
         break
       case 'tool-call':
-        tokens += Math.ceil(block.name.length / CHARS_PER_TOKEN)
-          + Math.ceil(block.arguments.length / CHARS_PER_TOKEN)
+        tokens += estimateTextTokens(block.name)
+          + estimateTextTokens(block.arguments)
           + BLOCK_OVERHEAD
         break
       default:
@@ -72,11 +85,8 @@ export function estimateContent(blocks: readonly ContentBlock[]): number {
  */
 export function estimateSystemMessage(message: Message): number {
   if (message.content.length === 0) return 0
-  let characters = 0
-  for (const block of message.content) {
-    characters += block.type === 'text' ? block.text.length : JSON.stringify(block).length
-  }
-  return Math.ceil(characters / CHARS_PER_TOKEN) + ROLE_OVERHEAD
+  const text = message.content.map(block => (block.type === 'text' ? block.text : JSON.stringify(block))).join('')
+  return estimateTextTokens(text) + ROLE_OVERHEAD
 }
 
 /**
@@ -96,7 +106,7 @@ export function estimateMessage(message: Message): number {
  * @returns heuristic schema tokens.
  */
 export function estimateToolTokens(tool: NonNullable<EpochHeader['tools']>[number]): number {
-  return Math.ceil(JSON.stringify(tool).length / CHARS_PER_TOKEN)
+  return estimateTextTokens(JSON.stringify(tool))
 }
 
 /**
@@ -109,5 +119,5 @@ export function estimateToolTokens(tool: NonNullable<EpochHeader['tools']>[numbe
 export function estimateToolsTokens(header: EpochHeader | undefined): number {
   const activeTools = header?.tools?.filter(tool => tool.deferLoading !== true)
   if (activeTools === undefined || activeTools.length === 0) return 0
-  return Math.ceil(JSON.stringify(activeTools).length / CHARS_PER_TOKEN) + BLOCK_OVERHEAD
+  return estimateTextTokens(JSON.stringify(activeTools)) + BLOCK_OVERHEAD
 }

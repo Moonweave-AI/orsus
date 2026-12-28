@@ -28,6 +28,7 @@ const SESSIONS = {
   phase: 'ready',
   ids: [FIRST, SECOND],
   byId: { [FIRST]: { id: FIRST, cwd: '/work/web/' }, [SECOND]: { id: SECOND, cwd: '/work/api' } },
+  projectionsBySession: {},
   error: null,
 } as never as SessionListState
 
@@ -40,6 +41,37 @@ interface Options {
   readonly plan?: readonly TodoItem[]
   readonly facts?: SummaryFacts
   readonly jobs?: JobsSnapshot
+  readonly sessions?: SessionListState
+  readonly workers?: {
+    readonly agents: readonly {
+      readonly id: string
+      readonly displayName: string
+      readonly installed: boolean
+      readonly enabled: boolean
+    }[]
+    readonly runs: readonly {
+      readonly runId: string
+      readonly harnessId: string
+      readonly conversation?: string
+      readonly label: string
+      readonly prompt: string
+      readonly status: 'queued' | 'running' | 'paused' | 'completed' | 'failed' | 'cancelled'
+      readonly createdAt: number
+      readonly startedAt?: number
+      readonly endedAt?: number
+    }[]
+    readonly approvals: readonly {
+      readonly approvalId: string
+      readonly runId: string
+      readonly harnessId: string
+      readonly toolName: string
+      readonly reason: string
+    }[]
+    readonly kept: readonly string[]
+    readonly cleared: readonly string[]
+    readonly checking: boolean
+    readonly error?: string
+  }
   readonly fetcher?: (input: string) => Promise<Response>
   readonly agentName?: string | undefined
   /** Entry of the changes slot; without one the launcher's fallback is rendered. */
@@ -47,6 +79,7 @@ interface Options {
 }
 
 const NOT_A_REPOSITORY = { ok: true, isRepo: false }
+const EMPTY_STATUSES = new Map()
 
 function renderLauncher(options: Options = {}) {
   const location = createSnapshotStore<SummaryLocation>(options.location ?? null)
@@ -54,9 +87,15 @@ function renderLauncher(options: Options = {}) {
   const jobs = createSnapshotStore<JobsSnapshot>(options.jobs ?? { rows: {}, observed: {} })
   const plan = createSnapshotStore<readonly TodoItem[]>(options.plan ?? [])
   const facts = createSnapshotStore<SummaryFacts>(options.facts ?? EMPTY_FACTS)
+  const workers = createSnapshotStore(options.workers ?? {
+    agents: [], runs: [], approvals: [], kept: [], cleared: [], checking: false,
+  })
   const commands = {
     openFile: vi.fn(), addFiles: vi.fn(), send: vi.fn(async () => undefined), draft: vi.fn(),
     observeJob: vi.fn(() => () => undefined), killJob: vi.fn(async () => true),
+    openWorker: vi.fn(), stopWorker: vi.fn(async () => true), keepWorker: vi.fn(),
+    clearFinishedWorkers: vi.fn(), dismissWorkersError: vi.fn(),
+    openSubagent: vi.fn(), stopSubagent: vi.fn(async () => true),
   }
   const stopWatching = vi.fn()
   const watchJobs = vi.fn(() => stopWatching)
@@ -68,8 +107,8 @@ function renderLauncher(options: Options = {}) {
 
   const standard: GlobalStandardProps = {
     usePanelInfo: selector => selector({ activePanelId: options.activePanelId ?? null }),
-    useSessions: selector => selector(SESSIONS),
-    useSessionStatus: unused,
+    useSessions: selector => selector(options.sessions ?? SESSIONS),
+    useSessionStatus: selector => selector(EMPTY_STATUSES),
     useSessionRetainInfo: unused,
     useResource: unused,
     useWorkspaces: unused,
@@ -90,6 +129,7 @@ function renderLauncher(options: Options = {}) {
       useJobs={hook(jobs)}
       usePlan={hook(plan)}
       useFacts={hook(facts)}
+      useWorkers={hook(workers)}
       useAgentName={selector => selector('agentName' in options ? options.agentName : 'Atlas')}
       useShortcuts={selector => selector([])}
       show={(next) => { location.set(next) }}
@@ -102,22 +142,24 @@ function renderLauncher(options: Options = {}) {
   )
   const trigger = (): HTMLButtonElement => view.container.querySelector<HTMLButtonElement>('[data-workbench-overview-toggle]')!
   const sheet = (): HTMLElement | null => document.querySelector('[data-session-summary]')
-  return { view, trigger, sheet, location, session, watchJobs, stopWatching, fetcher, ...commands }
+  return { view, trigger, sheet, location, session, workers, watchJobs, stopWatching, fetcher, ...commands }
 }
 
 const byText = (text: string): HTMLButtonElement =>
   [...document.querySelectorAll('button')].find(button => button.textContent?.includes(text))!
 
 describe('OverviewLauncher', () => {
-  it('toggles a named dialog that states what an untouched Session lacks', async () => {
+  it('toggles a named dialog that states what an untouched Session lacks without 0-of-0 plan clutter', async () => {
     const { trigger, sheet } = renderLauncher()
     expect(trigger().getAttribute('aria-expanded')).toBe('false')
+    expect(trigger().querySelector('[data-overview-active-mark]')).toBeNull()
     fireEvent.click(trigger())
     expect(trigger().getAttribute('aria-expanded')).toBe('true')
     expect(sheet()!.getAttribute('aria-label')).toBe(en['summary.title'])
     expect(sheet()!.textContent).toContain(en['summary.addStep'])
+    expect(sheet()!.textContent).not.toContain('0 of 0')
     expect(sheet()!.textContent).toContain(en['summary.noSources'])
-    expect(sheet()!.textContent).toContain('—')
+    expect(sheet()!.textContent).toContain('No output yet')
     await waitFor(() => { expect(sheet()!.querySelector('[data-summary-section="changes"]')).toBeNull() })
     fireEvent.click(trigger())
     expect(sheet()).toBeNull()
@@ -128,13 +170,16 @@ describe('OverviewLauncher', () => {
     expect(trigger().disabled).toBe(true)
   })
 
-  it('reports a failed Git status in the list and on the change page', async () => {
+  it('reports a failed Git status in the list and on the change page without raw git output', async () => {
     const { sheet, fetcher } = renderLauncher({ location: { page: 'summary' }, gitStatus: { ok: false, error: 'index.lock exists' } })
     await waitFor(() => {
       expect(sheet()!.querySelector('[data-summary-section="changes"]')?.textContent).toContain(en['review.error.load'])
     })
     fireEvent.click(byText(en['review.error.load']))
-    await waitFor(() => { expect(document.querySelector('[role="alert"]')?.textContent).toContain('index.lock exists') })
+    await waitFor(() => {
+      expect(document.querySelector('[role="alert"]')?.textContent).toContain(en['review.error.load'])
+      expect(document.querySelector('[role="alert"]')?.textContent).not.toContain('index.lock exists')
+    })
     const reads = fetcher.mock.calls.length
     fireEvent.click(byText(en['review.retry']))
     await waitFor(() => { expect(fetcher.mock.calls.length).toBeGreaterThan(reads) })
@@ -246,7 +291,7 @@ describe('OverviewLauncher', () => {
     const { sheet, location, openFile, addFiles, draft, send, observeJob } = renderLauncher({
       location: { page: 'summary' },
       plan: [{ content: 'Reproduce', status: 'completed' }, { content: 'Fix it', status: 'in_progress' }],
-      facts: { attachments: ['a.ts', 'brief.pdf'], output: { command: 'pnpm test', text: '', failed: true, durationMs: 1500 } },
+      facts: { attachments: ['a.ts', 'brief.pdf'], output: { toolName: 'bash', command: 'pnpm test', description: 'Run unit tests', text: '', failed: true, durationMs: 1500 } },
       jobs: { rows: { [FIRST]: [job('j1', 'running', Date.now() - 5000)] }, observed: {} },
       gitStatus: { ...changedStatus, branch: null, unstaged: [changed('b.ts'), changed('a.ts')], untracked: [changed('c.ts')] },
     })
@@ -322,7 +367,13 @@ describe('OverviewLauncher', () => {
     const { sheet, location, session } = renderLauncher({
       location: { page: 'changes' }, plan: [{ content: 'Later', status: 'pending' }], fetcher: () => answer(),
     })
-    const page = (): string => sheet()!.querySelector('[data-summary-page="changes"]')!.textContent
+    // What a person reads without opening the details.
+    const page = (): string => {
+      const shown = sheet()!.querySelector('[data-summary-page="changes"]')!.cloneNode(true) as HTMLElement
+      shown.querySelectorAll('details').forEach((details) => { details.remove() })
+      return shown.textContent
+    }
+    const opened = (): string => sheet()!.querySelector('[data-summary-page="changes"] details')?.textContent ?? ''
     expect(sheet()!.querySelector('[data-summary-page="changes"] [role="status"]')?.getAttribute('aria-label')).toBe(en['review.loading'])
     const reread = async (next: () => Promise<Response>): Promise<void> => {
       answer = next
@@ -334,10 +385,13 @@ describe('OverviewLauncher', () => {
     await reread(async () => new Response(JSON.stringify({ ...changedStatus, staged: [] })))
     expect(page()).toContain(en['review.clean'])
     await reread(() => Promise.reject(new Error('offline')))
-    expect(page()).toContain('offline')
+    expect(page()).toContain(en['review.error.load'])
+    expect(page()).not.toContain('offline')
+    expect(opened()).toContain('offline')
     // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- A rejection may carry any value.
     await reread(() => Promise.reject('cut'))
-    expect(page()).toContain('cut')
+    expect(page()).toContain(en['review.error.load'])
+    expect(page()).not.toContain('cut')
 
     answer = async () => new Response(JSON.stringify(changedStatus))
     act(() => { session.set('s-unknown' as SessionId) })
@@ -361,9 +415,138 @@ describe('OverviewLauncher', () => {
     expect(sheet()!.querySelector('[data-summary-section="changes"]')).toBeNull()
   })
 
-  it('keeps the sheet on tokens with weights of at most 550', () => {
+  it('shows a quiet mark while collaborating agents run and lists active agents first with finished ones folded', async () => {
+    const childId = 'sub-1' as SessionId
+    const settledChildId = 'sub-2' as SessionId
+    const sessions = {
+      phase: 'ready',
+      ids: [FIRST, childId, settledChildId],
+      byId: {
+        [FIRST]: { id: FIRST, cwd: '/work/web/' },
+        [childId]: { id: childId, parentId: FIRST, origin: 'subagent', title: 'Audit CSS tokens', running: true, updatedAt: 4_000 },
+        [settledChildId]: {
+          id: settledChildId, parentId: FIRST, origin: 'subagent', title: 'Check locales', running: false, updatedAt: 3_000,
+          projectionValues: { subagentTiming: { settledMs: 2_000, lastTurnCompleted: true } },
+        },
+      },
+      projectionsBySession: {
+        [FIRST]: {
+          state: 'ready', error: null,
+          values: {
+            subagentCatalog: [
+              { id: childId, mode: 'continuable', label: 'Reviewer', createdAt: 1_000 },
+              { id: settledChildId, mode: 'one-shot', label: 'Locale Auditor', createdAt: 1_000 },
+            ],
+          },
+        },
+      },
+      error: null,
+    } as never as SessionListState
+
+    const now = Date.now()
+    const {
+      trigger, sheet, workers, openWorker, stopWorker, keepWorker, clearFinishedWorkers, dismissWorkersError, openSubagent, stopSubagent,
+    } = renderLauncher({
+      location: { page: 'summary' },
+      sessions,
+      workers: {
+        agents: [{ id: 'codex', displayName: 'Codex', installed: true, enabled: true }],
+        runs: [
+          {
+            runId: 'hrun-live', harnessId: 'codex', conversation: `session:${FIRST}`,
+            label: 'Inspect responsive rules', prompt: 'Inspect responsive rules', status: 'running',
+            createdAt: now - 8_000, startedAt: now - 8_000,
+          },
+          {
+            runId: 'hrun-done', harnessId: 'codex', conversation: `session:${FIRST}`,
+            label: 'Run lint suite', prompt: 'Run lint suite', status: 'completed',
+            createdAt: now - 20_000, startedAt: now - 20_000, endedAt: now - 10_000,
+          },
+        ],
+        approvals: [],
+        kept: [],
+        cleared: [],
+        checking: false,
+        error: 'worker.actionFailed',
+      },
+    })
+
+    // Quiet mark shows on the summary trigger while Codex or Reviewer is running.
+    expect(trigger().querySelector('[data-overview-active-mark]')).not.toBeNull()
+    expect(trigger().getAttribute('aria-label')).toBe(en['summary.title'])
+
+    // A question of an agent replaces the quiet mark by a count that is also spoken.
+    const before = workers.getSnapshot()
+    act(() => {
+      workers.set({
+        ...before,
+        approvals: [{ approvalId: 'ask-1', runId: 'hrun-live', harnessId: 'codex', toolName: 'shell', reason: 'npm test' }],
+      })
+    })
+    expect(trigger().querySelector('[data-overview-active-mark]')).toBeNull()
+    expect(trigger().querySelector('[data-overview-waiting-mark]')?.textContent).toBe('1')
+    expect(trigger().getAttribute('aria-label')).toBe('Summary: 1 waiting for your answer')
+    act(() => { workers.set(before) })
+
+    const agentsSection = section('agents')
+    expect(agentsSection.textContent).toContain('Agents at work')
+    expect(agentsSection.textContent).toContain('Codex')
+    expect(agentsSection.textContent).toContain('Inspect responsive rules')
+    expect(agentsSection.textContent).toContain('Reviewer')
+    expect(agentsSection.textContent).toContain('Audit CSS tokens')
+    // Finished rows are folded by default.
+    expect(agentsSection.textContent).not.toContain('Run lint suite')
+    expect(agentsSection.textContent).not.toContain('Locale Auditor')
+
+    // Fleet error notice is shown and dismissable.
+    const alert = agentsSection.querySelector('[role="alert"]')!
+    fireEvent.click(alert.querySelector('button[aria-label]')!)
+    expect(dismissWorkersError).toHaveBeenCalledOnce()
+
+    // Stop active CLI worker and active Orsus subagent without opening them.
+    const stopButtons = [...agentsSection.querySelectorAll<HTMLButtonElement>('button[data-agent-stop]')]
+    expect(stopButtons).toHaveLength(2)
+    fireEvent.click(stopButtons[0]!)
+    expect(stopWorker).toHaveBeenCalledWith('hrun-live')
+    stopSubagent.mockResolvedValueOnce(false)
+    await act(async () => { fireEvent.click(stopButtons[1]!) })
+    expect(stopSubagent).toHaveBeenCalledWith(FIRST, childId, 'continuable')
+    expect(agentsSection.querySelector('[role="alert"]')?.textContent).toContain('Could not stop Reviewer')
+
+    // Unfold finished agents to reach Keep, Clear finished, and opening finished rows.
+    const fold = agentsSection.querySelector<HTMLButtonElement>('button[data-agents-finished-toggle]')!
+    expect(fold.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(fold)
+    expect(fold.getAttribute('aria-expanded')).toBe('true')
+    expect(agentsSection.textContent).toContain('Run lint suite')
+    expect(agentsSection.textContent).toContain('Locale Auditor')
+
+    fireEvent.click(agentsSection.querySelector<HTMLButtonElement>('button[data-agent-keep="hrun-done"]')!)
+    expect(keepWorker).toHaveBeenCalledWith('hrun-done', true)
+    fireEvent.click(agentsSection.querySelector<HTMLButtonElement>('button[data-agents-clear-finished]')!)
+    expect(clearFinishedWorkers).toHaveBeenCalledWith(['hrun-done'])
+
+    // Clicking a row opens the worker tab or subagent conversation.
+    fireEvent.click(agentsSection.querySelector<HTMLButtonElement>('button[data-agent-open="cli:hrun-live"]')!)
+    expect(openWorker).toHaveBeenCalledWith('hrun-live')
+    expect(sheet()).toBeNull()
+
+    // Reopen and click the subagent row.
+    fireEvent.click(trigger())
+    fireEvent.click(section('agents').querySelector<HTMLButtonElement>(`button[data-agent-open="subagent:${childId}"]`)!)
+    expect(openSubagent).toHaveBeenCalledWith(FIRST, childId, 'continuable')
+
+    // Once nothing runs, the quiet mark disappears.
+    act(() => {
+      workers.set({ ...workers.getSnapshot(), runs: [{ ...workers.getSnapshot().runs[0]!, status: 'completed', endedAt: now }] })
+    })
+  })
+
+  it('keeps the sheet on tokens with weights of at most 550 and max-width clamp without border', () => {
     const css = readFileSync(join(process.cwd(), 'packages/experimental/client-ui-session-workbench/src/client/Summary.module.css'), 'utf8')
     expect(css).toMatch(/\.sheet \{[^}]*width: 326px/u)
+    expect(css).toMatch(/\.sheet \{[^}]*max-width: calc\(100vw - 16px\)/u)
+    expect(css).not.toMatch(/\.sheet \{[^}]*border:/u)
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/iu)
     expect(css).not.toMatch(/font-weight:\s*(?:600|700|800|bold)\b/u)
   })

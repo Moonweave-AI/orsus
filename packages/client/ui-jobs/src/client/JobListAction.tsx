@@ -302,7 +302,7 @@ function JobItem({ job, view, expanded, now, onToggle, kill, t }: {
           <div className={css.panel}>
             {view.gapBefore ? <div className={css.notice}>{t('output.gap')}</div> : null}
             {view.error !== undefined
-              ? <div className={`${css.notice} ${css.noticeError}`}>{t('output.error', { error: view.error })}</div>
+              ? <div className={`${css.notice} ${css.noticeError}`} title={view.error}>{t('output.error')}</div>
               : null}
             <TerminalBlock
               command={job.label}

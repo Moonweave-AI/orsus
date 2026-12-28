@@ -115,7 +115,7 @@ const WRITE_TOOLS = new Set<MemoryMcpToolName>(['add_memory', 'pause_memory', 'f
 const TOOL_DESCRIPTORS: readonly MemoryMcpToolDescriptor[] = [
   {
     name: 'search_memory',
-    description: 'Search stored facts across authorized global, space, project, agent, and session scopes.',
+    description: 'Search stored facts across authorized global, space, project, agent, and session scopes. Call it first when the person refers to something earlier, their preferences, a person, a project, or a decision.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -135,7 +135,7 @@ const TOOL_DESCRIPTORS: readonly MemoryMcpToolDescriptor[] = [
   },
   {
     name: 'add_memory',
-    description: 'Record a memory in a configured scope. Only human confirmation can mark a fact verified.',
+    description: 'Record a memory in a configured scope when the person states a preference, decision, correction, or other lasting fact. Only human confirmation can mark a fact verified.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -553,7 +553,7 @@ export function createMemoryMcpServer(options: MemoryMcpServerOptions): MemoryMc
         const query = optString(rawArgs['query'])
         if (query === undefined) return errorResult('trace_memory requires a non-empty query string')
         const limit = optPositiveInt(rawArgs['limit'], 12, 1, 100)
-        const tokenBudget = optPositiveInt(rawArgs['tokenBudget'], 1200, 64, 32_000)
+        const tokenBudget = optPositiveInt(rawArgs['tokenBudget'], memory.recallTokenBudget?.() ?? 1200, 64, 32_000)
         const entities = optStringArray(rawArgs['entities'])
         const asOfText = optString(rawArgs['asOf'])
         const recordedByText = optString(rawArgs['recordedBy'])

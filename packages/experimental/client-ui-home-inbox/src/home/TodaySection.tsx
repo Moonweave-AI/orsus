@@ -26,6 +26,7 @@ export interface TodaySectionProps {
   }
   readonly locked?: string | undefined
   readonly openCalendar?: (() => void) | undefined
+  readonly onRetry?: (() => void) | undefined
   readonly onOpenSession?: ((sessionId: string) => void) | undefined
   readonly onToggleTask: (row: HomeAgendaRow) => void
   readonly taskMenu: (row: HomeAgendaRow, home: HomeFields) => kit.MenuEntry[]
@@ -53,7 +54,7 @@ function rowsOf(bars: readonly { readonly left: number; readonly width: number }
  * @returns the Today section element.
  */
 export function TodaySection({
-  t, status, home, dateLabel, ribbon, locked, openCalendar, onOpenSession, onToggleTask, taskMenu,
+  t, status, home, dateLabel, ribbon, locked, openCalendar, onRetry, onOpenSession, onToggleTask, taskMenu,
 }: TodaySectionProps): ReactNode {
   const { startHour, endHour, events, runs } = ribbon
   const span = Math.max(1, endHour - startHour)
@@ -109,7 +110,10 @@ export function TodaySection({
       )}
 
       {status === 'error' && (
-        <p className={`${css.uiReg} ${css.c3} ${css.quiet}`}>{t('today.error')}</p>
+        <div className={`${css.row} ${css.quiet}`} style={{ flexWrap: 'wrap', gap: 'var(--dsw-space-2)' }}>
+          <p className={`${css.uiReg} ${css.c3}`}>{t('today.error')}</p>
+          {onRetry !== undefined && <Button variant="ghost" size="xs" onClick={onRetry}>{t('retry')}</Button>}
+        </div>
       )}
 
       {home !== undefined && (

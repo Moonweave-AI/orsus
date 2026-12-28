@@ -450,7 +450,7 @@ describe('disposeAcpChild (the backend-owned teardown ladder over seam verbs)', 
     const failures = (failure as AggregateError).errors as Error[]
     expect(failures.map(error => error.message)).toEqual([
       `subagent-acp: ${expectedFailure('stage: initialize; category: transport')}`,
-      `subagent-acp: ${expectedFailure('stage: teardown; category: unknown')}`,
+      `subagent-acp: ${expectedFailure('stage: teardown; category: other')}`,
     ])
     expect(failures[0]?.cause).toBe(startupFailure)
     expect(failures[1]?.cause).toBe(cleanupFailure)
@@ -585,7 +585,7 @@ describe('orsus-subagent-acp', () => {
     const result = await run.result
     expect(result.stopReason).toBe('error')
     expect(result.diagnostic).toBe(
-      expectedFailure('stage: prompt; category: unknown; stop reason: unknown'),
+      expectedFailure('stage: prompt; category: other; stop reason: unknown'),
     )
     expect(result.diagnostic).not.toContain(rawReason)
     await run.dispose()
@@ -813,7 +813,7 @@ describe('orsus-subagent-acp', () => {
       expect(error).toBeInstanceOf(AggregateError)
       expect((error as AggregateError).errors).toHaveLength(1)
       expect((error as Error).message).toBe(
-        `subagent-acp: ${expectedFailure('stage: teardown; category: unknown')}`,
+        `subagent-acp: ${expectedFailure('stage: teardown; category: other')}`,
       )
       expect((error as Error).message).not.toContain(rawCleanup)
       expect(errors).toEqual([rawCleanup])
@@ -1408,7 +1408,7 @@ describe('orsus-subagent-acp', () => {
     const error = await run.dispose().catch((cause: unknown) => cause)
     expect(error).toBeInstanceOf(Error)
     expect((error as Error).message).toBe(
-      `subagent-acp: ${expectedFailure('stage: teardown; category: unknown')}`,
+      `subagent-acp: ${expectedFailure('stage: teardown; category: other')}`,
     )
     expect((error as Error).message).not.toContain(rawMessage)
     expect(errors).toContain(rawMessage)

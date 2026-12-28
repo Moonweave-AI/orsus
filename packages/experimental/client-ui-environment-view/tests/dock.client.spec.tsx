@@ -215,16 +215,14 @@ describe('DK-1 / DK-2 / DK-3 / BT-2 Computer Dock, Desktop Strip, Lifecycle, and
     const view = renderDock(model)
     await act(async () => { await vi.advanceTimersByTimeAsync(10) })
 
-    const openDesks = () => {
-      fireEvent.click(view.getByRole('button', { name: en['header.moreActions'] }))
-      const advanced = view.getByRole('menuitem', { name: en['header.advanced'] })
-      if (advanced.getAttribute('aria-expanded') !== 'true') fireEvent.click(advanced)
-      return within(view.getByRole('tablist', { name: en['strip.aria'] })).getAllByRole('tab')
-    }
+    const openDesks = () => within(view.getByRole('tablist', { name: en['strip.aria'] })).getAllByRole('tab')
     expect(base.attached).toEqual(['browser'])
     expect(captureDeskThumbnails).not.toHaveBeenCalled()
     const tabs = openDesks()
     expect(tabs).toHaveLength(3)
+    // Docked, the strip is icons only and takes no pictures of the computers.
+    expect(captureDeskThumbnails).not.toHaveBeenCalled()
+    act(() => { model.setDockSize('expanded') })
     expect(captureDeskThumbnails).toHaveBeenCalledTimes(1)
     expect(captureDeskThumbnails.mock.calls[0]?.[1]).not.toContain('mine')
     expect(tabs[0]!.getAttribute('aria-selected')).toBe('true')
@@ -235,13 +233,13 @@ describe('DK-1 / DK-2 / DK-3 / BT-2 Computer Dock, Desktop Strip, Lifecycle, and
     const next = openDesks()
     expect(next[1]!.getAttribute('aria-selected')).toBe('true')
     fireEvent.keyDown(next[1]!, { key: 'ArrowLeft' })
-    expect(view.queryByRole('menu')).toBeNull()
-    const closed = captureDeskThumbnails.mock.calls.length
+    act(() => { model.setDockSize('chip') })
+    const collapsed = captureDeskThumbnails.mock.calls.length
     await act(async () => { await vi.advanceTimersByTimeAsync(4000) })
-    expect(captureDeskThumbnails).toHaveBeenCalledTimes(closed)
-    openDesks()
+    expect(captureDeskThumbnails).toHaveBeenCalledTimes(collapsed)
+    act(() => { model.setDockSize('expanded') })
     await act(async () => { await vi.advanceTimersByTimeAsync(4000) })
-    expect(captureDeskThumbnails).toHaveBeenCalledTimes(closed + 3)
+    expect(captureDeskThumbnails).toHaveBeenCalledTimes(collapsed + 3)
     expect(view.container.querySelector('[data-this-computer-card]')).toBeNull()
     expect(openFullScreen).not.toHaveBeenCalled()
 
@@ -294,6 +292,8 @@ describe('DK-1 / DK-2 / DK-3 / BT-2 Computer Dock, Desktop Strip, Lifecycle, and
     await act(async () => { await vi.advanceTimersByTimeAsync(10) })
     expect(view.container.querySelector('[data-dock-size="docked"]')).not.toBeNull()
     expect(base.handles.length).toBeGreaterThan(handlesBeforeCollapse)
+    expect(captureDeskThumbnails).toHaveBeenCalledTimes(countAtCollapse)
+    act(() => { model.setDockSize('expanded') })
     expect(captureDeskThumbnails.mock.calls.length).toBeGreaterThan(countAtCollapse)
 
     // Hiding the document also halts thumbnail polling to 0%.
@@ -432,8 +432,6 @@ describe('DK-1 / DK-2 / DK-3 / BT-2 Computer Dock, Desktop Strip, Lifecycle, and
     })
 
     // DK-3 Desk "..." context menu -> destructive "Reset" requires ConfirmDialog confirmation.
-    fireEvent.click(view.getByRole('button', { name: en['header.moreActions'] }))
-    fireEvent.click(view.getByRole('menuitem', { name: en['header.advanced'] }))
     const menuTrigger = view.container.querySelector<HTMLButtonElement>('[data-desk-menu-trigger="vm:res-scout"]')!
     await vi.waitFor(() => { expect(menuTrigger.disabled).toBe(false) })
     fireEvent.click(menuTrigger)

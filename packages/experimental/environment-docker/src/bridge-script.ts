@@ -74,6 +74,27 @@ for (const entry of readdirSync('/proc')) {
 `
 
 /**
+ * Source of the relay between an exec's stdio and one TCP port of the container's loopback. It takes the port as its
+ * argument and exits 1 with the socket error code on stderr when nothing listens.
+ */
+export const PORT_RELAY_SCRIPT = `
+const socket = require('node:net').connect({ host: '127.0.0.1', port: Number(process.argv[1]) })
+socket.once('connect', () => { process.stdin.pipe(socket); socket.pipe(process.stdout, { end: false }) })
+socket.once('error', (error) => { process.stderr.write('relay: ' + (error.code || error.message), () => { process.exit(1) }) })
+socket.once('close', () => { process.stdout.write('', () => { process.exit(process.exitCode || 0) }) })
+`
+
+/**
+ * Command line that runs {@link PORT_RELAY_SCRIPT}.
+ * @param runtime - Node executable inside the image.
+ * @param port - TCP port on the container's loopback.
+ * @returns program and arguments, run without a shell.
+ */
+export function portRelayCommandOf(runtime: string, port: number): readonly string[] {
+  return [runtime, '-e', PORT_RELAY_SCRIPT, String(port)]
+}
+
+/**
  * Command line that runs {@link STREAM_BRIDGE_SCRIPT} for one stream socket.
  * @param runtime - Node executable inside the image.
  * @param path - guest path of the stream socket.

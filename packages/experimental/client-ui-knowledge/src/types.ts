@@ -812,7 +812,14 @@ export interface MemoryExplorerTriggerReflectResult {
   readonly llmNotConfigured?: boolean | undefined
   /** `true` when the model's answer did not have the requested summary format; nothing was changed. */
   readonly unusableAnswer?: boolean | undefined
+  /** Why nothing was refreshed, when the model or the store failed. */
+  readonly failure?: MemoryExplorerRefreshFailure | undefined
 }
+
+/** Cause of a failed summary refresh, each with its own advice to the person. */
+export type MemoryExplorerRefreshFailure =
+  | 'hourly_limit' | 'timeout' | 'credential' | 'quota' | 'provider_busy' | 'network' | 'model_unknown'
+  | 'model_failed' | 'busy'
 
 /** Actionable remediation command recommended by `doctor` or local runtime diagnostics. */
 export type MemoryExplorerDoctorRemediationAction =
@@ -919,6 +926,10 @@ export interface MemoryExplorerEngineStatus extends Pick<EngineStatusSnapshot,
     readonly legacyBackupPath?: string | undefined
     readonly migratedFactsCount?: number | undefined
   } | undefined
+  /** Model requests of the last hour and the limit in force. */
+  readonly modelUse?: EngineStatusSnapshot['modelUse']
+  /** Chosen size of the memory block added to a request. */
+  readonly recallSize?: EngineStatusSnapshot['recallSize']
   readonly llm: {
     readonly configured: boolean
     readonly defaultProvider?: string | undefined
@@ -948,6 +959,10 @@ export interface MemoryExplorerUpdateEngineSettingsRequest {
   readonly sslMode?: MemoryExplorerPostgresSslMode | undefined
   readonly maxPoolSize?: number | undefined
   readonly llmRoleOverrides?: MemoryExplorerLlmRoleOverrides | undefined
+  /** Model requests memory may make per hour; zero removes the limit. */
+  readonly modelCallsPerHour?: number | undefined
+  /** Size of the memory block added to a request. */
+  readonly recallSize?: 'auto' | 'small' | 'medium' | 'large' | undefined
 }
 
 /** Request to test connectivity to a PostgreSQL + ParadeDB instance. */

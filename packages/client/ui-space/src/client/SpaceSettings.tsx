@@ -15,16 +15,15 @@ type Intent = 'archive' | 'delete'
 type Outcome = 'restored' | 'saved' | 'failure'
 
 /**
- * Render a Space icon and accent wherever the Space is named.
- * @param props - stored icon, accent palette, and optional display size.
- * @returns the visual identity with a folder glyph for legacy Spaces.
+ * Render a Space icon in calm text colour wherever the Space is named, while keeping custom pictures intact.
+ * @param props - stored icon and display size.
+ * @returns the visual identity with a folder glyph when no icon is chosen.
  */
-export function SpaceIdentityTile({ icon, accent = 'indigo', size = 18 }: {
+export function SpaceIdentityTile({ icon, size = 16 }: {
   readonly icon: string | null | undefined
-  readonly accent?: SpaceAccent | undefined
   readonly size?: number
 }) {
-  return <span className={css.spaceIdentityTile} data-accent={accent} aria-hidden="true">
+  return <span className={css.spaceIdentityTile} aria-hidden="true">
     {icon == null ? <IconFolderOpenOutlineRegular size={size} /> : <SpaceIconValue value={icon} size={size} />}
   </span>
 }

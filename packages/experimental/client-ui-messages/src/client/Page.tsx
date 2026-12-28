@@ -6,6 +6,7 @@ import type { CaptureSnapshot, NativeMessageEpoch } from '@moonweaveai/orsus-exp
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import { invalidSource, newSource, sourceFields, type SourceDraft } from './source-form.ts'
 import { edits, fields, invalidFields, invalidPreparation, preparationFields, readDraft, type Draft, type Field } from './form.ts'
+import { newQQ } from './qq-form.ts'
 import { QQSection, type QQActions } from './QQSection.tsx'
 import { AccountData, type DataActions } from './DataSection.tsx'
 
@@ -102,7 +103,7 @@ export function Page(props: PageProps) {
     {value.sources.map((source, index) => <section key={source.key} aria-label={`${t('sourceTitle')} ${source.id}`}>
       {health.snapshot?.sources.filter(status => status.id === source.id).map(status => <div key={status.id} role="status">
         <p>{t(`state.${status.state}`)}</p>
-        {status.lastSuccessMs === null ? null : <p>{t('lastSuccess')} {new Date(Number(status.lastSuccessMs)).toLocaleString()}</p>}
+        {status.lastSuccessMs === null ? null : <p>{t('lastSuccess')} {new Date(Number(status.lastSuccessMs)).toLocaleString(t('localeTag'))}</p>}
         {status.observations === null ? null : <p>{t('observations')} {status.observations}</p>}
         {status.error === null ? null : <p>{t(status.error === 'source_access_denied' ? 'sourceAccessDenied' : 'sourceReadFailed')}</p>}
       </div>)}
@@ -184,7 +185,7 @@ export function Page(props: PageProps) {
         </span>}
       </p>)}
     </section>}
-    {value.bridge === undefined ? <QQSection epoch={epoch} value={value.qq} accounts={accounts} disabled={!writable || saving} ready={epoch !== undefined && health.connected && health.snapshot?.runtime === 'ready' && draft === undefined} health={health.snapshot?.qq} actions={props.qq} t={t} edit={(qq) => {
+    {value.bridge === undefined ? <QQSection epoch={epoch} value={value.qq} accepted={accepted.qq ?? (draft !== undefined ? newQQ() : undefined)} accounts={accounts} disabled={!writable || saving} ready={epoch !== undefined && health.connected && health.snapshot?.runtime === 'ready' && draft === undefined} health={health.snapshot?.qq} actions={props.qq} t={t} edit={(qq) => {
       setFailed(false)
       setDraft(previous => ({
         value: { ...(previous?.value ?? accepted), qq },

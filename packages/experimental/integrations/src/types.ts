@@ -155,6 +155,8 @@ export type AppServer =
 export interface AppRequest {
   /** Method; defaults to `GET`. */
   readonly method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'PROPFIND' | 'REPORT' | 'MKCOL' | 'MOVE' | 'COPY' | 'HEAD'
+  /** The request only reads although its method is `POST`, so it is sent again when the connection broke. */
+  readonly reads?: boolean
   /**
    * Path relative to the server address. `{name}` placeholders are filled from `params` and percent-encoded. A path
    * never leaves the server address.

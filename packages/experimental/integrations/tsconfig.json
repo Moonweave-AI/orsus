@@ -20,6 +20,9 @@
       "path": "../../util/brand"
     },
     {
+      "path": "../../util/http-proxy"
+    },
+    {
       "path": "../../util/timeout"
     },
     {

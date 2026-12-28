@@ -65,10 +65,11 @@ function settingsOf(view: WorksAloneView): WorksAloneSettings {
  * @param props - translator, agent, and Host services.
  * @returns the form with its last result.
  */
-export function WorksAlone({ t, agentId, api }: {
+export function WorksAlone({ t, agentId, api, locale }: {
   readonly t: PeopleT
   readonly agentId: string
   readonly api: WorksAloneApi
+  readonly locale?: string | undefined
 }): ReactNode {
   const [view, setView] = useState<WorksAloneView>()
   const [draft, setDraft] = useState<WorksAloneSettings>()
@@ -230,7 +231,7 @@ export function WorksAlone({ t, agentId, api }: {
         <SettingItem
           label={t('alone.hours')}
           control={(
-            <span className={css.line}>
+            <span className={`${css.line} ${css.wrapLine}`}>
               {draft.hours !== null && (['start', 'end'] as const).map(side => (
                 <input key={side} type="time" className={css.clock} aria-label={t(`alone.hours.${side}`)} disabled={locked}
                   value={draft.hours?.[side] ?? ''}
@@ -268,7 +269,7 @@ export function WorksAlone({ t, agentId, api }: {
         <SettingCard>
           <SettingItem
             label={t(`alone.last.${last.state}`)}
-            description={last.summary ?? new Date(last.at).toLocaleString()}
+            description={last.summary ?? new Date(last.at).toLocaleString(locale)}
             control={last.sessionId === undefined ? <span /> : (
               <Button size="xs" variant="ghost" onClick={() => { api.openSession(last.sessionId ?? '') }}>{t('alone.open')}</Button>
             )}

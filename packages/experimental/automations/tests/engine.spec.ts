@@ -715,7 +715,8 @@ describe('notify and agent actions', () => {
     expect(delivered).toMatchObject({
       id: 'id-0:e1:0', kind: 'automation', origin: { source: 'automations', ref: 'id-0' }, trust: 'untrusted', targets: ['alice'],
       dedupeKey: 'automation:id-0:e1:0',
-      limits: { autonomyCap: 1, budgetCap: 5 },
+      // A rule that states no permission runs as "Approve for me".
+      limits: { autonomyCap: 4, budgetCap: 5, permission: 'auto' },
     })
     expect(delivered?.occurredAt.getTime()).toBe(START.getTime())
     const text = delivered?.payload[0]
@@ -1666,10 +1667,34 @@ describe('authority, cascade, and interrupted external attempts', () => {
     const dropped = firstRun(await h.engine.ingest(event({ id: 'budget' })))
     expect(dropped.receipts[0]).toMatchObject({ status: 'dropped', detail: 'the budget cap allows no spend' })
     expect(h.duties.events).toHaveLength(0)
-    const observe = await createRule(h, { name: 'observe', actions: [{ ...ask, autonomyCap: 0, budgetCap: 1 }] })
+    const observe = await createRule(h, { name: 'observe', actions: [{ ...ask, budgetCap: 1, permission: 'ask' }] })
     const delivered = (await h.engine.ingest(event({ id: 'cap' }))).find(run => run.ruleId === observe.id)
     expect(delivered?.receipts[0]).toMatchObject({ status: 'delivered' })
-    expect(h.duties.events[0]?.limits).toEqual({ autonomyCap: 0, budgetCap: 1 })
+    expect(h.duties.events[0]?.limits).toEqual({ autonomyCap: 4, budgetCap: 1, permission: 'ask' })
+
+    // The token limit earlier releases wrote into new steps is raised to the default.
+    h.duties.events.length = 0
+    await createRule(h, { name: 'stored', actions: [{ ...ask, budgetCap: 65_536, permission: 'full' }] })
+    await h.engine.ingest(event({ id: 'stored' }))
+    expect(h.duties.events.map(item => item.limits)).toContainEqual({ autonomyCap: 4, budgetCap: 2_000_000, permission: 'full' })
+  })
+
+  it('stores "Full access" only for a person who may give it, and checks again when the rule starts', async () => {
+    const h = await bootEngine()
+    const full: AutomationAction = { ...ask, budgetCap: 1000, permission: 'full' }
+    const rule = await createRule(h, { actions: [full] })
+    h.space.notManagers.add(rule.authorizer)
+    const editor = { principal: rule.authorizer, approveExternal: false }
+    await expect(createRule(h, { name: 'second', actions: [full] })).rejects.toThrow('Only the owner of this computer or a manager')
+    await expect(h.engine.update(rule.id, { actions: [full] }, editor)).rejects.toThrow('Only the owner of this computer or a manager')
+    await expect(h.engine.update(rule.id, { name: 'renamed' }, editor)).resolves.toMatchObject({ name: 'renamed' })
+
+    const run = firstRun(await h.engine.ingest(event()))
+    expect(h.duties.events.at(-1)?.limits).toMatchObject({ permission: 'auto' })
+    expect(run.receipts[0]).toMatchObject({ status: 'delivered', fullAccessRefused: true })
+    h.space.notManagers.clear()
+    await h.engine.ingest(event({ id: 'again' }))
+    expect(h.duties.events.at(-1)?.limits).toMatchObject({ permission: 'full' })
   })
 
   it('denies a standing approval when autonomy denies it, and records an approval that is still required', async () => {
@@ -2088,7 +2113,7 @@ describe('reply drafts', () => {
     expect(await h.engine.ingestGroupMessage(posted)).toMatchObject([{ eventId: 'message:m1', outcome: 'succeeded' }])
     expect(await h.engine.ingestGroupMessage(posted)).toEqual([])
     expect(h.duties.events).toHaveLength(1)
-    expect(h.duties.events[0]).toMatchObject({ targets: ['alice'], limits: { autonomyCap: 1 } })
+    expect(h.duties.events[0]).toMatchObject({ targets: ['alice'], limits: { permission: 'ask' } })
     const part = h.duties.events[0]?.payload[0]
     expect(part?.type === 'text' && part.text).toContain('Draft only in this work session for Orsus group "g1", original message "m1"')
     expect(h.executors.calls).toEqual([])

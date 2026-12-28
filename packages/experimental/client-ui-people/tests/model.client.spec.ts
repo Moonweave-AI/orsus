@@ -40,13 +40,14 @@ describe('outcomeOf', () => {
     expect(outcomeOf({ ok: false, status: 'refused', reason: { key: 'something.else', params: { message: 'Detailed refusal' } } } as never)).toEqual({ ok: false, key: 'reason.generic', message: 'Detailed refusal' })
     expect(outcomeOf({ ok: false, status: 'invalid', reason: { key: 'error.resident-profile/forbidden', params: { detail: 'Forbidden by Host' } } } as never)).toEqual({ ok: false, key: 'reason.generic', message: 'Forbidden by Host' })
     expect(reasonKey({ key: 'something.else' })).toBe('reason.generic')
-    const tEn = (key: keyof typeof en) => en[key]
-    const tZh = (key: keyof typeof zh) => zh[key]
-    expect(outcomeErrorText({ ok: false, key: 'reason.error.resident-profile/invalid-agent', message: 'Plugin not grantable' }, tEn)).toBe('Plugin not grantable')
+    const tEn = (key: keyof typeof en, params?: { readonly message?: string }) => en[key].replace('{message}', params?.message ?? '')
+    const tZh = (key: keyof typeof zh, params?: { readonly message?: string }) => zh[key].replace('{message}', params?.message ?? '')
+    expect(outcomeErrorText({ ok: false, key: 'reason.error.resident-profile/invalid-agent', message: 'Plugin not grantable' }, tEn))
+      .toBe(`${en['reason.error.resident-profile/invalid-agent']} (Original message: Plugin not grantable)`)
     expect(outcomeErrorText({ ok: false, key: 'reason.error.resident-profile/invalid-agent' }, tZh)).toBe(zh['reason.error.resident-profile/invalid-agent'])
     expect(outcomeErrorText({ ok: false, key: 'reason.error.resident-profile/agent-limit', message: 'Too many agents' }, tEn)).toBe(en['reason.error.resident-profile/agent-limit'])
     expect(outcomeErrorText({ ok: false, key: 'reason.error.resident-profile/agent-unavailable' }, tZh)).toBe(zh['reason.error.resident-profile/agent-unavailable'])
-    expect(outcomeErrorText({ ok: false, key: 'reason.generic', message: 'Forbidden by Host' }, tZh)).toBe('Forbidden by Host')
+    expect(outcomeErrorText({ ok: false, key: 'reason.generic', message: 'Forbidden by Host' }, tZh)).toContain('Forbidden by Host')
   })
 })
 

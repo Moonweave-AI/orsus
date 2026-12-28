@@ -208,7 +208,7 @@ export function recallParameters(limits: Pick<MemoryToolLimits, 'defaultRecallLi
     },
     tokenBudget: {
       type: 'integer',
-      description: `Estimated tokens the returned statements and summaries may use, from 1 to ${limits.maxTokenBudget}. Defaults to ${limits.defaultTokenBudget}. Ids, dates, and other fields of each item are not counted, so the result is larger than the budget; limit bounds how many items carry them. When omitted is above 0 in the result, raise it and retry.`,
+      description: `Estimated tokens the returned statements and summaries may use, from 1 to ${limits.maxTokenBudget}. Defaults to the size set in memory settings. Ids, dates, and other fields of each item are not counted, so the result is larger than the budget; limit bounds how many items carry them. When omitted is above 0 in the result, raise it and retry.`,
     },
     entities: {
       type: 'array',

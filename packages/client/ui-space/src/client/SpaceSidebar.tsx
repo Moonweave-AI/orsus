@@ -1,7 +1,7 @@
 /** Space selection and the current Space's compact navigation tree. */
 import { useState, type ReactNode } from 'react'
 import {
-  BrandMark, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular,
+  IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular,
   IconDatabaseOutlineRegular, IconDeliverDocRegular, IconEditOutlineRegular, IconFolderCloseRegular,
   IconFolderOpenOutlineRegular, IconPlusOutlineRegular, IconSettingsOutlineRegular, IconTrashOutlineRegular,
   IconUsersOutlineRegular, Menu, MenuItemButton, Tooltip, TreeRow, useTreeKeys,
@@ -56,9 +56,7 @@ export function SpaceSwitcher({ wide, useSpace, actions, t, navigate }: Switcher
     anchor={<button type="button" className={css.switcher} data-compact={!wide || undefined}
       aria-label={t('space.switcher', { name })} aria-haspopup="menu" aria-expanded={open}
       title={wide ? undefined : name} onClick={() => { setOpen(value => !value) }}>
-      {current?.settings.icon == null
-        ? <BrandMark size={20} />
-        : <SpaceIdentityTile icon={current.settings.icon} accent={current.settings.accent} size={16} />}
+      <SpaceIdentityTile icon={current?.settings.icon} size={16} />
       {wide && <>
         <span className={css.switcherText}><strong>{name}</strong></span>
         <IconChevronDownOutlineRegular size={14} className={css.switcherChevron} />
@@ -82,9 +80,7 @@ export function SpaceSwitcher({ wide, useSpace, actions, t, navigate }: Switcher
             void actions.selectSpace(space.id)
           }}
         >
-          {space.settings.icon == null
-            ? <BrandMark size={28} />
-            : <SpaceIdentityTile icon={space.settings.icon} accent={space.settings.accent} size={20} />}
+          <SpaceIdentityTile icon={space.settings.icon} size={16} />
           <span className={css.spaceCardBody}>
             <span className={css.spaceCardName}>{space.title}</span>
             {facts !== null && <span className={css.spaceCardMeta}>{facts}</span>}

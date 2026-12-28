@@ -104,7 +104,7 @@ interface PwshForegroundResult {
 }
 
 /* jscpd:ignore-start -- minimal mirror of orsus-tool-bash's validation and execute plumbing (Agent Note). */
-function validatePwshArgs(args: PwshToolArgs): void {
+function validatePwshArgs(args: PwshToolArgs, effectiveMode: SandboxMode | undefined): void {
   if (args.command.trim().length === 0) {
     throw new Error('invalid command: expected a non-empty string')
   }
@@ -116,7 +116,11 @@ function validatePwshArgs(args: PwshToolArgs): void {
   }
   // The escalation pairing (sandbox_permissions ⇔ justification, non-empty) is
   // the shared rule both enforcing families validate identically.
-  validateEscalationArgs(args.sandbox_permissions, args.justification)
+  if (args.sandbox_permissions !== undefined && args.sandbox_permissions === effectiveMode) return
+  const justification = args.sandbox_permissions === undefined && args.justification?.trim() === ''
+    ? undefined
+    : args.justification
+  validateEscalationArgs(args.sandbox_permissions, justification)
 }
 /* jscpd:ignore-end */
 
@@ -509,16 +513,16 @@ export function apply(ctx: Context, config: Config = {}): void {
       },
       /* jscpd:ignore-start -- the execute path mirrors orsus-tool-bash's by design (see the pwsh-tool-and-executor Agent Note). */
       async execute(args: PwshToolArgs, exec) {
-        validatePwshArgs(args)
+        const standingPolicy = resolveSandboxPolicy(exec)
+        validatePwshArgs(args, standingPolicy?.mode)
         // Description is display metadata; workdir defaults to the caller's session.
         // An executor without a sandbox ignores policy, so a Session with a read denial cannot use it.
         if (defaultMode === undefined && exec.agent !== undefined
           && ctx.get('sandboxPolicy')?.readDenyOf(exec.agent.session) !== undefined) {
           throw new SandboxReadDenyUnenforceableError('the unconfined shell executor')
         }
-        const standingPolicy = resolveSandboxPolicy(exec)
-        const approvedMode = args.sandbox_permissions !== undefined && args.justification !== undefined
-          ? await approvePwshEscalation(args.sandbox_permissions, args.justification, exec, standingPolicy)
+        const approvedMode = args.sandbox_permissions !== undefined && args.sandbox_permissions !== standingPolicy?.mode
+          ? await approvePwshEscalation(args.sandbox_permissions, args.justification ?? '', exec, standingPolicy)
           : undefined
         const policy = approvedMode === undefined
           ? standingPolicy

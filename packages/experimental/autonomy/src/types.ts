@@ -21,6 +21,8 @@ import type {
 
 export * from './allowance-types.ts'
 export type * from './harness-action-types.ts'
+import type { PermissionMode } from './risk-policy.ts'
+
 export type { ActionClassKind, ActionClassPolicy, AutonomyActionClass, Stage2ActionClass } from './action-classes.ts'
 export type {
   ContextualReviewRequest, ContextualReviewVerdict, ExternalReviewAction, OutsideInfluence, StandingAnswer,
@@ -141,6 +143,8 @@ export interface TriggerLimitInput {
   readonly dutyAutonomy: AutonomyLevel
   readonly autonomyCap: AutonomyLevel
   readonly budgetCap: number
+  /** Permission the producer's person chose for this work; with it the duty's level does not limit the work. */
+  readonly permission?: PermissionMode | undefined
 }
 
 /** The levels that produced one effective level. */

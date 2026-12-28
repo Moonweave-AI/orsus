@@ -52,6 +52,19 @@ describe('Remote stream mux server carrier lifecycle', () => {
     await closed
   })
 
+  it('keeps a silent socket from this computer until its own, far higher limit', async () => {
+    const entry = await startMux(
+      async (_endpoint, _payload, _uplink, _peer, control) => waitForAbort(control.signal),
+      20, 262_144, undefined, 500, 12,
+    )
+    const client = await connect(entry.url, false)
+    const terminated = vi.spyOn(acceptedSocket(entry.mux), 'terminate')
+    await pings(client, 8)
+    expect(terminated).not.toHaveBeenCalled()
+    await once(client, 'close')
+    expect(terminated).toHaveBeenCalled()
+  })
+
   it('requires two missed heartbeats before terminating an unresponsive socket', async () => {
     const entry = await startMux(async (_endpoint, _payload, _uplink, _peer, control) => waitForAbort(control.signal), 20)
     const client = await connect(entry.url)
@@ -612,10 +625,12 @@ async function startMux(
   streamInboxBytes = 262_144,
   peer?: PeerScope,
   stallToleranceMs = 500,
+  localMissedBeats?: number,
 ): Promise<RunningMux> {
   const admitted = peer ?? await fixturePeer()
   const mux = new RemoteStreamMuxServer(
-    open, mapFailure, heartbeatIntervalMs, streamInboxBytes, { missedBeats: 2, stallToleranceMs },
+    open, mapFailure, heartbeatIntervalMs, streamInboxBytes,
+    { missedBeats: 2, stallToleranceMs, ...localMissedBeats === undefined ? {} : { localMissedBeats } },
   )
   const http = createServer()
   http.on('upgrade', (request, socket, head) => { mux.handleUpgrade(request, socket, head, admitted) })

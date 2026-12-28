@@ -316,6 +316,10 @@
   max-width: 60%;
   overflow-x: auto;
 }
+@media (max-width: 520px) {
+  .listRow { gap: 8px; }
+  .listCells { max-width: 45%; }
+}
 .listCells > * {
   width: 110px;
   flex: none;

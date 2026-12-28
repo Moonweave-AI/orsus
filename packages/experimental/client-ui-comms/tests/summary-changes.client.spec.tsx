@@ -331,8 +331,9 @@ describe('createSessionStart', () => {
   })
 })
 
-it('explains every known refusal and falls back for others', () => {
-  expect(checkpointFailure({ key: 'checkpoint.git-failed', params: { detail: 'disk full' } }, t)).toBe('Git failed and no file changed. disk full')
+it('explains every known refusal, keeps what Git said, and falls back for others', () => {
+  const gitFailed = checkpointFailure({ key: 'checkpoint.git-failed', params: { detail: 'fatal: disk full' } }, t)
+  expect(gitFailed).toBe(`${en.checkpointGitFailed}\nGit said: fatal: disk full`)
   expect(checkpointFailure({ key: 'checkpoint.session-running' }, t)).toBe(en.checkpointRunning)
   expect(checkpointFailure({ key: 'checkpoint.folder-busy' }, t)).toBe(en.checkpointFolderBusy)
   expect(checkpointFailure({ key: 'checkpoint.managers-only' }, t)).toBe(en.checkpointManagersOnly)

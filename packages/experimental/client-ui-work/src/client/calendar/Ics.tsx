@@ -40,13 +40,22 @@ export const toIcs = (blocks: readonly Block[], today: number): string => [
   'END:VCALENDAR',
 ].join('\r\n')
 
+/** Validation problem code for an iCalendar event that cannot be placed directly on the calendar grid. */
+export type IcsErrorCode =
+  | 'missing-title'
+  | 'invalid-start'
+  | 'invalid-end'
+  | 'multi-day'
+  | 'end-before-start'
+  | 'outside-hours'
+
 /** One parsed event; `error` names why it cannot be placed on the grid. */
 export interface IcsEvent {
   summary: string
   day: number
   from: number
   to: number
-  error?: string
+  error?: IcsErrorCode
   /** A `TZID` this runtime does not know; its times are read as local time. */
   unknownZone?: string
   /** How the event repeats, when the calendar has the same rule. */
@@ -175,18 +184,18 @@ export function parseIcs(src: string, today: number): IcsEvent[] {
     const rule = readRepeat(chunk)
     const changed = single(chunk) ? firstDates.has(dateOf(chunk, 'RECURRENCE-ID')) : rule !== undefined && moved.has(property(chunk, 'UID').value)
     const repeat = changed ? 'other' : rule
-    const error = summary === ''
-      ? 'no SUMMARY'
+    const error: IcsErrorCode | undefined = summary === ''
+      ? 'missing-title'
       : a === null
-        ? 'bad DTSTART'
+        ? 'invalid-start'
         : b === null
-          ? 'bad DTEND'
+          ? 'invalid-end'
           : a.day !== b.day
-            ? 'spans several days'
+            ? 'multi-day'
             : b.h <= a.h
-              ? 'ends before it starts'
+              ? 'end-before-start'
               : a.h < 8 || b.h > 20.5
-                ? 'outside 08:00-20:30'
+                ? 'outside-hours'
                 : undefined
     return {
       summary, day: a?.day ?? 0, from: a?.h ?? 0, to: b?.h ?? 0,
@@ -290,7 +299,7 @@ export function IcsDialog({ onClose }: { readonly onClose: () => void }) {
           <Button variant="primary" icon={<Download size={16} />} onClick={download}>{t('cal.downloadIcs')}</Button>
         </>
       ) : (
-        <>
+        <div className={css['pj-ics-foot']}>
           <input
             ref={fileRef}
             type="file"
@@ -298,7 +307,10 @@ export function IcsDialog({ onClose }: { readonly onClose: () => void }) {
             hidden
             onChange={(event) => {
               const file = event.target.files?.[0]
-              if (file !== undefined) void file.text().then(setSrc)
+              if (file !== undefined) {
+                setActionErr('')
+                void file.text().then(setSrc, () => { setActionErr(t('cal.icsReadFailed')) })
+              }
             }}
           />
           <Button variant="ghost" icon={<Upload size={16} />} onClick={() => { fileRef.current?.click() }}>
@@ -309,7 +321,7 @@ export function IcsDialog({ onClose }: { readonly onClose: () => void }) {
           </span>
           <Button variant="ghost" onClick={onClose}>{t('cal.cancel')}</Button>
           <Button variant="primary" disabled={ok.length === 0 || importing} onClick={importAll}>{t('cal.import', { length: ok.length })}</Button>
-        </>
+        </div>
       )}
     >
       <SettingRow
@@ -328,7 +340,22 @@ export function IcsDialog({ onClose }: { readonly onClose: () => void }) {
           <QuietArea value={src} onChange={setSrc} rows={7} maxRows={12} label={t('cal.icsFile')} placeholder={ICS_SAMPLE} />
           {ev.some(e => e.error !== undefined) && (
             <ul className={cx(css['pj-errlist'], css['t-caption'])}>
-              {ev.map((e, i) => (e.error === undefined ? null : <li key={i}>{`#${String(i + 1)} ${e.summary}: ${e.error}`}</li>))}
+              {ev.map((e, i) => {
+                if (e.error === undefined) return null
+                const values = { p1: i + 1, p2: e.summary }
+                const message = e.error === 'missing-title'
+                  ? t('cal.icsErr.missingTitle', { p1: i + 1 })
+                  : e.error === 'invalid-start'
+                    ? t('cal.icsErr.invalidStart', values)
+                    : e.error === 'invalid-end'
+                      ? t('cal.icsErr.invalidEnd', values)
+                      : e.error === 'multi-day'
+                        ? t('cal.icsErr.multiDay', values)
+                        : e.error === 'end-before-start'
+                          ? t('cal.icsErr.endBeforeStart', values)
+                          : t('cal.icsErr.outsideHours', values)
+                return <li key={i}>{message}</li>
+              })}
             </ul>
           )}
           {ev.some(e => e.unknownZone !== undefined) && (

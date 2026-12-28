@@ -96,6 +96,8 @@ describe.each(['darwin', 'win32', 'linux'] as const)('the followed system proxy 
     expect(await read()).toBe('origin')
     expect(names).toEqual(['site.invalid'])
     expect(proxyEnvironmentForChild()).not.toHaveProperty('NODE_USE_ENV_PROXY')
+    // The settings name no exception, yet a child must reach this computer's own services directly.
+    expect(proxyEnvironmentForChild()['NO_PROXY']).toContain('127.0.0.1')
 
     settings = { pac: true }
     pac = `function FindProxyForURL() { return "PROXY 127.0.0.1:${String(http)}" }`

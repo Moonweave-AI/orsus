@@ -57,6 +57,7 @@ import {
   type WindowsLowLevelHookEvent,
   type WindowsMonitorInfo,
   type WindowsNativeBackend,
+  type WindowsScreenWindow,
   type WindowsTokenElevation,
   type WindowsUiaElementInfo,
   type WindowsWindowRecord,
@@ -73,6 +74,8 @@ interface MockWin32BackendState {
   monitors: WindowsMonitorInfo[]
   cursor: { x: number; y: number }
   orsusWindows: WindowsWindowRecord[]
+  /** Windows as capture sees them, front first; defaults to `orsusWindows` away from every monitor. */
+  screenWindows?: WindowsScreenWindow[] | undefined
   affinities: Map<string, number>
   affinityHistory: Array<{ hwnd: WindowsHwnd; affinity: number }>
   failAffinityForHwnds: Set<string>
@@ -86,6 +89,11 @@ interface MockWin32BackendState {
   pointHwnd: WindowsHwnd | undefined
   foregroundHwnd: WindowsHwnd | undefined
   windowClientOrigins: Map<string, { x: number; y: number }>
+  /** Window classes by handle; a classic edit control when absent. */
+  classNames: Map<string, string>
+  /** Whether Windows grants a request for the foreground. */
+  grantsForeground: boolean
+  foregroundRequests: WindowsHwnd[]
   processToken: WindowsTokenElevation
   windowTokens: Map<string, WindowsTokenElevation>
   uiaInvokeCalls: Array<{ x: number; y: number }>
@@ -129,6 +137,37 @@ function createSolidBgraFrame(
     pixelWidth: width,
     pixelHeight: height,
     capturedAt: 1_700_000_000_000,
+  }
+}
+
+/** A top-level window; by default away from every mock monitor. */
+function screenWindow(
+  hwnd: WindowsHwnd,
+  pid: number,
+  overrides: Partial<WindowsScreenWindow> = {},
+): WindowsScreenWindow {
+  return {
+    hwnd, pid, bounds: { x: 5000, y: 5000, width: 10, height: 10 },
+    minimized: false, cloaked: false, seeThrough: false, clickThrough: false, ...overrides,
+  }
+}
+
+/** The callback operations of a `koffi` stand-in, and a way to call what was registered. */
+function fakeCallbacks() {
+  const registered = new Map<number, (...args: unknown[]) => number>()
+  let next = 0
+  return {
+    registered,
+    ffi: {
+      pointer: (type: unknown) => type,
+      register(callback: (...args: unknown[]) => number) {
+        next += 1
+        registered.set(next, callback)
+        return next
+      },
+      unregister(token: unknown) { registered.delete(token as number) },
+    } satisfies Pick<KoffiModule, 'pointer' | 'register' | 'unregister'>,
+    invoke(token: unknown, ...args: unknown[]) { registered.get(token as number)?.(...args) },
   }
 }
 
@@ -178,6 +217,9 @@ function createMockWin32Backend(overrides: Partial<MockWin32BackendState> = {}):
     windowClientOrigins: new Map<string, { x: number; y: number }>([
       [hwndKey(0x2001n), { x: 10, y: 20 }],
     ]),
+    classNames: new Map<string, string>(),
+    grantsForeground: true,
+    foregroundRequests: [],
     processToken: { pid: 5000, elevated: false, integrityLevel: WIN32_INTEGRITY_LEVELS.MEDIUM },
     windowTokens: new Map<string, WindowsTokenElevation>([
       [hwndKey(0x2001n), { pid: 9001, elevated: false, integrityLevel: WIN32_INTEGRITY_LEVELS.MEDIUM }],
@@ -207,10 +249,9 @@ function createMockWin32Backend(overrides: Partial<MockWin32BackendState> = {}):
       signal?.throwIfAborted()
       return { ...state.cursor }
     },
-    async listWindowsForPids(pids, signal) {
+    async listWindows(signal) {
       signal?.throwIfAborted()
-      const set = new Set(pids)
-      return state.orsusWindows.filter(win => set.has(win.pid))
+      return state.screenWindows ?? state.orsusWindows.map(win => screenWindow(win.hwnd, win.pid))
     },
     async getWindowDisplayAffinity(hwnd, signal) {
       signal?.throwIfAborted()
@@ -251,6 +292,16 @@ function createMockWin32Backend(overrides: Partial<MockWin32BackendState> = {}):
     async getForegroundWindow(signal) {
       signal?.throwIfAborted()
       return state.foregroundHwnd
+    },
+    async getWindowClassName(hwnd) {
+      return state.classNames.get(hwndKey(hwnd)) ?? 'Edit'
+    },
+    async getRootWindow(hwnd) {
+      return hwnd
+    },
+    async setForegroundWindow(hwnd) {
+      state.foregroundRequests.push(hwnd)
+      if (state.grantsForeground) state.foregroundHwnd = hwnd
     },
     async screenToClient(hwnd, x, y, signal) {
       signal?.throwIfAborted()
@@ -459,19 +510,102 @@ describe('CU-4 WDA_EXCLUDEFROMCAPTURE, DPI scaling, and zero-recapture cropLastF
     expect(mock.state.affinities.get(hwndKey(preExcludedHwnd))).toBe(WDA_EXCLUDEFROMCAPTURE)
   })
 
-  it('fails loud if SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE) fails for an Orsus window', async () => {
+  /** One Orsus window over the left 100 pixels of the 150x120 monitor, which only its owner can protect. */
+  function windowOfAnotherProcess(above: readonly WindowsScreenWindow[] = []) {
     const mock = createMockWin32Backend()
-    mock.state.failAffinityForHwnds.add(hwndKey(0x1002n))
+    mock.state.screenWindows = [...above, screenWindow(0x1001n, 5000, { bounds: { x: 0, y: 0, width: 100, height: 120 } })]
+    mock.state.failAffinityForHwnds.add(hwndKey(0x1001n))
+    return mock
+  }
+
+  async function pixelAt(bytes: Uint8Array, x: number, y: number): Promise<number[]> {
+    const { data, info } = await sharp(bytes).raw().toBuffer({ resolveWithObject: true })
+    const start = (y * info.width + x) * info.channels
+    return [...data.subarray(start, start + 3)]
+  }
+
+  async function capture(mock: ReturnType<typeof createMockWin32Backend>, requestWindowProtection?: (stepAside: boolean) => Promise<void>) {
     const driver = createWindowsHostScreenDriver(
-      resolveConfig({ orsusProcessPids: [5000, 5001, 5002] }),
-      { backend: mock.backend },
+      resolveConfig({ orsusProcessPids: [5000], captureFormat: 'png', windowProtectionWaitMs: 100 }),
+      { backend: mock.backend, ...requestWindowProtection === undefined ? {} : { requestWindowProtection } },
     )
     onTestFinished(() => driver.dispose())
+    return await driver.captureDisplay()
+  }
 
-    await expect(driver.captureDisplay()).rejects.toMatchObject({
-      code: 'DISPLAY_UNAVAILABLE',
+  it('asks the owner of an Orsus window to protect it and takes the picture unpainted', async () => {
+    const mock = windowOfAnotherProcess()
+    const asked: boolean[] = []
+    const frame = await capture(mock, async (stepAside) => {
+      asked.push(stepAside)
+      mock.state.affinities.set(hwndKey(0x1001n), WDA_EXCLUDEFROMCAPTURE)
     })
-    expect(mock.state.captureCalls).toBe(0)
+    expect(asked).toEqual([false])
+    expect(await pixelAt(frame.bytes, 10, 10)).toEqual([20, 40, 80])
+    expect(frame.excludedWindowCount).toBe(1)
+  })
+
+  it('paints over an Orsus window that nobody protected instead of refusing the picture', async () => {
+    const frame = await capture(windowOfAnotherProcess(), async () => {})
+    expect(await pixelAt(frame.bytes, 10, 10)).toEqual([128, 128, 128])
+    expect(await pixelAt(frame.bytes, 99, 119)).toEqual([128, 128, 128])
+    expect(await pixelAt(frame.bytes, 120, 10)).toEqual([220, 30, 50])
+  })
+
+  it('paints only where the Orsus window is really visible', async () => {
+    const above = [
+      screenWindow(0x3001n, 9001, { bounds: { x: 0, y: 0, width: 150, height: 60 } }),
+      screenWindow(0x3002n, 9002, { bounds: { x: 0, y: 60, width: 150, height: 30 }, seeThrough: true }),
+      screenWindow(0x3003n, 9003, { bounds: { x: 0, y: 90, width: 150, height: 30 }, minimized: true }),
+    ]
+    const frame = await capture(windowOfAnotherProcess(above))
+    expect(await pixelAt(frame.bytes, 10, 59)).toEqual([20, 40, 80])
+    expect(await pixelAt(frame.bytes, 10, 60)).toEqual([128, 128, 128])
+    expect(await pixelAt(frame.bytes, 10, 100)).toEqual([128, 128, 128])
+  })
+
+  it('does not gray the whole picture for an unprotected click-through overlay', async () => {
+    const mock = createMockWin32Backend()
+    mock.state.screenWindows = [
+      screenWindow(0x1002n, 5000, { bounds: { x: 0, y: 0, width: 150, height: 120 }, seeThrough: true, clickThrough: true }),
+    ]
+    mock.state.failAffinityForHwnds.add(hwndKey(0x1002n))
+    const frame = await capture(mock)
+    expect(await pixelAt(frame.bytes, 10, 10)).toEqual([20, 40, 80])
+  })
+
+  it('takes the picture when Windows does not list its windows', async () => {
+    const mock = createMockWin32Backend()
+    mock.backend.listWindows = async () => { throw new Error('access denied') }
+    await capture(mock)
+    expect(mock.state.captureCalls).toBe(1)
+  })
+
+  it('sends no input to an Orsus window, after asking it to step aside', async () => {
+    const mock = createMockWin32Backend()
+    mock.state.screenWindows = [screenWindow(0x1001n, 5000, { bounds: { x: 0, y: 0, width: 150, height: 120 } })]
+    const asked: boolean[] = []
+    const driver = createWindowsHostScreenDriver(
+      resolveConfig({ orsusProcessPids: [5000], windowProtectionWaitMs: 100 }),
+      { backend: mock.backend, requestWindowProtection: async (stepAside) => { asked.push(stepAside) } },
+    )
+    onTestFinished(() => driver.dispose())
+    await expect(driver.dispatchInput(undefined, { kind: 'click', x: 10, y: 10 }))
+      .rejects.toMatchObject({ code: 'ORSUS_WINDOW' })
+    expect(asked).toEqual([true])
+    expect(mock.state.sendInputBatches).toHaveLength(0)
+    expect(mock.state.postMessageCalls).toHaveLength(0)
+    expect(mock.state.uiaInvokeCalls).toHaveLength(0)
+  })
+
+  it('types into no Orsus window', async () => {
+    const mock = createMockWin32Backend({
+      windowTokens: new Map([[hwndKey(0x2001n), { pid: 5000, elevated: false, integrityLevel: WIN32_INTEGRITY_LEVELS.MEDIUM }]]),
+    })
+    const driver = createWindowsHostScreenDriver(resolveConfig({ orsusProcessPids: [5000] }), { backend: mock.backend })
+    onTestFinished(() => driver.dispose())
+    await expect(driver.dispatchInput(undefined, { kind: 'pressKey', key: 'Return' })).rejects.toMatchObject({ code: 'ORSUS_WINDOW' })
+    expect(mock.state.sendInputBatches).toHaveLength(0)
   })
 })
 
@@ -1020,13 +1154,14 @@ describe('CU-4 live Win32 koffi backend bindings and edge cases', () => {
     let tokenOpenFails = false
     let openProcessFails = false
     let desktopOpenReturns = 123
+    let foreground = 0x4001n
 
     const makeLib = (dll: string): KoffiLibrary => ({
       func(sig: string) {
         return (...args: readonly unknown[]) => {
           boundCalls.push({ dll, sig, args })
           if (sig.includes('SetThreadDpiAwarenessContext')) return -2
-          if (sig.includes('GetTopWindow')) return 0x4001
+          if (sig.includes('EnumWindows')) return 1
           if (sig.includes('IsWindow(')) return 1
           if (sig.includes('SetWindowDisplayAffinity')) return true
           if (sig.includes('GetWindowDisplayAffinity')) {
@@ -1036,7 +1171,7 @@ describe('CU-4 live Win32 koffi backend bindings and edge cases', () => {
           }
           if (sig.includes('PostMessageW')) return true
           if (sig.includes('SendInput')) return args[0]
-          if (sig.includes('GetForegroundWindow')) return 0x4001n
+          if (sig.includes('GetForegroundWindow')) return foreground
           if (sig.includes('GetCursorPos')) {
             const pt = args[0] as Int32Array
             pt[0] = 320
@@ -1090,6 +1225,7 @@ describe('CU-4 live Win32 koffi backend bindings and edge cases', () => {
     })
 
     const fakeKoffi: KoffiModule = {
+      ...fakeCallbacks().ffi,
       proto: (_, result, args) => ({ result, args }),
       address: () => 0x4000n,
       decode: () => null,
@@ -1111,7 +1247,7 @@ describe('CU-4 live Win32 koffi backend bindings and edge cases', () => {
     expect(await live.setWindowDisplayAffinity(0x4001n, WDA_EXCLUDEFROMCAPTURE)).toBe(true)
     expect(await live.getForegroundWindow()).toBe(0x4001n)
     expect(await live.screenToClient(0x4001n, 110, 120)).toEqual({ x: 100, y: 100 })
-    expect(await live.listWindowsForPids([5000])).toEqual([])
+    expect(await live.listWindows()).toEqual([])
     expect(await live.inspectElementAtPoint(10, 10)).toBeUndefined()
     expect(await live.getFocusedElement()).toBeUndefined()
     expect(await live.windowFromPoint(10, 10)).toBeUndefined()
@@ -1130,7 +1266,10 @@ describe('CU-4 live Win32 koffi backend bindings and edge cases', () => {
 
     expect(await live.isSessionLocked()).toBe(false)
     desktopOpenReturns = 0
+    expect(await live.isSessionLocked()).toBe(false)
+    foreground = 0n
     expect(await live.isSessionLocked()).toBe(true)
+    foreground = 0x4001n
 
     expect(await live.getCurrentProcessToken()).toMatchObject({
       elevated: true,
@@ -1368,14 +1507,123 @@ describe('CU-4 live Win32 koffi backend bindings and edge cases', () => {
   })
 })
 
+describe('clicks that arrive', () => {
+  const agent = 0x2001n
+  const person = 0x9009n
+  const monitor: WindowsMonitorInfo = {
+    id: DisplayId('win-display-1'), hmonitor: 0x10001n, name: 'DISPLAY1',
+    pixelBounds: { x: 0, y: 0, width: 150, height: 120 }, dpiX: 96, dpiY: 96, primary: true,
+  }
+  const window = (hwnd: WindowsHwnd, pid: number, bounds: { x: number; y: number; width: number; height: number }) =>
+    screenWindow(hwnd, pid, { bounds })
+
+  function setup(overrides: Partial<MockWin32BackendState> = {}) {
+    const mock = createMockWin32Backend({
+      monitors: [monitor],
+      classNames: new Map([[hwndKey(agent), 'Chrome_RenderWidgetHostHWND']]),
+      windowTokens: new Map([
+        [hwndKey(agent), { pid: 9001, elevated: false, integrityLevel: WIN32_INTEGRITY_LEVELS.MEDIUM }],
+        [hwndKey(person), { pid: 9009, elevated: false, integrityLevel: WIN32_INTEGRITY_LEVELS.MEDIUM }],
+      ]),
+      pointElements: [{ rect: { x: 0, y: 0, width: 150, height: 120 }, element: { hwnd: agent, pid: 9001, isPassword: false } }],
+      ...overrides,
+    })
+    const config = resolveConfig({ textEventIntervalMs: 0 })
+    const driver = createWindowsHostScreenDriver(config, { backend: mock.backend, sleep: async () => {} })
+    onTestFinished(() => driver.dispose())
+    return { ...mock, driver }
+  }
+
+  it('gives a browser window real input for click, wheel, drag, typing and shortcuts', async () => {
+    const { driver, state } = setup()
+    const actions = [
+      { kind: 'click', x: 10, y: 10 },
+      { kind: 'scroll', x: 10, y: 10, deltaLinesX: 0, deltaLinesY: 1 },
+      { kind: 'drag', fromX: 10, fromY: 10, toX: 20, toY: 20 },
+      { kind: 'typeText', text: 'a' },
+      { kind: 'pressKey', key: 'Return' },
+    ] as const
+    for (const action of actions) expect((await driver.dispatchInput(undefined, action)).tier).toBe(3)
+    expect(state.postMessageCalls).toHaveLength(0)
+    expect(state.foregroundRequests).toEqual([])
+  })
+
+  it('brings the wanted window to the front before it types', async () => {
+    const { driver, state } = setup({ foregroundHwnd: person, focusedElement: { hwnd: agent, pid: 9001, isPassword: false } })
+    await driver.dispatchInput(undefined, { kind: 'click', x: 10, y: 10 })
+    expect(state.foregroundRequests).toEqual([agent])
+  })
+
+  it('types nothing when Windows refuses to bring the window to the front', async () => {
+    const { driver, state } = setup({
+      foregroundHwnd: person, grantsForeground: false, focusedElement: { hwnd: agent, pid: 9001, isPassword: false },
+    })
+    await expect(driver.dispatchInput(undefined, { kind: 'typeText', text: 'secret' }))
+      .rejects.toMatchObject({ code: 'FOCUS_MOVED', message: expect.stringContaining('did not let Orsus') as string })
+    // Only the key without a meaning that asks for the foreground went out.
+    expect(state.sendInputBatches.flat()).toHaveLength(1)
+  })
+
+  it('clicks nowhere when another window has come over the point', async () => {
+    const { driver, backend, state } = setup({ foregroundHwnd: person, grantsForeground: false })
+    let looks = 0
+    backend.windowFromPoint = async () => (looks++ === 0 ? agent : person)
+    await expect(driver.dispatchInput(undefined, { kind: 'click', x: 10, y: 10 }))
+      .rejects.toMatchObject({ code: 'WINDOW_CHANGED' })
+    expect(state.sendInputBatches.flat().every(record => record.type === WIN32_INPUT_TYPES.INPUT_KEYBOARD)).toBe(true)
+  })
+
+  it('puts the person\'s window back in front only where that does not hide the result', async () => {
+    const apart = setup({
+      foregroundHwnd: person,
+      screenWindows: [
+        window(agent, 9001, { x: 0, y: 0, width: 50, height: 50 }), window(person, 9009, { x: 60, y: 0, width: 50, height: 50 }),
+      ],
+    })
+    await apart.driver.dispatchInput(undefined, { kind: 'click', x: 10, y: 10 })
+    expect(apart.state.foregroundRequests).toEqual([agent, person])
+
+    const over = setup({
+      foregroundHwnd: person,
+      screenWindows: [
+        window(agent, 9001, { x: 0, y: 0, width: 50, height: 50 }), window(person, 9009, { x: 20, y: 0, width: 50, height: 50 }),
+      ],
+    })
+    await over.driver.dispatchInput(undefined, { kind: 'click', x: 10, y: 10 })
+    expect(over.state.foregroundRequests).toEqual([agent])
+  })
+
+  it('says when an action changed nothing, and does not repeat it', async () => {
+    let shade = 0
+    const { driver, state } = setup({
+      screenWindows: [window(agent, 9001, { x: 0, y: 0, width: 50, height: 50 })],
+      frameFactory: async () => createSolidBgraFrame(150, 120, { r: shade, g: 0, b: 0 }),
+    })
+    const still = await driver.dispatchInput(undefined, { kind: 'click', x: 10, y: 10 })
+    expect(still.note).toBe('The window shows no change after this action.')
+    const sent = state.sendInputBatches.length
+    state.onSendInputs = () => { shade = 200 }
+    expect((await driver.dispatchInput(undefined, { kind: 'click', x: 10, y: 10 })).note).toBeUndefined()
+    expect(state.sendInputBatches).toHaveLength(sent * 2)
+  })
+})
+
 function nativeFixture(width: 4 | 8 = 8) {
   const calls: string[] = []
   const released: number[] = []
   const invoked: unknown[][] = []
+  const strings: string[] = []
+  const protos: unknown[] = []
+  const freed: unknown[] = []
   const status = {
-    dpi: 144, activity: 11, fail: '', password: false, unavailable: false, partialMessage: false, layoutLoop: false,
+    dpi: 144, windowDpi: 144, activity: 11, fail: '', password: false, unavailable: false, partialMessage: false, layoutLoop: false,
     owner: 5000, previousAffinity: WDA_EXCLUDEFROMCAPTURE, inputOpen: true,
+    /** `WTSINFOEXW` session flags; -1 is what Windows reports when it cannot say. */
+    sessionFlags: 1, sessionState: 0, ownEventTickLags: 0, adapters: ['DISPLAY2'], brokenAdapters: [] as string[],
+    missingLibraries: [] as string[],
+    windows: [777] as number[], vanished: [] as number[], tick: 1000,
   }
+  const callbacks = fakeCallbacks()
   const putPointer = (out: unknown, value: number) => {
     if (!Buffer.isBuffer(out)) throw new TypeError('Expected a pointer output slot.')
     expect(out.length).toBe(width)
@@ -1384,12 +1632,16 @@ function nativeFixture(width: 4 | 8 = 8) {
     return 0
   }
   const ffi: KoffiModule = {
+    ...callbacks.ffi,
     proto(convention, result, args) {
       expect(convention).toBe('__stdcall')
+      protos.push(args)
       return { result, args }
     },
     address: () => 0x4000n,
-    decode(ptr, offset) {
+    decode(ptr, offset, type) {
+      if (type === 'str16') return 'Send'
+      if (ptr === 'wts') return offset === 0 ? 1 : offset === 12 ? status.sessionState : status.sessionFlags
       return Number(ptr) + offset
     },
     call(method, _type, self, ...args) {
@@ -1417,11 +1669,26 @@ function nativeFixture(width: 4 | 8 = 8) {
         } else return -1
         return 0
       }
+      // The control view: automation -> walker 300; window 400 holds one button 500.
+      if (self === 100n && slot === 14) return putPointer(args[0], 300)
+      if (self === 100n && slot === 6) return putPointer(args[1], 400)
+      if (self === 300n) return putPointer(args[1], slot === 4 && args[0] === 400n ? 500 : 0)
+      if (self === 400n || self === 500n) {
+        const output = args[0] as Buffer
+        if (slot === 38) output.writeInt32LE(0)
+        else if (slot === 43) {
+          output.writeInt32LE(-2, 0)
+          output.writeInt32LE(2, 12)
+        } else if (slot === 21) output.writeInt32LE(self === 500n ? 50000 : 50032)
+        else if (slot === 23) return putPointer(output, self === 500n ? 900 : 0)
+        return 0
+      }
       if (slot !== 3) throw new Error('Unexpected UI Automation vtable slot')
       invoked.push([self, ...args])
       return status.fail === 'Invoke' ? -1 : 0
     },
-    load() {
+    load(library) {
+      if (status.missingLibraries.includes(library)) throw new Error(`cannot load ${library}`)
       return {
         func(sig) {
           const name = sig.match(/__stdcall (\w+)\(/)?.[1] ?? ''
@@ -1431,15 +1698,17 @@ function nativeFixture(width: 4 | 8 = 8) {
             switch (name) {
               case 'SetThreadDpiAwarenessContext': return -3
               case 'EnumDisplayDevicesW': {
-                if (args[1] !== 0) return 0
+                const adapter = status.adapters[args[1] as number]
+                if (adapter === undefined) return 0
                 const device = args[2] as Buffer
                 expect(device.readUInt32LE()).toBe(840)
-                device.write('DISPLAY2', 4, 'utf16le')
+                device.fill(0, 4, 68)
+                device.write(adapter, 4, 'utf16le')
                 device.writeUInt32LE(1, 324)
                 return 1
               }
               case 'EnumDisplaySettingsW': {
-                expect(args[0]).toBe('DISPLAY2')
+                if (status.brokenAdapters.includes(args[0] as string)) return 0
                 const mode = args[2] as Buffer
                 expect(mode.readUInt16LE(68)).toBe(220)
                 mode.writeInt32LE(-2, 76)
@@ -1480,8 +1749,41 @@ function nativeFixture(width: 4 | 8 = 8) {
                 return 2
               }
               case 'WindowFromPoint': return 777
-              case 'GetTopWindow': return 777
-              case 'GetWindow': return status.layoutLoop ? 777 : 0
+              case 'EnumDisplayMonitors': {
+                callbacks.invoke(args[2], 42, 0, null, 0)
+                return 1
+              }
+              case 'EnumWindows': {
+                for (const hwnd of status.windows) callbacks.invoke(args[0], hwnd, 0)
+                return 1
+              }
+              case 'SysAllocString': {
+                strings.push(args[0] as string)
+                return BigInt(7000 + strings.length)
+              }
+              case 'SysFreeString':
+                freed.push(args[0])
+                return undefined
+              case 'GetWindowRect': {
+                if (status.vanished.includes(args[0] as number)) return 0
+                const rect = args[1] as Buffer
+                rect.writeInt32LE(-2, 0)
+                rect.writeInt32LE(0, 8)
+                rect.writeInt32LE(2, 12)
+                return 1
+              }
+              case 'IsIconic': return 0
+              case 'GetWindowLongW': return 0
+              case 'GetDpiForSystem': return 120
+              case 'GetDpiForWindow': return status.windowDpi
+              case 'GetTickCount': return status.tick
+              case 'WTSQuerySessionInformationW': {
+                (args[3] as unknown[])[0] = 'wts';
+                (args[4] as number[])[0] = 2000
+                return 1
+              }
+              case 'GetClassNameW': return (args[1] as Buffer).write('Edit', 'utf16le') / 2
+              case 'GetAncestor': return 888
               case 'GetWindowThreadProcessId': {
                 const pid = args[1] as number[]
                 pid[0] = status.owner
@@ -1508,7 +1810,8 @@ function nativeFixture(width: 4 | 8 = 8) {
                 return 1
               }
               case 'SendInput':
-                status.activity++
+                status.tick += 16
+                status.activity = status.tick + status.ownEventTickLags
                 return args[0]
               case 'PostMessageW': return status.partialMessage && args[2] === 2 ? 0 : 1
               default: return 1
@@ -1523,7 +1826,7 @@ function nativeFixture(width: 4 | 8 = 8) {
     loadKoffi: async () => ffi, pollIntervalMs: 20, displayPollIntervalMs: 100,
   })
   onTestFinished(() => live.dispose?.())
-  return { live, status, calls, released, invoked }
+  return { live, status, calls, released, invoked, strings, freed, protos }
 }
 
 describe('Win32 desktop integration with simulated DLL exports', () => {
@@ -1534,20 +1837,110 @@ describe('Win32 desktop integration with simulated DLL exports', () => {
       id: 'DISPLAY2', hmonitor: 42, pixelBounds: { x: -2, y: 0, width: 2, height: 2 }, dpiX: 144, dpiY: 144,
     }])
     expect(await live.windowFromPoint(-2, 1)).toBe(777)
-    expect(await live.listWindowsForPids([5000])).toEqual([{ pid: 5000, hwnd: 777 }])
-    expect(await live.listWindowsForPids([123])).toEqual([])
+    expect(await live.listWindows()).toMatchObject([{ pid: 5000, hwnd: 777, bounds: { x: -2, y: 0, width: 2, height: 2 } }])
     const driver = createWindowsHostScreenDriver(resolveConfig({ captureFormat: 'png', orsusProcessPids: [5000] }), { backend: live })
     onTestFinished(() => driver.dispose())
     const frame = await driver.captureDisplay({ excludedPids: [] })
     expect(frame.excludedWindowCount).toBe(1)
     expect(calls).not.toContain('SetWindowDisplayAffinity')
     expect([...(await sharp(frame.bytes).raw().toBuffer()).subarray(0, 4)]).toEqual([1, 2, 3, 255])
-    expect(calls.slice(-4)).toEqual(['DeleteDC', 'DeleteObject', 'ReleaseDC', 'SetThreadDpiAwarenessContext'])
-    status.fail = 'GetWindowDisplayAffinity'
-    await expect(driver.captureDisplay()).rejects.toMatchObject({ code: 'DISPLAY_UNAVAILABLE' })
-    status.layoutLoop = true
-    await expect(live.listWindowsForPids([5000])).rejects.toMatchObject({ code: 'DISPLAY_UNAVAILABLE' })
-    expect(calls.filter(name => name === 'BitBlt')).toHaveLength(1)
+    const release = calls.indexOf('DeleteDC')
+    expect(calls.slice(release, release + 4)).toEqual(['DeleteDC', 'DeleteObject', 'ReleaseDC', 'SetThreadDpiAwarenessContext'])
+    status.previousAffinity = WDA_NONE
+    status.fail = 'SetWindowDisplayAffinity'
+    const painted = await driver.captureDisplay()
+    expect([...(await sharp(painted.bytes).raw().toBuffer()).subarray(0, 3)]).toEqual([128, 128, 128])
+  })
+
+  it('takes pictures when UI Automation and the session service cannot be bound', async () => {
+    const { live, status } = nativeFixture()
+    status.missingLibraries = ['ole32.dll', 'oleaut32.dll', 'wtsapi32.dll', 'dwmapi.dll', 'shcore.dll']
+    await expect(live.captureMonitorFrame(42)).resolves.toMatchObject({ pixelWidth: 2 })
+    expect(await live.probeAccess?.()).toMatchObject({ screenRecording: true, accessibility: false })
+    expect(await live.inspectElementAtPoint(-2, 1)).toBeUndefined()
+    expect(await live.isSessionLocked()).toBe(false)
+    expect(await live.enumerateMonitors()).toMatchObject([{ dpiX: 120 }])
+  })
+
+  it('reads the controls of the window in front through the control view', async () => {
+    const { live, released } = nativeFixture()
+    expect(await live.readWindowTree(777)).toEqual([
+      { role: 'button', name: 'Send', pixelBounds: { x: -2, y: 0, width: 2, height: 2 } },
+    ])
+    expect(released).toContain(400)
+  })
+
+  it('gives no posted coordinates for a window that Windows scales', async () => {
+    const { live, status } = nativeFixture()
+    expect(await live.screenToClient(777, -2, 0)).toEqual({ x: -2, y: 0 })
+    status.windowDpi = 96
+    expect(await live.screenToClient(777, -2, 0)).toBeUndefined()
+  })
+
+  it('reads the class of a window and asks for the foreground through user32', async () => {
+    const { live, calls } = nativeFixture()
+    expect(await live.getWindowClassName(777)).toBe('Edit')
+    expect(await live.getRootWindow(777)).toBe(888)
+    await live.setForegroundWindow(888)
+    expect(calls).toContain('SetForegroundWindow')
+  })
+
+  it('declares no new native type when it lists windows again', async () => {
+    const { live, protos } = nativeFixture()
+    await live.listWindows()
+    const declared = protos.length
+    await live.listWindows()
+    await live.listWindows()
+    expect(protos).toHaveLength(declared)
+  })
+
+  it('leaves out a window that closes while the list is read', async () => {
+    const { live, status } = nativeFixture()
+    status.windows = [555, 777]
+    status.vanished = [555]
+    expect(await live.listWindows()).toMatchObject([{ hwnd: 777 }])
+  })
+
+  it('keeps the monitors it can read when one adapter fails', async () => {
+    const { live, status } = nativeFixture()
+    status.adapters = ['GHOST', 'DISPLAY2']
+    status.brokenAdapters = ['GHOST']
+    expect(await live.enumerateMonitors()).toMatchObject([{ id: 'DISPLAY2' }])
+  })
+
+  it('asks Windows for the monitors themselves when no adapter can be read, with the system DPI', async () => {
+    const { live, status } = nativeFixture()
+    status.brokenAdapters = ['DISPLAY2']
+    status.fail = 'GetDpiForMonitor'
+    expect(await live.enumerateMonitors()).toMatchObject([{ id: 'DISPLAY2', dpiX: 120, dpiY: 120 }])
+  })
+
+  it('takes the lock state from the session first and lets a window in front overrule a refused desktop', async () => {
+    const { live, status } = nativeFixture()
+    status.sessionFlags = 0
+    expect(await live.isSessionLocked()).toBe(true)
+    status.sessionFlags = -1
+    status.inputOpen = false
+    expect(await live.isSessionLocked()).toBe(false)
+    status.sessionFlags = 1
+    status.sessionState = 4
+    expect(await live.isSessionLocked()).toBe(true)
+  })
+
+  it('does not take its own input for the person when Windows stamps it late', async () => {
+    const { live, status } = nativeFixture()
+    const seen: unknown[] = []
+    const stop = live.subscribeLowLevelInputHooks(event => seen.push(event))
+    onTestFinished(stop)
+    await new Promise(resolve => setTimeout(resolve, 60))
+    status.ownEventTickLags = -20
+    await live.sendInputs([{ type: WIN32_INPUT_TYPES.INPUT_KEYBOARD, wVk: 13, wScan: 0, dwFlags: 0, time: 0, dwExtraInfo: 1n }])
+    status.activity += 36
+    await new Promise(resolve => setTimeout(resolve, 60))
+    expect(seen).toEqual([])
+    status.activity += 5000
+    await new Promise(resolve => setTimeout(resolve, 60))
+    expect(seen).not.toEqual([])
   })
 
   it.each(['GetDC', 'CreateCompatibleDC', 'CreateCompatibleBitmap', 'SelectObject', 'BitBlt', 'GetDIBits'])(
@@ -1565,7 +1958,7 @@ describe('Win32 desktop integration with simulated DLL exports', () => {
   )
 
   it.each([4, 8] as const)('checks UI Automation slots and releases all %i-byte COM references', async (width) => {
-    const { live, status, calls, released, invoked } = nativeFixture(width)
+    const { live, status, calls, released, invoked, strings, freed } = nativeFixture(width)
     const info = await live.inspectElementAtPoint(-2, 1)
     expect(info).toMatchObject({
       pid: 5000, processName: 'Notes.exe', hwnd: 777n, isPassword: false, supportsInvokePattern: true, supportsValuePattern: true,
@@ -1574,7 +1967,10 @@ describe('Win32 desktop integration with simulated DLL exports', () => {
     expect(released).toEqual([10000, 10015, 10002, 200, 100])
     expect(await live.uiaInvokeAtPoint(-2, 1)).toBe(true)
     expect(await live.uiaSetValue(undefined, 'Notes')).toBe(true)
-    expect(invoked).toEqual([[10000n], [10002n, 'Notes']])
+    // `SetValue` takes a BSTR, allocated for the call and freed after it.
+    expect(strings).toEqual(['Notes'])
+    expect(invoked).toEqual([[10000n], [10002n, 7001n]])
+    expect(freed).toContain(7001n)
     status.password = true
     expect(await live.getFocusedElement()).toMatchObject({ isPassword: true, supportsValuePattern: false })
     await expect(live.uiaSetValue(undefined, 'Notes')).rejects.toMatchObject({ code: 'SECURE_FIELD_REFUSED' })
@@ -1637,7 +2033,7 @@ describe('Win32 desktop integration with simulated DLL exports', () => {
     const { live, status, calls } = nativeFixture()
     const driver = createWindowsHostScreenDriver(resolveConfig(), { backend: live })
     onTestFinished(() => driver.dispose())
-    status.inputOpen = false
+    status.sessionFlags = 0
     expect(await driver.checkPermissions()).toMatchObject({
       screenRecording: false, accessibility: false, listenEvent: false, sessionLocked: true,
       problem: { code: 'SCREEN_LOCKED', stopsCapture: true },
@@ -1646,7 +2042,7 @@ describe('Win32 desktop integration with simulated DLL exports', () => {
     await expect(driver.dispatchInput(undefined, { kind: 'pressKey', key: 'Enter' })).rejects.toMatchObject({ code: 'SCREEN_LOCKED' })
     expect(calls).not.toContain('BitBlt')
     expect(calls).not.toContain('SendInput')
-    status.inputOpen = true
+    status.sessionFlags = 1
     status.fail = 'GetLastInputInfo'
     expect(await driver.checkPermissions()).toMatchObject({
       screenRecording: true, listenEvent: false, problem: { code: 'HELPER_UNAVAILABLE', stopsCapture: false },
@@ -1714,16 +2110,13 @@ describe('Windows states that are not a missing permission', () => {
     })
   })
 
-  it('does not treat an unreadable lock state as locked', async () => {
-    const { backend, state } = createMockWin32Backend({ sessionLocked: null })
+  it('works when Windows cannot say whether the screen is locked', async () => {
+    const { backend } = createMockWin32Backend({ sessionLocked: null })
     const driver = driverOver(backend)
-    expect(await driver.checkPermissions()).toMatchObject({
-      screenRecording: true, accessibility: true, listenEvent: true, sessionLocked: null,
-      problem: { code: 'LOCK_STATE_UNKNOWN', stopsCapture: true },
-    })
-    await expect(driver.captureDisplay()).rejects.toMatchObject({ code: 'LOCK_STATE_UNKNOWN' })
-    await expect(driver.dispatchInput(undefined, { kind: 'pressKey', key: 'Return' })).rejects.toMatchObject({ code: 'LOCK_STATE_UNKNOWN' })
-    expect(state.sendInputBatches).toHaveLength(0)
+    const state = await driver.checkPermissions()
+    expect(state).toMatchObject({ screenRecording: true, sessionLocked: null })
+    expect(state.problem).toBeUndefined()
+    await expect(driver.captureDisplay()).resolves.toMatchObject({ pixelWidth: 150 })
   })
 
   it('says what is unknown when Windows withholds the privileges of a window owner', async () => {

@@ -14,6 +14,8 @@ export interface SharePart {
   value: number
   /** Caller-localized amount, such as "24h 35m". */
   text: string
+  /** Caller-localized explanation of the name, shown on hover. */
+  hint?: string | undefined
   /** Fixed colour of a real category. Without it the part is a step of the one data colour. */
   hue?: CategoryHue | undefined
 }
@@ -55,7 +57,7 @@ function ShareFacts({ parts, shares, formatShare, list, item }: Pick<SharesProps
   return (
     <dl className={list}>
       {parts.map((part, index) => (
-        <div key={part.id} className={item}>
+        <div key={part.id} className={item} title={part.hint}>
           <dt><i className={css.key} {...colourOf(part, index)} aria-hidden="true" />{part.name}</dt>
           <dd>{part.text}<span className={css.share}>{formatShare(shares[index] ?? 0)}</span></dd>
         </div>

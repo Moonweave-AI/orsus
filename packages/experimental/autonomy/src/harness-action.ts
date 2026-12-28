@@ -147,7 +147,6 @@ export async function decideHarnessAction(request: HarnessActionRequest, ports: 
   try {
     const subject = request.run === undefined ? sessionSubject(request, ports) : workerSubject(request, ports)
     const { sessionId, mode, writeRoots, outside, owner } = subject
-    if (mode === 'full') return { action: 'allow', reason: 'The Session has full access.', origin: { source: 'policy' } }
     const [first, ...others] = equivalentCalls(request)
       .map((call) => {
         const input: RiskAssessmentInput = { ...call, writeRoots }
@@ -156,7 +155,13 @@ export async function decideHarnessAction(request: HarnessActionRequest, ports: 
       })
       .toSorted((left, right) => right.assessment.tier - left.assessment.tier)
     if (first === undefined) {
-      return { action: 'deny', reason: `'${request.toolName}' names no file.` }
+      return mode === 'full'
+        ? { action: 'allow', reason: 'The Session has full access.', origin: { source: 'policy' } }
+        : { action: 'deny', reason: `'${request.toolName}' names no file.` }
+    }
+    // Full access runs everything but what the safety floor asks about.
+    if (mode === 'full' && !first.assessment.rule.startsWith('safety-floor:')) {
+      return { action: 'allow', reason: 'The Session has full access.', origin: { source: 'policy' } }
     }
     // The action runs as a whole, so its most dangerous part rates it, the reviewer reads about every part, and a lasting
     // answer must cover every part.

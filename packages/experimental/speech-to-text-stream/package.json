@@ -40,12 +40,14 @@
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/orsus-credentials": "workspace:*",
-    "@moonweaveai/orsus-experimental-speech-to-text": "workspace:*"
+    "@moonweaveai/orsus-experimental-speech-to-text": "workspace:*",
+    "@moonweaveai/orsus-http-proxy": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/orsus-credentials": "workspace:*",
     "@moonweaveai/orsus-experimental-speech-to-text": "workspace:*",
+    "@moonweaveai/orsus-http-proxy": "workspace:*",
     "@types/ws": "^8.18.1"
   }
 }

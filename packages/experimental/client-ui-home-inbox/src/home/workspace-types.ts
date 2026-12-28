@@ -46,6 +46,7 @@ export interface WorkingAgentRow {
   readonly id: string
   readonly name: string
   readonly avatar?: string | undefined
+  readonly harnessId?: string | undefined
   readonly what: string
   readonly where?: string | undefined
   readonly startedAt?: number | undefined
@@ -59,6 +60,7 @@ export interface HomeAgentSummary {
   readonly name: string
   readonly role?: string | undefined
   readonly avatar?: string | undefined
+  readonly harnessId?: string | undefined
 }
 
 /** Upper-lane human calendar event on the Today horizontal day ribbon. */

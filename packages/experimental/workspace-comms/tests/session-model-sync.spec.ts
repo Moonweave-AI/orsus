@@ -452,6 +452,32 @@ describe('workspace-comms session model sync', () => {
 
     // Programmatic preset updates emitted both permission/preset and sandbox/mode, yet triggered ZERO echo setAutonomy calls!
     expect(setAutonomyCalls).toHaveLength(2)
+
+    // A rule's permission on the agent's Session never becomes the agent's own level.
+    let applying = true
+    let ruled: string | undefined = 'ask'
+    host.ctx.provide('autonomy' as never, {
+      appliesPermission: () => applying,
+      triggerPermission: () => ruled,
+    } as never)
+    currentPreset = 'workspace-write'
+    host.ctx.emit('session/event', session, { seq: 5, time: 5, type: 'permission/preset', data: { preset: 'workspace-write' } } as never)
+    await host.settle()
+    expect(setAutonomyCalls).toHaveLength(2)
+
+    // A Session that opens again after a restart keeps the rule's permission, not the agent's Full access.
+    currentPreset = 'read-only'
+    setPreset.mockClear()
+    host.ctx.emit('agent/created', { agent: liveAgent as never, source: 'resume' })
+    await host.settle()
+    expect(setPreset).not.toHaveBeenCalled()
+
+    // Work that a person asked for takes the agent's level again.
+    ruled = undefined
+    applying = false
+    host.ctx.emit('agent/created', { agent: liveAgent as never, source: 'resume' })
+    await host.settle()
+    expect(setPreset).toHaveBeenCalledWith(session, 'danger-full-access')
   })
 
   it('lists the Session of a rule or of an agent working on its own under that agent, once', async () => {

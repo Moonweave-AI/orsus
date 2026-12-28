@@ -131,9 +131,9 @@ export function NewSheet({ t, dir, self, groups, onCreate, onClose }: NewSheetPr
         {group && (
           <div className={css.sheetSec}>
             <SettingRow label={t('groupName')} {...(nameError === '' ? {} : { error: nameError })}
-              control={<QuietField width={260} value={name} onChange={setTyped} label={t('groupName')} invalid={nameError !== ''} />} />
+              control={<QuietField value={name} onChange={setTyped} label={t('groupName')} invalid={nameError !== ''} />} />
             <SettingRow label={t('sharedGoal')} desc={t('required')}
-              control={<QuietField width={260} value={outcome} onChange={setOutcome} placeholder={t('goalPlaceholder')} label={t('sharedGoal')} />} />
+              control={<QuietField value={outcome} onChange={setOutcome} placeholder={t('goalPlaceholder')} label={t('sharedGoal')} />} />
             <div className={`${css.row} ${css.gap2} ${css.caption} ${css.c3}`}>
               <span className={css.grow}>{lead === undefined ? t('addAnAgentToLead') : t('leadChooses', { p1: dir.name(lead) })}</span>
               <span>{to.length + 1}/{maxMembers}</span>

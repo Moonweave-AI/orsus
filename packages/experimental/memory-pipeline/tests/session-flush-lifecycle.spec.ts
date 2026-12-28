@@ -665,3 +665,46 @@ describe('MM-2 SessionFlushLifecycleController (fake clock)', () => {
     expect(clock.pendingCount()).toBe(0)
   })
 })
+
+describe('turns waiting for the hourly model limit (fake clock)', () => {
+  const scope: MemoryScope = { layer: 'space', id: 'home' }
+  const setup = async () => {
+    const ctx = await createSessionContext()
+    const clock = new FakeFlushTimerHost()
+    const state = { blockedMs: 600_000, runs: 0 }
+    const controller = new SessionFlushLifecycleController({
+      idleFlushMs: 5_000, flushDeadlineMs: 2_000, retryMs: 1_000, maxTrackedSessions: 8,
+      resumeSessionLimit: 1, listPendingSessions: async () => [{ namespace: 'team:home', sessionId: 'waiting' }],
+      modelBlockedForMs: () => state.blockedMs,
+      executeFlush: async (_resident, sessionId) => {
+        state.runs += 1
+        const failure = state.blockedMs > 0 ? { derivationFailure: { code: 'MODEL_UNAVAILABLE' as const, seqStart: 1, seqEnd: 1 } } : {}
+        return { ...emptyFlushResult(scope, sessionId), ...failure }
+      },
+      listObservedNamespaces: () => [], namespaceToScope: () => scope, reportWarning: () => {}, timerHost: clock,
+    })
+    controller.attach(ctx)
+    await clock.advanceBy(5_000)
+    await vi.waitFor(() => { expect(state.runs).toBe(1) })
+    await flushMicrotasks()
+    return { clock, state, controller }
+  }
+
+  it('asks again when the limit frees up and not before', async () => {
+    const { clock, state, controller } = await setup()
+    await clock.advanceBy(599_000)
+    expect(state.runs).toBe(1)
+    state.blockedMs = 0
+    await clock.advanceBy(1_000)
+    await vi.waitFor(() => { expect(state.runs).toBe(2) })
+    await controller.dispose()
+  })
+
+  it('asks at once when the person raises the limit', async () => {
+    const { state, controller } = await setup()
+    state.blockedMs = 0
+    controller.retryNow()
+    await vi.waitFor(() => { expect(state.runs).toBe(2) })
+    await controller.dispose()
+  })
+})

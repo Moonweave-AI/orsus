@@ -113,6 +113,7 @@ export {
   selectEpisodes,
   selectProcedures,
 } from './compile.ts'
+export { recallTokenCeiling } from './compile.ts'
 export type { BundleInput } from './compile.ts'
 export {
   DEFAULT_MMR_LAMBDA,
@@ -465,6 +466,13 @@ export abstract class MemoryService extends Service {
    * @returns a disposer that retires the worker and waits for its claimed step before dependency teardown.
    */
   registerWorkSourceProjection?(residents: () => readonly ResidentId[]): () => Promise<void>
+
+  /**
+   * Most tokens a recall should use when its caller names none. Absent on a provider without a setting.
+   * @param contextWindow - context window of the model that will read the result, when known.
+   * @returns the ceiling in estimated tokens.
+   */
+  recallTokenBudget?(contextWindow?: number): number
 
   /**
    * Publish the original text of one completed conversation turn in `scope` and queue normal memory derivation for it.

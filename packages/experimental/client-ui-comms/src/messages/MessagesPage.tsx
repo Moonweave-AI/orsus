@@ -18,7 +18,8 @@ import { ChannelApprovalBar } from './ChannelApprovalBar.tsx'
 import { ChannelPermissionsMenu } from './ChannelPermissionsMenu.tsx'
 import { SECTIONS, visibleMessages, defaultConversation, dmPeer, hasLeft, repliesOf, topLevel, isOpenHandoff, inSection } from './model.ts'
 import { useMessagesContext } from './use-messages-context.ts'
-import { messageText, turnNoticeText } from './notice.ts'
+import { messageText, turnNoticeCause, turnNoticeText } from './notice.ts'
+import { classifyRawErrorKind, failureCause, redactCause } from './failure.ts'
 import { parseMessagesRoute, writeConversationHash } from './route.ts'
 import { ConversationsButton, ThreadBody, ThreadComposer, ThreadHeader, UnreachableBar, conversationScope, failureText } from './Thread.tsx'
 import { OutboxList, useOutbox } from './outbox.tsx'
@@ -245,6 +246,7 @@ export function MessagesPage({
   }, [])
   const [dialog, setDialog] = useState<Dialog | undefined>(undefined)
   const [notice, setNotice] = useState('')
+  const [noticeCause, setNoticeCause] = useState({ of: '', text: '' })
   // Text waiting for the composer of the conversation it was taken from; that composer consumes it once.
   const [draftPrompt, setDraftPrompt] = useState<
     { readonly conv: string; readonly text: string; readonly nonce: number; readonly append?: boolean } | null
@@ -288,7 +290,9 @@ export function MessagesPage({
     }
     if (message.notice !== undefined) return { ...message, text: messageText(t, message) }
     const text = dir.human(message.from) ? message.text : turnNoticeText(t, message.text)
-    return text === message.text ? message : { ...message, text }
+    if (text === message.text) return message
+    const cause = turnNoticeCause(message.text)
+    return { ...message, text, ...(cause === undefined ? {} : { cause }) }
   }), [messagesView.items, groups, t, dir])
   const lastByConv = useMemo(() => {
     const out = new Map<string, MessageEntity>()
@@ -513,6 +517,13 @@ export function MessagesPage({
     )
   }
 
+  const deliveryFailureCause = (outcome: ActOutcome): string => {
+    if (!outcome.ok) return ''
+    const value = outcome.value as { readonly deliveries?: { readonly failures?: readonly Record<string, unknown>[] } } | null | undefined
+    const first = value?.deliveries?.failures?.find(item => item['status'] === 'failed')
+    const raw = first?.['detail'] ?? first?.['reason']
+    return typeof raw === 'string' ? redactCause(raw) : ''
+  }
   const deliveryFailureNotice = (outcome: ActOutcome): string => {
     if (!outcome.ok || outcome.value === null || typeof outcome.value !== 'object') return ''
     const deliveries = (outcome.value as { readonly deliveries?: unknown }).deliveries
@@ -532,10 +543,19 @@ export function MessagesPage({
       const agentName = typeof first.name === 'string' && first.name.trim() !== ''
         ? first.name
         : typeof first.resident === 'string' ? dir.name(first.resident) : t('agent')
-      const detail = typeof first.detail === 'string' && first.detail.trim() !== ''
+      const rawDetail = typeof first.detail === 'string' && first.detail.trim() !== ''
         ? first.detail.trim()
         : typeof first.reason === 'string' ? first.reason : ''
-      return detail === '' ? t('err.deliveryFailed') : t('err.deliveryFailedFor', { name: agentName, detail })
+      if (rawDetail === '') return t('err.deliveryFailed')
+      switch (classifyRawErrorKind(rawDetail)) {
+        case 'too-long': return t('err.deliveryContextTooLong', { name: agentName })
+        case 'model': return t('err.deliveryModelMissing', { name: agentName })
+        case 'credential': return t('err.deliveryCredentialInvalid', { name: agentName })
+        case 'quota': return t('err.deliveryQuotaExceeded', { name: agentName })
+        case 'network': return t('err.deliveryNetworkFailed', { name: agentName })
+        case 'busy':
+        case undefined: return t('err.deliveryFailedForPlain', { name: agentName })
+      }
     }
     if (typeof rec.failed === 'number' && rec.failed > 0) return t('err.deliveryFailed')
     return ''
@@ -545,8 +565,12 @@ export function MessagesPage({
     setRemoved(undefined)
     const outcome = await act(name, input)
     // An unreachable send is reported by the composer's retry bar.
-    if (!outcome.ok) setNotice((name === 'sendMessage' || name === 'replyMessage') && outcome.status === 'unavailable' ? '' : failureText(t, outcome))
-    else setNotice(name === 'sendMessage' || name === 'replyMessage' ? deliveryFailureNotice(outcome) : '')
+    const sends = name === 'sendMessage' || name === 'replyMessage'
+    let said: string
+    if (!outcome.ok) said = sends && outcome.status === 'unavailable' ? '' : failureText(t, outcome)
+    else said = sends ? deliveryFailureNotice(outcome) : ''
+    setNotice(said)
+    setNoticeCause({ of: said, text: outcome.ok ? deliveryFailureCause(outcome) : failureCause(outcome) })
     return outcome
   }
   const open = (id: string): void => {
@@ -783,7 +807,12 @@ export function MessagesPage({
             <section className={css.thread} aria-label={liveName}>
               {dialog?.kind === 'search' && <SearchBar t={t} dir={dir} messages={messages} onJump={(id) => { jumpToMessage(id) }} onClose={close} />}
               {notice !== '' && (
-                <ErrorBar onDismiss={() => { setNotice('') }}>{notice}</ErrorBar>
+                <ErrorBar onDismiss={() => { setNotice('') }}>
+                  {notice}
+                  {noticeCause.of === notice && noticeCause.text !== '' && (
+                    <details className={css.cause}><summary>{t('turnNotice.cause')}</summary>{noticeCause.text}</details>
+                  )}
+                </ErrorBar>
               )}
               {createdTask !== undefined && (
                 <div className={`${css.notice} ${css.bar}`} role="status">

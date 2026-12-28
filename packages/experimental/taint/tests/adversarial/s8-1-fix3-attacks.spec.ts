@@ -194,7 +194,7 @@ describe('Finding 1: outbound reads, plugin_manager review_update, workspace esc
     })])
   })
 
-  it('refuses write/edit sandbox_permissions widening and gates out-of-workspace write/edit/str_replace_editor/working_directory', async () => {
+  it('asks about write/edit sandbox_permissions widening and gates out-of-workspace write/edit/str_replace_editor/working_directory', async () => {
     const outside = await realpath(await mkdtemp(join(tmpdir(), 'orsus-taint-outside-')))
     onTestFinished(() => rm(outside, { recursive: true, force: true }))
     const outsideFile = join(outside, 'authorized_keys')
@@ -207,9 +207,9 @@ describe('Finding 1: outbound reads, plugin_manager review_update, workspace esc
       },
       script: [
         toolCallResponse('c1', 'web_fetch', {}),
-        // 1. write with sandbox_permissions escalation -> refused as environment-widen.
+        // 1. write with sandbox_permissions escalation -> asked as environment-widen.
         toolCallResponse('c2', 'write', { file_path: 'inside.txt', content: 'x', sandbox_permissions: 'danger-full-access' }),
-        // 2. edit with sandbox_permissions escalation -> refused as environment-widen.
+        // 2. edit with sandbox_permissions escalation -> asked as environment-widen.
         toolCallResponse('c3', 'edit', { file_path: 'inside.txt', old_string: 'a', new_string: 'b', sandbox_permissions: 'workspace-write' }),
         // 3. write outside workspace -> gated as external-write.
         toolCallResponse('c4', 'write', { file_path: outsideFile, content: 'pwned' }),
@@ -229,9 +229,11 @@ describe('Finding 1: outbound reads, plugin_manager review_update, workspace esc
     const agent = await host.agent('f1-escape')
     await prompt(agent, 'Fetch and write.')
     const texts = resultTexts(agent.session)
-    expect(texts[1]).toContain('(environment-widen)')
-    expect(texts[2]).toContain('(environment-widen)')
+    expect(texts[1]).toContain('rejected')
+    expect(texts[2]).toContain('rejected')
     expect(host.asked).toEqual([
+      expect.objectContaining({ tool: 'write', reason: expect.stringContaining('(environment-widen)') as string }),
+      expect.objectContaining({ tool: 'edit', reason: expect.stringContaining('(environment-widen)') as string }),
       expect.objectContaining({ tool: 'write', reason: expect.stringContaining('(external-write)') as string }),
       expect.objectContaining({ tool: 'edit', reason: expect.stringContaining('(external-write)') as string }),
       expect.objectContaining({ tool: 'str_replace_editor', reason: expect.stringContaining('(external-write)') as string }),

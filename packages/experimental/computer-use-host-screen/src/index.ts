@@ -46,7 +46,7 @@ export {
   type MacosHostScreenDriverOptions,
 } from './drivers/macos/index.ts'
 export { createWindowsHostScreenDriver } from './drivers/windows/index.ts'
-export { HOST_SCREEN_PROVIDER_NAME, mountHostScreenProvider } from './provider.ts'
+export { HOST_SCREEN_PROVIDER_NAME, mountHostScreenProvider, selfTestHostScreen } from './provider.ts'
 export {
   CuaInputGrants,
   cuaCallFactsOf,
@@ -90,6 +90,17 @@ export interface HostScreenPluginOptions {
   readonly platform?: NodeJS.Platform | undefined
   /** Optional dynamic provider returning live Orsus Electron process PIDs to exclude from capture. */
   readonly resolveExcludedPids?: (() => readonly number[]) | undefined
+}
+
+declare module '@moonweaveai/cordis' {
+  interface Events {
+    /**
+     * A screen picture or action is about to meet an Orsus window that this process cannot protect.
+     * @param request - whether the main window must also move out of the way.
+     * @mode emit
+     */
+    'screen/protect-windows'(request: { readonly stepAside: boolean }): void
+  }
 }
 
 /** Cordis plugin object providing `ctx.hostScreen`, `fullDisplay: true` CUA, and `ScreenDisplayProvider`. */
@@ -138,7 +149,14 @@ async function resolveDefaultDriver(
     }, signal)
   }
   if (platform === 'win32') {
-    return createWindowsHostScreenDriver(config)
+    return createWindowsHostScreenDriver(config, {
+      log: (message) => { ctx.logger.warn(message) },
+      // Only the Desktop can protect its own windows; its screen bar bridge forwards this.
+      requestWindowProtection: (stepAside) => {
+        ctx.emit('screen/protect-windows', { stepAside })
+        return Promise.resolve()
+      },
+    })
   }
   if (platform === 'linux') {
     return createLinuxHostScreenDriver(config, { log: (message) => { ctx.logger.warn(message) } })
@@ -174,6 +192,7 @@ function unavailableHostScreen(driver: HostScreenDriver, problem: HostScreenProb
     listDisplays: refuse,
     inspectTarget: refuse,
     cropLatestFrame: refuse,
+    selfTest: () => Promise.resolve([{ id: 'load', ok: false, code: problem.code, detail: problem.message }]),
     subscribePersonInput: idle,
     subscribeDisplayChanges: idle,
     releaseHeldInputs: refuse,

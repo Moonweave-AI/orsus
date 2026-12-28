@@ -1015,12 +1015,16 @@ function snapshotForReview(
 }
 
 /** Ask the reviewer, and once more when the answer was unusable or the connection failed, so one bad answer does not reach a person. */
-async function reviewWithRepetition(ctx: Context, snapshot: ReviewSnapshot, signal: AbortSignal): Promise<AutoReviewDecision> {
+async function reviewWithRepetition(
+  ctx: Context, snapshot: ReviewSnapshot, signal: AbortSignal, attemptMs: number,
+): Promise<AutoReviewDecision> {
+  // Each attempt has its own share of the time, so a request that hangs still leaves room for the second one.
+  const attempt = (): AbortSignal => AbortSignal.any([signal, AbortSignal.timeout(attemptMs)])
   try {
-    return await reviewSnapshot(ctx, snapshot, signal, APPROVE_FOR_ME)
+    return await reviewSnapshot(ctx, snapshot, attempt(), APPROVE_FOR_ME)
   } catch (error: unknown) {
     if (isAborted(signal)) throw error
-    return reviewSnapshot(ctx, snapshot, signal, APPROVE_FOR_ME)
+    return reviewSnapshot(ctx, snapshot, attempt(), APPROVE_FOR_ME)
   }
 }
 
@@ -1029,6 +1033,7 @@ async function reviewContextualWithLlm(
   ctx: Context,
   request: ContextualAutoReviewRequest,
   signal: AbortSignal,
+  attemptMs: number,
 ): Promise<ContextualAutoReviewVerdict> {
   let snapshot: ReviewSnapshot
   try {
@@ -1052,7 +1057,7 @@ async function reviewContextualWithLlm(
     }
   }
   try {
-    const decision = await reviewWithRepetition(ctx, snapshot, signal)
+    const decision = await reviewWithRepetition(ctx, snapshot, signal, attemptMs)
     if (decision.decision === 'allow') {
       return { decision: 'allow', risk: decision.risk }
     }
@@ -1134,7 +1139,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
           AbortSignal.timeout(config.contextualTimeoutMs),
           ...(request.signal === undefined ? [] : [request.signal]),
         ]
-        return await reviewContextualWithLlm(ctx, request, AbortSignal.any(signals))
+        return await reviewContextualWithLlm(ctx, request, AbortSignal.any(signals), Math.ceil(config.contextualTimeoutMs / 2))
       } finally {
         active.delete(completed.promise)
         completed.resolve()

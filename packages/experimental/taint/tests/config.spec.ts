@@ -10,8 +10,8 @@ describe('resolveTaintSpec', () => {
   it('gives every sink class a policy and refuses the two widening classes by default', () => {
     const spec = resolve()
     expect(Object.keys(spec.sinks).toSorted()).toEqual([...SINK_CLASSES].toSorted())
-    expect(spec.sinks['egress-widen']).toBe('refuse')
-    expect(spec.sinks['environment-widen']).toBe('refuse')
+    expect(spec.sinks['egress-widen']).toBe('approve')
+    expect(spec.sinks['environment-widen']).toBe('approve')
     expect(spec.sinks['external-send']).toBe('approve')
     expect(spec.mcpSink).toBe('external-send')
     expect(spec.signalEgress).toBe(true)

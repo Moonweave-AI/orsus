@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.0-beta.7/ssh-one-connection/guide.md
+/:
+  en: de94813d8d66b282
+  zh: 3955d3f22041557f
+/let-ssh-hosts-use-one-connection:
+  en: fd48e095141f418f
+  zh: d552b09c12a92a9d
+/let-ssh-hosts-use-one-connection/change:
+  en: 6f78168faf43585a
+  zh: 49d4a4fda121d7d1
+/let-ssh-hosts-use-one-connection/migration:
+  en: e322663ddb5dfbcb
+  zh: 2367c14da33e1751

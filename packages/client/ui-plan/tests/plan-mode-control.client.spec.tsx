@@ -42,6 +42,7 @@ function setup(
 }
 
 const chip = () => screen.getByRole('button', { name: '计划模式已开启，按下关闭' })
+const withinNoticeDismiss = (notice: HTMLElement) => notice.querySelector('button')!
 
 describe('PlanChip', () => {
   it('hides an absent capability and renders an inactive toggle for the default mode', () => {
@@ -49,7 +50,9 @@ describe('PlanChip', () => {
     expect(absent.view.container.innerHTML).toBe('')
     cleanup()
     const inactive = setup({ active: false, pending: false })
-    expect(inactive.view.getByRole('button', { name: zh['chip.off.aria'] }).getAttribute('aria-pressed')).toBe('false')
+    const offButton = inactive.view.getByRole('button', { name: zh['chip.off.aria'] })
+    expect(offButton.getAttribute('aria-pressed')).toBe('false')
+    expect(offButton.getAttribute('title')).toBe(zh['chip.off.title'])
     cleanup()
     const leaving = setup({ active: true, pending: true })
     expect(leaving.view.getByRole('button', { name: zh['chip.off.aria'] }).getAttribute('aria-pressed')).toBe('false')
@@ -108,21 +111,31 @@ describe('PlanChip', () => {
     expect((chip() as HTMLButtonElement).disabled).toBe(true)
   })
 
-  it('surfaces admission and transport failures while staying visible', async () => {
+  it('says admission and transport failures in plain words and keeps the cause as a tooltip', async () => {
     const setPlanMode = vi.fn()
       .mockResolvedValueOnce('host said no')
       .mockRejectedValueOnce(new Error('network down'))
       .mockRejectedValueOnce('socket closed')
     setup({ active: true, pending: false }, setPlanMode)
     fireEvent.click(chip())
-    expect((await screen.findByText('退出计划模式失败')).getAttribute('title')).toBe('host said no')
+    const notice = await screen.findByRole('status')
+    expect(notice.textContent).toContain(zh['chip.exitFailed'])
+    expect(notice.textContent).not.toContain('host said no')
+    expect(notice.getAttribute('title')).toBe('host said no')
     expect(chip()).toBeTruthy()
+    fireEvent.click(withinNoticeDismiss(notice))
+    expect(screen.queryByRole('status')).toBeNull()
 
     fireEvent.click(chip())
-    expect(await screen.findByTitle('network down')).toBeTruthy()
+    const second = await screen.findByRole('status')
+    expect(second.textContent).toContain(zh['chip.exitFailed'])
+    expect(second.textContent).not.toContain('network down')
+    expect(second.getAttribute('title')).toBe('network down')
 
     fireEvent.click(chip())
-    expect(await screen.findByTitle('socket closed')).toBeTruthy()
+    const third = await screen.findByRole('status')
+    expect(third.textContent).toContain(zh['chip.exitFailed'])
+    expect(third.textContent).not.toContain('socket closed')
   })
 
   it('ignores in-flight fulfillment and rejection after unmount', () => {

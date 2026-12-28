@@ -18,9 +18,14 @@ import { en, NS, zh, type WorkKey } from './locales.ts'
 import type {} from '@moonweaveai/orsus-client-ui-space/client'
 import { memberGate } from './member-gate.ts'
 
+import type {
+  AttachmentEntity, AutomationEntity, BlockEntity, BoardPager, MilestoneEntity,
+  ProjectEntity, RunEntity, RunLogEntry, ScheduleEntity, TaskEntity,
+} from './types.ts'
+
 export type {
   AttachmentEntity, AutomationEntity, BlockEntity, MilestoneEntity, ProjectEntity, RunEntity, RunLogEntry, ScheduleEntity, TaskEntity,
-} from './types.ts'
+}
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -313,7 +318,19 @@ export function apply(ctx: ClientContext): void {
     kit.optionalService(ctx, 'settingsNavigation') as { readonly openSection: (id: string) => void } | undefined
   const injected = () => {
     const store = ctx.workspaceStore
+    const remoteWorkspace = (kit.optionalService(ctx, 'remote') as { readonly workspace?: BoardPager } | undefined)?.workspace
+    let countsSubscribed = false
+    const boardPager: BoardPager | undefined = remoteWorkspace === undefined ? undefined : {
+      query: (request, signal) => {
+        if (!countsSubscribed && request.kind === 'work_task_board') {
+          countsSubscribed = true
+          void store.load('work_task_board')
+        }
+        return remoteWorkspace.query(request, signal)
+      },
+    }
     return {
+      ...(boardPager === undefined ? {} : { boardPager }),
       hooks: {
         snapshot: { getSnapshot: () => store.getSnapshot(), subscribe: (listener: () => void) => store.subscribe(listener) },
         resetEpoch,

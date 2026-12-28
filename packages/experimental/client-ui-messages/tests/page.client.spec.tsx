@@ -212,3 +212,9 @@ it('accepts blank executable pairs only with a verified Desktop bundle', () => {
   })
   expect(invalidFields({ ...draft, executable: '/explicit/service' }, true)).toContain('sha256')
 })
+
+it('constrains the archive file input so narrow 360px viewports do not overflow', () => {
+  render(<Page {...props()} />)
+  const fileInput = screen.getByLabelText<HTMLInputElement>(en.dataImport)
+  expect(fileInput.style.maxWidth).toBe('100%')
+})

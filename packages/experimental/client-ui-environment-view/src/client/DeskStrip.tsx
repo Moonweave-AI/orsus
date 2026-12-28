@@ -125,7 +125,8 @@ export function DeskStrip(props: DeskStripProps): ReactNode {
 
   // Strict visible-only thumbnail polling: 0% CPU and zero timers when collapsed ('chip'), hidden, or document hidden.
   useEffect(() => {
-    if (!visible || dockSize === 'chip' || deskIds.length === 0) return undefined
+    // The docked strip shows icon-sized tiles; a picture of every computer is taken only where it is large enough to read.
+    if (!visible || dockSize === 'chip' || (unified && dockSize === 'docked') || deskIds.length === 0) return undefined
     let timer: ReturnType<typeof setInterval> | undefined
     const intervalMs = Math.max(250, snapshot.thumbnailIntervalMs)
 
@@ -178,7 +179,7 @@ export function DeskStrip(props: DeskStripProps): ReactNode {
         document.removeEventListener('visibilitychange', onVisibilityChange)
       }
     }
-  }, [visible, dockSize, deskIds, snapshot.thumbnailIntervalMs])
+  }, [visible, dockSize, unified, deskIds, snapshot.thumbnailIntervalMs])
 
   if (!visible || dockSize === 'chip') return null
   const compact = (unified && dockSize === 'docked') || snapshot.desks.every(desk => (thumbnails[desk.id] ?? desk.thumbnail) === undefined)

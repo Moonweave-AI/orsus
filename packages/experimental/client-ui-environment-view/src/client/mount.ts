@@ -838,7 +838,6 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
               sr.toggleExpanded()
             }
           },
-          onOpenSidebarTab: (kind) => { scope.sidebarRight.openTabIn(sessionId, kind) },
         }
       },
     }, EnvironmentTab)), 'environment-view: body')

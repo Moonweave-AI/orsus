@@ -145,7 +145,7 @@ export function TimelineView({
 
   return (
     <div className={css['pj-tl']} ref={scroller} onScroll={(e) => { setScrollPage(Math.floor(e.currentTarget.scrollLeft / (dayW * 60))) }}>
-      <div className={css['pj-tl-grid']} style={{ width: 320 + days * dayW, '--dw': `${dayW}px` } as CSSProperties}>
+      <div className={css['pj-tl-grid']} style={{ width: `calc(var(--pj-tl-left, 320px) + ${days * dayW}px)`, '--dw': `${dayW}px` } as CSSProperties}>
         <div className={css['pj-tl-head']}>
           <div className={cx(css['pj-tl-corner'], css['t-caption-m'], css['c3'])}>{t('entity.task')}</div>
           <div className={css['pj-tl-axis']} style={{ width: days * dayW }}>

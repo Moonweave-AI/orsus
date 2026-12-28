@@ -267,7 +267,14 @@ export type ScreenVoiceEventWire =
   | { readonly kind: 'partial'; readonly text: string }
   | { readonly kind: 'speech-end' }
   | { readonly kind: 'final'; readonly text: string; readonly startMs: number; readonly endMs: number }
-  | { readonly kind: 'error'; readonly code: string; readonly message: string; readonly text?: string }
+  | {
+    readonly kind: 'error'
+    readonly code: string
+    readonly message: string
+    readonly text?: string
+    readonly detail?: string
+    readonly sessionId?: string
+  }
 
 /** Kind of the latest computer operation; each surface names it in its own language. */
 export type ScreenOperationKind =
@@ -360,8 +367,16 @@ export interface ScreenShortcutConfigureMessage {
   readonly enabled?: boolean
 }
 
+/** Host-to-Main request to leave Orsus's own windows out of the screen picture it is about to take. */
+export interface ScreenProtectWindowsMessage {
+  readonly type: 'screen.protect-windows'
+  /** Also minimize the main window: an action would land on it. */
+  readonly stepAside: boolean
+}
+
 /** Union of all screen-session control messages sent from the Host to Electron main. */
 export type HostToDesktopScreenMessage =
+  | ScreenProtectWindowsMessage
   | ScreenStateMessage
   | ScreenVoiceHostMessage
   | ScreenFirstUseResetMessage
@@ -1064,7 +1079,9 @@ function parseVoiceEventWire(value: unknown): ScreenVoiceEventWire | undefined {
     case 'error':
       return typeof value.code === 'string' && typeof value.message === 'string'
         ? { kind: 'error', code: value.code, message: value.message,
-          ...(typeof value.text === 'string' ? { text: value.text } : {}) }
+          ...(typeof value.text === 'string' ? { text: value.text } : {}),
+          ...(typeof value.detail === 'string' ? { detail: value.detail } : {}),
+          ...(typeof value.sessionId === 'string' ? { sessionId: value.sessionId } : {}) }
         : undefined
     default:
       return undefined
@@ -1113,6 +1130,8 @@ export function parseHostToDesktopScreenMessage(value: unknown): HostToDesktopSc
     }
     case 'screen.first-use.reset':
       return { type: 'screen.first-use.reset' }
+    case 'screen.protect-windows':
+      return typeof value.stepAside === 'boolean' ? { type: 'screen.protect-windows', stepAside: value.stepAside } : undefined
     case 'screen.open-conversation':
       if (value.sessionId !== undefined && typeof value.sessionId !== 'string') return undefined
       return value.sessionId === undefined

@@ -50,8 +50,8 @@ export interface ShellToolRule {
 /** Deployment settings of the taint gate. Every field is optional; {@link resolveTaintSpec} owns the defaults. */
 export interface Config {
   /**
-   * Policy per sink class while the turn carries untrusted influence; an absent class takes its default (`approve`,
-   * except `refuse` for `egress-widen` and `environment-widen`).
+   * Policy per sink class while the turn carries untrusted influence; an absent class takes its default, `approve`.
+   * Full permission passes `approve` sinks, except for calls of a connected app.
    */
   sinks?: Partial<Record<SinkClass, SinkPolicy>>
   /**
@@ -131,10 +131,10 @@ const shellToolRule: z<ShellToolRule> = z.object({ tool: z.string().required(), 
 const DEFAULT_SINKS: Readonly<Record<SinkClass, SinkPolicy>> = {
   'external-send': 'approve',
   'external-write': 'approve',
-  'egress-widen': 'refuse',
+  'egress-widen': 'approve',
   'credential-use': 'approve',
   'capability-install': 'approve',
-  'environment-widen': 'refuse',
+  'environment-widen': 'approve',
   'memory-write': 'approve',
   'space-write-shared': 'approve',
   'unclassified-tool': 'approve',

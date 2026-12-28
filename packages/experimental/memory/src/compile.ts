@@ -3,6 +3,7 @@
  * Providers gather candidates and apply these functions, so every implementation of `ctx.memory` builds the same bundle.
  */
 
+import type { RecallSize } from './engine-types.ts'
 import { MemoryError } from './errors.ts'
 import { isTrustAtLeast, leastTrusted, resolveRecallQuery, scoreFact, TRUST_LEVELS } from './semantics.ts'
 import type {
@@ -36,6 +37,21 @@ export interface BundleInput {
  */
 export function estimateTokens(text: string, charsPerToken: number): number {
   return Math.ceil(text.length / charsPerToken)
+}
+
+const RECALL_SIZE_TOKENS = { small: 800, medium: 2000, large: 6000 } as const
+
+/**
+ * Most tokens a recalled memory block may use. A block holds only what matched, so a simple question stays
+ * small under any ceiling.
+ * @param size - the person's choice.
+ * @param contextWindow - the answering model's context window, when known.
+ * @returns the ceiling in estimated tokens: `auto` is one percent of the window, between 1500 and 6000.
+ */
+export function recallTokenCeiling(size: RecallSize, contextWindow?: number): number {
+  if (size !== 'auto') return RECALL_SIZE_TOKENS[size]
+  if (contextWindow === undefined || contextWindow <= 0) return RECALL_SIZE_TOKENS.medium
+  return Math.min(RECALL_SIZE_TOKENS.large, Math.max(1500, Math.round(contextWindow / 100)))
 }
 
 /**

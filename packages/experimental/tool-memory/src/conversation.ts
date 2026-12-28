@@ -1,6 +1,6 @@
 /**
- * Every-turn memory for ordinary top-level Work Sessions. A completed turn's eligible text is published to the
- * memory provider, which derives facts from it later. When a step claims a person's prompt, memory recalled for
+ * Every-turn memory for ordinary Work Sessions and their subagents. A completed top-level turn's eligible text is
+ * published to the memory provider, which derives facts from it later. When a step claims a prompt, memory recalled for
  * that prompt is logged as a `memory-recall` context message ahead of the request. The Resident package
  * handles its own registered threads.
  * @module
@@ -36,8 +36,8 @@ export interface ConversationMemorySpec {
   readonly recall: boolean
   /** Most facts and episodes one prompt recall considers. */
   readonly recallLimit: number
-  /** Estimated tokens the recalled block may use. */
-  readonly recallTokenBudget: number
+  /** Estimated tokens the recalled block may use; undefined lets the provider decide. */
+  readonly recallTokenBudget: (contextWindow: number | undefined) => number | undefined
   /** Longest a step waits for recall, in milliseconds; after one runs out, the rest of that turn goes without memory. */
   readonly recallBudgetMs: number
 }
@@ -70,14 +70,17 @@ export function conversationScope(canonical: CanonicalMemoryScopes): MemoryScope
   return canonical.spaceId === undefined ? canonical.writeScopes.global : canonical.writeScopes.space
 }
 
+/** Sources that carry something to answer: a person, another agent, or a timed task. */
+const PROMPT_SOURCES: ReadonlySet<string> = new Set(['user', 'agent-message', 'schedule'])
+
 /**
- * Text of the newest person prompt among claimed messages.
+ * Text of the newest prompt among claimed messages.
  * @param messages - messages one step claimed.
  * @returns the prompt text, or `undefined` when the step claimed no nonblank person prompt.
  */
 export function claimedPromptText(messages: readonly UserMessage[]): string | undefined {
   for (const message of messages.toReversed()) {
-    if (message.source.kind !== 'user') continue
+    if (!PROMPT_SOURCES.has(message.source.kind)) continue
     const text = message.content.filter(part => part.type === 'text').map(part => part.text).join('\n').trim()
     if (text !== '') return text
   }
@@ -129,8 +132,7 @@ export class ConversationMemory {
    */
   async preStep(step: ConversationPreStep, next: () => Promise<PreStepDecision>): Promise<PreStepDecision> {
     const decision = await next()
-    if (decision.kind === 'reject' || step.signal.aborted || !this.accepting || !this.spec.recall
-      || step.agent.session.header.parentSession !== undefined) return decision
+    if (decision.kind === 'reject' || step.signal.aborted || !this.accepting || !this.spec.recall) return decision
     const { session } = step.agent
     const query = claimedPromptText(step.messages)
     if (query === undefined || this.overdue.has(session)) return decision
@@ -184,11 +186,13 @@ export class ConversationMemory {
     try {
       const caller = await this.deps.resolveCaller(session)
       if (caller === undefined || signal.aborted) return undefined
+      const contextWindow = session.requestContext()?.contextWindow
+      const tokenBudget = this.spec.recallTokenBudget(contextWindow)
       const bundle = await this.deps.memory().compileLayered({
         ...caller.scopeInput,
         query,
         limit: this.spec.recallLimit,
-        tokenBudget: this.spec.recallTokenBudget,
+        ...(tokenBudget === undefined ? { contextWindow } : { tokenBudget }),
         recordUse: false,
         includeProcedures: true,
         signal,

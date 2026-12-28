@@ -471,7 +471,8 @@ it('shows stored record metadata and regroups Table rows after editing a formula
   expect(screen.getByText('true', { selector: 'td' })).toBeDefined()
   expect(screen.queryByText('2', { selector: 'td' })).toBeNull()
   await editFormula('=children +')
-  expect(screen.getByText(/^=children \+ — /u, { selector: 'td' })).toBeDefined()
+  expect(screen.getByText(`=children + — ${en['db.formulaInvalid']}`, { selector: 'td' })).toBeDefined()
+  expect(screen.queryByText(/Unexpected end/iu)).toBeNull()
   expect(registry.snapshot(host.space.id).propertyValues
     .find(value => value.pageId === authored.page.id && value.propertyId === formula.id)?.text).toBe('=children +')
   await editFormula('=thrown-non-error')

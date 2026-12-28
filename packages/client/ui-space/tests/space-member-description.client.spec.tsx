@@ -118,3 +118,35 @@ it('shows every member again from the empty member search', async () => {
   expect(search.value).toBe('')
   expect(screen.getByText('Reviewer')).toBeTruthy()
 })
+
+it('hides Sign in for a signed-in viewer and shows Switch member only when another Space-local identity exists', async () => {
+  const fixture = await taskComposerFixture()
+  fixtures.push(fixture)
+  const owner = { principalId: 'owner', name: 'Owner', role: 'owner', status: 'active', human: true, roleDescription: '' } as const
+  const invited = { principalId: 'invited', name: 'Invited', role: 'member', status: 'active', human: true, roleDescription: '', email: 'inv@acme.co', pendingInvitation: true } as const
+
+  // Unauthenticated visitor (viewerId === null) gets Sign in
+  const view = render(<SpaceMembers store={createSpaceActions(fixture.store)} t={t} name={null}
+    spaceId={fixture.spaceId} spaceTitle="Fixture" startSso={undefined} useResource={vi.fn()}
+    viewerRole={undefined} viewerId={null} credentialIds={[]} error={null} onBack={vi.fn()} initialInvite={false}
+    members={[owner]} saveDescription={undefined} />)
+  expect(screen.getByRole('button', { name: en['member.login'] })).toBeTruthy()
+
+  // Signed-in sole owner with no other credentialed/invited members and no SSO gets neither Sign in nor Switch member
+  view.rerender(<SpaceMembers store={createSpaceActions(fixture.store)} t={t} name={null}
+    spaceId={fixture.spaceId} spaceTitle="Fixture" startSso={undefined} useResource={vi.fn()}
+    viewerRole="owner" viewerId="owner" credentialIds={[]} error={null} onBack={vi.fn()} initialInvite={false}
+    members={[owner]} saveDescription={undefined} />)
+  expect(screen.queryByRole('button', { name: en['member.login'] })).toBeNull()
+  expect(screen.queryByRole('button', { name: en['space.loginSwitchMember'] })).toBeNull()
+  expect(screen.getByRole('button', { name: en['space.inviteMember'] })).toBeTruthy()
+
+  // Signed-in owner when an invited/credentialed member exists gets Switch member, never Sign in
+  view.rerender(<SpaceMembers store={createSpaceActions(fixture.store)} t={t} name={null}
+    spaceId={fixture.spaceId} spaceTitle="Fixture" startSso={undefined} useResource={vi.fn()}
+    viewerRole="owner" viewerId="owner" credentialIds={[invited.principalId]} error={null} onBack={vi.fn()} initialInvite={false}
+    members={[owner, invited]} saveDescription={undefined} />)
+  expect(screen.queryByRole('button', { name: en['member.login'] })).toBeNull()
+  expect(screen.getByRole('button', { name: en['space.loginSwitchMember'] })).toBeTruthy()
+  expect(screen.getByText(en['space.invitePending'])).toBeTruthy()
+})

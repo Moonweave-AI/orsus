@@ -1,4 +1,5 @@
 /** Worktree rows of the branch menu, the dialogs they open, and the header label of a Session that works in one. */
+import { redactCause } from '../messages/failure.ts'
 import { useEffect, useState, type ReactNode } from 'react'
 import { ErrorBar,
   Button, ConfirmDialog, Dialog, IconBranchOutlineMedium, kit, QuietField, Select,
@@ -34,7 +35,10 @@ const FAILURES: Readonly<Record<string, CommsSessionKey>> = {
  * @returns the sentence to show.
  */
 export function worktreeFailure(result: Extract<WorktreeResult, { ok: false }>, t: SessionTranslate): string {
-  return t(FAILURES[result.code] ?? 'actionFailed', { detail: result.detail })
+  const sentence = t(FAILURES[result.code] ?? 'actionFailed', { detail: result.detail })
+  if (result.code !== 'git-failed' && result.code !== 'carry-failed') return sentence
+  const git = redactCause(result.detail)
+  return git === '' ? sentence : `${sentence}\n${t('gitSaid', { detail: git })}`
 }
 
 /** Dialog the worktree rows ask the composer footer to show. */

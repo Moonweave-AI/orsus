@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
@@ -414,7 +416,7 @@ describe('JobListAction observation', () => {
     expect(screen.queryByText(zh['terminal.noOutput'])).toBeNull()
   })
 
-  it('surfaces retention gaps and stream failures above the panel', () => {
+  it('surfaces retention gaps and stream failures above the panel without raw transport text', () => {
     const view: ObservedJob = {
       jobId: 'bash-1' as JobView['id'],
       text: 'tail only',
@@ -426,7 +428,12 @@ describe('JobListAction observation', () => {
     openList()
     fireEvent.click(screen.getByRole('button', { name: zh['row.expandAria'].replace('{label}', 'pnpm run build') }))
     expect(screen.getByText(zh['output.gap'])).toBeDefined()
-    expect(screen.getByText('实时输出流中断：connection lost')).toBeDefined()
+    expect(screen.getByText(zh['output.error'])).toBeDefined()
+    expect(screen.queryByText(/connection lost/)).toBeNull()
+
+    const sheet = readFileSync(join(process.cwd(), 'packages/client/ui-jobs/src/client/JobListAction.module.css'), 'utf8')
+    expect(sheet).toContain('max-width: min(560px, calc(100vw - 24px))')
+    expect(sheet).toMatch(/\.status\s*\{[^}]*flex:\s*0 1 auto;[^}]*max-width:\s*40%/u)
   })
 
   it('bridges Tab between the trigger and the portaled list and closes on Escape', () => {

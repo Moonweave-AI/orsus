@@ -15,10 +15,12 @@ const row = (id: string, over: Partial<ActivityEntry> = {}): ActivityEntry => ({
 } as ActivityEntry)
 
 describe('activityText and ago', () => {
-  it('renders a known key, localizes known Space/Doc op names, and falls back to the action name for unknown ones', () => {
+  it('renders a known key, localizes known Space/Doc/Org op names, and never prints raw camelCase op names', () => {
     expect(activityText(t, row('a'))).toBe('Created agent Scout')
     expect(activityText(t, row('w', { op: 'writeDoc', text: { key: 'space.doc-written' } }))).toBe('Edited a document')
-    expect(activityText(t, row('b', { text: { key: 'other.thing' } }))).toBe('createAgent')
+    expect(activityText(t, row('b', { text: { key: 'other.thing' } }))).toBe('Created an agent')
+    expect(activityText(t, row('c', { op: 'setAutonomy', text: { key: 'other.thing' } }))).toBe('Updated permission mode')
+    expect(activityText(t, row('d', { op: 'bindSessionAgent', text: { key: 'other.thing' } }))).not.toContain('bindSessionAgent')
   })
   it('describes minutes, hours, and days', () => {
     expect(ago(Date.now() - 5 * 60_000)).toMatch(/5 minutes ago/)

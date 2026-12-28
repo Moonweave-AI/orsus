@@ -872,6 +872,27 @@ it('unblocks an open in-flight inbox approval when the session upgrades to dange
   agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
 })
 
+it('leaves an open request when a rule, not a person, switches the Session to full access', async () => {
+  const { ctx, resident } = await boot()
+  const agent = await ctx.residents.openThread(resident.id, TopicKey('main'))
+  let byRule = true
+  ctx.provide('autonomy' as never, { appliesPermission: () => byRule } as never)
+  agent.session.append('turn/start', { turn: 1 })
+  const posted = new Promise<HumanInboxItem>((resolve) => {
+    const stop = ctx.humanInbox.onChange((change) => {
+      if (change.type === 'posted' && change.item.kind === 'approval') { stop(); resolve(change.item) }
+    })
+  })
+  const pending = ctx.approval.request({ agent, toolName: 'write_file', reason: 'write config' })
+  const item = await posted
+  agent.session.append('permission/preset', { preset: 'danger-full-access' })
+  await new Promise(resolve => setImmediate(resolve))
+  expect(ctx.humanInbox.get(item.id)?.state).toBe('open')
+  byRule = false
+  agent.session.append('sandbox/mode', { mode: 'danger-full-access' })
+  await expect(pending).resolves.toBe('allowed-once')
+})
+
 describe('in-flight approvals after a permission change', () => {
   async function pendingApproval() {
     const { ctx, resident } = await boot()

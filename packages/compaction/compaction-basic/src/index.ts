@@ -8,9 +8,10 @@ import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { CompactionEngine, ManualCompactionError } from '@moonweaveai/orsus-compaction'
 import type { CompactionBudget, CompactionResult, CompactionTrigger } from '@moonweaveai/orsus-compaction'
+import type { TokenMeasurement } from '@moonweaveai/orsus-token-meter'
 import type { Session, SessionSeq } from '@moonweaveai/orsus-session'
-import { CONTEXT_WINDOW_EXCEEDED_CODE } from '@moonweaveai/orsus-llm'
-import type { LlmCallConfig } from '@moonweaveai/orsus-llm'
+import { CONTEXT_WINDOW_EXCEEDED_CODE, DEFAULT_ANSWER_TOKENS, LlmError } from '@moonweaveai/orsus-llm'
+import type { LlmCallConfig, LlmResolvedModelInfo } from '@moonweaveai/orsus-llm'
 import { assertNever } from '@moonweaveai/orsus-util-values'
 import type { Agent, PreStepDecision } from '@moonweaveai/orsus-agent'
 import type { CommandId } from '@moonweaveai/orsus-commands/brand'
@@ -58,14 +59,13 @@ function routedTarget(
 }
 
 /**
- * Output tokens the routed request reserves, which the provider charges to the
- * same window as the prompt. The effective envelope's own cap wins; otherwise
- * the adapter's per-request default, which the adapter materializes when that
- * envelope omits one. No declared cap means no reservation.
+ * Room the next answer needs in the window the prompt shares with it. The effective envelope's cap wins,
+ * then the adapter's default, then its output limit; the LLM service shortens longer answers to what
+ * fits, so no more than {@link DEFAULT_ANSWER_TOKENS} is held back from history.
  */
-function reservedCompletionTokens(agent: Agent, defaultMaxTokens: number | undefined): number {
+function reservedCompletionTokens(agent: Agent, info: LlmResolvedModelInfo): number {
   const configured = agent.session.requestHeader()?.config.maxTokens
-  return configured ?? defaultMaxTokens ?? 0
+  return Math.min(configured ?? info.defaultMaxTokens ?? info.maxOutputTokens ?? 0, DEFAULT_ANSWER_TOKENS)
 }
 
 /** Resolve the conversation target used to select an optional policy override. */
@@ -301,9 +301,7 @@ export class BasicCompactionEngine extends CompactionEngine {
         prune.pruneSession(agent.session)
         measurement = meter.measure(agent.session)
       }
-      const range = selectCompactableRange(agent.session, measurement, 0)
-      if (range === null) return null
-      return this.compactRegion(range.start, range.end, agent, signal)
+      return this.compactFitting(agent, measurement, 0, signal)
     }
 
     const info = await this.ctx.llm.resolveModelInfo(target.provider, target.model, signal)
@@ -319,7 +317,7 @@ export class BasicCompactionEngine extends CompactionEngine {
     const spec = resolveCompactSpec(
       policy,
       info.context.contextWindow,
-      reservedCompletionTokens(agent, info.defaultMaxTokens),
+      reservedCompletionTokens(agent, info),
       meter.compactionThreshold(agent.session),
     )
     if (measurement.totalTokens < spec.thresholdTokens) return null
@@ -334,14 +332,14 @@ export class BasicCompactionEngine extends CompactionEngine {
 
     let result: CompactionResult | null = null
     for (let attempt = 0; attempt <= spec.compactionRetries; attempt += 1) {
-      const range = selectCompactableRange(agent.session, measurement, spec.retainTokens)
-      if (range === null) {
+      const compacted = await this.compactFitting(agent, measurement, spec.retainTokens, signal)
+      if (compacted === null) {
         /* v8 ignore else -- concrete replacement preserves a compactable checkpoint; subclass hooks cannot mutate it. */
         if (result === null) return null
         /* v8 ignore next -- paired with the defensive post-success branch above. */
         break
       }
-      result = await this.compactRegion(range.start, range.end, agent, signal)
+      result = compacted
       measurement = meter.measure(agent.session)
       if (measurement.totalTokens < spec.thresholdTokens) return result
     }
@@ -350,6 +348,32 @@ export class BasicCompactionEngine extends CompactionEngine {
       `compaction still above threshold after ${spec.compactionRetries + 1} compaction attempts `
       + `(${measurement.totalTokens} estimated tokens >= threshold ${spec.thresholdTokens})`,
     )
+  }
+
+  /**
+   * Summarize everything before the retained tail. History too long for the summary request itself is
+   * summarized from its older part first; the step's next pressure check continues with the rest.
+   */
+  private async compactFitting(
+    agent: Agent,
+    measurement: TokenMeasurement,
+    retainTokens: number,
+    signal: AbortSignal,
+  ): Promise<CompactionResult | null> {
+    let tooLong: LlmError | undefined
+    for (const keptShare of [0, 0.5, 0.75]) {
+      const retain = Math.max(retainTokens, Math.floor(measurement.surfaceTokens * keptShare))
+      const range = selectCompactableRange(agent.session, measurement, retain)
+      if (range === null) break
+      try {
+        return await this.compactRegion(range.start, range.end, agent, signal)
+      } catch (error: unknown) {
+        if (signal.aborted || !(error instanceof LlmError) || error.code !== CONTEXT_WINDOW_EXCEEDED_CODE) throw error
+        tooLong = error
+      }
+    }
+    if (tooLong !== undefined) throw tooLong
+    return null
   }
 
   /**
@@ -370,7 +394,7 @@ export class BasicCompactionEngine extends CompactionEngine {
     if (info.context === undefined) return null
     const policy = resolveTargetPolicy(this.config, target)
     const limit = info.context.contextWindow
-      - reservedCompletionTokens(agent, info.defaultMaxTokens) - policy.headroomTokens
+      - reservedCompletionTokens(agent, info) - policy.headroomTokens
     if (limit <= 0) return null
     return {
       auto: Math.floor(Math.min(info.context.contextWindow * policy.thresholdRatio, limit)),

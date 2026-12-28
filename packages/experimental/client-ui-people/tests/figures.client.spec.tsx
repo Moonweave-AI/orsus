@@ -8,7 +8,7 @@ import {
 } from '../src/client/figures.ts'
 import { Org } from '../src/client/Org.tsx'
 import { PersonPeek } from '../src/client/Peek.tsx'
-import { controller, model, people, t, useModelOf, useSignedInNameOf } from './support.client.tsx'
+import { controller, model, people, t, useModelOf, useSwitchOfferedOf } from './support.client.tsx'
 import type { OrgModel } from '../src/client/controller.ts'
 
 const DAY = 86_400_000
@@ -133,7 +133,7 @@ describe('Chart StatRow, deduplicated waiting tray, and member detail page', () 
     render(
       <Org
         t={t}
-        useSignedInName={useSignedInNameOf()}
+        useSwitchOffered={useSwitchOfferedOf()}
         useModel={useModelOf(richModel)}
         commands={controller()}
         openInbox={openInbox}
@@ -180,7 +180,7 @@ describe('Chart StatRow, deduplicated waiting tray, and member detail page', () 
     render(
       <Org
         t={t}
-        useSignedInName={useSignedInNameOf()}
+        useSwitchOffered={useSwitchOfferedOf()}
         useModel={useModelOf(richModel)}
         commands={controller()}
         openEntity={openEntity}

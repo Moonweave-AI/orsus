@@ -27,6 +27,8 @@ Registers the `docker` provider (`isolation: 'container'`) with `ctx.environment
 
 Concurrent connection checks for the same agent computer share its in-flight resolution. A later retry checks the environment again.
 
+`openPort()` reaches a loopback port of the container over one Engine exec of a relay run by `bridgeRuntime` (`node` when empty), with no published port. A helper session that is lost, as after sleep or an Engine restart, is dropped, and the next `connect()` opens a new one.
+
 ### When to choose it
 
 Choose this package when an agent needs a persistent computer of its own on a machine that already runs a Docker-compatible Engine, so that its files, processes, and network stay apart from the Host and from other agents. The image must be digest-pinned and carry the helper at `/opt/orsus/helper` with its SHA-256 beside it, as the `env-core` image of `@moonweaveai/orsus-experimental-environment-images` does. Use `apple-container` on macOS when it is installed; the Engine socket of Docker Desktop, OrbStack, or Colima works for control, but the helper's data streams need a socket directory the Host and the container share, which a virtual-machine Engine on macOS does not provide.

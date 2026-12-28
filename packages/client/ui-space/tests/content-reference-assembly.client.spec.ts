@@ -184,7 +184,7 @@ test('refuses aborted and former-reader picker requests and reports a denied con
   const error = getHookSnapshot(notice?.hooks, 'referenceError')
   resolve.mockResolvedValueOnce(denied)
   expect(client.ctx.chatNavigation.openContentLink(url)).toBe(true)
-  await expect.poll(error).toBe('Source access revoked')
+  await expect.poll(error).toContain('Source access revoked')
   expect(resolve).toHaveBeenLastCalledWith({ actorId: member.principalId, reference: messageRef })
   expect(client.ctx.chatNavigation.source(SessionId(sessionRef.sessionId)).getSnapshot()).toBeNull()
   const dismiss = injectedFunction<SpaceReferenceFeedbackInjected, 'dismiss'>(notice, 'dismiss')

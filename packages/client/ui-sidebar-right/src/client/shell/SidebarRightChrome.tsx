@@ -5,7 +5,7 @@
  */
 import { useState, type ReactNode } from 'react'
 import type { ShortcutCatalogEntry } from '@moonweaveai/orsus-client-shortcuts/client'
-import { IconPanelRightOutlineRegular, Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, IconPanelRightOutlineRegular, Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime,
 } from '@moonweaveai/orsus-client-ui-slots'
@@ -54,16 +54,19 @@ export function SidebarRightChrome({
   const listPending = useSessions(sessions => sessions.phase === 'pending')
   const shortcut = useShortcuts(entries => entries.find(entry => entry.id === 'sidebar.right.toggle'))
   const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const tooltipLabel = expanded ? t('chrome.collapse') : t('chrome.expand')
   const ariaLabel = expanded ? t('chrome.collapseAria') : t('chrome.expandAria')
 
   const handleToggle = (): void => {
     setPending(true)
+    setError(null)
     void (async () => {
       try {
         await toggleSidebar()
-      } catch (error: unknown) {
-        console.error('Right sidebar toggle failed:', error)
+      } catch (cause: unknown) {
+        console.error('Right sidebar toggle failed:', cause)
+        setError(t('chrome.failed'))
       } finally {
         setPending(false)
       }
@@ -72,6 +75,9 @@ export function SidebarRightChrome({
 
   return (
     <div className={css.chrome} data-sidebar-right-chrome="" data-toggle-hidden={showToggle ? undefined : ''}>
+      {error !== null && (
+        <ErrorBar className={css.errorPopover} onDismiss={() => { setError(null) }}>{error}</ErrorBar>
+      )}
       <div className={css.leading} data-sidebar-right-chrome-leading="">
         {renderSlot('sidebar.right.chrome.leading', {})}
       </div>

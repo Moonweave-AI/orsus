@@ -31,7 +31,7 @@ describe('a rule whose agent asks before each step', () => {
       kind: 'automation', title: 'News', owner: 'scout', cadence: '', overlap: 'skip', notify: true,
       actions: [{ kind: 'ask-resident', autonomyCap: 2 }, { kind: 'notify' }],
     } as never)
-    expect(draft.actions).toEqual([{ kind: 'ask-resident', autonomyCap: 4 }, { kind: 'notify' }])
+    expect(draft.actions).toEqual([{ kind: 'ask-resident', autonomyCap: 2, permission: 'auto' }, { kind: 'notify' }])
   })
 
   it('only says so when the agent itself is limited', () => {

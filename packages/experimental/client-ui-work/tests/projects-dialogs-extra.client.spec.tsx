@@ -314,8 +314,8 @@ describe('ImportExport & Dialogs', () => {
       view.rerender(<WorkProvider model={model}><ExportDialog tasks={many} onClose={onClose} /></WorkProvider>)
       expect(screen.getByLabelText('Preview').textContent).toContain('…')
       // Toggle column off & back on, copy (success + rejected), Cmd+Enter submit, download
-      fireEvent.click(screen.getByRole('button', { name: 'id' }))
-      fireEvent.click(screen.getByRole('button', { name: 'id' }))
+      fireEvent.click(screen.getByRole('button', { name: 'ID' }))
+      fireEvent.click(screen.getByRole('button', { name: 'ID' }))
       fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
       writeText.mockRejectedValueOnce(new Error('denied'))
       fireEvent.click(screen.getByRole('button', { name: 'Copy' }))

@@ -63,11 +63,13 @@ Host 插件可用 `ctx.connection.rpc.scopeStandaloneUnaryPeer` 保留特定的 
 
 `$events` 结束、Remote 流报错、收到非 ready 首项或畸形事件项，都会使当前 generation 失效。默认情况下，挂起的握手在 3 秒后记录 Host 响应缓慢告警，在 15 秒后记录就绪超时并中止，包含等待物理 socket 的时间。取消后，source 必须停止投递并释放资源。替换 source 不等它结束就启动，因此卡在静默载体上的 source 不能拖住恢复；已取消 source 迟到的 ready 不能发布 generation。浏览器报告网络可用时，Controller 发布 `connecting`，并在 500ms、1s、2s、4s、8s 与 10s 上限内采用 50%–100% 抖动重试，达到终档后继续尝试直到恢复。每次重试都要求 Gateway 替换一次物理 WebSocket，再重开 `$events`。
 
-`ctx.connection.reconnect()` 会中断活动工作、重置序列，并立即开始 retry 1。浏览器 `offline` 会中断活动工作、发布 `disconnected` 并暂停自动尝试；下一次 `online` 转换会重置序列并立即尝试，尚未建立 generation 时收到 `online` 事件同样如此。浏览器定时器迟到超过 `recovery.wakeGapMs`（默认 90 秒）说明电脑休眠过，连接会立即被替换。只有 ready 项会发布 `connected`。Gateway mux 不拥有独立重试调度。
+`ctx.connection.reconnect()` 会中断活动工作、重置序列，并立即开始 retry 1。当 Host 在另一台电脑上时，浏览器 `offline` 会中断活动工作、发布 `disconnected` 并暂停自动尝试；声明了 `ownsHost` 的外壳忽略它，loopback 页面则先询问 Host、得到应答就保留连接，因为浏览器的网络状态几乎说明不了本机 Host 的情况；下一次 `online` 转换会重置序列并立即尝试，尚未建立 generation 时收到 `online` 事件同样如此。浏览器定时器迟到超过 `recovery.wakeGapMs`（默认 90 秒）说明电脑休眠过，连接会立即被替换。只有 ready 项会发布 `connected`。Gateway mux 不拥有独立重试调度。
 
 可通过 Host Connection 行的 `config.recovery` 覆盖重试上限、增长因子或握手告警与取消时间；[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-client-connection)列出接受的字段。Host 校验这些值，并将其注入所提供的每个页面。Client 在提供 Connection 前校验启动数据，并在 Gateway 启动循环时采用这些默认值；显式传给 `start()` 的时序覆盖优先。增长因子必须是至少为一的有限数。若就绪、失败、取消或硬期限先于告警发生，该告警会被取消。修改 Host 恢复配置后需重新加载页面。
 
-连接丢失持续超过 `recovery.lossNoticeMs`（默认 5 秒）后才对外公布：在此之前 `state` 仍读作 `connected`，因此短暂中断不显示任何提示；generation 和循环的拥有者则立即得知。
+连接丢失持续超过 `recovery.lossNoticeMs`（默认 3 秒）后才对外公布：在此之前 `state` 仍读作 `connected`，因此短暂中断不显示任何提示；generation 和循环的拥有者则立即得知。
+
+当外壳声明 `ownsHost` 时，Host 是同一台电脑上由该外壳看护并重启的进程：事件流丢失不会结束任何 HTTP 请求，检查超时表示 Host 繁忙、不替换任何东西，只有被拒绝或被重置的检查才会替换连接。
 
 连接可能从此不再传输任何字节却一直不关闭，例如位于代理或 VPN 之后。在其上发出的请求永远得不到应答，并占住浏览器到 Host 的六条连接。因此丢弃 generation 时会结束经 `connection.rpc` 与 `connection.http` 发出的全部请求，包括仍在读取的响应体；错误是 `ConnectionLostError`（`connection lost, result unknown`，即连接丢失、结果未知），Connection 不会重发任何请求。同时发出六个短请求，唯一目的是占用空闲连接，让浏览器关掉其中已静默的。替换连接建立后，中断期间发出且仍在等待响应头的请求以同样方式结束。
 

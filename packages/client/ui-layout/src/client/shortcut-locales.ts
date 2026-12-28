@@ -16,7 +16,7 @@ export const zh = {
   'trail.source': '当前页面',
   'trail.conversation': '会话',
   'connection.offline': '连接已断开，仍可查看已经加载的内容',
-  'connection.reconnecting': '正在重新连接…',
+  'connection.reconnecting': '与 Orsus 的连接中断了，正在自动重新连接。',
   'connection.retry': '重新连接',
   'connection.close': '关闭',
 }
@@ -38,7 +38,7 @@ export const en: Record<keyof typeof zh, string> = {
   'trail.source': 'Current page',
   'trail.conversation': 'Conversation',
   'connection.offline': 'Connection lost. You can still view loaded content.',
-  'connection.reconnecting': 'Reconnecting…',
+  'connection.reconnecting': 'The connection to Orsus was interrupted. Reconnecting automatically.',
   'connection.retry': 'Reconnect',
   'connection.close': 'Close',
 }

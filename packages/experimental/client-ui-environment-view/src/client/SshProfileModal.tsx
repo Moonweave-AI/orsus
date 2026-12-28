@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Folder, FolderUp } from 'lucide-react'
-import { Button, Checkbox, EmptyState, ErrorState, Input, Modal, SegmentedControl } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, Checkbox, EmptyState, ErrorState, Input, Modal, SegmentedControl, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ExecutionTargetSummary } from '../types.ts'
 import type { EnvironmentViewKey } from './locales.ts'
 import { parseSshCommandString, SshConnectError, SshNameError,
@@ -235,6 +235,11 @@ function toDraft(profile: SshProfileItem): DraftForm {
 export function SshProfileModal({
   open, onClose, sshProfiles, onChanged, onConnectProfile, startAdding, t }: SshProfileModalProps): ReactNode {
   const [profiles, setProfiles] = useState<readonly SshProfileItem[]>([])
+  const [configHosts, setConfigHosts] = useState<readonly string[]>([])
+  const [query, setQuery] = useState('')
+  // The row whose removal waits for a confirmation, and the row whose name is being edited.
+  const [removing, setRemoving] = useState<string>()
+  const [renaming, setRenaming] = useState<{ readonly id: string; readonly label: string }>()
   const [editing, setEditing] = useState<DraftForm | undefined>(undefined)
   // A server the client has no key for yet: connecting to it needs the person's confirmation.
   const [untrusted, setUntrusted] = useState<{
@@ -265,6 +270,7 @@ export function SshProfileModal({
     try {
       const items = await sshProfiles.list()
       setProfiles(items)
+      setConfigHosts(await sshProfiles.configHosts?.() ?? [])
       setLoadFailed(false)
     } catch (_listFailed) {
       setLoadFailed(true)
@@ -280,6 +286,9 @@ export function SshProfileModal({
     setEditing(startAdding === true ? EMPTY_DRAFT : undefined)
     setUntrusted(undefined)
     setBrowseResult(undefined)
+    setQuery('')
+    setRemoving(undefined)
+    setRenaming(undefined)
     void refresh()
     return () => { generation.current++ }
   }, [open, refresh, startAdding])
@@ -447,7 +456,11 @@ export function SshProfileModal({
       onChanged?.()
       if (andConnect && generation.current === current) await connectProfile(saved.id, saved)
     } catch (error) {
-      if (error instanceof SshNameError) setFeedback(t(error.reason === 'taken' ? 'ssh.nameTaken' : 'ssh.nameRule'))
+      if (error instanceof SshNameError) {
+        setFeedback(error.reason === 'same-host' ? t('ssh.sameHost', { name: error.subject })
+          : error.reason === 'code-host' ? t('ssh.codeHost', { host: error.subject })
+            : t(error.reason === 'taken' ? 'ssh.nameTaken' : 'ssh.nameRule'))
+      }
       else setFeedback(error instanceof Error ? error.message : t('ssh.saveFailed'))
     } finally {
       setBusy(false)
@@ -537,12 +550,37 @@ export function SshProfileModal({
     setFeedback(undefined)
     try {
       await sshProfiles.remove(id)
+      setRemoving(undefined)
       await refresh()
       onChanged?.()
     } catch (_deleteFailed) {
       setFeedback(t('ssh.deleteFailed'))
     } finally {
       setBusy(false)
+    }
+  }
+
+  const handleRename = async (): Promise<void> => {
+    if (sshProfiles?.rename === undefined || renaming === undefined || busy) return
+    setFeedback(undefined)
+    try {
+      await sshProfiles.rename(renaming.id, renaming.label)
+      setRenaming(undefined)
+      await refresh()
+      onChanged?.()
+    } catch (_renameFailed) {
+      setFeedback(t('ssh.renameFailed'))
+    }
+  }
+
+  const handleRestore = async (id: string): Promise<void> => {
+    if (sshProfiles?.restore === undefined || busy) return
+    try {
+      await sshProfiles.restore(id)
+      await refresh()
+      onChanged?.()
+    } catch (_restoreFailed) {
+      setFeedback(t('ssh.loadFailed'))
     }
   }
 
@@ -599,6 +637,33 @@ export function SshProfileModal({
       ...(value === 'password' || value === 'agent' ? { identityFile: '' } : {}) })
   }
 
+  const shown = profiles.filter(profile => profile.hidden !== true)
+  const removed = profiles.filter(profile => profile.hidden === true)
+  const unsaved = configHosts.filter(name => !profiles.some(profile => profile.name === name))
+  const needle = query.trim().toLowerCase()
+  const matches = (...values: readonly (string | undefined)[]): boolean =>
+    needle === '' || values.some(value => value?.toLowerCase().includes(needle) === true)
+  const listed = shown.length + unsaved.length + removed.length
+
+  const rowName = (id: string, name: string): ReactNode => renaming?.id === id
+    ? <span className={css.sshFormActions}>
+      <Input autoFocus aria-label={t('ssh.renameLabel', { name })} value={renaming.label}
+        onChange={(event) => { setRenaming({ id, label: event.target.value }) }}
+        onKeyDown={(event) => { if (event.key === 'Enter' && !isComposingKey(event)) void handleRename() }} />
+      <Button size="sm" variant="primary" disabled={busy} onClick={() => { void handleRename() }}>{t('ssh.save')}</Button>
+      <Button size="sm" variant="ghost" onClick={() => { setRenaming(undefined) }}>{t('ssh.cancel')}</Button>
+    </span>
+    : <span className={css.sshRowName}>{name}</span>
+
+  const removal = (id: string, name: string, fromConfig: boolean): ReactNode => removing === id
+    ? <>
+      <span role="alert">{t(fromConfig ? 'ssh.removeConfigAsk' : 'ssh.removeAsk', { name })}</span>
+      <Button size="sm" variant="primary" disabled={busy} data-ssh-remove-yes=""
+        onClick={() => { void handleDelete(id) }}>{t('ssh.removeYes')}</Button>
+      <Button size="sm" variant="ghost" onClick={() => { setRemoving(undefined) }}>{t('ssh.cancel')}</Button>
+    </>
+    : <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setRemoving(id) }}>{t('ssh.delete')}</Button>
+
   return (
     <Modal
       open={open}
@@ -633,7 +698,7 @@ export function SshProfileModal({
                   <Button size="sm" variant="outline" disabled={importing || busy} onClick={() => { void handleImport() }}>
                     {t(importing ? 'ssh.importing' : 'ssh.importConfig')}
                   </Button>
-                  {(profiles.length > 0 || loadFailed) && (
+                  {(listed > 0 || loadFailed) && (
                     <Button size="sm" variant="primary" disabled={busy} onClick={() => { startEditing(EMPTY_DRAFT) }}>
                       {t('ssh.addNew')}
                     </Button>
@@ -648,7 +713,7 @@ export function SshProfileModal({
     >
       <div className={css.sshModalBody} data-ssh-profile-modal="">
         {connecting !== undefined && <SshHostStatus
-          target={{ label: connecting.name, setup: connecting.setup ?? { stage: 'examine' } }}
+          target={{ label: connecting.name, setup: connecting.setup ?? { stage: 'connect' } }}
           t={t} className={css.sshProgress} onCancel={cancelConnecting} />}
         {feedback !== undefined && <p className={css.sshFeedback} role="status">{feedback}</p>}
         {failure !== undefined && (editing === undefined || failure.field === undefined)
@@ -820,59 +885,100 @@ export function SshProfileModal({
             compact illustration="computer" title={t('ssh.loadFailedTitle')} desc={t('ssh.loadFailed')} retryLabel={t('ssh.retry')}
             onRetry={() => { void refresh() }}
           />
-        ) : profiles.length === 0 ? (
+        ) : listed === 0 ? (
           <EmptyState
             compact illustration="computer" title={t('ssh.empty')} body={t('ssh.emptyBody')}
             action={<Button size="sm" variant="primary" disabled={busy} onClick={() => { startEditing(EMPTY_DRAFT) }}>{t('ssh.addNew')}</Button>}
           />
         ) : (
-          <ul className={css.sshList}>
-            {profiles.map(profile => (
-              <li key={profile.id} className={css.sshRow} data-ssh-profile={profile.id}>
-                <div className={css.sshRowInfo}>
-                  <span className={css.sshRowName}>{profile.name}</span>
-                  <span className={css.sshRowEndpoint}>
-                    {`${profile.username === '' ? '' : profile.username + '@'}${profile.host}:${profile.port}`}
-                  </span>
-                  {testResults[profile.id] !== undefined && (
-                    <span
-                      className={css.sshRowTest}
-                      data-health={testResults[profile.id]?.ok ? 'healthy' : 'offline'}
-                      role="status"
-                    >
-                      {testResults[profile.id]?.text}
+          <>
+            {listed > 8 && <Input type="search" aria-label={t('ssh.search')} placeholder={t('ssh.search')} value={query}
+              onChange={(event) => { setQuery(event.target.value) }} />}
+            {needle !== '' && ![...profiles].some(profile => matches(profile.label, profile.name, profile.host))
+            && !unsaved.some(name => matches(name)) && <p className={css.sshEmpty}>{t('ssh.noMatch')}</p>}
+            <ul className={css.sshList}>
+              {shown.filter(profile => matches(profile.label, profile.name, profile.host)).map(profile => (
+                <li key={profile.id} className={css.sshRow} data-ssh-profile={profile.id}>
+                  <div className={css.sshRowInfo}>
+                    {rowName(profile.id, profile.label ?? profile.name)}
+                    <span className={css.sshRowEndpoint}>
+                      {`${profile.username === '' ? '' : profile.username + '@'}${profile.host}:${profile.port}`}
                     </span>
-                  )}
-                </div>
-                <div className={css.sshRowActions}>
-                  {onConnectProfile !== undefined && (
+                    {testResults[profile.id] !== undefined && (
+                      <span
+                        className={css.sshRowTest}
+                        data-health={testResults[profile.id]?.ok ? 'healthy' : 'offline'}
+                        role="status"
+                      >
+                        {testResults[profile.id]?.text}
+                      </span>
+                    )}
+                  </div>
+                  <div className={css.sshRowActions}>
+                    {onConnectProfile !== undefined && (
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        disabled={busy}
+                        onClick={() => { void connectProfile(profile.id) }}
+                      >
+                        {t('ssh.connect')}
+                      </Button>
+                    )}
                     <Button
                       size="sm"
-                      variant="primary"
-                      disabled={busy}
-                      onClick={() => { void connectProfile(profile.id) }}
+                      variant="ghost"
+                      disabled={busy || testingId !== undefined}
+                      onClick={() => { void handleTest(profile.id) }}
                     >
-                      {t('ssh.connect')}
+                      {t(testingId === profile.id ? 'ssh.testing' : 'ssh.test')}
                     </Button>
-                  )}
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={busy || testingId !== undefined}
-                    onClick={() => { void handleTest(profile.id) }}
-                  >
-                    {t(testingId === profile.id ? 'ssh.testing' : 'ssh.test')}
-                  </Button>
-                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => { startEditing(toDraft(profile)) }}>
-                    {t('ssh.edit')}
-                  </Button>
-                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => { void handleDelete(profile.id) }}>
-                    {t('ssh.delete')}
-                  </Button>
-                </div>
-              </li>
-            ))}
-          </ul>
+                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => { startEditing(toDraft(profile)) }}>
+                      {t('ssh.edit')}
+                    </Button>
+                    {sshProfiles.rename !== undefined && (
+                      <Button size="sm" variant="ghost" disabled={busy}
+                        onClick={() => { setRenaming({ id: profile.id, label: profile.label ?? profile.name }) }}>
+                        {t('ssh.rename')}
+                      </Button>
+                    )}
+                    {removal(profile.id, profile.label ?? profile.name, unsaved.includes(profile.name))}
+                  </div>
+                </li>
+              ))}
+              {unsaved.filter(name => matches(name)).map(name => (
+                <li key={`config:${name}`} className={css.sshRow} data-ssh-config-host={name}>
+                  <div className={css.sshRowInfo}>
+                    {rowName(name, name)}
+                    <span className={css.sshRowEndpoint}>{t('ssh.fromConfig')}</span>
+                  </div>
+                  <div className={css.sshRowActions}>
+                    {sshProfiles.rename !== undefined && (
+                      <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setRenaming({ id: name, label: name }) }}>
+                        {t('ssh.rename')}
+                      </Button>
+                    )}
+                    {removal(name, name, true)}
+                  </div>
+                </li>
+              ))}
+            </ul>
+            {removed.length > 0 && <>
+              <p className={css.sshFeedback}>{t('ssh.removed')}</p>
+              <ul className={css.sshList}>
+                {removed.filter(profile => matches(profile.label, profile.name, profile.host)).map(profile => (
+                  <li key={profile.id} className={css.sshRow} data-ssh-removed={profile.name}>
+                    <div className={css.sshRowInfo}><span className={css.sshRowName}>{profile.label ?? profile.name}</span></div>
+                    <div className={css.sshRowActions}>
+                      <Button size="sm" variant="ghost" disabled={busy} onClick={() => { void handleRestore(profile.id) }}>
+                        {t('ssh.showAgain')}
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </>}
+          </>
         )}
       </div>
     </Modal>

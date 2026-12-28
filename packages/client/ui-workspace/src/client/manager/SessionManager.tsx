@@ -204,11 +204,10 @@ export function SessionManager(props: SessionManagerProps) {
             <tbody>{visible.map(row => (
               <tr key={row.id} data-session-id={row.id}>
                 <td>
-                  {row.archived ? <span className={css.rowTitle}>{row.title}</span>
-                    : <button type="button" className={css.rowTitle} onClick={() => { openManagedSession(row.id) }}>
-                      {row.pinned && <IconPinOutlineRegular size={12} />}
-                      <span>{row.title}</span>
-                    </button>}
+                  <button type="button" className={css.rowTitle} onClick={() => { openManagedSession(row.id) }}>
+                    {!row.archived && row.pinned && <IconPinOutlineRegular size={12} />}
+                    <span>{row.title}</span>
+                  </button>
                   {row.kind && <span className={css.workspace}>{t(`work.${row.kind}`)}</span>}
                   {row.workspace !== undefined && <div className={css.workspace}>{row.workspace}</div>}
                 </td>
@@ -232,7 +231,7 @@ export function SessionManager(props: SessionManagerProps) {
         </div>
       </> : !hasFailure ? <SkeletonRows rows={5} label={t('manager.loading')} />
         : <ErrorState title={t('manager.unavailable')} desc={t('manager.unavailableBody')} retryLabel={t('hierarchy.retry')}
-          {...hierarchy.error === null ? {} : { onRetry: retrySessionHierarchy }} />}
+          onRetry={retrySessionHierarchy} />}
     </section>
   )
 }

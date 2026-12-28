@@ -205,14 +205,6 @@ export class RemoteHelperClient implements RemoteHelperConnection {
     try {
       authenticated = await authenticateStream(raw, endpoint.capability, this.config.requestTimeoutMs, combined, this.label)
     } catch (cause) {
-      if (channel.streamResetHint !== undefined && !combined.aborted && cause instanceof Error && 'code' in cause
-        && (cause.code === 'ECONNRESET' || cause.code === 'EPIPE' || cause.code === 'TRANSPORT_STREAM_FAILED')) {
-        throw new RemoteHelperTransportError(
-          `${this.label} data stream closed before authentication. ${channel.streamResetHint}`,
-          'TRANSPORT_STREAM_FAILED',
-          { cause },
-        )
-      }
       throw cause
     }
     this.sockets.add(authenticated)
@@ -283,6 +275,13 @@ export class RemoteHelperClient implements RemoteHelperConnection {
     const channel = await this.transport.open(this.lifetime.signal)
     this.channel = channel
     this.detachChannelClose = channel.onClose((error) => { this.fail(error) })
+    // The sign-in has its own budget in the transport and is not part of the handshake deadline.
+    await channel.started
+    if (this.failure !== undefined) {
+      const fault = this.closed ? undefined : channel.startupFault?.()
+      if (fault === undefined) throw this.failure
+      throw new RemoteHelperTransportError(`${fault}\n${this.failure.message}`, 'TRANSPORT_PROTOCOL_ERROR', { cause: this.failure })
+    }
     if (this.closed) throw new Error(`${this.label} connection closed before startup`)
     const rpc = new SshRpcPeer(
       channel.input,

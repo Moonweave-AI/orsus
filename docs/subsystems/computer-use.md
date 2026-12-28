@@ -301,6 +301,13 @@ releaseHeldInputs(signal?: AbortSignal): Promise<ReleasedHeldInputs>
  * @returns current permission flags and console lock state.
  */
 checkPermissions(signal?: AbortSignal): Promise<HostScreenPermissions>
+
+/**
+ * Try each part of screen control now. The picture stays in memory and no input is sent.
+ * @param signal - cancels the test.
+ * @returns every step with its result.
+ */
+selfTest(signal?: AbortSignal): Promise<readonly HostScreenSelfTestStep[]>
 ```
 
 Source: [`packages/experimental/computer-use-host-screen/src/types.ts`](../../packages/experimental/computer-use-host-screen/src/types.ts)
@@ -631,6 +638,23 @@ Source: [`packages/experimental/cua/src/index.ts`](../../packages/experimental/c
 <a id="screen-events"></a>
 
 ### `screen/*` events
+
+<a id="screenprotect-windows--emit"></a>
+
+#### `screen/protect-windows` — emit
+
+A screen picture or action is about to meet an Orsus window that this process cannot protect.
+
+```ts cordis-catalog
+/**
+ * A screen picture or action is about to meet an Orsus window that this process cannot protect.
+ * @param request - whether the main window must also move out of the way.
+ * @mode emit
+ */
+'screen/protect-windows'(request: { readonly stepAside: boolean }): void
+```
+
+Source: [`packages/experimental/computer-use-host-screen/src/index.ts`](../../packages/experimental/computer-use-host-screen/src/index.ts)
 
 <a id="screenstate--emit"></a>
 

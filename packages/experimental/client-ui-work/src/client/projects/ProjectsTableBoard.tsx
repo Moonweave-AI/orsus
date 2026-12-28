@@ -3,7 +3,7 @@
  */
 
 import { useState } from 'react'
-import { ChevronDown, Diamond, ExternalLink, Target } from 'lucide-react'
+import { ChevronDown, Diamond, ExternalLink, Minimize2, Target } from 'lucide-react'
 import {
   ChangeChip,
   Figure,
@@ -12,7 +12,8 @@ import {
   StatusChip,
   kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
-import { personFace, useFmtDate, useName, usePersonOf, useT, type Project } from './model.tsx'
+import { useBoardFoldState } from './board-fold.ts'
+import { personFace, useFmtDate, useName, usePersonOf, useT, useWork, type Project } from './model.tsx'
 import { ProjectRowActions, projectIcon } from './parts.tsx'
 import { ProjectCardItem } from './ProjectCards.tsx'
 import {
@@ -64,7 +65,9 @@ export function ProjectsTable({
   const fmt = useFmtDate()
   const name = useName()
   const personOf = usePersonOf()
+  const work = useWork()
   const [collapsed, setCollapsed] = useState<ReadonlySet<ProjectGroupKind>>(() => new Set())
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null)
 
   const groups = PROJECT_GROUP_ORDER
     .map(group => ({ group, items: summaries.filter(s => s.group === group) }))
@@ -107,13 +110,18 @@ export function ProjectsTable({
               {!closed && items.map((s) => {
                 const p = s.project
                 const Icon = projectIcon(p.id)
-                const stackPeople = p.members.map(memberId => personFace(memberId, personOf(memberId), name))
+                const stackPeople = p.members.map(memberId => personFace(memberId, personOf(memberId), name, work.locale))
                 const weekChange = projectWeekChange(s.weekPoints, t)
                 const subtitle = s.nextMilestone !== undefined && !s.isLate && s.dotTone !== 'bad'
                   ? `${s.nextMilestone.title[0]} · ${fmt(s.nextMilestone.at)}`
                   : s.cardStatus
                 return (
-                  <div key={p.id} className={css['pj-ptbl-row']} data-archived={s.archived || undefined}>
+                  <div
+                    key={p.id}
+                    className={css['pj-ptbl-row']}
+                    data-archived={s.archived || undefined}
+                    data-expanded={openMenuId === p.id || undefined}
+                  >
                     <button
                       type="button"
                       className={css['pj-card-hit']}
@@ -180,6 +188,7 @@ export function ProjectsTable({
                       onViewTasks={onViewTasks}
                       onMilestones={onMilestones}
                       onEdit={onEdit}
+                      onOpenChange={(open) => { setOpenMenuId(prev => (open ? p.id : prev === p.id ? null : prev)) }}
                       ro={ro}
                     />
                   </div>
@@ -207,16 +216,50 @@ export function ProjectsBoard({
   ro,
 }: ProjectsListLayoutProps) {
   const t = useT()
+  const work = useWork()
+  const fold = useBoardFoldState(work.actor, 'projects')
   return (
     <div className={cx(css['pj-scroll'], css['pj-scroll-x'])}>
       <div className={css['pj-pboard']}>
         {PROJECT_GROUP_ORDER.map((group) => {
           const items = summaries.filter(s => s.group === group)
+          const colLabel = t(GROUP_LABEL_KEY[group])
+          const folded = fold.isFolded(group, items.length)
+          if (folded) {
+            return (
+              <section
+                key={group}
+                className={css['pj-bcol-collapsed']}
+                aria-label={colLabel}
+                data-column={group}
+                data-folded="true"
+              >
+                <button
+                  type="button"
+                  className={css['pj-bcol-unfold']}
+                  aria-expanded={false}
+                  aria-label={t('board.unfoldColumn', { name: colLabel, count: items.length })}
+                  title={t('board.unfoldColumn', { name: colLabel, count: items.length })}
+                  onClick={() => { fold.setFolded(group, false) }}
+                >
+                  <span className={cx(css['t-ui'], css['c2'], css['pj-bcol-vname'])}>{colLabel}</span>
+                  <span className={cx(css['t-ui-reg'], css['c3'], css['tnum'])}>{items.length}</span>
+                </button>
+              </section>
+            )
+          }
           return (
-            <section key={group} className={css['pj-pbcol']} aria-label={t(GROUP_LABEL_KEY[group])}>
+            <section key={group} className={css['pj-pbcol']} aria-label={colLabel} data-column={group}>
               <div className={css['bcol-h']}>
-                <span className={cx(css['grow'], css['trunc'])}>{t(GROUP_LABEL_KEY[group])}</span>
-                <span className={cx(css['t-ui-reg'], css['c3'])}>{items.length}</span>
+                <span className={cx(css['grow'], css['trunc'])}>{colLabel}</span>
+                <span className={cx(css['t-ui-reg'], css['c3'], css['tnum'])}>{items.length}</span>
+                <kit.IconButton
+                  icon={Minimize2}
+                  size="xs"
+                  aria-expanded={true}
+                  label={t('board.foldColumn', { name: colLabel })}
+                  onClick={() => { fold.setFolded(group, true) }}
+                />
               </div>
               <div className={css['pj-bcards']}>
                 {items.map(summary => (

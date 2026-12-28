@@ -21,8 +21,8 @@
   en: 509a372faf19675f
   zh: c8d6ca42fbace2a0
 /moonweaveai-orsus-experimental-taint/use-this-package/minimal-configuration:
-  en: 83b4bbd7849892f5
-  zh: ea971a8ee668db0f
+  en: ea91aead0e1ee830
+  zh: c245e3edaff11f54
 /moonweaveai-orsus-experimental-taint/use-this-package/tool-classification-under-taint:
   en: f1f75b784f2e60c9
   zh: 380c358b69386297
@@ -30,8 +30,8 @@
   en: d298ec51f2d561ff
   zh: 88f20b9abd51a2a2
 /moonweaveai-orsus-experimental-taint/understand-the-implementation:
-  en: 2722540edca8e692
-  zh: be71ddf4c226886f
+  en: 7b56355c91786dad
+  zh: 821e1f449661faaa
 /moonweaveai-orsus-experimental-taint/further-exploration:
   en: 885b071bbf6dfab5
   zh: 5c2e533fd86aeb60
@@ -42,8 +42,8 @@
   en: 1846e7349a80d47b
   zh: 62083a76f6313551
 /moonweaveai-orsus-experimental-taint/model-experience/taint-and-sink-gating/what-the-model-sees:
-  en: 5821d375dd2084b3
-  zh: 0fe20e0a140f8560
+  en: 5aa6b371716f0b17
+  zh: eee605a93b1e8033
 /moonweaveai-orsus-experimental-taint/model-experience/taint-and-sink-gating/token-effect:
   en: b313c5d2a1cfbb7e
   zh: 6308b3bbf7c322a8

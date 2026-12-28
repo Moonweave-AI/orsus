@@ -5,6 +5,7 @@ import { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import { resolveCanonicalMemoryScopes, type MemoryBundle } from '@moonweaveai/orsus-experimental-memory'
 import { createUserMessage } from '@moonweaveai/orsus-llm'
+import { SessionId } from '@moonweaveai/orsus-session'
 import { textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { Config, MemoryToolError } from '../src/index.ts'
 import { resolveMemoryCaller } from '../src/caller.ts'
@@ -107,10 +108,11 @@ describe('conversation memory', () => {
 
     expect(compile).toHaveBeenCalledOnce()
     expect(compile.mock.calls[0]![0]).toMatchObject({
-      query: 'When is the deployment freeze window?', limit: 8, tokenBudget: 1500, recordUse: false, includeProcedures: true,
+      query: 'When is the deployment freeze window?', limit: 8, recordUse: false, includeProcedures: true,
     })
     expect(fixture.adapter.requests).toHaveLength(2)
     for (const request of fixture.adapter.requests) expect(JSON.stringify(request.messages)).toContain('Thursdays at 16:00 UTC.</memory>')
+    expect(JSON.stringify(fixture.adapter.requests[0])).toContain('call memory_recall when the person refers to')
     expect(loggedRecallTexts(fixture.agent)).toEqual([RECALLED])
     expect(loggedRecallSources(fixture.agent)).toEqual([{
       kind: MEMORY_RECALL_SOURCE, trust: 'internal', form: 'snapshot', sections: [{ name: MEMORY_RECALL_SOURCE, text: RECALLED }],
@@ -202,6 +204,28 @@ describe('conversation memory', () => {
     const { warnings: logged } = await setup([], { retainConversationTurns: false }, false, false)
     const warnings = logged.filter(message => message.args.some((arg: unknown) => arg instanceof MemoryToolError && arg.code === 'MEMORY_TOOL_RETENTION_UNAVAILABLE'))
     expect(warnings).toEqual([])
+  })
+
+  it('recalls for a task from another agent and for a timed task, not only for a person', () => {
+    const from = (source: Parameters<typeof createUserMessage>[0]['source']) =>
+      claimedPromptText([createUserMessage({ content: [{ type: 'text', text: 'what did we decide' }], source })])
+
+    expect(from({ kind: 'agent-message' } as Parameters<typeof createUserMessage>[0]['source'])).toBe('what did we decide')
+    expect(from({ kind: 'schedule' })).toBe('what did we decide')
+  })
+
+  it('recalls for a subagent too', async () => {
+    const fixture = await setup([textResponse('ok')], {}, false)
+    const compile = vi.spyOn(fixture.memory, 'compileLayered').mockResolvedValue(bundle)
+    const child = await fixture.ctx.agentLoop.create(SessionId('child'), { provider: 'mock', model: 'mock' }, {
+      parentSession: fixture.agent.session.id,
+    })
+    expect(child.session.header.parentSession).toBeDefined()
+
+    await ownerTurn(child, 'What did we decide about the freeze?')
+
+    expect(compile).toHaveBeenCalledOnce()
+    expect(loggedRecallTexts(child)).toEqual([RECALLED])
   })
 
   it('reads the newest nonblank person prompt among claimed messages', () => {

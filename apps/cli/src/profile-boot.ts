@@ -317,9 +317,10 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
     // Signals own teardown throughout the startup window, not only after boot()
     // settles: an inserted provider can publish before sibling rows finish mounting.
     onStopRequests(process, interrupt)
+    let serving = false
     installFailLoud(NAME, process, async () => {
       await app.current?.fiber.dispose()
-    })
+    }, () => serving && !signalShutdown.signal.aborted)
 
     const rootConfig = join(composed.profile.dir, PROFILE_ROOT_FILENAME)
     const profileContext: ProfileContext = {
@@ -353,6 +354,8 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
       && ctx.fiber.state === FiberState.ACTIVE
       && ctx.get('loader') !== undefined) {
       appReady.commit()
+      // Windows and pages stay open on this process; a one-shot run ends with its first stray failure.
+      serving = ctx.get('webserver') !== undefined
     }
     return { ctx, shutdown }
   } catch (error) {

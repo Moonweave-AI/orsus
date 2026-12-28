@@ -5,6 +5,7 @@
  * @module @moonweaveai/orsus-experimental-environment/service
  */
 
+import type { Duplex } from 'node:stream'
 import type { Context } from '@moonweaveai/cordis'
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import { MAX_CLOCK_DELAY_MS, type Clock, type TimerHandle } from '@moonweaveai/orsus-util-time'
@@ -115,6 +116,8 @@ export interface EnvironmentServiceConfig {
   readonly leaseWaitSeconds: number
   /** Default minutes a lazy GUI stack stays idle before stopping. */
   readonly guiIdleStopMinutes: number
+  /** Times an on-demand service is started before its early exit fails the start; absent starts it once. */
+  readonly guiStartAttempts?: number | undefined
   /** Optional default digest-pinned image reference used by `resolve()` for non-host providers. */
   readonly defaultImage?: ImageRef | undefined
   /** Default virtual CPU count applied by `resolve()`. */
@@ -449,6 +452,7 @@ export class EnvironmentServiceImpl implements EnvironmentService {
       emit: (id, detail) => { this.emitLifecycle(id, detail) },
       track: (operation) => { void this.trackOp(operation) },
       warn,
+      startAttempts: config.guiStartAttempts ?? 1,
     })
     this.inputLeases = new InputLeaseController(
       clock,
@@ -585,6 +589,14 @@ export class EnvironmentServiceImpl implements EnvironmentService {
 
   touchGui(id: EnvironmentId): boolean {
     return this.gui.touch(id)
+  }
+
+  async openPort(id: EnvironmentId, port: number, signal?: AbortSignal): Promise<Duplex | undefined> {
+    this.assertOpen()
+    const record = this.requireRecord(id)
+    if (record.state !== 'running') return undefined
+    const provider = this.requireProvider(record.provider)
+    return provider.openPort?.(this.requireInstanceId(record), port, signal)
   }
 
   stopGui(id: EnvironmentId): Promise<void> {

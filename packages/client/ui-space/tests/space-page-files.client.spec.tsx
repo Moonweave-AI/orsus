@@ -71,7 +71,7 @@ it('opens retained references from a Markdown file, reports failures, and keeps 
   fireEvent.click(anchors[1]!)
   expect(open).not.toHaveBeenCalled()
   fireEvent.click(anchors[0]!)
-  expect((await screen.findByRole('alert')).textContent).toBe('cannot open')
+  expect((await screen.findByRole('alert')).textContent).toContain(t('space.actionError'))
   fireEvent.click(screen.getByRole('button', { name: t('file.source') }))
   fireEvent.click(screen.getByRole('button', { name: t('file.preview') }))
   expect(screen.getByRole('button', { name: t('file.source') })).toBeTruthy()
@@ -159,7 +159,7 @@ it('reports non-Error reference failures, ignores text-node clicks and offers re
   })
   expect(view.container.textContent).toContain('draft body')
   fireEvent.click(anchor.firstChild!)
-  await waitFor(() => { expect(screen.getAllByRole('alert').some(node => node.textContent === 'plain failure')).toBe(true) })
+  await waitFor(() => { expect(screen.getAllByRole('alert').some(node => node.textContent.startsWith(t('space.actionError')))).toBe(true) })
   fireEvent(document.createTextNode('x'), new MouseEvent('click', { bubbles: true }))
   const alert = screen.getAllByRole('alert').find(node => node.textContent?.includes('save refused'))!
   fireEvent.click(within(alert).getByRole('button', { name: t('editor.retry') }))

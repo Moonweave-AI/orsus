@@ -11,7 +11,7 @@ English | [中文](README.zh.md)
 
 Choose an Agent’s tools, prompt sections and skills through declarative presets. One process can run several compositions. Failed definitions remain visible, while existing Agents retain the composition they already use.
 
-A resident may mount an isolated selection of its declared preset modules. Kept modules use the original row configuration and the binding is disposed with its Agent.
+A resident may mount an isolated selection of its declared preset modules. Kept modules use the original row configuration and the binding is disposed with its Agent. A group isolating `compaction` is kept whatever the selection names, so a selection never removes history compaction.
 
 ## Table of Contents
 

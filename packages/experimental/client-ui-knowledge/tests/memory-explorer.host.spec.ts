@@ -1658,6 +1658,7 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
     let doctorStatus: 'ready' | 'degraded' = 'degraded'
     let llmConfigured = true
     let unusableAnswer = false
+    let providerCode: string | undefined
 
     const makeStatus = () => ({
       storageMode: 'embedded' as const,
@@ -1771,6 +1772,9 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
         throw err
       }
       if (unusableAnswer) throw Object.assign(new Error('The answer has no summary_text'), { code: 'VALIDATION_FAILED' })
+      if (providerCode !== undefined) {
+        throw Object.assign(new Error('refused'), { code: 'DEPENDENCY_UNAVAILABLE', details: { provider_code: providerCode } })
+      }
       return {
         scope: { layer: 'space' as const, id: spaceId },
         updatedModels: [{ ...sampleModels[0]!, version: 3 }],
@@ -1924,6 +1928,9 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
     unusableAnswer = true
     expect(await asAlice(signal => controller.triggerReflect({ force: true }, signal))).toEqual({ updatedModels: [], unusableAnswer: true })
     unusableAnswer = false
+    providerCode = 'QUOTA'
+    expect(await asAlice(signal => controller.triggerReflect({ force: true }, signal))).toEqual({ updatedModels: [], failure: 'quota' })
+    providerCode = undefined
 
     // 3-tier local runtime download passes tier + provisionRuntimeIfMissing; invalid tier rejected
     const downloaded = await asAlice(signal => controller.manageLocalModel({

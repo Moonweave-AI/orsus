@@ -240,7 +240,7 @@ export function WorkspacePickFlow({
           </>
         )}
       >
-        <div className={css.modalError} role="alert">{modalError}</div>
+        {modalError !== null && <div className={css.modalError} role="alert" title={modalError}>{t('folderError.failed')}</div>}
       </Modal>
     </>
   )

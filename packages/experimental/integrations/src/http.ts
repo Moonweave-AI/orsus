@@ -6,6 +6,7 @@
 
 import { lookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
+import { proxyRouteFor } from '@moonweaveai/orsus-http-proxy'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { IntegrationError, localizedIntegrationError } from './errors.ts'
 import type {
@@ -112,18 +113,21 @@ function hostMatchesNoProxy(cleanHost: string, port: string, noProxyRaw: string)
 }
 
 /**
- * Determine whether an outbound HTTP(S) URL routes through an active environment/system proxy.
+ * Determine whether an outbound HTTP(S) URL routes through the installed proxy, including the followed system proxy,
+ * or through one the environment names.
  * When proxied, origin DNS resolution happens on the proxy rather than via local `dns.lookup`.
  * @param url - target HTTP or HTTPS request URL.
- * @param env - environment dictionary; defaults to `process.env`.
+ * @param given - environment dictionary to decide by alone; without it the installed route and `process.env` count.
  * @param platform - host platform for Windows case-insensitive environment variable names; defaults to `process.platform`.
  * @returns true when an HTTP(S)/ALL proxy applies and `NO_PROXY` / loopback bypass does not exclude the host.
  */
 export function isUrlProxied(
   url: URL,
-  env: NodeJS.ProcessEnv = process.env,
+  given?: NodeJS.ProcessEnv,
   platform: NodeJS.Platform = process.platform,
 ): boolean {
+  if (given === undefined && proxyRouteFor(url).proxied) return true
+  const env = given ?? process.env
   const rawHost = url.hostname.startsWith('[') && url.hostname.endsWith(']')
     ? url.hostname.slice(1, -1)
     : url.hostname
@@ -472,6 +476,17 @@ function encodeBody(request: AppRequest): { readonly type?: string; readonly dat
 
 const REPEATABLE = new Set(['GET', 'HEAD', 'PROPFIND', 'REPORT'])
 
+/** Codes of a connection that was open and broke, which a new connection usually survives. */
+const BROKEN_CONNECTION = /^(?:UND_ERR_SOCKET|UND_ERR_BODY|ECONNRESET|ECONNABORTED|EPIPE)/u
+
+const isRead = (request: AppRequest): boolean => request.reads === true || REPEATABLE.has(request.method ?? 'GET')
+
+/** Whether the connection to the server broke, before or while it answered. */
+function connectionBroke(error: unknown): boolean {
+  return error instanceof IntegrationError && error.problem === 'unreachable'
+    && error.cause instanceof Error && 'code' in error.cause && BROKEN_CONNECTION.test(String(error.cause.code))
+}
+
 /**
  * Bind requests to one connection. Redirects are refused, because a redirect could carry the credentials to another
  * server. A read is repeated when the server asks to slow down or fails for a moment; a change is sent once.
@@ -513,12 +528,12 @@ export function createAppHttp(options: AppHttpOptions): AppHttp {
     } catch (error: unknown) {
       if (error instanceof IntegrationError) throw error
       if (options.signal.aborted) {
-        throw localizedIntegrationError('error.cancelled', 'INTEGRATION_CANCELLED', { uncertain: !REPEATABLE.has(method) })
+        throw localizedIntegrationError('error.cancelled', 'INTEGRATION_CANCELLED', { uncertain: !isRead(request) })
       }
       throw new IntegrationError(PROBLEM_TEXT.unreachable, 'INTEGRATION_FAILED', {
         cause: transportCause(error),
         problem: 'unreachable',
-        uncertain: !REPEATABLE.has(method),
+        uncertain: !isRead(request),
         local: deadline.aborted
           ? { en: 'The server took too long to respond. Check the network connection and try again.', zh: '服务器响应超时。请检查网络连接或稍后重试。' }
           : { en: 'The server could not be reached. Check the address, the network and the system proxy settings.', zh: '无法访问服务器。请检查地址、网络和系统代理设置。' },
@@ -533,9 +548,17 @@ export function createAppHttp(options: AppHttpOptions): AppHttp {
   }
 
   async function sendTo(request: AppRequest, url: string): Promise<AppResponse> {
-    const repeatable = REPEATABLE.has(request.method ?? 'GET')
+    const repeatable = isRead(request)
     for (let attempt = 0; ; attempt++) {
-      const response = await once(request, url)
+      let response: AppResponse
+      try {
+        response = await once(request, url)
+      } catch (error: unknown) {
+        // A proxy or VPN app that changes its server ends the connections it carried.
+        if (!repeatable || attempt >= options.maxRetries || !connectionBroke(error)) throw error
+        await options.sleep(500 * 2 ** attempt, options.signal)
+        continue
+      }
       if ((response.status >= 200 && response.status < 300) || request.accept?.includes(response.status) === true) return response
       const delay = retryAfter(response.headers['retry-after'], Date.now())
       const exhausted = response.status === 403 && (response.headers['x-ratelimit-remaining'] === '0' || delay !== undefined)

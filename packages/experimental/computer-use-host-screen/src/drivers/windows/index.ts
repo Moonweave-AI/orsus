@@ -30,6 +30,7 @@ import {
   type DisplayChangeHandler,
   type DriverCaptureOptions,
   type DriverCaptureResult,
+  type DriverWindowText,
   type DriverInputAction,
   type DriverInputReceipt,
   type EncodedCrop,
@@ -77,6 +78,7 @@ import {
   type WindowsLowLevelHookEvent,
   type WindowsMonitorInfo,
   type WindowsNativeBackend,
+  type WindowsScreenWindow,
   type WindowsUiaElementInfo,
 } from './win32-backend.ts'
 
@@ -128,6 +130,7 @@ export {
   type WindowsLowLevelMouseHookEvent,
   type WindowsMonitorInfo,
   type WindowsNativeBackend,
+  type WindowsScreenWindow,
   type WindowsTokenElevation,
   type WindowsUiaElementInfo,
   type WindowsWindowRecord,
@@ -135,7 +138,6 @@ export {
 
 const WINDOWS_PROBLEMS = {
   locked: 'The Windows desktop is not available: the screen is locked, a User Account Control prompt is open, or the remote session is disconnected. Unlock or reconnect, then check again.',
-  lockUnknown: 'Windows did not say whether the screen is locked, so Orsus does not capture or send input. Unlock the screen and check again, or restart Orsus.',
   noDisplay: 'Windows reported no usable display. Connect or wake a monitor, or reconnect the remote desktop session, then check again.',
   unsupported: `Screen capture needs Windows 10 version 2004 (build ${MIN_WIN10_EXCLUDE_CAPTURE_BUILD}) or later. Update Windows.`,
   noAdapter: 'The Windows screen helper is incomplete in this installation. Reinstall Orsus.',
@@ -143,9 +145,23 @@ const WINDOWS_PROBLEMS = {
   noActivity: 'Windows did not report keyboard and mouse activity, so Orsus cannot notice when you take over. Restart Orsus.',
 } as const
 
+const ORSUS_WINDOW_REFUSAL = 'This point is on an Orsus window, which the agent never operates. Work in another window, or ask the person to move or minimize Orsus.'
+/** How often the display affinity is read again while the desktop protects its windows. */
+const PROTECTION_POLL_MS = 50
+/** Neutral gray painted over Orsus windows that the system could not leave out of a picture. */
+const MASK_VALUE = 0x80
 const SYNTHETIC_TAG_PATTERN = /^0x[0-9a-fA-F]{1,16}$/
 const WIN32_ABSOLUTE_MAX = 65535
 const VK_A = 0x41
+/** A virtual key without a meaning. Sending it lets this process ask for the foreground. */
+const VK_UNASSIGNED = 0xe8
+const FOREGROUND_CHECKS = 5
+/** Controls that act on posted messages. Other programs ignore them, so they get real input. */
+const POSTED_MESSAGE_CLASSES = new RegExp([
+  '^(?:button|edit|combobox|comboboxex32|listbox|syslistview32|systreeview32|systabcontrol32|#32770',
+  '|richedit20w|richedit50w|richeditd2dpt|windowsforms10\\..*)$',
+].join(''), 'iu')
+const NO_CHANGE_NOTE = 'The window shows no change after this action.'
 
 /** Static capabilities supported by the Windows native host-screen driver on Windows 10 2004+ (build 19041+). */
 export const WINDOWS_HOST_SCREEN_CAPABILITIES: HostScreenCapabilities = Object.freeze({
@@ -175,6 +191,11 @@ export interface WindowsHostScreenDriverOptions {
   readonly resolveExcludedPids?: (() => readonly number[]) | undefined
   /** Optional dynamic provider returning explicit Orsus main, bar, and overlay HWNDs to exclude from capture. */
   readonly resolveOrsusHwnds?: (() => readonly WindowsHwnd[]) | undefined
+  /**
+   * Ask the process that owns the Orsus windows to leave them out of captures. Windows lets only the owner of a window
+   * do that. `stepAside` also asks it to minimize the main window.
+   */
+  readonly requestWindowProtection?: ((stepAside: boolean, signal: AbortSignal) => Promise<void>) | undefined
   /** Optional custom abortable sleep used for drag/typing pacing in deterministic tests. */
   readonly sleep?: ((ms: number, signal?: AbortSignal) => Promise<void>) | undefined
   /** Optional diagnostic log sink (never receives captured frame bytes). */
@@ -249,6 +270,51 @@ async function encodeCapturedFrame(
     default:
       return assertNever(frame, 'encodeCapturedFrame')
   }
+}
+
+function intersect(a: DisplayBounds, b: DisplayBounds): DisplayBounds | undefined {
+  const x = Math.max(a.x, b.x)
+  const y = Math.max(a.y, b.y)
+  const width = Math.min(a.x + a.width, b.x + b.width) - x
+  const height = Math.min(a.y + a.height, b.y + b.height) - y
+  return width > 0 && height > 0 ? { x, y, width, height } : undefined
+}
+
+/** The parts of `rect` that `cover` does not hide. */
+function subtract(rect: DisplayBounds, cover: DisplayBounds): DisplayBounds[] {
+  const hidden = intersect(rect, cover)
+  if (hidden === undefined) return [rect]
+  const bottom = hidden.y + hidden.height
+  const right = hidden.x + hidden.width
+  return [
+    { x: rect.x, y: rect.y, width: rect.width, height: hidden.y - rect.y },
+    { x: rect.x, y: bottom, width: rect.width, height: rect.y + rect.height - bottom },
+    { x: rect.x, y: hidden.y, width: hidden.x - rect.x, height: hidden.height },
+    { x: right, y: hidden.y, width: rect.x + rect.width - right, height: hidden.height },
+  ].filter(part => part.width > 0 && part.height > 0)
+}
+
+/** Paint frame-local rectangles over a captured frame. */
+async function maskFrame(frame: WindowsCapturedFrame, rects: readonly DisplayBounds[]): Promise<WindowsCapturedFrame> {
+  if (rects.length === 0) return frame
+  if (frame.encoding === 'encoded') {
+    const fill = { r: MASK_VALUE, g: MASK_VALUE, b: MASK_VALUE }
+    const bytes = await sharp(frame.bytes).composite(rects.map(rect => ({
+      input: { create: { width: rect.width, height: rect.height, channels: 3, background: fill } },
+      left: rect.x,
+      top: rect.y,
+    }))).png().toBuffer()
+    return { ...frame, bytes, mimeType: 'image/png' }
+  }
+  const bytes = new Uint8Array(frame.bytes)
+  for (const rect of rects) {
+    for (let row = rect.y; row < rect.y + rect.height; row += 1) {
+      const start = (row * frame.pixelWidth + rect.x) * 4
+      bytes.fill(MASK_VALUE, start, start + rect.width * 4)
+      for (let alpha = start + 3; alpha < start + rect.width * 4; alpha += 4) bytes[alpha] = 255
+    }
+  }
+  return { ...frame, bytes }
 }
 
 function mouseButtonFlags(button: CuaMouseButton): {
@@ -363,6 +429,7 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
   private readonly resolveOrsusHwnds: (() => readonly WindowsHwnd[]) | undefined
   private readonly sleep: (ms: number, signal?: AbortSignal) => Promise<void>
   private readonly log: ((message: string) => void) | undefined
+  private readonly requestWindowProtection: WindowsHostScreenDriverOptions['requestWindowProtection']
   private readonly frameCache: HostScreenFrameCache
   private readonly lifetime = new AbortController()
   private readonly excludedWindows = new Map<string, TrackedExcludedWindow>()
@@ -404,6 +471,7 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     this.resolveOrsusHwnds = options.resolveOrsusHwnds
     this.sleep = options.sleep ?? ((ms, sig) => defaultAbortableSleep(this.clock, ms, sig))
     this.log = options.log
+    this.requestWindowProtection = options.requestWindowProtection
     this.frameCache = new HostScreenFrameCache(
       config.maxCachedFrames,
       config.captureFormat,
@@ -515,11 +583,23 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     assertWindowsCaptureExclusionSupported(this.buildInfo)
 
     await this.requireActiveDesktop(combined)
+    // Monitor handles go stale after sleep, a display change or a remote connection.
+    await this.refreshMonitors(combined)
     const monitor = await this.resolveMonitor(options.displayId, combined)
-    const excludedWindowCount = await this.applyCaptureExclusion(options.excludedPids, combined)
+    const pids = this.orsusPids(options.excludedPids)
+    const excludedWindowCount = await this.protectOrsusWindows(pids, combined)
     const layoutRevision = this.displayChangeCount
-    const captured = await this.backend.captureMonitorFrame(monitor.hmonitor, combined)
+    // Read before and after: a window that moves while the picture is taken is covered at both places.
+    const before = await this.exposedRegions(pids, monitor, combined)
+    const picture = await this.backend.captureMonitorFrame(monitor.hmonitor, combined)
     combined.throwIfAborted()
+    const captured = await maskFrame(picture, [...before, ...await this.exposedRegions(pids, monitor, combined)].flatMap((region) => {
+      const inside = intersect(
+        { x: region.x - monitor.pixelBounds.x, y: region.y - monitor.pixelBounds.y, width: region.width, height: region.height },
+        { x: 0, y: 0, width: picture.pixelWidth, height: picture.pixelHeight },
+      )
+      return inside === undefined ? [] : [inside]
+    }))
 
     const displayInfo = monitorToDisplayInfo(monitor)
     const format = options.format ?? this.config.captureFormat
@@ -631,6 +711,10 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     await this.requireActiveDesktop(combined)
     const monitor = await this.resolveMonitor(displayId, combined)
     const targetPoint = this.resolveActionPhysicalPoint(monitor, action)
+    if (targetPoint !== undefined) {
+      const end = action.kind === 'drag' ? this.logicalToPhysicalPoint(monitor, action.toX, action.toY) : undefined
+      await this.keepOffOrsus(end === undefined ? [targetPoint] : [targetPoint, { x: end.physX, y: end.physY }], combined)
+    }
     const targetElement = targetPoint
       ? await this.backend.inspectElementAtPoint(targetPoint.x, targetPoint.y, combined)
       : await this.inputTarget(combined)
@@ -665,6 +749,9 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
           throw new HostScreenDriverError('TARGET_ELEVATED', `UIPI_ELEVATED_TARGET: ${reason}`)
       }
     }
+    if (elevation.targetPid !== undefined && this.orsusPids(this.config.orsusProcessPids).has(elevation.targetPid)) {
+      throw new HostScreenDriverError('ORSUS_WINDOW', ORSUS_WINDOW_REFUSAL)
+    }
     if (keyboard && targetElement?.hwnd && (!targetElement.pid || targetElement.pid !== elevation.targetPid)) {
       throw new HostScreenDriverError('TARGET_UNVERIFIED', 'Windows could not verify which program owns the keyboard target. Input stays refused. Select it again or type there yourself.')
     }
@@ -678,29 +765,163 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     }
 
     const preferredTier = action.preferredTier
+    const shown = targetPoint === undefined ? undefined : await this.backend.windowFromPoint(targetPoint.x, targetPoint.y, combined)
+    const wanted = await this.rootOf(shown ?? targetHwnd, combined)
+    const posts = preferredTier !== 3 && targetHwnd !== undefined && (!keyboard || targetElement?.hwnd !== undefined)
+      && POSTED_MESSAGE_CLASSES.test(await this.backend.getWindowClassName(targetHwnd, combined) ?? '')
+    const windowsBefore = action.kind === 'hover' ? [] : await this.screenWindows(combined)
+    const watched = windowsBefore.find(window => wanted !== undefined && hwndKey(window.hwnd) === hwndKey(wanted))
+    const changed = await this.watchWindow(monitor, watched, windowsBefore, combined)
+    const finished = async (tier: 1 | 2 | 3): Promise<DriverInputReceipt> => {
+      const receipt = delivered(tier)
+      return await changed?.() === false ? { ...receipt, note: NO_CHANGE_NOTE } : receipt
+    }
 
     // Tier 1: UI Automation InvokePattern / TogglePattern / ValuePattern (no pointer move).
-    if (action.kind === 'setValue' && !targetPoint) await this.assertKeyboardFocus(targetElement, combined)
+    if (action.kind === 'setValue' && !targetPoint) {
+      await this.takeFront(wanted, [], combined)
+      await this.assertKeyboardFocus(targetElement, combined)
+    }
     if (preferredTier === undefined || preferredTier === 1) {
       const handledTier1 = await this.tryDispatchTier1(action, targetPoint, targetElement, combined)
       if (handledTier1) {
-        return delivered(1)
+        return await finished(1)
       }
     }
 
-    // Tier 2: Targeted PostMessageW to target HWND (no pointer move).
-    if (preferredTier !== 3 && targetHwnd !== undefined && (!keyboard || targetElement?.hwnd !== undefined)) {
+    // Tier 2: PostMessageW to a control that acts on posted messages (no pointer move).
+    if (posts && targetHwnd !== undefined) {
       const handledTier2 = await this.tryDispatchTier2(monitor, action, targetHwnd, targetPoint, combined)
       if (handledTier2) {
-        return delivered(2)
+        return await finished(2)
       }
     }
 
+    // Tier 3: real input goes to whatever is in front, so the wanted window has to be there first.
+    const previous = await this.backend.getForegroundWindow(combined)
+    if (action.kind !== 'hover') {
+      const end = action.kind === 'drag' ? this.logicalToPhysicalPoint(monitor, action.toX, action.toY) : undefined
+      const points = targetPoint === undefined ? [] : [targetPoint, ...(end === undefined ? [] : [{ x: end.physX, y: end.physY }])]
+      await this.takeFront(wanted, points, combined)
+    }
     if (keyboard && !targetPoint && action.kind !== 'setValue') await this.assertKeyboardFocus(targetElement, combined)
 
-    // Tier 3: Tagged SendInput stamped with dwExtraInfo = syntheticTag.
     await this.dispatchTier3(monitor, action, targetPoint, targetElement, combined)
-    return delivered(3)
+    const receipt = await finished(3)
+    if (action.kind !== 'hover') await this.giveFrontBack(previous, watched, windowsBefore, combined)
+    return receipt
+  }
+
+  private async rootOf(hwnd: WindowsHwnd | undefined, signal: AbortSignal): Promise<WindowsHwnd | undefined> {
+    return hwnd === undefined ? undefined : await this.backend.getRootWindow(hwnd, signal)
+  }
+
+  private async isInFront(wanted: WindowsHwnd, signal: AbortSignal): Promise<boolean> {
+    const front = await this.rootOf(await this.backend.getForegroundWindow(signal), signal)
+    return front !== undefined && hwndKey(front) === hwndKey(wanted)
+  }
+
+  private async requestFront(hwnd: WindowsHwnd, signal: AbortSignal): Promise<void> {
+    await this.sendChecked([this.makeKeyVkRecord(VK_UNASSIGNED, true)], signal)
+    await this.backend.setForegroundWindow(hwnd, signal)
+    for (let check = 0; check < FOREGROUND_CHECKS && !await this.isInFront(hwnd, signal); check += 1) {
+      await this.sleep(PROTECTION_POLL_MS, signal)
+    }
+  }
+
+  /**
+   * Bring `wanted` to the front before real input, then check what the first of `points` shows. Without a point the
+   * window has to be in front; with one it is enough that the point shows it, because a real click reaches it then.
+   */
+  private async takeFront(
+    wanted: WindowsHwnd | undefined,
+    points: readonly { readonly x: number; readonly y: number }[],
+    signal: AbortSignal,
+  ): Promise<void> {
+    if (wanted === undefined) return
+    const [point] = points
+    if (!await this.isInFront(wanted, signal)) {
+      // A menu or list of the program in front closes when its program is activated again.
+      const front = await this.backend.getForegroundWindow(signal)
+      const sameProgram = point !== undefined && front !== undefined
+        && (await this.backend.getWindowProcessToken(front, signal))?.pid
+          === (await this.backend.getWindowProcessToken(wanted, signal))?.pid
+      if (!sameProgram) await this.requestFront(wanted, signal)
+    }
+    if (point === undefined) {
+      if (await this.isInFront(wanted, signal)) return
+      throw new HostScreenDriverError('FOCUS_MOVED', 'Windows did not let Orsus bring this window to the front, so nothing was typed. Ask the person to click the window once, then try again.')
+    }
+    await this.keepOffOrsus(points, signal)
+    const hit = await this.rootOf(await this.backend.windowFromPoint(point.x, point.y, signal), signal)
+    if (hit === undefined || hwndKey(hit) !== hwndKey(wanted)) {
+      throw new HostScreenDriverError('WINDOW_CHANGED', 'Another window is at this point now and Windows did not bring the wanted one to the front, so nothing was sent. Take a new screenshot.')
+    }
+  }
+
+  /** Put the person's window back in front, unless that would hide what the action did. */
+  private async giveFrontBack(
+    previous: WindowsHwnd | undefined,
+    target: WindowsScreenWindow | undefined,
+    windowsBefore: readonly WindowsScreenWindow[],
+    signal: AbortSignal,
+  ): Promise<void> {
+    if (!this.config.preserveUserFocus || previous === undefined || target === undefined) return
+    const root = await this.backend.getRootWindow(previous, signal)
+    if (hwndKey(root) === hwndKey(target.hwnd) || await this.isInFront(root, signal)) return
+    const windows = await this.screenWindows(signal)
+    const before = new Set(windowsBefore.map(window => hwndKey(window.hwnd)))
+    const person = windows.find(window => hwndKey(window.hwnd) === hwndKey(root))
+    if (person === undefined || person.minimized || windows.some(window => !before.has(hwndKey(window.hwnd)))
+      || intersect(person.bounds, target.bounds) !== undefined) return
+    await this.requestFront(root, signal)
+  }
+
+  /** The pixels of `bounds` on `monitor`; a frame that is already encoded is compared whole. */
+  private async pixelsOf(monitor: WindowsMonitorInfo, bounds: DisplayBounds, signal: AbortSignal): Promise<Buffer> {
+    const frame = await this.backend.captureMonitorFrame(monitor.hmonitor, signal)
+    if (frame.encoding === 'encoded') return Buffer.from(frame.bytes)
+    const area = intersect(bounds, monitor.pixelBounds)
+    if (area === undefined) return Buffer.alloc(0)
+    const rows: Uint8Array[] = []
+    const left = (area.x - monitor.pixelBounds.x) * 4
+    for (let row = area.y - monitor.pixelBounds.y; row < area.y - monitor.pixelBounds.y + area.height; row += 1) {
+      const start = row * frame.pixelWidth * 4 + left
+      rows.push(frame.bytes.subarray(start, start + area.width * 4))
+    }
+    return Buffer.concat(rows)
+  }
+
+  /**
+   * Remember how `target` looks now.
+   * @returns a check, run after the action, for whether it or the list of windows changed; `undefined` when unknown.
+   */
+  private async watchWindow(
+    monitor: WindowsMonitorInfo,
+    target: WindowsScreenWindow | undefined,
+    windowsBefore: readonly WindowsScreenWindow[],
+    signal: AbortSignal,
+  ): Promise<(() => Promise<boolean | undefined>) | undefined> {
+    if (target === undefined || this.config.windowChangeWaitMs === 0) return undefined
+    const look = async (): Promise<Buffer | undefined> => {
+      try {
+        return await this.pixelsOf(monitor, target.bounds, signal)
+      } catch (error) {
+        signal.throwIfAborted()
+        this.log?.(`[host-screen.windows] the window could not be compared: ${error instanceof Error ? error.message : String(error)}`)
+        return undefined
+      }
+    }
+    const listOf = (windows: readonly WindowsScreenWindow[]): string =>
+      windows.map(window => `${hwndKey(window.hwnd)}:${Object.values(window.bounds).join(',')}`).join(' ')
+    const before = await look()
+    if (before === undefined) return undefined
+    return async () => {
+      await this.sleep(this.config.windowChangeWaitMs, signal)
+      if (listOf(await this.screenWindows(signal)) !== listOf(windowsBefore)) return true
+      const after = await look()
+      return after === undefined ? undefined : !before.equals(after)
+    }
   }
 
   async releaseHeldInputs(signal?: AbortSignal): Promise<ReleasedHeldInputs> {
@@ -748,19 +969,17 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     const screenRecording = access?.screenRecording ?? true
     const accessibility = access?.accessibility ?? true
     const listenEvent = access?.listenEvent ?? true
-    const problem: HostScreenProblem | undefined = sessionLocked === null
-      ? { code: 'LOCK_STATE_UNKNOWN', message: WINDOWS_PROBLEMS.lockUnknown, stopsCapture: true }
-      : !screenRecording
-        ? {
-          code: 'DISPLAY_UNAVAILABLE',
-          message: access?.displayFailure === undefined ? WINDOWS_PROBLEMS.noDisplay : `${WINDOWS_PROBLEMS.noDisplay} (${access.displayFailure})`,
-          stopsCapture: true,
-        }
-        : !accessibility
-          ? { code: 'HELPER_UNAVAILABLE', message: WINDOWS_PROBLEMS.noAutomation, stopsCapture: false }
-          : !listenEvent
-            ? { code: 'HELPER_UNAVAILABLE', message: WINDOWS_PROBLEMS.noActivity, stopsCapture: false }
-            : undefined
+    const problem: HostScreenProblem | undefined = !screenRecording
+      ? {
+        code: 'DISPLAY_UNAVAILABLE',
+        message: access?.displayFailure === undefined ? WINDOWS_PROBLEMS.noDisplay : `${WINDOWS_PROBLEMS.noDisplay} (${access.displayFailure})`,
+        stopsCapture: true,
+      }
+      : !accessibility
+        ? { code: 'HELPER_UNAVAILABLE', message: WINDOWS_PROBLEMS.noAutomation, stopsCapture: false }
+        : !listenEvent
+          ? { code: 'HELPER_UNAVAILABLE', message: WINDOWS_PROBLEMS.noActivity, stopsCapture: false }
+          : undefined
     return { screenRecording, accessibility, listenEvent, sessionLocked, ...(problem === undefined ? {} : { problem }) }
   }
 
@@ -944,40 +1163,122 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     }
   }
 
-  private async applyCaptureExclusion(
-    explicitPids: readonly number[] | undefined,
+  private orsusPids(explicit: readonly number[] | undefined): ReadonlySet<number> {
+    return new Set([...this.resolveExcludedPids(), ...(explicit ?? [])])
+  }
+
+  /** All visible top-level windows, front first; empty when Windows does not list them. */
+  private async screenWindows(signal: AbortSignal): Promise<readonly WindowsScreenWindow[]> {
+    try {
+      return await this.backend.listWindows(signal)
+    } catch (error) {
+      signal.throwIfAborted()
+      this.log?.(`[host-screen.windows] the window list could not be read: ${error instanceof Error ? error.message : String(error)}`)
+      return []
+    }
+  }
+
+  private isOrsusWindow(window: WindowsScreenWindow, pids: ReadonlySet<number>): boolean {
+    return pids.has(window.pid)
+      || (this.resolveOrsusHwnds?.() ?? []).some(hwnd => hwndKey(hwnd) === hwndKey(window.hwnd))
+  }
+
+  private async affinityOf(hwnd: WindowsHwnd, signal: AbortSignal): Promise<number> {
+    try {
+      return await this.backend.getWindowDisplayAffinity(hwnd, signal)
+    } catch (error) {
+      signal.throwIfAborted()
+      this.log?.(`[host-screen.windows] display affinity of ${hwndKey(hwnd)} could not be read: ${error instanceof Error ? error.message : String(error)}`)
+      return 0
+    }
+  }
+
+  /** Orsus windows that would appear in a picture. */
+  private async exposedWindows(
+    windows: readonly WindowsScreenWindow[],
+    pids: ReadonlySet<number>,
     signal: AbortSignal,
-  ): Promise<number> {
-    const pids = [...new Set([...this.resolveExcludedPids(), ...(explicitPids ?? [])])]
-    const windowsFromPids = pids.length > 0
-      ? await this.backend.listWindowsForPids(pids, signal)
-      : []
-    const extraHwnds = this.resolveOrsusHwnds?.() ?? []
-
-    const uniqueTargets = new Map<string, { readonly hwnd: WindowsHwnd; readonly priorAffinity?: number | undefined }>()
-    for (const win of windowsFromPids) {
-      uniqueTargets.set(hwndKey(win.hwnd), { hwnd: win.hwnd, priorAffinity: win.displayAffinity })
+  ): Promise<WindowsScreenWindow[]> {
+    const exposed: WindowsScreenWindow[] = []
+    for (const window of windows) {
+      if (window.minimized || window.cloaked || !this.isOrsusWindow(window, pids)) continue
+      if (await this.affinityOf(window.hwnd, signal) !== WDA_EXCLUDEFROMCAPTURE) exposed.push(window)
     }
-    for (const hwnd of extraHwnds) {
-      const key = hwndKey(hwnd)
-      if (!uniqueTargets.has(key)) {
-        uniqueTargets.set(key, { hwnd })
+    return exposed
+  }
+
+  /**
+   * Leave Orsus windows out of the next picture: directly for windows of this process, otherwise through their owner.
+   * @returns how many Orsus windows are on screen.
+   */
+  private async protectOrsusWindows(pids: ReadonlySet<number>, signal: AbortSignal): Promise<number> {
+    const windows = await this.screenWindows(signal)
+    const exposed = await this.exposedWindows(windows, pids, signal)
+    let refused = 0
+    for (const window of exposed) {
+      const previousAffinity = await this.affinityOf(window.hwnd, signal)
+      if (await this.backend.setWindowDisplayAffinity(window.hwnd, WDA_EXCLUDEFROMCAPTURE, signal)) {
+        this.excludedWindows.set(hwndKey(window.hwnd), { hwnd: window.hwnd, previousAffinity })
+      } else refused += 1
+    }
+    if (refused > 0 && this.requestWindowProtection !== undefined) {
+      await this.requestWindowProtection(false, signal)
+      for (let waited = 0; waited < this.config.windowProtectionWaitMs; waited += PROTECTION_POLL_MS) {
+        if ((await this.exposedWindows(await this.screenWindows(signal), pids, signal)).length === 0) break
+        await this.sleep(PROTECTION_POLL_MS, signal)
       }
     }
+    return windows.filter(window => this.isOrsusWindow(window, pids)).length
+  }
 
-    for (const [key, target] of uniqueTargets) {
-      const previousAffinity = target.priorAffinity ?? (await this.backend.getWindowDisplayAffinity(target.hwnd, signal))
-      if (previousAffinity === WDA_EXCLUDEFROMCAPTURE) continue
-      const applied = await this.backend.setWindowDisplayAffinity(target.hwnd, WDA_EXCLUDEFROMCAPTURE, signal)
-      if (!applied) {
-        throw new HostScreenDriverError(
-          'DISPLAY_UNAVAILABLE',
-          `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE) failed for Orsus window ${key}; refusing to capture exposed Orsus UI.`,
-        )
+  /** Where on `monitor` an unprotected Orsus window is really visible, in virtual-desktop pixels. */
+  private async exposedRegions(
+    pids: ReadonlySet<number>,
+    monitor: WindowsMonitorInfo,
+    signal: AbortSignal,
+  ): Promise<DisplayBounds[]> {
+    const windows = await this.screenWindows(signal)
+    const exposed = new Set(await this.exposedWindows(windows, pids, signal))
+    const regions: DisplayBounds[] = []
+    for (const [index, window] of windows.entries()) {
+      // A click-through window is an overlay drawn over other programs; painting its frame would hide them all.
+      if (!exposed.has(window) || window.clickThrough) continue
+      const onMonitor = intersect(window.bounds, monitor.pixelBounds)
+      let visible = onMonitor === undefined ? [] : [onMonitor]
+      for (const above of windows.slice(0, index)) {
+        if (above.minimized || above.cloaked || above.seeThrough) continue
+        if (!visible.some(part => intersect(part, above.bounds) !== undefined)) continue
+        // A window left out of the capture hides nothing in the picture.
+        if (await this.affinityOf(above.hwnd, signal) === WDA_EXCLUDEFROMCAPTURE) continue
+        visible = visible.flatMap(part => subtract(part, above.bounds))
       }
-      this.excludedWindows.set(key, { hwnd: target.hwnd, previousAffinity })
+      regions.push(...visible)
     }
-    return uniqueTargets.size
+    return regions
+  }
+
+  private async isOrsusAt(point: { readonly x: number; readonly y: number }, signal: AbortSignal): Promise<boolean> {
+    const pids = this.orsusPids(this.config.orsusProcessPids)
+    const hit = (await this.screenWindows(signal)).find(window => !window.minimized && !window.cloaked && !window.clickThrough
+      && intersect(window.bounds, { x: point.x, y: point.y, width: 1, height: 1 }) !== undefined)
+    return hit !== undefined && this.isOrsusWindow(hit, pids)
+  }
+
+  /** The agent never operates Orsus's own windows. The main window is asked to step aside first. */
+  private async keepOffOrsus(points: readonly { readonly x: number; readonly y: number }[], signal: AbortSignal): Promise<void> {
+    const onOrsus = async (): Promise<boolean> => {
+      for (const point of points) if (await this.isOrsusAt(point, signal)) return true
+      return false
+    }
+    if (!await onOrsus()) return
+    if (this.requestWindowProtection !== undefined) {
+      await this.requestWindowProtection(true, signal)
+      for (let waited = 0; waited < this.config.windowProtectionWaitMs; waited += PROTECTION_POLL_MS) {
+        await this.sleep(PROTECTION_POLL_MS, signal)
+        if (!await onOrsus()) return
+      }
+    }
+    throw new HostScreenDriverError('ORSUS_WINDOW', ORSUS_WINDOW_REFUSAL)
   }
 
   private resolveActionPhysicalPoint(
@@ -1076,7 +1377,9 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
         return await this.backend.postWindowMessages(hwnd, packets, signal)
       }
       case 'scroll': {
-        if (targetPoint === undefined) return false
+        // Wheel messages carry screen coordinates; the conversion only tells whether posting can reach this window.
+        if (targetPoint === undefined
+          || await this.backend.screenToClient(hwnd, targetPoint.x, targetPoint.y, signal) === undefined) return false
         const lParam = packWin32ClientPoint(targetPoint.x, targetPoint.y)
         const packets: Win32PostMessage[] = []
         if (action.deltaLinesY !== 0) {
@@ -1191,10 +1494,39 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     return vks
   }
 
+  /** The frontmost window that is not Orsus's own, as text. */
+  async readFrontWindow(signal?: AbortSignal): Promise<DriverWindowText | undefined> {
+    const combined = signal === undefined ? this.lifetime.signal : AbortSignal.any([this.lifetime.signal, signal])
+    await this.requireActiveDesktop(combined)
+    await this.refreshMonitors(combined)
+    const pids = this.orsusPids(this.config.orsusProcessPids)
+    const windows = await this.screenWindows(combined)
+    const front = await this.backend.getForegroundWindow(combined)
+    const usable = windows.filter(window => !window.minimized && !window.cloaked && !this.isOrsusWindow(window, pids))
+    const target = usable.find(window => front !== undefined && hwndKey(window.hwnd) === hwndKey(front)) ?? usable[0]
+    if (target === undefined) return undefined
+    const centerX = target.bounds.x + target.bounds.width / 2
+    const centerY = target.bounds.y + target.bounds.height / 2
+    const monitor = this.cachedMonitors.find(({ pixelBounds: area }) => centerX >= area.x && centerX < area.x + area.width
+      && centerY >= area.y && centerY < area.y + area.height) ?? await this.resolveMonitor(undefined, combined)
+    const scale = monitor.dpiX / 96
+    const nodes = await this.backend.readWindowTree(target.hwnd, combined)
+    return {
+      displayId: monitor.id,
+      elements: nodes.map(node => ({
+        role: node.role,
+        name: node.name,
+        x: Math.round((node.pixelBounds.x - monitor.pixelBounds.x) / scale),
+        y: Math.round((node.pixelBounds.y - monitor.pixelBounds.y) / scale),
+        width: Math.round(node.pixelBounds.width / scale),
+        height: Math.round(node.pixelBounds.height / scale),
+      })),
+    }
+  }
+
   private async requireActiveDesktop(signal: AbortSignal): Promise<void> {
     const locked = await this.backend.isSessionLocked(signal)
     if (locked === true) throw new HostScreenDriverError('SCREEN_LOCKED', WINDOWS_PROBLEMS.locked)
-    if (locked !== false) throw new HostScreenDriverError('LOCK_STATE_UNKNOWN', WINDOWS_PROBLEMS.lockUnknown)
   }
 
   private async assertKeyboardFocus(expected: WindowsUiaElementInfo | undefined, signal: AbortSignal): Promise<void> {
@@ -1620,6 +1952,7 @@ export function createWindowsHostScreenDriver(
     loadKoffi: options.loadKoffi,
     pollIntervalMs: config.monitorPollIntervalMs,
     displayPollIntervalMs: config.displayPollIntervalMs,
+    log: options.log,
   })
   return new WindowsHostScreenDriver(config, backend, options)
 }

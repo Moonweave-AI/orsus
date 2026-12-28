@@ -108,12 +108,32 @@ function unreachable(error: unknown, baseUrl: string): LocalText {
           zh: `无法连接 ${url.host}${code === '' ? '' : `（${code}）`}。请检查网络和服务器地址。`,
         }
   const route = proxyRouteFor(url)
-  if (!route.proxied) return reason
+  const broken = /^(?:UND_ERR_SOCKET|ECONNRESET|ECONNABORTED|EPIPE)/u.test(code)
+  if (!route.proxied) {
+    return broken
+      ? {
+        en: `The connection to ${url.host} was closed several times, usually by a VPN app or the network. Your sign-in is still valid. Try again in a moment or switch the VPN server.`,
+        zh: `到 ${url.host} 的连接多次被中断，通常是 VPN 软件或网络造成的。你的登录仍然有效。请稍后重试，或切换 VPN 节点。`,
+      }
+      : reason
+  }
   // The host alone: a proxy address may carry a password.
   const proxy = new URL(route.proxy).host
+  if (code === 'ECONNREFUSED') {
+    return {
+      en: `The proxy ${proxy} set on this computer is not running. Start the proxy app or switch the proxy off in the system settings.`,
+      zh: `本机设置的代理 ${proxy} 没有运行。请启动代理软件，或在系统设置中关闭代理。`,
+    }
+  }
+  if (broken) {
+    return {
+      en: `The proxy ${proxy} closed the connection to ${url.host} several times. Your sign-in is still valid. Switch to another server in the proxy app and try again.`,
+      zh: `代理 ${proxy} 多次中断了到 ${url.host} 的连接。你的登录仍然有效。请在代理软件中切换节点后重试。`,
+    }
+  }
   return {
-    en: `${reason.en} The request went through the proxy ${proxy}; check that it is running.`,
-    zh: `${reason.zh}请求经由代理 ${proxy} 发出，请确认代理正在运行。`,
+    en: `${reason.en} The request went through the proxy ${proxy}.`,
+    zh: `${reason.zh}请求经由代理 ${proxy} 发出。`,
   }
 }
 

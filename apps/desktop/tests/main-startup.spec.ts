@@ -195,6 +195,9 @@ const harness = await vi.hoisted(async () => {
   const analytics = vi.fn(async (_event: unknown) => {})
   const nativeTheme = { themeSource: 'system', shouldUseDarkColors: false }
   const trays: FakeTray[] = []
+  const screenDeliveries: boolean[] = []
+  const screenStartFailures: Error[] = []
+  const screenOpenings: unknown[] = []
   const dialogOwners: unknown[] = []
   class FakeTray extends EventEmitter {
     readonly setToolTip = vi.fn()
@@ -207,7 +210,7 @@ const harness = await vi.hoisted(async () => {
   return {
     failWindow(error: Error) { windowFailure = error },
     windows, hosts, handlers, app, FakeWindow, FakeHost, powerMonitor, nativeTheme, analytics,
-    trays, FakeTray, backgroundNotice, shellDialog,
+    trays, FakeTray, screenDeliveries, screenStartFailures, screenOpenings, backgroundNotice, shellDialog,
     menu, popup, socketHeaders: vi.fn(), loginShell, readLoginShell, updateCheck, updateDownload, updateInstall,
     platformDispose,
     platformCloseAndWait,
@@ -329,14 +332,20 @@ vi.mock('../src/background-notice.ts', () => ({ DesktopBackgroundNotice: class {
   readonly dispose = harness.backgroundNotice.dispose
 } }))
 vi.mock('../src/screen-shell.ts', () => ({ DesktopScreenShell: class {
-  start() { return { accelerator: 'Control+Alt+Space', registered: true as const, conflict: false as const } }
+  start() {
+    const failure = harness.screenStartFailures.shift()
+    if (failure !== undefined) throw failure
+    return { accelerator: 'Control+Alt+Space', registered: true as const, conflict: false as const }
+  }
   setLocale() {}
   barWebContents() { return undefined }
   handleHostMessage() {}
+  constructor(private readonly options: { sendToHost: (message: unknown) => boolean }) {}
+  hostReady() { harness.screenDeliveries.push(this.options.sendToHost({ type: 'screen.command', command: { action: 'open' }, timestamp: 0 })) }
   primaryWindowShown() {}
   primaryWindowHidden() {}
   status() { return { active: false, running: false, phase: 'idle' as const, barExpanded: false } }
-  openFromEntry() {}
+  openFromEntry(detail: unknown) { harness.screenOpenings.push(detail) }
   showFirstUseAgain() { return { completed: false, show: true } }
   openPermissionSettings() { return Promise.resolve(true) }
   toggleBarFromTray() {}
@@ -376,6 +385,21 @@ vi.mock('../src/project-manager.ts', () => ({
 
   },
 }))
+/** Whether a Host that ends during use is replaced; otherwise the replacements count as used up. */
+const hostRestarts = vi.hoisted(() => ({ available: false }))
+vi.mock('../src/backend-controller.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/backend-controller.ts')>()
+  return {
+    ...actual,
+    DesktopHostRestarts: class extends actual.DesktopHostRestarts {
+      constructor(private readonly shell: ConstructorParameters<typeof actual.DesktopHostRestarts>[0]) { super(shell) }
+      override async failed(failure: unknown): Promise<void> {
+        if (hostRestarts.available) await super.failed(failure)
+        else this.shell.giveUp(failure)
+      }
+    },
+  }
+})
 vi.mock('../src/host-process.ts', async importOriginal => ({
   ...await importOriginal<typeof import('../src/host-process.ts')>(), DesktopHostProcess: harness.FakeHost,
 }))
@@ -1232,6 +1256,26 @@ describe('desktop main startup', () => {
     expect(harness.dialog.showOpenDialog).toHaveBeenCalledExactlyOnceWith(window, { properties: ['openDirectory', 'createDirectory'] })
     window.webContents.mainFrame.url = 'https://other.example/'
     await expect(handler(event)).rejects.toThrow('unowned renderer')
+  })
+
+  it('hands requests made while the Host started to a Host the shell can already reach', async () => {
+    harness.screenDeliveries.length = 0
+    await readyForUpdate()
+    await vi.waitFor(() => { expect(harness.screenDeliveries).toEqual([true]) })
+  })
+
+  it('says why screen control did not start and tries to start it again', async () => {
+    harness.screenOpenings.length = 0
+    harness.screenStartFailures.push(new Error('no overlay'), new Error('still no overlay'))
+    await readyForUpdate()
+    harness.dialog.showMessageBox.mockResolvedValue({ response: 0 })
+    const sender = harness.windows[0]!.webContents
+    await harness.handlers.get(DESKTOP_IPC.screenOpen)!({ sender, senderFrame: sender.mainFrame }, { source: 'sidebar' })
+    expect(harness.dialog.showMessageBox).toHaveBeenCalledWith(expect.objectContaining({
+      message: en.screenStartFailed, detail: 'still no overlay', buttons: [en.retryStart, en.updateAcknowledge],
+    }))
+    expect(harness.screenOpenings).toEqual([{ source: 'sidebar' }])
+    harness.screenStartFailures.length = 0
   })
 
   it('holds boot injections until the Host is ready and rejects foreign boot callers', async () => {
@@ -2369,6 +2413,26 @@ describe('desktop main startup', () => {
     expect(report.time).toBeInstanceOf(Date)
     host.exited.resolve()
     await harness.quitCompleted.promise
+  })
+
+  it('replaces a Host that ends during use, keeps the reason, and reloads the window without a dialog', async () => {
+    hostRestarts.available = true
+    onTestFinished(() => { hostRestarts.available = false })
+    await import('../src/main.ts')
+    await harness.preparing.promise
+    harness.prepared.resolve()
+    await harness.hostStarted.promise
+    const first = harness.hosts[0]!
+    first.ready.resolve()
+    await Promise.resolve(invoke(DESKTOP_IPC.boot))
+    await harness.navigated.promise
+    first.exited.resolve()
+    first.onFailure!(new Error('orsus desktop host exited with 134'))
+    await vi.waitFor(() => { expect(harness.hosts).toHaveLength(2) })
+    harness.hosts[1]!.ready.resolve()
+    await vi.waitFor(() => { expect(harness.windows[0]!.urls).toEqual(['orsus-app://app/', 'orsus-app://app/']) })
+    expect(vi.mocked(writeCrashReport).mock.calls[0]![1].source).toBe('host')
+    expect(harness.dialog.showMessageBox).not.toHaveBeenCalled()
   })
 
   it.each([0, 1, 2])('waits for Host exit before recovery action %s', async (response) => {

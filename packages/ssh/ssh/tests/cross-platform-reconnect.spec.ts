@@ -37,7 +37,6 @@ import {
   REMOTE_NODE_HELPER_HASH,
   REMOTE_NODE_HELPER_SOURCE,
   ReconnectingRemoteHelperConnection,
-  SshTransport,
   bootstrapRemoteHelper,
   buildSshArgs,
   computeReconnectDelayMs,
@@ -64,7 +63,7 @@ const programGone = async (pid: number): Promise<void> => {
 }
 
 describe('cross-platform OpenSSH argument construction', () => {
-  it('builds POSIX argv with ControlMaster, -J, -i, -p, -l, StrictHostKeyChecking, ForwardAgent, and keepalive', () => {
+  it('builds POSIX argv with -J, -i, -p, -l, StrictHostKeyChecking, ForwardAgent, and keepalive', () => {
     expect(sshBinaryForPlatform('linux')).toBe('ssh')
     expect(sshBinaryForPlatform('darwin')).toBe('ssh')
     expect(sshBinaryForPlatform('win32')).toBe('ssh.exe')
@@ -79,14 +78,12 @@ describe('cross-platform OpenSSH argument construction', () => {
       forwardAgent: true,
       keepaliveSeconds: 15,
       keepaliveCountMax: 4,
-      controlPath: '/tmp/orsus-ssh/control.sock',
       platform: 'linux',
     })
 
-    expect(args).toContain('-M')
-    expect(args).toContain('-S')
-    expect(args).toContain('/tmp/orsus-ssh/control.sock')
-    expect(args).toContain('ControlPersist=no')
+    // The helper carries its streams itself, so no client needs a shared connection.
+    expect(args).not.toContain('-M')
+    expect(args).not.toContain('-S')
     expect(args).toContain('BatchMode=yes')
     expect(args).toContain('StrictHostKeyChecking=accept-new')
     expect(args).toContain('ForwardAgent=yes')
@@ -104,14 +101,13 @@ describe('cross-platform OpenSSH argument construction', () => {
     expect(args.at(-1)).toBe('gpu.example.internal')
   })
 
-  it('omits POSIX ControlMaster options on win32 and omits BatchMode=yes when askpass is enabled', () => {
+  it('omits BatchMode=yes when askpass is enabled', () => {
     const args = buildSshArgs({
       host: 'prod.example.internal',
       username: 'bob',
       port: 2201,
       identityFile: 'C:\\Users\\bob\\.ssh\\id_ed25519',
       proxyJump: 'bastion.example.internal',
-      controlPath: '/ignored/on/windows.sock',
       useAskpass: true,
       platform: 'win32',
     })
@@ -753,39 +749,6 @@ describe.skipIf(process.platform === 'win32')('OpenSSH processes that end early'
     const binary = await fakeSsh('exec 0<&-; echo "permission denied" >&2; sleep 0.2; exit 13')
     await expect(execSshCommand(binary, [], { stdin: large.toString(), timeoutMs: 10_000 }))
       .resolves.toEqual({ stdout: '', stderr: 'permission denied\n', exitCode: 13 })
-  })
-
-  it.each([
-    ['stops reading', 'exec 0<&-; sleep 0.2; exit 1'],
-    ['ends at once', 'exit 1'],
-  ])('ends the stream of a Windows client whose bridge %s', async (_case, bridge) => {
-    const binary = await fakeSsh(`case "$*" in *stream-bridge*) ${bridge};; esac; exec cat`)
-    const transport = new SshTransport({
-      host: 'windows-alias', launch: { kind: 'executable' }, helper: '/opt/orsus/dsh-ssh-helper', requestTimeoutMs: 5000,
-      platform: 'win32', sshBinary: binary,
-    })
-    onTestFinished(() => transport.close())
-    const channel = await transport.open()
-    const socket = await channel.openStream({ path: '/run/orsus-helper/h-1/stdin', capability: 'b'.repeat(64) })
-    socket.on('error', () => {})
-    const closed = once(socket.resume(), 'close')
-    socket.end(large)
-    await closed
-  })
-
-  it('refuses the stream of a Windows client whose bridge cannot start', async () => {
-    const binary = await fakeSsh('exec cat')
-    const transport = new SshTransport({
-      host: 'windows-alias', launch: { kind: 'executable' }, helper: '/opt/orsus/dsh-ssh-helper', requestTimeoutMs: 5000,
-      platform: 'win32', sshBinary: binary,
-    })
-    onTestFinished(() => transport.close())
-    const channel = await transport.open()
-    await rm(binary)
-    const socket = await channel.openStream({ path: '/run/orsus-helper/h-1/stdin', capability: 'b'.repeat(64) })
-    socket.on('error', () => {})
-    socket.end()
-    await once(socket.resume(), 'close')
   })
 })
 

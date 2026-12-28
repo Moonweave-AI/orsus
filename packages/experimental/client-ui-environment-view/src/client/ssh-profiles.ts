@@ -21,6 +21,10 @@ export type SshStrictHostKeyChecking = 'accept-new' | 'yes'
 export interface SshProfileItem {
   /** Stable profile identifier. */
   readonly id: string
+  /** Name the person gave the entry, shown instead of `name`. */
+  readonly label?: string | undefined
+  /** A removed host of the OpenSSH config file. */
+  readonly hidden?: boolean | undefined
   /** OpenSSH alias or readable display name. */
   readonly name: string
   /** Hostname or IP address. */
@@ -84,7 +88,7 @@ export interface SshProfileInput {
 export type SshProblem = typeof SSH_PROBLEMS[number]
 
 const SSH_PROBLEMS = ['unknown-host-key', 'changed-host-key', 'auth', 'key-file', 'unknown-host', 'refused', 'timeout',
-  'no-route', 'no-client', 'old-node', 'other'] as const
+  'no-route', 'no-client', 'old-node', 'vpn-down', 'fake-dns', 'slow', 'other'] as const
 
 const isSshProblem = (value: unknown): value is SshProblem => SSH_PROBLEMS.some(problem => problem === value)
 
@@ -109,9 +113,10 @@ export class SshConnectError extends Error {
 export class SshNameError extends Error {
   /**
    * @param message - Host diagnostic.
-   * @param reason - which of the two, for localized guidance.
+   * @param reason - which refusal, for localized guidance.
+   * @param subject - the saved entry or the server the guidance names.
    */
-  constructor(message: string, readonly reason: 'taken' | 'invalid') {
+  constructor(message: string, readonly reason: 'taken' | 'invalid' | 'same-host' | 'code-host', readonly subject = '') {
     super(message)
     this.name = 'SshNameError'
   }
@@ -127,6 +132,12 @@ function sshNameErrorOf(
 ): SshNameError | undefined {
   if (failure.code === 'ssh-profiles/duplicate-alias') return new SshNameError(failure.message, 'taken')
   const { details } = failure
+  const named = (key: string): string => {
+    const value = typeof details === 'object' && details !== null ? (details as Record<string, unknown>)[key] : undefined
+    return typeof value === 'string' ? value : ''
+  }
+  if (failure.code === 'ssh-profiles/duplicate-host') return new SshNameError(failure.message, 'same-host', named('name'))
+  if (failure.code === 'ssh-profiles/code-host') return new SshNameError(failure.message, 'code-host', named('host'))
   return failure.code === 'ssh-profiles/invalid-input' && typeof details === 'object' && details !== null
     && 'field' in details && details.field === 'alias' ? new SshNameError(failure.message, 'invalid') : undefined
 }
@@ -267,8 +278,26 @@ export interface SshProfilesRemote {
    */
   save(input: SshProfileInput, signal?: AbortSignal): Promise<SshProfileItem>
   /**
-   * Delete an SSH profile by id.
+   * Names of hosts in the OpenSSH config file that are not saved.
+   * @param signal - cancels the request.
+   */
+  configHosts?(signal?: AbortSignal): Promise<readonly string[]>
+  /**
+   * Give a host a name of the person's own.
+   * @param nameOrId - profile id or config host.
+   * @param label - new name; empty restores the original one.
+   */
+  rename?(nameOrId: string, label: string): Promise<void>
+  /**
+   * Show a removed config host again.
    * @param id - profile identifier.
+   */
+  restore?(id: string): Promise<void>
+  /** Dial the saved hosts in the background to show which answer. */
+  checkHosts?(): Promise<void>
+  /**
+   * Remove a host from the list.
+   * @param id - profile identifier or config host.
    * @param signal - cancels the request.
    */
   remove(id: string, signal?: AbortSignal): Promise<void>
@@ -512,7 +541,7 @@ function unwrapResult(raw: unknown): unknown {
 }
 
 const isSetup = (value: unknown): value is NonNullable<SshProfileItem['setup']> => typeof value === 'object'
-  && value !== null && 'stage' in value && ['examine', 'download', 'send', 'start'].some(stage => stage === value.stage)
+  && value !== null && 'stage' in value && ['connect', 'examine', 'download', 'send', 'start'].some(stage => stage === value.stage)
 
 function normalizeProfile(raw: unknown): SshProfileItem | undefined {
   if (typeof raw !== 'object' || raw === null) return undefined
@@ -550,6 +579,8 @@ function normalizeProfile(raw: unknown): SshProfileItem | undefined {
       : typeof obj.hasSecret === 'boolean' ? { hasSecret: obj.hasSecret } : {}),
     ...(obj.remembered === true ? { remembered: true } : {}),
     ...(isSetup(obj.setup) ? { setup: obj.setup } : {}),
+    ...(typeof obj.label === 'string' && obj.label !== '' ? { label: obj.label } : {}),
+    ...(obj.hidden === true ? { hidden: true } : {}),
     ...(typeof obj.identityFile === 'string' && obj.identityFile !== '' ? { identityFile: obj.identityFile } : {}),
     ...(typeof obj.proxyJump === 'string' && obj.proxyJump !== '' ? { proxyJump: obj.proxyJump } : {}),
     ...(workspace !== undefined ? { workspace } : {}),
@@ -607,7 +638,11 @@ export function resolveSshProfilesRemote(ctx: Context): SshProfilesRemote | unde
   if (listMethod === undefined) return undefined
   const createMethod = methodOf(target, ['upsertProfile', 'create', 'add', 'save', 'upsert'])
   const updateMethod = methodOf(target, ['upsertProfile', 'update', 'save', 'upsert'])
-  const deleteMethod = methodOf(target, ['deleteProfile', 'delete', 'remove'])
+  const deleteMethod = methodOf(target, ['removeHost', 'deleteProfile', 'delete', 'remove'])
+  const configMethod = methodOf(target, ['listConfigHosts'])
+  const renameMethod = methodOf(target, ['renameHost'])
+  const restoreMethod = methodOf(target, ['restoreHost'])
+  const checkMethod = methodOf(target, ['checkHosts'])
   const testMethod = methodOf(target, ['testConnection', 'test', 'probe'])
   const importMethod = methodOf(target, ['importSshConfig', 'importConfig', 'importFromConfig'])
   const browseMethod = methodOf(target, ['listRemoteDirectories', 'browseDirectories'])
@@ -665,6 +700,21 @@ export function resolveSshProfilesRemote(ctx: Context): SshProfilesRemote | unde
         ...(workspace ? { workspace } : {}),
       }
     },
+    ...(configMethod === undefined ? {} : {
+      async configHosts(signal?: AbortSignal) {
+        const value = unwrapResult(await configMethod.fn(signal))
+        return Array.isArray(value) ? value.filter((name): name is string => typeof name === 'string') : []
+      },
+    }),
+    ...(renameMethod === undefined ? {} : {
+      async rename(nameOrId: string, label: string) { unwrapResult(await renameMethod.fn(nameOrId, label)) },
+    }),
+    ...(restoreMethod === undefined ? {} : {
+      async restore(id: string) { unwrapResult(await restoreMethod.fn(id)) },
+    }),
+    ...(checkMethod === undefined ? {} : {
+      async checkHosts() { unwrapResult(await checkMethod.fn()) },
+    }),
     async remove(id, signal) {
       if (deleteMethod === undefined) throw new Error('SSH profile delete is unavailable')
       unwrapResult(await deleteMethod.fn(id, signal))

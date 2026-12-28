@@ -213,13 +213,11 @@ describe('EnvironmentTab unified control plane', () => {
     await view.findByRole('button', { name: en['surface.desktop'] })
     expect(view.queryByRole('button', { name: en['dock.compileRoutine'] })).toBeNull()
     fireEvent.click(view.getByRole('button', { name: en['header.moreActions'] }))
-    fireEvent.click(await view.findByRole('menuitem', { name: en['header.advanced'] }))
-    await view.findByRole('button', { name: en['dock.compileRoutine'] })
-    expect(view.container.querySelector('[data-zero-token-badge]')).toBeNull()
+    await view.findByRole('menuitem', { name: en['dock.compileRoutine'] })
     expect(view.container.querySelectorAll('[data-surface-switch]')).toHaveLength(1)
   })
 
-  it('renders clean header + bottom control bar without debug toolbar clutter, and switches targets via [...]->Advanced menu', async () => {
+  it('renders clean header + bottom control bar without debug toolbar clutter, and repeats no target switcher in the [...] menu', async () => {
     const { view, remote } = renderControlPlane()
     const menuTrigger = await view.findByRole('button', { name: en['header.moreActions'] })
     act(() => {
@@ -238,13 +236,9 @@ describe('EnvironmentTab unified control plane', () => {
     expect(await view.findAllByRole('button', { name: en['action.takeover'] })).toHaveLength(1)
 
     fireEvent.click(menuTrigger)
-    fireEvent.click(view.getByRole('menuitem', { name: en['header.advanced'] }))
-    await view.findByRole('group', { name: en['targets.label'] })
-    expect(view.getByText('12ms · 18% · 512MB')).toBeTruthy()
-
-    const hostBtn = view.getByRole('button', { name: /Host/u })
-    fireEvent.click(hostBtn)
-    await waitFor(() => { expect(remote.switchTarget).toHaveBeenCalledWith(SESSION, 'host', expect.any(AbortSignal)) })
+    // Computers are switched in the device menu and the computer strip, not a second time here.
+    expect(view.queryByRole('menuitem', { name: /Host/u })).toBeNull()
+    expect(view.getByRole('menuitem', { name: en['dock.compileRoutine'] })).toBeTruthy()
   })
 
   it('renders the virtual cursor overlay with Agent name, localized status, target highlight, and click ripple', async () => {
@@ -287,26 +281,21 @@ describe('EnvironmentTab unified control plane', () => {
     expect(view.container.querySelector('[data-cursor-ripple]')).not.toBeNull()
   })
 
-  it('supports container start/stop/snapshot/restore/reset controls via Advanced menu and displays Docker-stopped banner', async () => {
+  it('takes and restores snapshots from the [...] menu and displays the Docker-stopped banner', async () => {
     const { view, remote } = renderControlPlane({ dockerRunning: false })
     await view.findByText(en['targets.dockerMissing'])
 
     fireEvent.click(view.getByRole('button', { name: en['header.moreActions'] }))
-    fireEvent.click(view.getByRole('menuitem', { name: en['header.advanced'] }))
 
-    fireEvent.click(view.getByRole('button', { name: en['container.snapshot'] }))
+    fireEvent.click(view.getByRole('menuitem', { name: en['container.snapshot'] }))
     await waitFor(() => {
       expect(remote.containerAction).toHaveBeenCalledWith(SESSION, 'snapshot', null, null, expect.any(AbortSignal))
     })
 
+    fireEvent.click(view.getByRole('button', { name: en['header.moreActions'] }))
     fireEvent.click(view.getByRole('button', { name: en['container.restore'] }))
     await waitFor(() => {
       expect(remote.containerAction).toHaveBeenCalledWith(SESSION, 'restore', 'snap-1', null, expect.any(AbortSignal))
-    })
-
-    fireEvent.click(view.getByRole('button', { name: en['container.reset'] }))
-    await waitFor(() => {
-      expect(remote.containerAction).toHaveBeenCalledWith(SESSION, 'reset', null, null, expect.any(AbortSignal))
     })
   })
 
@@ -328,9 +317,9 @@ describe('EnvironmentTab unified control plane', () => {
 
   it('manages SSH profiles (list, test, add, delete, and one-click Import ~/.ssh/config) inside the modal', async () => {
     const { remote: sshProfiles, mocks } = createFakeSshProfiles()
-    const { view } = renderControlPlane({}, 'browser', sshProfiles)
-    fireEvent.click(await view.findByRole('button', { name: en['header.moreActions'] }))
-    fireEvent.click(view.getByRole('menuitem', { name: en['header.advanced'] }))
+    const { view, remote, model } = renderControlPlane({}, 'browser', sshProfiles)
+    remote.status.mockResolvedValue(ok({ environment: null, takeover: null }))
+    act(() => { model.reload() })
     fireEvent.click(await view.findByRole('button', { name: en['targets.manageSsh'] }))
 
     await waitFor(() => { expect(mocks.list).toHaveBeenCalledOnce() })
@@ -380,8 +369,7 @@ describe('EnvironmentTab unified control plane', () => {
     expect(view.getByLabelText(en['ssh.field.host'])).toBeTruthy()
   })
 
-  it('supports omnibox navigation, Step-In verification banner, Control Glow, trajectory overlay, 4-mode dock, and routine compilation', async () => {
-    const onOpenSidebarTab = vi.fn()
+  it('supports omnibox navigation, Step-In verification banner, Control Glow, trajectory overlay, and routine compilation', async () => {
     const remote = new ControlPlaneFakeRemote()
     const model = new EnvironmentViewModel(SESSION, remote, 'browser', () => {})
     const props = {
@@ -389,7 +377,6 @@ describe('EnvironmentTab unified control plane', () => {
       useView: bindSnapshotSelector(model.state),
       t: makeTranslate(en),
       sessionId: SESSION,
-      onOpenSidebarTab,
       createViewer: () => Promise.resolve({ viewOnly: true, disconnect: vi.fn() }),
     } as EnvironmentTabProps
     const view = render(<EnvironmentTab {...props} />)
@@ -412,15 +399,6 @@ describe('EnvironmentTab unified control plane', () => {
     expect(view.container.querySelector('[data-cua-surface-badge]')).toBeNull()
     expect(view.container.querySelector('[data-workstation-dock]')).toBeNull()
     fireEvent.click(view.getByRole('button', { name: en['header.moreActions'] }))
-    fireEvent.click(await view.findByRole('menuitem', { name: en['header.advanced'] }))
-    expect(view.container.querySelector('[data-zero-token-badge]')?.textContent).toContain('74%')
-
-    // The dock opens Terminal and Files through the sidebar callback.
-    fireEvent.click(view.getByRole('button', { name: en['surface.terminal'] }))
-    fireEvent.click(view.getByRole('button', { name: en['surface.files'] }))
-    expect(onOpenSidebarTab).toHaveBeenCalledWith('terminal')
-    expect(onOpenSidebarTab).toHaveBeenCalledWith('files')
-
     // Routine solidification button compiles and displays result.
     fireEvent.click(view.container.querySelector('[data-compile-routine]')!)
     await waitFor(() => { expect(remote.compileRoutine).toHaveBeenCalledWith(SESSION, null, expect.any(AbortSignal)) })
@@ -819,10 +797,10 @@ describe('EnvironmentTab unified control plane', () => {
 
   it('states a refused target switch when the tab connects a profile without a bind call', async () => {
     const { remote: sshProfiles } = createFakeSshProfiles()
-    const { view, remote } = renderControlPlane({}, 'browser', sshProfiles)
+    const { view, remote, model } = renderControlPlane({}, 'browser', sshProfiles)
     vi.spyOn(remote, 'switchTarget').mockRejectedValue(new Error('host unreachable'))
-    fireEvent.click(await view.findByRole('button', { name: en['header.moreActions'] }))
-    fireEvent.click(view.getByRole('menuitem', { name: en['header.advanced'] }))
+    remote.status.mockResolvedValue(ok({ environment: null, takeover: null }))
+    act(() => { model.reload() })
     fireEvent.click(await view.findByRole('button', { name: en['targets.manageSsh'] }))
     fireEvent.click(await view.findByRole('button', { name: en['ssh.connect'] }))
     await waitFor(() => { expect(view.getByRole('dialog').textContent).toContain('host unreachable') })

@@ -119,7 +119,7 @@ function ScoreBreakdownItem({
 }
 
 /**
- * Render the expanded Memory Process Trace card showing retrieval pipelines, scoring bars, token packing,
+ * Render the expanded Memory Process Trace card showing retrieval pipelines, scoring bars, the size of the recalled block,
  * contradiction alerts, written memory records, and sleep-time consolidation diffs.
  * @param props - normalized trace model and localized translator.
  * @returns the Memory Process Trace card.
@@ -159,19 +159,14 @@ export const MemoryProcessCard = memo(function MemoryProcessCard({ model, tm }: 
         )}
 
         {model.tokenBudgetMax > 0 && (
-          <div className={css.section}>
-            <div className={css.budgetHeader}>
-              <span className={css.sectionLabel}>{tm('section.budget')}</span>
-              <span>
-                {tm('metric.tokens', { used: model.tokenBudgetUsed, max: model.tokenBudgetMax })}
-                {model.omitted > 0 ? ` · ${tm('metric.omitted', { count: model.omitted })}` : ''}
-              </span>
-            </div>
-            <ProgressTrack
-              value={model.tokenBudgetUsed / model.tokenBudgetMax}
-              label={tm('section.budget')}
-              valueText={tm('metric.tokens', { used: model.tokenBudgetUsed, max: model.tokenBudgetMax })}
-            />
+          <div className={css.section} title={tm('hint.budget', { max: model.tokenBudgetMax })}>
+            <span className={css.sectionLabel}>{tm('section.budget')}</span>
+            <p className={css.summaryText}>
+              {counts.length === 0
+                ? tm('metric.tokensUsed', { used: model.tokenBudgetUsed })
+                : tm('metric.used', { items: counts.join(' · '), used: model.tokenBudgetUsed })}
+            </p>
+            {model.omitted > 0 && <p className={css.summaryText}>{tm('metric.omitted', { count: model.omitted })}</p>}
           </div>
         )}
 

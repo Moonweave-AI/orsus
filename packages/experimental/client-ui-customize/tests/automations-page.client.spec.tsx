@@ -287,30 +287,36 @@ describe('drafts', () => {
     expect(screen.queryByText(en['au.resumeDraft'])).toBeNull()
   })
 
-  it('lets the stored rule act alone without saving unsaved edits or approving outside actions', () => {
+  it('shows one permission choice, "Approve for me" for a rule that states none, and saves the chosen one', () => {
     window.location.hash = '#/automations/r1'
-    const h = page(model({ automations: [rule({ actions: [
-      { kind: 'ask-resident', instruction: 'News', resident: 'a1', autonomyCap: 2 },
-      { kind: 'http', method: 'POST', url: 'https://example.com/' },
-    ] })] }))
-    fireEvent.change(screen.getByRole('textbox', { name: en['au.name'] }), { target: { value: 'Not saved yet' } })
-    fireEvent.click(screen.getByRole('button', { name: en['au.holds.allow'] }))
-    fireEvent.click(screen.getAllByRole('button', { name: en['au.holds.allow'] }).at(-1) as HTMLElement)
-    const [draft] = h.commands.saveAutomation.mock.lastCall as never as [{ title: string; approveExternal?: boolean }]
-    expect(draft.title).toBe('Sort new bugs')
-    expect(draft.approveExternal).toBeUndefined()
-    expect(screen.getByRole('textbox', { name: en['au.name'] })).toHaveProperty('value', 'Not saved yet')
+    const h = page(model({ automations: [rule({ actions: [{ kind: 'ask-resident', instruction: 'News', resident: 'a1', autonomyCap: 2 }] })] }))
+    expect(screen.getByRole('tab', { name: en['au.permission.auto'] }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByText(en['au.permission.auto.help'])).not.toBeNull()
+    fireEvent.click(screen.getByRole('tab', { name: en['au.permission.full'] }))
+    expect(screen.getByText(en['au.permission.full.help'])).not.toBeNull()
+    fireEvent.click(screen.getByText(en['au.save']))
+    const [draft] = h.commands.saveAutomation.mock.lastCall as never as [{ actions: unknown[] }]
+    expect(draft.actions).toMatchObject([{ kind: 'ask-resident', permission: 'full' }])
+  })
+
+  it('says in words what each setting under "More settings" does', () => {
+    window.location.hash = '#/automations/r1'
+    page(model({ automations: [rule({})] }))
+    fireEvent.click(screen.getByRole('button', { name: en['au.more'] }))
+    expect(screen.getByText(en['au.notifyFailure'])).not.toBeNull()
+    expect(screen.getByText(en['au.notifyFailureHelp'])).not.toBeNull()
+    expect(screen.getByText(en['au.overlapHelp'])).not.toBeNull()
   })
 
   it('keeps the original one-token budget until the member chooses the change and saves it', () => {
     window.location.hash = '#/automations/r1'
     const h = page(model({ automations: [rule({ actions: [{ kind: 'ask-resident', instruction: 'News', resident: 'a1', budgetCap: 1 }] })] }))
-    fireEvent.click(screen.getByText(t('au.raiseBudget', { limit: 65536 })))
-    expect(screen.getByLabelText(en['au.budget'])).toHaveProperty('value', '65536')
+    fireEvent.click(screen.getByText(t('au.raiseBudget', { limit: 2_000_000 })))
+    expect(screen.getByLabelText(en['au.budget'])).toHaveProperty('value', '2000000')
     expect(h.commands.saveAutomation).not.toHaveBeenCalled()
     fireEvent.click(screen.getByText(en['au.save']))
     expect(h.commands.saveAutomation).toHaveBeenCalledWith(
-      expect.objectContaining({ actions: [expect.objectContaining({ budgetCap: 65536 })] }), expect.anything())
+      expect.objectContaining({ actions: [expect.objectContaining({ budgetCap: 2_000_000 })] }), expect.anything())
   })
 
   it('preserves the description after an explicit stop and reload', () => {
@@ -337,7 +343,7 @@ describe('drafts', () => {
     expect(screen.getByLabelText(en['au.describe'])).toHaveProperty('value', 'weekly news')
     fireEvent.click(screen.getByRole('button', { name: new RegExp(en['au.way.own']) }))
     fireEvent.change(screen.getByLabelText(en['au.instruction']), { target: { value: 'read news' } })
-    expect(screen.getByLabelText(en['au.budget'])).toHaveProperty('value', '65536')
+    expect(screen.getByLabelText(en['au.budget'])).toHaveProperty('value', '2000000')
     second.view.unmount()
     window.location.hash = '#/automations'
     page(model(), { ...props, spaceId: 'beta' }).view.unmount()
@@ -466,7 +472,7 @@ describe('changes while the rule page is open', () => {
     await waitFor(() => { expect(propose).toHaveBeenCalled() })
     fireEvent.click(screen.getByText(en['au.more']))
     fireEvent.click(screen.getByRole('button', { name: en.runAlongside }))
-    fireEvent.click(screen.getByRole('switch', { name: en.notifyMeInbox }))
+    fireEvent.click(screen.getByRole('switch', { name: en['au.notifyFailure'] }))
     await act(async () => {
       answer({
         kind: 'rule', text: '',
@@ -478,7 +484,7 @@ describe('changes while the rule page is open', () => {
       })
     })
     expect(screen.getByRole('button', { name: t('au.filled', { value: '11:00' }) })).toBeTruthy()
-    expect(screen.getByRole('switch', { name: en.notifyMeInbox }).getAttribute('aria-checked')).toBe('false')
+    expect(screen.getByRole('switch', { name: en['au.notifyFailure'] }).getAttribute('aria-checked')).toBe('false')
     expect(screen.getByRole('button', { name: en.runAlongside }).getAttribute('aria-pressed')).toBe('true')
   })
 })

@@ -48,6 +48,12 @@ import { GUIDE_ID, guideDefinition } from './tabs/guide/definition.ts'
 import { guideTabInfoFactory, tabInfoFactory } from './tab-info.ts'
 import type { TabId } from '@moonweaveai/orsus-client-ui-dockkit'
 import { defaultSeed } from './contract/seed.ts'
+import type { CliWorkersService } from './contract/workers.ts'
+
+export type {
+  CliWorkerAgent, CliWorkerApproval,
+  CliWorkerRun, CliWorkerRunStatus, CliWorkersService, CliWorkersSnapshot,
+} from './contract/workers.ts'
 
 export type { SidebarRightTarget } from './focus.ts'
 export type { RightbarSeatProps, SidebarRightInjected, SidebarRightPresentation } from './shell/SidebarRight.tsx'
@@ -98,6 +104,8 @@ declare module '@moonweaveai/cordis' {
     sidebarRight: SidebarRightController
     /** Right-Sidebar tab-type registry (stage one of a tab type's registration). */
     sidebarRightTabs: SidebarRightTabRegistry
+    /** Live CLI worker fleet state and actions when the worker plugin is active. */
+    cliWorkers?: CliWorkersService
   }
 }
 

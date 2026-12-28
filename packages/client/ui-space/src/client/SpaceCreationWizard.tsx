@@ -104,7 +104,7 @@ export function SpaceCreationWizard({
           </span>
         </label>
         <SpaceIdentityInputs icon={icon} accent={accent} setIcon={setIcon} setAccent={setAccent} disabled={false} t={t} />
-        <div className={css.preview}><SpaceIdentityTile icon={icon} accent={accent} />
+        <div className={css.preview}><SpaceIdentityTile icon={icon} />
           <span><strong>{name.trim() || t('create.wizard.example')}</strong><span className={css.hint}>{t('space.memberCount.one', { count: 1 })}</span></span>
         </div>
       </>}
@@ -124,7 +124,7 @@ export function SpaceCreationWizard({
       </>}
       {step === 2 && <>
         <dl className={css.summary}>
-          <div><dt>{t('space.name')}</dt><dd><SpaceIdentityTile icon={icon} accent={accent} /><strong>{name.trim()}</strong></dd></div>
+          <div><dt>{t('space.name')}</dt><dd><SpaceIdentityTile icon={icon} /><strong>{name.trim()}</strong></dd></div>
           <div><dt>{t('space.accent')}</dt><dd>{t(`space.accent.${accent}`)}</dd></div>
           <div><dt>{t('space.purpose')}</dt><dd>{purpose.trim() || t('space.noPurpose')}</dd></div>
           <div><dt>{t('space.wizardYou')}</dt><dd><IconUsersOutlineRegular size={16} />{t('role.owner')}</dd></div>

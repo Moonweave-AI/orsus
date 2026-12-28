@@ -220,6 +220,7 @@ function expectedFailureDiagnostic(
   stage: 'query-start' | 'query-run' | 'process' | 'teardown',
   category: string,
   outcome?: Partial<SubprocessOutcome>,
+  code?: string,
 ): string {
   const fields = [
     'product: Claude Code',
@@ -232,6 +233,7 @@ function expectedFailureDiagnostic(
   if (outcome?.signal !== null && outcome?.signal !== undefined) {
     fields.push(`signal: ${outcome.signal}`)
   }
+  if (code !== undefined) fields.push(`code: ${code}`)
   return `Product subagent failure (${fields.join('; ')})`
 }
 
@@ -665,7 +667,7 @@ describe('task admission and package contracts', () => {
     })
     const missingPayload = startExternalActivation(ctx, 'claude-diagnostic', request())
     await expect(missingPayload)
-      .rejects.toThrow(expectedFailureDiagnostic('query-start', 'unknown'))
+      .rejects.toThrow(expectedFailureDiagnostic('query-start', 'not-installed'))
     await expect(missingPayload).rejects.not.toThrow('Native CLI binary')
     expect(warn).toHaveBeenCalledWith(
       expect.stringContaining(
@@ -1000,7 +1002,7 @@ describe('query options and result mapping', () => {
       errors: ['SECRET_TOKEN'],
     } as unknown as SDKResultMessage
     expect(() => successfulResult(unknown))
-      .toThrow(expectedFailureDiagnostic('query-run', 'unknown'))
+      .toThrow(expectedFailureDiagnostic('query-run', 'product-error'))
     expect(() => successfulResult(unknown)).not.toThrow('future_failure')
     expect(() => successfulResult(unknown)).not.toThrow('SECRET_TOKEN')
   })
@@ -1163,7 +1165,7 @@ describe('run publication, cancellation, and settlement', () => {
     })
     await expect(run.result).resolves.toEqual({
       output: [],
-      diagnostic: expectedFailureDiagnostic('query-run', 'unknown', outcome),
+      diagnostic: expectedFailureDiagnostic('query-run', 'other', outcome),
       stopReason: 'error',
     })
     await run.dispose()
@@ -1324,7 +1326,7 @@ describe('run publication, cancellation, and settlement', () => {
     )
     await expect(startClaudeCodeRun(request(), {
       ...unused.spec,
-    })).rejects.toThrow(expectedFailureDiagnostic('query-start', 'unknown'))
+    })).rejects.toThrow(expectedFailureDiagnostic('query-start', 'other'))
     expect(noChildClose).toHaveBeenCalledOnce()
 
     const closeFailure = vi.fn(() => { throw new Error('close boom') })
@@ -1335,9 +1337,9 @@ describe('run publication, cancellation, and settlement', () => {
       ...unused.spec,
     })
     await expect(noChild)
-      .rejects.toThrow(expectedFailureDiagnostic('query-start', 'unknown'))
+      .rejects.toThrow(expectedFailureDiagnostic('query-start', 'other'))
     await expect(noChild).rejects.toThrow(
-      `${expectedFailureDiagnostic('query-start', 'unknown')}; subagent-claude-code: ${expectedFailureDiagnostic('teardown', 'unknown')}`,
+      `${expectedFailureDiagnostic('query-start', 'other')}; subagent-claude-code: ${expectedFailureDiagnostic('teardown', 'other')}`,
     )
     await expect(noChild).rejects.toBeInstanceOf(AggregateError)
 
@@ -1380,9 +1382,9 @@ describe('run publication, cancellation, and settlement', () => {
     await expect(cancelledCleanupFailure)
       .rejects.toBeInstanceOf(AggregateError)
     await expect(cancelledCleanupFailure)
-      .rejects.toThrow(expectedFailureDiagnostic('query-start', 'unknown'))
+      .rejects.toThrow(expectedFailureDiagnostic('query-start', 'other'))
     await expect(cancelledCleanupFailure).rejects.toThrow(
-      `${expectedFailureDiagnostic('query-start', 'unknown')}; subagent-claude-code: ${expectedFailureDiagnostic('teardown', 'unknown', { exitCode: 0, signal: null })}`,
+      `${expectedFailureDiagnostic('query-start', 'other')}; subagent-claude-code: ${expectedFailureDiagnostic('teardown', 'process', { exitCode: 0, signal: null })}`,
     )
     await expect(cancelledCleanupFailure)
       .rejects.not.toThrow('SECRET_TOKEN')
@@ -1398,7 +1400,7 @@ describe('run publication, cancellation, and settlement', () => {
       onError: queryFailureOnError,
     })
     await expect(queryFailure)
-      .rejects.toThrow(expectedFailureDiagnostic('query-start', 'unknown'))
+      .rejects.toThrow(expectedFailureDiagnostic('query-start', 'other'))
     await expect(queryFailure).rejects.not.toThrow(
       'query failed before resource creation',
     )
@@ -1491,14 +1493,14 @@ describe('run publication, cancellation, and settlement', () => {
       { ...unused.spec, spawn: () => cancelledFailedSpawnWithCloseFailure.handle },
     )
     await expect(cancelledWithCloseFailure).rejects.toMatchObject({
-      message: `subagent-claude-code: ${expectedFailureDiagnostic('query-start', 'unknown')}; subagent-claude-code: ${expectedFailureDiagnostic('teardown', 'unknown')}`,
+      message: `subagent-claude-code: ${expectedFailureDiagnostic('query-start', 'process-start', undefined, 'EACCES')}; subagent-claude-code: ${expectedFailureDiagnostic('teardown', 'other')}`,
       errors: [
         expect.objectContaining({
-          message: `subagent-claude-code: ${expectedFailureDiagnostic('query-start', 'unknown')}`,
+          message: `subagent-claude-code: ${expectedFailureDiagnostic('query-start', 'process-start', undefined, 'EACCES')}`,
           cause: spawnError,
         }),
         expect.objectContaining({
-          message: `subagent-claude-code: ${expectedFailureDiagnostic('teardown', 'unknown')}`,
+          message: `subagent-claude-code: ${expectedFailureDiagnostic('teardown', 'other')}`,
           cause: cancelledFailedSpawnCloseError,
         }),
       ],
@@ -1521,7 +1523,7 @@ describe('run publication, cancellation, and settlement', () => {
       spawn: () => liveChildCleanupFailure.handle,
     })
     await expect(liveCleanupFailure).rejects.toMatchObject({
-      message: `subagent-claude-code: ${expectedFailureDiagnostic('query-start', 'unknown')}; subagent-claude-code: ${expectedFailureDiagnostic('teardown', 'unknown', { exitCode: 0, signal: null })}`,
+      message: `subagent-claude-code: ${expectedFailureDiagnostic('query-start', 'other')}; subagent-claude-code: ${expectedFailureDiagnostic('teardown', 'process', { exitCode: 0, signal: null })}`,
       errors: [
         expect.objectContaining({ cause: constructionError }),
         expect.objectContaining({ cause: cleanupError }),
@@ -1562,7 +1564,7 @@ describe('run publication, cancellation, and settlement', () => {
     child.fail(spawnError)
     await expect(run.result).resolves.toEqual({
       output: [],
-      diagnostic: expectedFailureDiagnostic('query-run', 'unknown'),
+      diagnostic: expectedFailureDiagnostic('query-run', 'not-installed', undefined, 'ENOENT'),
       stopReason: 'error',
     })
     expect(onError).toHaveBeenCalledWith(expect.any(Error), 'error')
@@ -1651,7 +1653,7 @@ describe('run publication, cancellation, and settlement', () => {
     })
     await expect(run.result).resolves.toEqual({
       output: [],
-      diagnostic: expectedFailureDiagnostic('query-run', 'unknown'),
+      diagnostic: expectedFailureDiagnostic('query-run', 'other'),
       stopReason: 'error',
     })
     expect(onError).toHaveBeenCalledWith(expect.any(Error), 'error')
@@ -1690,7 +1692,7 @@ describe('query and process disposal', () => {
       throw new Error('SECRET_TOKEN close failure')
     })
     await expect(run.dispose()).rejects.toThrow(
-      expectedFailureDiagnostic('teardown', 'unknown', {
+      expectedFailureDiagnostic('teardown', 'process', {
         exitCode: 0,
         signal: null,
       }),
@@ -1727,7 +1729,7 @@ describe('query and process disposal', () => {
     )
     await expect(waitAndClose).rejects.toThrow(expectedFailureDiagnostic(
       'teardown',
-      'unknown',
+      'process',
       { exitCode: 0, signal: null },
     ))
     const waitAndCloseError = await waitAndClose.then(

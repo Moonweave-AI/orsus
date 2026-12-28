@@ -15,6 +15,9 @@ import type { SocialAttentionGateDelegate } from './interruption-types.ts'
 
 export type { DutyId, MemberRef, ResidentId, TopicKey } from '@moonweaveai/orsus-experimental-resident/types'
 
+/** The permission of triggered work: "Ask for approval", "Approve for me", or "Full access". */
+export type TriggerPermission = 'ask' | 'auto' | 'full'
+
 /** Identifies one trigger event submitted to the admission pipeline. */
 export type TriggerEventId = Branded<'TriggerEventId'>
 
@@ -94,7 +97,12 @@ export interface TriggerEvent {
    * Ceilings the producer requires before the resident runs. Duty admission drops the event when the budget
    * allows no further spend, and installs the autonomy ceiling before follow-up.
    */
-  readonly limits?: { readonly autonomyCap: AutonomyLevel; readonly budgetCap: number } | undefined
+  readonly limits?: {
+    readonly autonomyCap: AutonomyLevel
+    readonly budgetCap: number
+    /** Permission a person chose for this work; with it the duty's level does not limit the work. */
+    readonly permission?: TriggerPermission | undefined
+  } | undefined
 }
 
 /** Options controlling who retries quiet-hours deferrals. */
@@ -142,6 +150,7 @@ export interface TriggerLimitBinding {
   readonly dutyAutonomy: AutonomyLevel
   readonly autonomyCap: AutonomyLevel
   readonly budgetCap: number
+  readonly permission?: TriggerPermission | undefined
 }
 
 /** Admitted trigger activated an idle thread. */

@@ -26,7 +26,7 @@ import type {} from '@moonweaveai/orsus-client-ui-layout/client'
 import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 import type {} from '@moonweaveai/orsus-client-ui-session/client'
 import type {} from '@moonweaveai/orsus-client-ui-sidebar-documentpreview/client'
-import type {} from '@moonweaveai/orsus-client-ui-sidebar-right/client'
+import type { CliWorkersSnapshot } from '@moonweaveai/orsus-client-ui-sidebar-right/client'
 import type {} from '@moonweaveai/orsus-client-ui-workspace/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { TodoItem } from '@moonweaveai/orsus-tool-todo/client'
@@ -77,6 +77,7 @@ export { en, NS, zh, type WorkbenchLocaleKey } from './locales.ts'
 export {
   OverviewLauncher, type OverviewLauncherInjected, type OverviewLauncherProps, type SummaryChangesOwnerProps,
 } from './OverviewLauncher.tsx'
+export type { SummaryAgentItem } from './SummaryPages.tsx'
 export { buildSplitRows, ReviewTab, ReviewTabTitle, type ReviewTabInjected, type ReviewTabProps } from './ReviewTab.tsx'
 export {
   FixedSideChatView,
@@ -121,6 +122,9 @@ function NoPlanDock(): null {
 
 const EMPTY_PLAN: readonly TodoItem[] = []
 const EMPTY_JOBS: ObservableSnapshot<JobsSnapshot> = createSnapshotStore<JobsSnapshot>({ rows: {}, observed: {} })
+const EMPTY_WORKERS: CliWorkersSnapshot = {
+  agents: [], runs: [], approvals: [], kept: [], cleared: [], checking: false,
+}
 
 declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -679,6 +683,28 @@ export function apply(ctx: Context): void {
     name: 'conversation.input.dock', id: 'todo', order: 0, priority: -1,
   }, NoPlanDock)), 'session-workbench: plan dock override')
 
+  const cliWorkersState = createSnapshotStore<CliWorkersSnapshot>(
+    ctx.get('cliWorkers')?.state.getSnapshot() ?? EMPTY_WORKERS,
+  )
+  const syncCliWorkers = (source: ObservableSnapshot<CliWorkersSnapshot> | undefined): (() => void) => {
+    cliWorkersState.set(source?.getSnapshot() ?? EMPTY_WORKERS)
+    if (source === undefined) return () => undefined
+    return source.subscribe(() => { cliWorkersState.set(source.getSnapshot()) })
+  }
+  ctx.effect(() => syncCliWorkers(ctx.get('cliWorkers')?.state), 'session-workbench: cli workers initial sync')
+  const dynamicCtx = ctx as Partial<Pick<Context, 'inject'>>
+  if (typeof dynamicCtx.inject === 'function') {
+    dynamicCtx.inject(['cliWorkers'], (scope) => {
+      scope.effect(() => {
+        const stop = syncCliWorkers(scope.get('cliWorkers')?.state)
+        return () => {
+          stop()
+          cliWorkersState.set(EMPTY_WORKERS)
+        }
+      }, 'session-workbench: cli workers live sync')
+    })
+  }
+
   ctx.effect(() => ctx.slots.inject('sidebar.right.chrome.leading', () => ctx.slots.register({
     name: 'sidebar.right.chrome.leading',
     id: 'workbench.overview',
@@ -696,10 +722,40 @@ export function apply(ctx: Context): void {
       watchJobs: sessionId => ctx.get('jobs')?.watchRows(sessionId) ?? (() => undefined),
       observeJob: (sessionId, job) => ctx.get('jobs')?.observe(sessionId, job) ?? (() => undefined),
       killJob: async (sessionId, job) => (await ctx.get('jobs')?.kill(sessionId, job))?.ok === true,
+      openWorker: (runId) => { ctx.get('cliWorkers')?.openWorker(runId) },
+      stopWorker: async runId => (await ctx.get('cliWorkers')?.stop(runId)) === true,
+      keepWorker: (runId, kept) => { ctx.get('cliWorkers')?.keep(runId, kept) },
+      clearFinishedWorkers: (runIds) => { ctx.get('cliWorkers')?.clearFinished(runIds) },
+      dismissWorkersError: () => { ctx.get('cliWorkers')?.dismissError() },
+      openSubagent: (parentSessionId, childSessionId, mode) => {
+        if (ctx.sidebarRightTabs.get('subagentchat') !== undefined) {
+          const query = new URLSearchParams({ parent: parentSessionId, mode })
+          ctx.sidebarRight.openResource(
+            `orsus-resource://subagentchat/session/${encodeURIComponent(childSessionId)}?${query}`,
+            { kind: 'subagentchat', preferNewPane: true },
+          )
+          return
+        }
+        ctx.uiWorkspace.openSession({ parentSessionId, childSessionId, mode })
+      },
+      stopSubagent: async (parentSessionId, childSessionId, mode) => {
+        try {
+          const result = await ctx.sessions.using(
+            { parentSessionId, childSessionId, mode },
+            { source: 'workbenchSideChat' },
+            async ref => (await ref.ready).session.cancel(),
+          )
+          return result.ok
+        } catch (_cancelFailed) {
+          // A transient connection failure leaves the subagent row active so the user can retry.
+          return false
+        }
+      },
       hooks: {
         location: summaryLocation,
         activeSessionId: ctx.sidebarRight.mounted,
         jobs: ctx.get('jobs')?.state ?? EMPTY_JOBS,
+        workers: cliWorkersState,
         plan: onActiveSession(planOf, EMPTY_PLAN),
         facts: onActiveSession(factsOf, EMPTY_FACTS),
         agentName: onActiveSession(sessionId => ctx.conversation.agentNames.observe(sessionId), undefined),

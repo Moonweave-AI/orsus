@@ -561,7 +561,7 @@ async mount(ctx: Context, id?: string): Promise<AgentPreset>
 /** Bind an Agent to an isolated selection from a declared preset's plugin rows.
  * @param ctx - Agent context that owns the selection.
  * @param id - Preset supplying vetted module names and configuration.
- * @param allowed - Enabled modules within the declared composition.
+ * @param allowed - Enabled modules within the declared composition. A group isolating `compaction` is always kept.
  * @returns Bound preset identity.
  */
 async mountSelection(ctx: Context, id: string, allowed: readonly string[]): Promise<AgentPreset>

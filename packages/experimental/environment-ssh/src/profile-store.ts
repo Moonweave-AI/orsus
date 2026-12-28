@@ -29,7 +29,7 @@ export const sshProfileHealthSchema: z.ZodType<SshProfileHealth> = z.object({
   hasNode: z.boolean().optional(),
   hasHelper: z.boolean().optional(),
   problem: z.enum(['unknown-host-key', 'changed-host-key', 'auth', 'key-file', 'unknown-host', 'refused', 'timeout', 'no-route',
-    'no-client', 'old-node', 'other']).optional(),
+    'no-client', 'old-node', 'vpn-down', 'fake-dns', 'slow', 'other']).optional(),
   error: z.string().optional(),
 }).strict()
 
@@ -41,6 +41,8 @@ export const sshProfileSchema: z.ZodType<SshProfile> = z.object({
   id: z.string().min(1),
   alias: z.string().regex(SSH_ALIAS_PATTERN, 'alias must be a valid SSH alias without "@"'),
   host: z.string().regex(HOST_SAFE, 'host must be a valid hostname, IP, or OpenSSH alias'),
+  label: z.string().min(1).max(64).optional(),
+  hidden: z.boolean().optional(),
   port: z.number().int().min(1).max(65535),
   username: z.string().regex(USERNAME_SAFE, 'username contains invalid characters'),
   authMethod: z.enum(['agent', 'key', 'password', 'ssh-config']),

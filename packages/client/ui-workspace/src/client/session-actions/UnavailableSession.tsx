@@ -24,11 +24,11 @@ export function UnavailableSession({ t, startSession, unavailable, opening }: Un
       )
     }
     return (
-      <div role="alert">
+      <div role="alert" title={failure.detail}>
         <EmptyState
           illustration="messages"
           title={t('opening.failed.title')}
-          body={failure.detail === undefined ? t('opening.failed.body') : t('opening.failed.detail', { detail: failure.detail })}
+          body={t('opening.failed.body')}
           action={<Button variant="primary" size="md" onClick={failure.retry}>{t('opening.failed.action')}</Button>}
         />
       </div>

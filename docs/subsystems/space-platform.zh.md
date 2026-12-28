@@ -1408,7 +1408,7 @@ flush(): Promise<void>
 settlePending(itemId: string, actor: WorkspaceActor): Promise<ActResult | undefined>
 
 /**
- * Names of all currently registered entity kinds, sorted alphabetically.
+ * Names of the currently registered entity kinds without the internal ones, sorted alphabetically.
  * @returns registered kind names.
  */
 listKinds(): readonly string[]

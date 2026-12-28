@@ -14,6 +14,8 @@ export interface WorkerLineInjected {
   readonly openWorker: (runId: string) => void
   /** A recorded failure in words, when Orsus wrote it. */
   readonly explain: (recorded: string, name: string) => CliFailureWords | undefined
+  /** Plain localized fallback sentence when the CLI failure did not match a structured category. */
+  readonly failedPlain?: ((name: string) => string) | undefined
   readonly detailsLabel: () => string
 }
 
@@ -25,14 +27,16 @@ type LineProps = InjectFace<WorkerLineInjected> & PropsLocale<'chat'> & ChatWork
 
 /** One worker's line; also the `conversation.chat.worker` Factory. */
 export function WorkerLine(props: LineProps) {
-  const { runId, harnessId, task, event, useWorkers, openWorker, explain, detailsLabel, t } = props
+  const { runId, harnessId, task, event, useWorkers, openWorker, explain, failedPlain, detailsLabel, t } = props
   const run = useWorkers(state => state.runs.find(item => item.runId === runId))
   const id = run?.harnessId ?? harnessId
   const name = useWorkers(state => state.agents.find(agent => agent.id === id)?.displayName) ?? id
   const asking = useWorkers(state => state.approvals.some(item => item.runId === runId))
   const dot = run === undefined ? event === 'unavailable' || event === 'failed' ? 'error' : undefined : workerDot(run.status, asking)
   const recorded = event === 'failed' ? run?.diagnostic : undefined
-  const words = recorded === undefined ? undefined : explain(recorded, name)
+  const words = recorded === undefined
+    ? undefined
+    : explain(recorded, name) ?? (failedPlain === undefined ? undefined : { text: failedPlain(name), signIn: false })
   return (
     <>
       <button type="button" className={css.line} disabled={runId === ''} onClick={() => { openWorker(runId) }} data-worker-line={event}>
@@ -79,14 +83,14 @@ function stripWorkerIds(message: string): string {
 }
 
 /** Injected into the `dispatch_harness` row. */
-export interface WorkerCallInjected extends Pick<WorkerLineInjected, 'explain' | 'detailsLabel'> {
+export interface WorkerCallInjected extends Pick<WorkerLineInjected, 'explain' | 'failedPlain' | 'detailsLabel'> {
   /** Name of a CLI agent. */
   readonly nameOf: (harnessId: string) => string
 }
 
 /** The `dispatch_harness` call in the transcript. */
 export function WorkerCallRow(props: PropsRuntime<'tool.call.toolview'> & PropsRenderFactories & WorkerCallInjected) {
-  const { renderFactorySlot, explain, detailsLabel, nameOf } = props
+  const { renderFactorySlot, explain, failedPlain, detailsLabel, nameOf } = props
   const settled = props.phase === 'result' ? props.block : undefined
   const args = parse(props.phase === 'start' ? props.block.argsRaw : settled?.call?.argsRaw)
   const text = settled?.content.map(part => part.type === 'text' ? part.text : '').join('') ?? ''
@@ -94,7 +98,10 @@ export function WorkerCallRow(props: PropsRuntime<'tool.call.toolview'> & PropsR
   const failed = settled?.isError === true
   const harnessId = typeof args['harness'] === 'string' ? args['harness'] : ''
   const recorded = failed ? stripWorkerIds(text) : ''
-  const words = recorded === '' ? undefined : explain(recorded, nameOf(harnessId))
+  const displayName = nameOf(harnessId)
+  const words = recorded === ''
+    ? undefined
+    : explain(recorded, displayName) ?? (failedPlain === undefined ? undefined : { text: failedPlain(displayName), signIn: false })
   return (
     <>
       {renderFactorySlot('conversation.chat.worker', {
@@ -103,9 +110,7 @@ export function WorkerCallRow(props: PropsRuntime<'tool.call.toolview'> & PropsR
         task: typeof args['description'] === 'string' ? args['description'] : '',
         event: failed ? 'failed' : runId === '' ? 'starting' : 'started',
       })}
-      {words !== undefined
-        ? <Failure words={words} recorded={recorded} label={detailsLabel()} />
-        : recorded !== '' && <div className={css.lineError}>{recorded}</div>}
+      {words !== undefined && <Failure words={words} recorded={recorded} label={detailsLabel()} />}
     </>
   )
 }

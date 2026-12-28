@@ -427,6 +427,10 @@ describe('Space port', () => {
     await h.space.removeMember(h.spaceId, owner.principalId, departed.principalId)
     expect(port.owners(h.row)).toEqual([owner.principalId])
     expect(port.owners('nope')).toEqual([])
+    // An owner or manager of the Space and the owner of this computer may give "Full access"; nobody else.
+    expect(port.mayGrantFullAccess(h.row, owner.principalId)).toBe(true)
+    expect(port.mayGrantFullAccess('nope', 'owner')).toBe(true)
+    expect(port.mayGrantFullAccess(h.row, 'stranger')).toBe(false)
   })
 
   it('authorizes Space-wide access by membership and role', async () => {

@@ -195,15 +195,12 @@ describe('unattested tools and body guard', () => {
     expect((await askPending).isError).toBe(false)
     expect(mcpRead.ran).toHaveBeenCalledTimes(2)
 
-    // Full access mode: unattested mutating MCP tool still requires mandatory human confirmation.
+    // Full access mode: the same tool runs without a question.
     const fullAgent = residentWith(host, {
       ...granted({ [FS]: 'write' }),
       autonomy: AUTONOMY_VECTORS.full,
     }, 's-full')
-    const fullWaiting = nextApproval(host.inbox)
-    const fullWrite = host.run(fullAgent, 'mcp__docs__update_page', { id: '4' })
-    await host.inbox.decide((await fullWaiting).id, 'approved', alice)
-    expect((await fullWrite).isError).toBe(false)
+    expect((await host.run(fullAgent, 'mcp__docs__update_page', { id: '4' })).isError).toBe(false)
     expect(mcpWrite.ran).toHaveBeenCalledTimes(3)
   })
 

@@ -353,18 +353,24 @@ describe('WorkspaceFilesTab in a bound environment', () => {
     await waitFor(() => { expect(second.getAllByRole('alert').length).toBeGreaterThan(0) })
   })
 
-  it('shows a listing refusal from the environment', async () => {
+  it('shows a listing refusal from the environment without raw transport text', async () => {
     const fetcher = bound({ 'api/workbench.environment.list': () => ({ status: 502, body: { ok: false, error: 'the environment did not answer' } }) })
     const view = render(<WorkspaceFilesTab {...filesProps(fetcher)} />)
-    await waitFor(() => { expect(view.getByRole('alert').textContent).toContain('the environment did not answer') })
+    await waitFor(() => {
+      expect(view.getByRole('alert').textContent).toContain(en['files.error.list'])
+      expect(view.getByRole('alert').textContent).not.toContain('the environment did not answer')
+    })
   })
 
-  it('shows a read refusal from the environment', async () => {
+  it('shows a read refusal from the environment without raw transport text', async () => {
     const fetcher = bound({ 'api/workbench.environment.read': () => ({ status: 404, body: { ok: false, error: 'path not found' } }) })
     const view = render(<WorkspaceFilesTab {...filesProps(fetcher)} />)
     await waitFor(() => { expect(view.getByText('notes.md')).toBeTruthy() })
     fireEvent.click(view.getByText('notes.md'))
-    await waitFor(() => { expect(view.getByRole('alert').textContent).toBe('path not found') })
+    await waitFor(() => {
+      expect(view.getByRole('alert').textContent).toBe(en['files.error.read'])
+      expect(view.getByRole('alert').textContent).not.toContain('path not found')
+    })
   })
 
   it('drops entries of the old world when a refresh finds the Session rebound', async () => {

@@ -39,7 +39,7 @@ export interface WorkersState {
   /** True while the Host is being asked which CLIs are installed. */
   readonly checking: boolean
   readonly error?: string | undefined
-  /** Finished workers the person keeps in the list above the composer. */
+  /** Finished workers the person keeps in the summary list. */
   readonly kept: readonly string[]
   /** Finished workers cleared from that list; they stay in the chat and the Session row. */
   readonly cleared: readonly string[]
@@ -77,7 +77,7 @@ export interface WorkerActions {
   readonly chooseModel: (runId: string, model: string | null) => Promise<boolean>
   /** The member allows one worker to read the conversation it belongs to, or stops that. */
   readonly allowConversation: (runId: string, allowed: boolean) => Promise<boolean>
-  /** Keep a worker in the list above the composer, or release it. */
+  /** Keep a worker in the summary list, or release it. */
   readonly keep: (runId: string, kept: boolean) => void
   /** Take finished workers out of that list, except the kept ones. */
   readonly clearFinished: (runIds: readonly string[]) => void

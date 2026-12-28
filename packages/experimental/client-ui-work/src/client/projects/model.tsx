@@ -9,7 +9,7 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import { ConfirmDialog, kit, formatUiPrimitiveText } from '@moonweaveai/orsus-client-ui-primitives'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { ActivityFilter, ActivityId, ActivityPage } from '@moonweaveai/orsus-experimental-workspace-domain/types'
-import type { RunResult } from '../types.ts'
+import type { RunResult, TaskEntity } from '../types.ts'
 import type { ReadResult, StoreResult, WorkspaceState } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { Translate } from '../locales.ts'
 import { formatDay } from '../model.ts'
@@ -277,6 +277,30 @@ export function displayBlockTitle(block: Pick<Block, 'title' | 'kind' | 'session
 }
 
 /**
+ * Project one stored {@link TaskEntity} into the view-model {@link Task} relative to `today`.
+ * @param entity - stored task entity.
+ * @param today - UTC epoch day of today.
+ * @returns lab-shaped task view model.
+ */
+export function projectTaskEntity(entity: TaskEntity, today: number): Task {
+  const rel = (day: number | null | undefined): number | null => (day === null || day === undefined ? null : day - today)
+  const { subs, desc, blockedBy, relates, ...x } = entity
+  return {
+    ...x,
+    prio: x.prio as Prio,
+    title: pair(x.title),
+    due: rel(x.due),
+    start: rel(x.start),
+    created: x.created - today,
+    labels: [...x.labels],
+    ...(blockedBy === undefined ? {} : { blockedBy: [...blockedBy] }),
+    ...(relates === undefined ? {} : { relates: [...relates] }),
+    ...(desc === undefined ? {} : { desc: pair(desc) }),
+    ...(subs === undefined ? {} : { subs: subs.map(sub => ({ done: sub.done, title: pair(sub.title) })) }),
+  }
+}
+
+/**
  * Build the view model from store state.
  * @param state - store snapshot.
  * @param today - epoch day of today.
@@ -287,17 +311,10 @@ export function displayBlockTitle(block: Pick<Block, 'title' | 'kind' | 'session
  * @returns the lab-shaped model.
  */
 export function buildModel(state: WorkspaceState, today: number, run: WorkModel['run'], t: Translate, locale: string, ledger: Pick<WorkModel, 'activity' | 'undo' | 'openInboxItem' | 'openProjects' | 'openCalendar' | 'openDoc' | 'openAgentSettings' | 'openTaskSession' | 'weekStartsOnSunday' | 'hostBanner'>): WorkModel {
-  const rel = (day: number | null | undefined): number | null => (day === null || day === undefined ? null : day - today)
   // Creation order; records without a creation time come first, by creation day and then id.
   const storedTasks = [...state.kinds.task?.items ?? []].sort((a, b) =>
     (a.createdAt ?? 0) - (b.createdAt ?? 0) || a.created - b.created || a.id.localeCompare(b.id, 'en', { numeric: true }))
-  const tasks = storedTasks.map(({ subs, desc, blockedBy, relates, ...x }): Task => ({
-    ...x, prio: x.prio as Prio, title: pair(x.title), due: rel(x.due), start: rel(x.start), created: x.created - today, labels:
-      [...x.labels],
-    ...(blockedBy === undefined ? {} : { blockedBy: [...blockedBy] }), ...(relates === undefined ? {} : { relates: [...relates] }),
-    ...(desc === undefined ? {} : { desc: pair(desc) }),
-    ...(subs === undefined ? {} : { subs: subs.map(sub => ({ done: sub.done, title: pair(sub.title) })) }),
-  }))
+  const tasks = storedTasks.map(item => projectTaskEntity(item, today))
   const tasksById = new Map<Id, Task>(tasks.map(task => [task.id, task]))
   const kindsRecord = state.kinds as Readonly<Record<string, { readonly items: readonly Record<string, unknown>[] } | undefined>>
   const goals: GoalSummary[] = []
@@ -588,12 +605,23 @@ export function useName(): (person: Person | undefined) => string {
  * @param id - person id.
  * @param person - the person, if known.
  * @param name - display name of a known person.
+ * @param locale - active BCP 47 locale tag for localizing fallback text.
  * @returns the option fields; an unknown id reads as a former member.
  */
-export function personFace(id: Id, person: Person | undefined, name: (person: Person) => string) {
+/**
+ * Convert an active BCP 47 locale tag into the CJK or Latin hint expected by `formatUiPrimitiveText`.
+ * @param locale - active BCP 47 locale tag.
+ * @returns a CJK hint for Chinese locales, `'en'` for others, or `undefined` when omitted.
+ */
+export function primitiveLocaleHint(locale?: string): string | undefined {
+  if (locale === undefined) return undefined
+  return locale.trim().toLowerCase().startsWith('zh') ? '中文' : 'en'
+}
+
+export function personFace(id: Id, person: Person | undefined, name: (person: Person) => string, locale?: string) {
   return {
     id,
-    name: person === undefined ? formatUiPrimitiveText('gone.person') : name(person),
+    name: person === undefined ? formatUiPrimitiveText('gone.person', undefined, primitiveLocaleHint(locale)) : name(person),
     kind: person?.kind ?? 'human' as const,
     ...(person?.avatar === undefined ? {} : { avatar: person.avatar }),
   }
@@ -635,8 +663,13 @@ export interface UseDo {
   node: ReactNode
 }
 
+const INTERNAL_JARGON_RE = new RegExp(
+  String.raw`\b(?:SQLITE_|TypeError|ReferenceError|SyntaxError|AUTONOMY_L\d|schemaKit|token|taint|sink|budget|hostError|DTSTART|DTEND|VEVENT)\b|^[a-z0-9_-]+(?:\.[a-z0-9_-]+)+$`,
+  'iu',
+)
+
 /**
- * Extract the Host-provided error message from a failed store result, falling back to localized copy.
+ * Translate a failed store result into a plain, localized, user-facing sentence without exposing internal codes or raw Host errors.
  * @param result - failed store result.
  * @param t - localized translator.
  * @returns human-readable failure text.
@@ -645,22 +678,31 @@ export function storeResultError(result: Exclude<StoreResult, { ok: true }>, t: 
   if (result.status === 'pending') return t('sentToTheInbox')
   if (result.status === 'forbidden') return t('err.forbidden')
   if (result.status === 'unavailable') {
-    // With a Host error the connection works: say what failed instead of reporting it lost.
+    if (result.reason.params?.['resultUnknown'] === 'true') return t('err.resultUnknown')
     const hostError = result.reason.params?.['hostError']
-    return typeof hostError === 'string' ? t('err.hostFailed', { detail: hostError }) : t('err.unavailable')
+    return typeof hostError === 'string' && hostError.trim() !== '' ? t('err.hostFailed') : t('err.unavailable')
   }
   if ('reason' in result) {
     const params = result.reason.params
     const message = params?.['message']
-    if (typeof message === 'string' && message.trim() !== '') return message
-    const detail = typeof params?.['detail'] === 'string' && params['detail'].trim() !== ''
-      ? params['detail'].trim()
-      : typeof params?.['field'] === 'string' && params['field'].trim() !== ''
-        ? params['field'].trim()
-        : undefined
+    if (typeof message === 'string' && message.trim() !== '' && !INTERNAL_JARGON_RE.test(message.trim())) {
+      return message.trim()
+    }
     switch (result.reason.key) {
-      case 'act.invalid-input':
-        return detail === undefined ? t('err.invalidInput') : t('err.invalidInputDetail', { detail })
+      case 'act.invalid-input': {
+        const detail = params?.['detail']
+        if (typeof detail === 'string' && detail.trim() !== '' && !INTERNAL_JARGON_RE.test(detail.trim())) {
+          return t('err.invalidInputDetail', { detail: detail.trim() })
+        }
+        return t('err.invalidInput')
+      }
+      case 'act.unknown-action':
+      case 'task.subtask-not-found':
+        return t('err.invalidInput')
+      case 'act.viewer':
+      case 'act.never':
+      case 'undo.forbidden':
+        return t('err.forbidden')
       case 'run.note-undelivered':
         return t('err.reworkUndelivered')
       case 'project.not-found':
@@ -669,10 +711,18 @@ export function storeResultError(result: Exclude<StoreResult, { ok: true }>, t: 
         return t('err.projectDuplicate')
       case 'task.exists':
         return t('err.taskExists')
+      case 'task.not-found':
+      case 'task.trashed':
+      case 'undo.not-found':
+        return t('err.taskNotFound')
       case 'task.dependency-cycle':
         return t('err.taskDependencyCycle')
       case 'work.changed':
         return t('err.workChanged')
+      case 'undo.changed-since':
+        return t('err.undoChangedSince')
+      case 'undo.not-undoable':
+        return t('err.undoNotUndoable')
       case 'run.already-started':
         return t('err.runAlreadyStarted')
       case 'run.agent-unavailable':
@@ -685,8 +735,8 @@ export function storeResultError(result: Exclude<StoreResult, { ok: true }>, t: 
       case 'doc.asset-invalid-base64':
         return t('err.assetInvalid')
       default:
-        if (detail !== undefined) return detail
-        if (typeof result.reason.key === 'string' && result.reason.key.trim() !== '') return result.reason.key
+        if (result.status === 'invalid') return t('err.invalidInput')
+        if (typeof result.reason.key === 'string' && result.reason.key.trim() !== '') return t('err.actionRefused')
     }
   }
   if (result.status === 'invalid') return t('err.invalidInput')

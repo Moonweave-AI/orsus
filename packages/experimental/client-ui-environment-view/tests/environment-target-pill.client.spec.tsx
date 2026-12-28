@@ -389,7 +389,7 @@ describe('side list and tab-title trigger', () => {
     const box = within(side).getByRole('menuitem', menuitem('build-box'))
     box.focus()
     fireEvent.keyDown(box, { key: 'ArrowDown' })
-    expect(document.activeElement).toBe(within(side).getByRole('menuitem', menuitem(en['targetPill.connectSsh'])))
+    expect(document.activeElement).toBe(within(side).getByRole('menuitem', menuitem(en['ssh.manage'])))
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' })
     expect(t.view.queryByRole('menu', { name: 'SSH' })).toBeNull()
     expect(document.activeElement).toBe(ssh())

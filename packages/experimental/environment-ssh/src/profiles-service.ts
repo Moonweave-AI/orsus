@@ -15,10 +15,13 @@ import {
   buildSshArgs,
   classifySshFailure,
   createAskpassSession,
+  diagnoseSshRoute,
   execSshCommand,
   probeHost,
   readHostKey,
   quotePosixShellArg,
+  reachSshServer,
+  resolveSshRoute,
   sshBinaryForPlatform,
   validateSshConnectionOptions,
   type SshAskpassSession,
@@ -27,13 +30,15 @@ import {
   type SshHostProbeResult,
   type SshHostProbeTarget,
   type SshSecretResolver,
+  type SshSessionPool,
 } from '@moonweaveai/orsus-ssh'
-import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/orsus-typert-protocol'
+import { Remote, RemoteError, TypertRemoteService, type RemoteErrorDetailsMap } from '@moonweaveai/orsus-typert-protocol'
 import { z } from 'zod'
 import { SSH_ALIAS_PATTERN, sshImageRef } from './alias.ts'
 import { SshProfileStore, sshProfileSchema } from './profile-store.ts'
 import { keyFaultOf, keyPathOf } from './key-file.ts'
-import { sshTargetOf } from './profile-target.ts'
+import { destinationOf, isCodeHost } from './hosts.ts'
+import { sshSessionKey, sshTargetOf } from './profile-target.ts'
 import { isOwnedSecretRef, isSecretRefOf, isUnboundSecretRef, newSecretRef, secretTargetOf } from './secret-binding.ts'
 import type { SshEnvironmentProvider } from './provider.ts'
 import { importLocalSshConfig } from './ssh-config-parser.ts'
@@ -79,11 +84,20 @@ export interface SshProfilesServiceOptions {
   readonly executor?: SshCommandExecutor | undefined
   /** Client platform override. */
   readonly platform?: NodeJS.Platform | undefined
+  /** Keeps one signed-in client through checking, preparing and starting the helper. */
+  readonly sessions?: SshSessionPool | undefined
+  /** Injectable reachability check of {@link SshProfilesService.checkHosts}. */
+  readonly reach?: typeof reachSshServer | undefined
 }
 
 const BROWSE_START_MARKER = 'ORSUS_BROWSE_START'
 const BROWSE_LIST_MARKER = 'ORSUS_BROWSE_LIST'
 const DEFAULT_BROWSE_TIMEOUT_MS = 10_000
+/** Hosts dialed at once while the list is open. */
+const CHECKS_AT_ONCE = 4
+/** A reachability result younger than this is not measured again. */
+const CHECK_FRESH_MS = 60_000
+const LABEL_LIMIT = 64
 
 function buildBrowseDirectoriesCommand(targetPath?: string): string {
   const trimmed = targetPath?.trim()
@@ -124,6 +138,8 @@ const upsertInputSchema = z.object({
   strictHostKeyChecking: z.enum(['yes', 'accept-new']).optional(),
   forwardAgent: z.boolean().optional(),
   keepaliveSeconds: z.number().int().min(1).max(3600).optional(),
+  label: z.string().trim().max(LABEL_LIMIT).optional(),
+  hidden: z.boolean().optional(),
   autoReconnect: z.boolean().optional(),
   source: z.enum(['manual', 'ssh-config', 'static']).optional(),
 }).strict()
@@ -142,6 +158,11 @@ export class SshProfilesService extends TypertRemoteService {
   private readonly probeFn: (target: SshHostProbeTarget, signal?: AbortSignal) => Promise<SshHostProbeResult>
   private readonly executor: SshCommandExecutor
   private readonly platform: NodeJS.Platform | undefined
+  private readonly sessions: SshSessionPool | undefined
+  /** Set when commands run through the system client, so that the real network can be examined. */
+  private readonly live: boolean
+  private readonly reach: typeof reachSshServer
+  private checking: Promise<{ readonly checked: number }> | undefined
   private opening: Promise<void> | undefined
   /** Secrets the person did not ask to store, by profile id, with the target each was typed for. */
   private readonly unsavedSecrets = new Map<string, { readonly target: string; readonly secret: string }>()
@@ -160,6 +181,9 @@ export class SshProfilesService extends TypertRemoteService {
     this.homeDir = options.homeDir
     this.platform = options.platform
     this.executor = options.executor ?? execSshCommand
+    this.live = options.probe === undefined && options.executor === undefined
+    this.sessions = this.live ? options.sessions : undefined
+    this.reach = options.reach ?? reachSshServer
     this.probeFn = options.probe ?? ((target, signal) => probeHost(target, signal, this.executor))
     ctx.effect(() => () => this.store.close(), 'environment-ssh.profiles-store')
   }
@@ -286,7 +310,9 @@ export class SshProfilesService extends TypertRemoteService {
       })
     }
     const data = parsed.data
-    const existing = data.id === undefined ? undefined : this.store.get(data.id)
+    const named = this.store.getByAlias(data.alias)
+    // Adding a removed host again brings its entry back.
+    const existing = data.id === undefined ? (named?.hidden === true ? named : undefined) : this.store.get(data.id)
     const aliasConflict = this.store.getByAlias(data.alias)
     if (this.provider?.hasStaticAlias(data.alias) || (aliasConflict !== undefined && aliasConflict.id !== existing?.id)) {
       throw new RemoteError(
@@ -306,9 +332,16 @@ export class SshProfilesService extends TypertRemoteService {
     const proxyJump = data.proxyJump === undefined ? existing?.proxyJump : data.proxyJump ?? undefined
     const remoteWorkdir = data.remoteWorkdir === undefined ? existing?.remoteWorkdir : data.remoteWorkdir ?? undefined
     const sameRoute = identityFile === existing?.identityFile && proxyJump === existing?.proxyJump
+    if (existing === undefined && (data.source ?? 'manual') === 'manual') {
+      this.refuseUnusableHost({ host: data.host, port: data.port ?? 22, username: data.username ?? '', proxyJump, identityFile })
+    }
+    const label = data.label ?? existing?.label
     const now = Date.now()
     const candidate: SshProfile = {
       id,
+      ...(label === undefined || label === '' ? {} : { label }),
+      ...(data.hidden === true || data.hidden === undefined && data.id !== undefined && existing?.hidden === true
+        ? { hidden: true } : {}),
       alias: data.alias,
       host: data.host,
       port: data.port ?? existing?.port ?? 22,
@@ -397,7 +430,8 @@ export class SshProfilesService extends TypertRemoteService {
         || existing.forwardAgent !== saved.forwardAgent || existing.autoReconnect !== saved.autoReconnect
         || existing.keepaliveSeconds !== saved.keepaliveSeconds || existing.helperPath !== saved.helperPath
         || existing.helperHash !== saved.helperHash) {
-        if (!staticAlias) await this.provider?.releaseAlias(existing.alias)
+        this.sessions?.drop(`${existing.id}\n`)
+        if (!staticAlias) await this.provider?.forgetProfile(existing.alias, existing.id)
       }
       if (existing.credentialRef !== saved.credentialRef) await this.dropManagedSecret(existing.credentialRef)
     }
@@ -422,8 +456,9 @@ export class SshProfilesService extends TypertRemoteService {
       this.unsavedSecrets.delete(id)
       if (!this.provider?.hasStaticAlias(existing.alias)) {
         this.provider?.removeDynamicProfile(existing.alias)
-        await this.provider?.releaseAlias(existing.alias)
+        await this.provider?.forgetProfile(existing.alias, existing.id)
       }
+      this.sessions?.drop(`${id}\n`)
       await this.dropManagedSecret(existing.credentialRef)
     }
     return { deleted }
@@ -444,15 +479,171 @@ export class SshProfilesService extends TypertRemoteService {
     })
   }
 
+  /** Refuse a code hosting service, and a second entry for a server that is already in the list. */
+  private refuseUnusableHost(target: Parameters<typeof destinationOf>[0]): void {
+    const { host } = target
+    if (isCodeHost(host)) {
+      throw new RemoteError('ssh-profiles/code-host', `${host} hosts code and gives no shell, so it cannot be a work device.`, { host })
+    }
+    const wanted = destinationOf(target)
+    const same = this.store.list().find(profile => profile.hidden !== true && destinationOf(profile) === wanted)
+    if (same !== undefined) {
+      const name = same.label ?? same.alias
+      throw new RemoteError('ssh-profiles/duplicate-host', `This server is already saved as "${name}".`, { name })
+    }
+  }
+
+  /** The entry of a name or id, saving a host of the OpenSSH config file first. */
+  private async entryOf(nameOrId: string, signal?: AbortSignal): Promise<SshProfile | undefined> {
+    await this.ensureLoaded()
+    const saved = this.store.find(nameOrId)
+    if (saved !== undefined) return saved
+    await this.importSshConfig({ alias: nameOrId }, signal)
+    return this.store.getByAlias(nameOrId)
+  }
+
+  private async configEntries() {
+    return (await importLocalSshConfig({ configPath: this.defaultSshConfigPath, homeDir: this.homeDir })).entries
+  }
+
+  /**
+   * Whether the deployment configuration names this host.
+   * @param alias - SSH alias.
+   * @returns whether it is one of the static hosts.
+   */
+  isStaticHost(alias: string): boolean {
+    return this.provider?.hasStaticAlias(alias) === true
+  }
+
+  /**
+   * Whether a saved entry names a code hosting service, which gives no shell.
+   * @param alias - SSH alias.
+   * @returns whether the entry cannot be a work device.
+   */
+  isShelllessHost(alias: string): boolean {
+    return isCodeHost(this.store.getByAlias(alias)?.host ?? alias)
+  }
+
+  /**
+   * Remove a host from the list. Its connections close and a remembered password is deleted. A host that the
+   * OpenSSH config file names is hidden and can be shown again; the file is never changed.
+   * @param nameOrId - profile id, alias, or config host.
+   * @param signal - optional cancellation signal.
+   * @returns whether the host was hidden rather than deleted; `removed: false` when there was none.
+   */
+  @Remote
+  async removeHost(nameOrId: string, signal?: AbortSignal): Promise<{ readonly removed: boolean; readonly hidden: boolean }> {
+    signal?.throwIfAborted()
+    await this.ensureLoaded()
+    const inConfig = async (alias: string): Promise<boolean> => (await this.configEntries()).some(entry => entry.alias === alias)
+    const found = this.store.find(nameOrId)
+    if (found === undefined && !await inConfig(nameOrId)) return { removed: false, hidden: false }
+    if (found !== undefined && !await inConfig(found.alias)) {
+      return { removed: (await this.deleteProfile(found.id, signal)).deleted, hidden: false }
+    }
+    const entry = found ?? await this.entryOf(nameOrId, signal)
+    if (entry === undefined) return { removed: false, hidden: false }
+    const { credentialRef: ref, ...kept } = entry
+    await this.store.put({ ...kept, hidden: true, updatedAt: Date.now() })
+    this.unsavedSecrets.delete(entry.id)
+    this.sessions?.drop(`${entry.id}\n`)
+    if (!this.provider?.hasStaticAlias(entry.alias)) await this.provider?.forgetProfile(entry.alias, entry.id)
+    await this.dropManagedSecret(ref)
+    return { removed: true, hidden: true }
+  }
+
+  /**
+   * Show a hidden host in the list again.
+   * @param nameOrId - profile id or alias.
+   * @param signal - optional cancellation signal.
+   * @returns whether a hidden entry was found.
+   */
+  @Remote
+  async restoreHost(nameOrId: string, signal?: AbortSignal): Promise<{ readonly restored: boolean }> {
+    signal?.throwIfAborted()
+    await this.ensureLoaded()
+    const entry = this.store.find(nameOrId)
+    if (entry?.hidden !== true) return { restored: false }
+    const { hidden: _hidden, ...shown } = entry
+    this.syncProfileToProvider(await this.store.put({ ...shown, updatedAt: Date.now() }))
+    return { restored: true }
+  }
+
+  /**
+   * Give a host a name of the person's own, or take it away with an empty one. The host itself does not change.
+   * @param nameOrId - profile id, alias, or config host.
+   * @param label - new name.
+   * @param signal - optional cancellation signal.
+   * @returns whether the host was found.
+   */
+  @Remote
+  async renameHost(nameOrId: string, label: string, signal?: AbortSignal): Promise<{ readonly renamed: boolean }> {
+    signal?.throwIfAborted()
+    const entry = await this.entryOf(nameOrId, signal)
+    if (entry === undefined) return { renamed: false }
+    const name = label.trim().slice(0, LABEL_LIMIT)
+    const { label: _label, ...unnamed } = entry
+    await this.store.put({ ...unnamed, ...(name === '' ? {} : { label: name }), updatedAt: Date.now() })
+    return { renamed: true }
+  }
+
+  /**
+   * Dial the saved hosts to show which answer, a few at a time. No sign-in is tried, so no password is used and
+   * the server records no failed login. A host reached through another server is left as it is.
+   * @param signal - optional cancellation signal.
+   * @returns how many hosts were measured; calls made while a check runs share it.
+   */
+  @Remote
+  checkHosts(signal?: AbortSignal): Promise<{ readonly checked: number }> {
+    signal?.throwIfAborted()
+    this.checking ??= this.checkEach().finally(() => { this.checking = undefined })
+    return this.checking
+  }
+
+  private async checkEach(): Promise<{ readonly checked: number }> {
+    await this.ensureLoaded()
+    const due = this.store.list().filter(profile => profile.hidden !== true && profile.proxyJump === undefined
+      && !isCodeHost(profile.host) && Date.now() - (profile.lastHealth?.checkedAt ?? 0) >= CHECK_FRESH_MS)
+    let checked = 0
+    const worker = async (): Promise<void> => {
+      for (let profile = due.shift(); profile !== undefined; profile = due.shift()) {
+        const connection = this.connectionOf(profile)
+        const route = profile.source === 'ssh-config' ? await resolveSshRoute(connection)
+          : { hostname: profile.host, port: profile.port, proxied: false }
+        if (route === undefined || route.proxied) continue
+        const reached = await this.reach(route.hostname, route.port)
+        const { lastHealth } = profile
+        await this.store.updateHealth(profile.id, {
+          ok: reached.ok,
+          latencyMs: reached.ok ? reached.roundTripMs : 0,
+          checkedAt: Date.now(),
+          ...(lastHealth?.remoteOs === undefined ? {} : { remoteOs: lastHealth.remoteOs }),
+          ...(reached.ok ? {} : { problem: reached.problem }),
+        }, profile)
+        checked++
+      }
+    }
+    await Promise.all(Array.from({ length: CHECKS_AT_ONCE }, worker))
+    return { checked }
+  }
+
   /**
    * Hosts of the configured OpenSSH config file, so a device list can offer them before they are saved.
    * @param signal - cancels the read.
-   * @returns the alias of every concrete host; empty when the file is missing.
+   * @returns the alias of every concrete host that can be a work device and is not in the list already;
+   *   empty when the file is missing.
    */
+  @Remote
   async listConfigHosts(signal?: AbortSignal): Promise<readonly string[]> {
     signal?.throwIfAborted()
-    const read = await importLocalSshConfig({ configPath: this.defaultSshConfigPath, homeDir: this.homeDir })
-    return read.entries.map(entry => entry.alias)
+    await this.ensureLoaded()
+    const saved = this.store.list()
+    const names = new Set(saved.map(profile => profile.alias))
+    const destinations = new Set(saved.filter(profile => profile.hidden !== true).map(destinationOf))
+    return (await this.configEntries())
+      .filter(entry => !names.has(entry.alias) && !isCodeHost(entry.host)
+        && !destinations.has(destinationOf({ ...entry, username: entry.username })))
+      .map(entry => entry.alias)
   }
 
   /**
@@ -595,6 +786,7 @@ export class SshProfilesService extends TypertRemoteService {
       keepaliveSeconds: profile.keepaliveSeconds,
       resolveSecret: this.profileSecret(profile),
       platform: this.platform,
+      ...(this.sessions === undefined ? {} : { session: { pool: this.sessions, key: sshSessionKey(profile) } }),
     }
   }
 
@@ -639,7 +831,9 @@ export class SshProfilesService extends TypertRemoteService {
     if (normalized.trustFingerprint !== undefined) {
       await readHostKey(target, normalized.trustFingerprint, signal, this.executor)
     }
-    const result = await this.probeFn(target, signal)
+    const probed = await this.probeFn(target, signal)
+    const problem = this.live && !probed.ok ? await diagnoseSshRoute(target, probed.problem) : probed.problem
+    const result = problem === undefined ? probed : { ...probed, problem }
     const hostKey = result.problem === 'unknown-host-key'
       ? await readHostKey(target, undefined, signal, this.executor) : undefined
     const error = result.ok ? result.error : await explainKeyFailure(target, result.problem, result.error)
@@ -806,7 +1000,12 @@ export class SshProfilesService extends TypertRemoteService {
       try {
         return await operation
       } catch (error: unknown) {
-        throw connectFailure(profile.alias, error)
+        const failure = connectFailure(profile.alias, error)
+        if (!this.live || !(failure instanceof RemoteError) || failure.code !== 'ssh-profiles/connect-failed') throw failure
+        const details = failure.details as RemoteErrorDetailsMap['ssh-profiles/connect-failed']
+        const problem = await diagnoseSshRoute(this.connectionOf(profile), details.problem)
+        if (problem === undefined || problem === details.problem) throw failure
+        throw new RemoteError('ssh-profiles/connect-failed', failure.message, { ...details, problem }, { cause: error })
       }
     }
     if (current === undefined && agent.status !== 'running') {

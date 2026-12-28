@@ -1,12 +1,13 @@
 /**
  * A very small SSH server on 127.0.0.1 for tests that need a real OpenSSH client to sign in where no `sshd` can be
- * started. It speaks one algorithm of each kind, accepts whatever password it is told to, and runs no program:
- * a command gets a fixed answer.
+ * started. It speaks one algorithm of each kind and accepts whatever password it is told to. A command gets a
+ * fixed answer, unless the test says what runs it.
  */
 import {
   createCipheriv, createDecipheriv, createHash, createPublicKey, diffieHellman, generateKeyPairSync, randomBytes,
   sign, verify, type KeyPairKeyObjectResult,
 } from 'node:crypto'
+import type { Readable, Writable } from 'node:stream'
 import { createServer, type AddressInfo, type Socket } from 'node:net'
 
 /** How the server signs a client in. */
@@ -17,6 +18,15 @@ export interface TinySshSignIn {
   readonly password?: string
   /** Question sent for keyboard-interactive. */
   readonly prompt?: string
+  /** Runs a command of the client: its input, its output and its end. */
+  readonly run?: (command: string) => TinySshProgram
+}
+
+/** A program behind one command. */
+export interface TinySshProgram {
+  readonly input: Writable
+  readonly output: Readable
+  readonly exited: Promise<number>
 }
 
 /** A running server and what clients sent it. */
@@ -95,6 +105,11 @@ function serve(socket: Socket, signIn: TinySshSignIn, host: KeyPairKeyObjectResu
   let pendingIncoming: ReturnType<typeof gcm> | undefined
   let user = ''
   let channel = 0
+  let program: TinySshProgram | undefined
+  // What the client still accepts, and output waiting for it.
+  let window = 0
+  let waiting: Buffer = Buffer.alloc(0)
+  let finished: number | undefined
 
   const send = (...parts: Buffer[]): void => {
     const payload = Buffer.concat(parts)
@@ -134,6 +149,37 @@ function serve(socket: Socket, signIn: TinySshSignIn, host: KeyPairKeyObjectResu
     pendingIncoming = gcm(derive('C', 16), derive('A', 12))
     outgoing = gcm(derive('D', 16), derive('B', 12))
   }
+
+  const flush = (): void => {
+    while (waiting.length > 0 && window > 0) {
+      const part = waiting.subarray(0, Math.min(16_384, window))
+      waiting = waiting.subarray(part.length)
+      window -= part.length
+      send(byte(94), uint32(channel), string(part))
+    }
+    if (waiting.length > 0 || finished === undefined) return
+    send(byte(98), uint32(channel), string('exit-status'), byte(0), uint32(finished))
+    send(byte(96), uint32(channel))
+    send(byte(97), uint32(channel))
+    finished = undefined
+  }
+
+  const start = (command: string): void => {
+    program = signIn.run!(command)
+    program.output.on('data', (chunk: Buffer) => {
+      waiting = Buffer.concat([waiting, chunk])
+      flush()
+    })
+    program.input.on('error', () => {})
+    const ended = new Promise<void>((resolve) => { program!.output.once('end', () => { resolve() }) })
+    void Promise.all([program.exited, ended]).then(([code]) => {
+      finished = code
+      flush()
+    })
+  }
+
+  // A program outlives its connection only until it reads the end of its input.
+  socket.once('close', () => { program?.input.end() })
 
   const refuse = (): void => { send(byte(51), string(signIn.methods.join(',')), byte(0)) }
   const judge = (answer: string): void => {
@@ -194,6 +240,7 @@ function serve(socket: Socket, signIn: TinySshSignIn, host: KeyPairKeyObjectResu
       case 90: {
         message.text()
         channel = message.number()
+        window = message.number()
         send(byte(91), uint32(channel), uint32(0), uint32(2 ** 20), uint32(32_768))
         break
       }
@@ -203,6 +250,7 @@ function serve(socket: Socket, signIn: TinySshSignIn, host: KeyPairKeyObjectResu
         const reply = message.flag()
         if (reply) send(byte(99), uint32(channel))
         if (type !== 'exec') break
+        if (signIn.run !== undefined) { start(message.text()); break }
         // What a health check reads. The command's input is taken and ignored.
         send(byte(94), uint32(channel), string('orsus-ok\nLinux x86_64\n'))
         send(byte(98), uint32(channel), string('exit-status'), byte(0), uint32(0))
@@ -210,6 +258,24 @@ function serve(socket: Socket, signIn: TinySshSignIn, host: KeyPairKeyObjectResu
         send(byte(97), uint32(channel))
         break
       }
+      // Window adjust.
+      case 93: {
+        message.number()
+        window += message.number()
+        flush()
+        break
+      }
+      // Data of the running program, given back to the client's window at once.
+      case 94: {
+        message.number()
+        const data = message.bytes()
+        if (program === undefined) break
+        program.input.write(Buffer.from(data))
+        send(byte(93), uint32(channel), uint32(data.length))
+        break
+      }
+      // End of input.
+      case 96: program?.input.end(); break
       // Disconnect.
       case 1: socket.end(); break
       // Everything else (input, window sizes, end of input) needs no answer.

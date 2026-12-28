@@ -22,6 +22,10 @@ declare module '@moonweaveai/orsus-llm' {
       readonly trust?: string | undefined
       /** Charter fields of the experiment version this message must render. Absent for an ordinary trigger. */
       readonly experiment?: DutyTriggerExperiment | undefined
+      /** Permission a person chose for the work this message starts; it governs the Session until other work starts. */
+      readonly permission?: 'ask' | 'auto' | 'full' | undefined
+      /** Tokens all turns that serve this message may use together. */
+      readonly tokenLimit?: number | undefined
     }
   }
 }
@@ -137,6 +141,8 @@ export async function executeAdmission<Withheld = never>(
       ...(event.origin.ref === undefined ? {} : { ref: event.origin.ref }),
       trust: event.trust,
       ...(experiment === undefined ? {} : { experiment }),
+      ...(event.limits?.permission === undefined ? {} : { permission: event.limits.permission }),
+      ...(event.limits === undefined ? {} : { tokenLimit: event.limits.budgetCap }),
     },
   })
   const queued = queueOnThread(agent, triggerMessage, recalled.message, gate)

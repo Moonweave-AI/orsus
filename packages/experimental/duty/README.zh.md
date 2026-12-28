@@ -173,7 +173,7 @@ Duty 还导出一道检查，决定常驻智能体的条目是否立即送达人
 这些限制适用于 Duty 准入插件。
 
 - **日程触发丢失。** Session 刷盘成功后，确认可能在 agent 循环从内存收件箱追加排队触发之前推进。此窗口内崩溃可能丢失触发；这一已接受的至多一次限制与 Session 提醒相同。刷盘确认的是当前 Session 状态，而非触发已持久投递。
-- **用量覆盖范围。** 分流 Session 以及没有任何投递到达的线程没有用量记录，被保留期清理的行上的用量会丢失。`limits.budgetCap` 为 0 的触发会被丢弃。正的上限和 `limits.autonomyCap` 在 follow-up 之前通过 `ctx.autonomy` 装上，该服务统计常驻成员助手消息报告的 token，上限用完后不再允许任何动作；没有该服务时，触发以 `autonomy-cap` 丢弃。同一线程上的后续触发保持最严格的上限；在进行中的回合里到达的触发，其上限会保留到它排队的 follow-up 回合。
+- **用量覆盖范围。** 分流 Session 以及没有任何投递到达的线程没有用量记录，被保留期清理的行上的用量会丢失。`limits.budgetCap` 为 0 的触发会被丢弃。正的上限和 `limits.autonomyCap` 在 follow-up 之前通过 `ctx.autonomy` 装上，该服务统计常驻成员助手消息报告的 token，上限用完后不再允许任何动作；没有该服务时，触发以 `autonomy-cap` 丢弃。同一线程上的后续触发保持最严格的上限；在进行中的回合里到达的触发，其上限会保留到它排队的 follow-up 回合。带有 `limits.permission` 时也一并装上，此时职责自身的级别不再压低这次工作。
 - **可选集成。** 分流需要注册处理器。`InterruptionGate` 与简报例程是导出的库：由 Host 构造，经 `interruptionConfigForDuty` 传入 `digestOnlyDays`，并把 `post` 绑定到人类收件箱。目前尚无生成消息的工具提供 `value`、`urgency` 与 `confidence`。message-feedback 评分只有在 Host 以收件箱条目 id 调用 `recordRating` 时才会改变阈值。心跳设置只有在 Host 构造心跳源时才会传给它。定时触发器随 duty 插件启动；其余[触发源适配器](../../../docs/subsystems/duty.zh.md)需要 Host 注册。`space/changed` 不带操作者，常驻 agent 自己的写入可能重新触发订阅了该 reason 的 duty，冷却与每日上限是唯一的限制。Host 可以订阅运行工作集第一版创建的 `run-work-set-created`、Space 删除的 `space-deleted` 和保存视图删除的 `view-deleted`。心跳议程文本不可信。
 - **信息源与页面状态。** 开放聚类、已见条目和页面基线保存在内存中。重启后会遗忘：早于 `windowSeconds` 的条目不会再次准入，Host 停止期间页面发生的变化不会被报告；目前尚无环境抓取服务，因此由 Host 提供 `fetchPage`。默认实体提取只识别拉丁字母的首字母大写词；其他文字请提供 `entities`。
 

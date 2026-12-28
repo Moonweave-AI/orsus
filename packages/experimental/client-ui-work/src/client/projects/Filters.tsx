@@ -49,11 +49,20 @@ function useGroupDefs(tasks: readonly Task[]) {
  * @param props.filters - selected values.
  * @param props.setFilters - receives the new selection.
  * @param props.extra - node after the chips.
+ * @param props.counting - the counts are not known yet.
+ * @param props.onOpen - called when a list of values opens.
  * @returns the chip row.
  */
 export function
-FilterChips({ tasks, filters, setFilters, extra }:
-{ tasks: readonly Task[]; filters: Filters; setFilters: (f: Filters) => void; extra?: ReactNode }) {
+FilterChips({ tasks, filters, setFilters, extra, counting = false, onOpen }:
+{
+  tasks: readonly Task[]
+  filters: Filters
+  setFilters: (f: Filters) => void
+  extra?: ReactNode
+  counting?: boolean
+  onOpen?: (() => void) | undefined
+}) {
   const t = useT()
   const defs = useGroupDefs(tasks)
   const active = defs.filter(g => filters[g.key].size > 0)
@@ -65,23 +74,23 @@ FilterChips({ tasks, filters, setFilters, extra }:
         return (
           <span key={g.key} className={css['pj-chip']} data-on="true">
             <kit.Picker<string> multiple searchable width={280} ariaLabel={g.label} searchPlaceholder={t('filterBy')}
-              options={g.items.map(item => ({ id: item.id, label: item.label, art: item.lead, hint: String(item.n) }))}
+              options={g.items.map(item => ({ id: item.id, label: item.label, art: item.lead, hint: counting ? '…' : String(item.n) }))}
               value={[...filters[g.key]]}
               onChange={(v) => { setFilters({ ...filters, [g.key]: new Set(v) }) }}
-              trigger={({ ref, onClick }) => <button ref={ref} type="button" className={css['pj-chip-b']} onClick={onClick}>{g.label}<span className={css['pj-chip-v']}>{names.length > 2 ? t('p1Selected', { p1: names.length }) : names.join(', ')}</span></button>} />
+              trigger={({ ref, onClick }) => <button ref={ref} type="button" className={css['pj-chip-b']} onClick={() => { onOpen?.(); onClick() }}>{g.label}<span className={css['pj-chip-v']}>{names.length > 2 ? t('p1Selected', { p1: names.length }) : names.join(', ')}</span></button>} />
             <button type="button" className={css['x']} style={{ width: 22, height: 22 }} aria-label={t('removeP1Filter', { p1: g.label })} onClick={() => { setFilters({ ...filters, [g.key]: new Set() }) }}><X size={12} /></button>
           </span>
         )
       })}
       <kit.Picker<string> multiple searchable width={300} ariaLabel={t('addFilter')} searchPlaceholder={t('filterBy')} clearLabel={t('clearAll')}
-        options={defs.flatMap(g => g.items.map(item => ({ id: `${g.key}:${item.id}`, label: item.label, art: item.lead, hint: String(item.n), group: g.label })))} value={[...all]}
+        options={defs.flatMap(g => g.items.map(item => ({ id: `${g.key}:${item.id}`, label: item.label, art: item.lead, hint: counting ? '…' : String(item.n), group: g.label })))} value={[...all]}
         onChange={(v) => {
           const next = emptyFilters()
           for (const id of v) { const [key, ...rest] = id.split(':'); next[key as FKey].add(rest.join(':')) }
           setFilters(next)
         }}
         trigger={({ ref, onClick, open }) => (
-          <Button ref={ref} variant="ghost" size="sm" data-filter-add data-testid="pj-filter-add" aria-expanded={open} onClick={onClick}>
+          <Button ref={ref} variant="ghost" size="sm" data-filter-add data-testid="pj-filter-add" aria-expanded={open} onClick={() => { onOpen?.(); onClick() }}>
             <ListFilter size={14} />{active.length === 0 ? t('filter') : <span className={css['sr']}>{t('filter')}</span>}{active.length > 0 && <ChevronDown size={12} />}
           </Button>
         )} />

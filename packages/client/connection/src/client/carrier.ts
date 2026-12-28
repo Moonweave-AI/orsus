@@ -20,6 +20,12 @@ export interface CarrierLimits {
   readonly stallMs: number
   /** Time one check may take. */
   readonly checkTimeoutMs: number
+  /**
+   * The Host is a process on this computer, watched by the shell that owns the page. Its connections cannot go silent
+   * for good and its exit is reported by the operating system, so silence means busy: a lost event stream ends no
+   * request, and only a refused or reset check replaces the connection.
+   */
+  readonly ownHost?: boolean
 }
 
 /**
@@ -74,8 +80,18 @@ export class CarrierRequests {
     }
   }
 
+  /**
+   * Ask the Host once whether it can be reached.
+   * @returns false only when the request did not get through.
+   */
+  async reachable(): Promise<boolean> {
+    const limits = this.limits()
+    return limits === undefined || await this.reach(limits.checkTimeoutMs) === 'answered'
+  }
+
   /** The connection is gone: end every request sent on it, the response bodies still being read included. */
   drop(): void {
+    if (this.limits()?.ownHost === true) return
     const dropped = this.epoch
     this.epoch = new AbortController()
     dropped.abort(new ConnectionLostError())
@@ -84,6 +100,7 @@ export class CarrierRequests {
 
   /** A connection replaced a lost one: end the requests that still wait for headers from before it. */
   endUnanswered(): void {
+    if (this.limits()?.ownHost === true) return
     for (const own of this.unanswered) own.abort(new ConnectionLostError())
     this.flush()
   }
@@ -106,22 +123,23 @@ export class CarrierRequests {
     const limits = this.limits()
     if (limits === undefined) return Promise.resolve()
     const before = this.answers
-    this.checking ??= this.reach(limits.checkTimeoutMs).then((reached) => {
+    this.checking ??= this.reach(limits.checkTimeoutMs).then((outcome) => {
       this.checking = undefined
-      if (!reached && this.answers === before) this.unreachable()
+      const dead = outcome === 'refused' || (outcome === 'silent' && limits.ownHost !== true)
+      if (dead && this.answers === before) this.unreachable()
     })
     return this.checking
   }
 
-  private async reach(timeoutMs: number): Promise<boolean> {
+  private async reach(timeoutMs: number): Promise<'answered' | 'refused' | 'silent'> {
     const limit = new AbortController()
     const timer = setTimeout(() => { limit.abort(new ConnectionLostError()) }, timeoutMs)
     try {
       await this.send(CHECK_PATH, { method: 'HEAD', cache: 'no-store', signal: limit.signal })
-      return true
+      return 'answered'
     } catch {
-      // Refused, reset, and unanswered all mean the same here: this request did not reach the Host.
-      return false
+      // The request did not reach the Host: either nothing answered in time, or the connection was refused or reset.
+      return limit.signal.aborted ? 'silent' : 'refused'
     } finally {
       clearTimeout(timer)
     }

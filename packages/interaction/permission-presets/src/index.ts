@@ -62,6 +62,16 @@ declare module '@moonweaveai/orsus-session/types' {
   }
 }
 
+/** The part of `ctx.systemPrompt` this plugin uses when it is mounted. */
+interface PromptContexts {
+  getContextOrder(key: 'SANDBOX_POLICY'): number
+  context(context: {
+    readonly name: string
+    readonly order: number
+    readonly text: (request: { readonly agent?: { readonly session: Session } | undefined }) => string
+  }): unknown
+}
+
 /** One preset's sandbox/approval bundle and optional client presentation. */
 export interface PresetSpec {
   /** The `sandbox/mode` value the preset writes through. */
@@ -256,7 +266,7 @@ export class PermissionPresetService extends TypertRemoteService {
     })).default({
       'read-only': {
         sandbox: 'read-only', approval: 'ask',
-        name: 'Ask for approval', description: 'Always ask when editing files, running commands, or using the internet.',
+        name: 'Ask for approval', description: 'Reading, searching, and work in the workspace run; you are asked about the rest.',
       },
       'workspace-write': {
         sandbox: 'workspace-write', approval: 'auto',
@@ -324,6 +334,24 @@ export class PermissionPresetService extends TypertRemoteService {
           source: INHERITANCE_SOURCE[state.origin],
         }),
       },
+    })
+    // A mode changed after the Session began is told to the agent, so it does not go by what was refused before.
+    ctx.inject(['systemPrompt'], (scope: Context) => {
+      const { systemPrompt } = scope as Context & { readonly systemPrompt: PromptContexts }
+      systemPrompt.context({
+        name: 'permission:mode',
+        order: systemPrompt.getContextOrder('SANDBOX_POLICY') + 1,
+        text: ({ agent }) => {
+          const session = agent?.session
+          if (session === undefined) return ''
+          const state = ctx.sessionProjections.stateOf(session, 'permissions')
+          if (state === undefined || state.origin === 'creation') return ''
+          const name = this.presets[this.current(session)]?.name
+          return name === undefined
+            ? ''
+            : `The permission mode of this session was changed to "${name}". It applies from now on, also to calls that were refused or asked about before.`
+        },
+      })
     })
     ctx.on('session/created', (session) => {
       this.pinInitialPermission(session)

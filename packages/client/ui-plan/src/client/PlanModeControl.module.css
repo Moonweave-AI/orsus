@@ -1,9 +1,9 @@
 /* Plan status uses the same compact geometry as the sibling mode controls. */
 
 .wrap {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
 }
 
 .chip {
@@ -30,18 +30,65 @@
 }
 
 .hoverGlyph,
-.chip[aria-pressed='true']:hover:not(:disabled) .restGlyph,
 .chip[aria-pressed='true']:focus-visible .restGlyph {
   display: none;
 }
 
-.chip:hover:not(:disabled) .hoverGlyph,
 .chip:focus-visible .hoverGlyph {
   display: block;
 }
 
+@media (hover: hover) {
+  .chip[aria-pressed='true']:hover:not(:disabled) .restGlyph {
+    display: none;
+  }
+
+  .chip:hover:not(:disabled) .hoverGlyph {
+    display: block;
+  }
+}
+
 .error {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  inset-inline-start: 0;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: min(260px, calc(100vw - 32px));
+  padding: 6px 10px;
+  border-radius: var(--dsw-radius-8);
+  background: var(--dsw-bg-elevated);
+  box-shadow: var(--dsw-elevation-sm);
   color: var(--dsw-danger-fg);
   font-size: var(--dsw-font-size-12);
   line-height: var(--dsw-leading-12);
+}
+
+.dismiss {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dsw-radius-4);
+  background: transparent;
+  color: var(--dsw-text-3);
+  cursor: pointer;
+}
+
+.dismiss:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+}
+
+@media (hover: hover) {
+  .dismiss:hover {
+    background: var(--dsw-state-hover);
+    color: var(--dsw-text-1);
+  }
 }

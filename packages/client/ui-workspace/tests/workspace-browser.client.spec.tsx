@@ -225,44 +225,57 @@ describe('SessionManager', () => {
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } })
     fireEvent.click(screen.getByRole('button', { name: /已归档/ }))
     expect(screen.getAllByRole('row')).toHaveLength(2)
-    fireEvent.click(screen.getByRole('button', { name: /Archived work/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Archived work' }))
+    expect(openManagedSession).toHaveBeenCalledWith(sid('Archived work'))
+    fireEvent.click(screen.getByRole('button', { name: t('actions.session.aria', { name: 'Archived work' }) }))
     fireEvent.click(screen.getByRole('menuitem', { name: zh['menu.unarchiveSession'] }))
     expect(unarchiveSession).toHaveBeenCalledWith(sid('Archived work'))
   })
 
   it('reads the Session list again from the page shown after a failed load', () => {
     const retry = vi.fn()
-    render(<SessionManager
-      {...allowAllAccess}
-      t={t}
-      usePanelInfo={usePanelInfo}
-      useResource={useResource}
-      useSessions={hook(sessionState([]))}
-      useSessionStatus={hook(noPendingInteraction)}
-      useSessionRetainInfo={() => undefined}
+    const baseProps = {
+      ...allowAllAccess,
+      t,
+      usePanelInfo,
+      useResource,
+      useSessions: hook(sessionState([])),
+      useSessionStatus: hook(noPendingInteraction),
+      useSessionRetainInfo: () => undefined,
+      useSpaceScope: hook(UNSCOPED_WORKSPACE_SPACE_SCOPE),
+      useManagerFilter: hook({ scope: 'all' as const, query: '' }),
+      useShortcuts: hook([]),
+      useArchived: hook(new Set()),
+      usePinned: hook(new Set()),
+      setManagerScope: vi.fn(),
+      setManagerQuery: vi.fn(),
+      openManagedSession: vi.fn(),
+      createManagedSession: vi.fn(),
+      retrySessionHierarchy: retry,
+      pinSession: vi.fn(),
+      unpinSession: vi.fn(),
+      forkSession: vi.fn(),
+      requestSessionRename: vi.fn(),
+      archiveSession: vi.fn(),
+      unarchiveSession: vi.fn(),
+      copySessionId: vi.fn(async () => {}),
+      request: vi.fn(),
+    }
+    const view = render(<SessionManager
+      {...baseProps}
       useWorkspaces={hook(workspaceState([]))}
       useSessionHierarchy={hook({ paths: new Map(), executions: new Set(), hidden: new Set(), pending: false, error: 'offline' })}
-      useSpaceScope={hook(UNSCOPED_WORKSPACE_SPACE_SCOPE)}
-      useManagerFilter={hook({ scope: 'all' as const, query: '' })}
-      useShortcuts={hook([])}
-      useArchived={hook(new Set())}
-      usePinned={hook(new Set())}
-      setManagerScope={vi.fn()}
-      setManagerQuery={vi.fn()}
-      openManagedSession={vi.fn()}
-      createManagedSession={vi.fn()}
-      retrySessionHierarchy={retry}
-      pinSession={vi.fn()}
-      unpinSession={vi.fn()}
-      forkSession={vi.fn()}
-      requestSessionRename={vi.fn()}
-      archiveSession={vi.fn()}
-      unarchiveSession={vi.fn()}
-      copySessionId={vi.fn(async () => {})}
-      request={vi.fn()}
     />)
     fireEvent.click(within(screen.getByRole('alert')).getByRole('button'))
     expect(retry).toHaveBeenCalledOnce()
+
+    view.rerender(<SessionManager
+      {...baseProps}
+      useWorkspaces={hook({ ...workspaceState([]), state: 'error' })}
+      useSessionHierarchy={hook({ paths: new Map(), executions: new Set(), hidden: new Set(), pending: false, error: null })}
+    />)
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button'))
+    expect(retry).toHaveBeenCalledTimes(2)
   })
 })
 
@@ -2342,7 +2355,7 @@ describe('WorkspaceBrowser', () => {
     fireEvent.keyDown(input, { key: 'a' })
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(renameWorkspace).toHaveBeenCalledWith(wid('alpha'), 'Renamed')
-    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('rename conflict') })
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe(zh['rename.workspace.failed']) })
     // The dialog stays for retry; typing clears the error; Cancel closes.
     fireEvent.change(input, { target: { value: 'Renamed2' } })
     expect(screen.queryByRole('alert')).toBeNull()
@@ -2360,7 +2373,7 @@ describe('WorkspaceBrowser', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: '重命名' }))
     fireEvent.change(screen.getByLabelText('工作区名称'), { target: { value: 'Other' } })
     fireEvent.click(screen.getByRole('button', { name: '重命名' }))
-    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('denied') })
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe(zh['rename.workspace.failed']) })
   })
 
   it('confirms Workspace deletion, explains retention, and blocks duplicate submission', async () => {
@@ -2408,10 +2421,10 @@ describe('WorkspaceBrowser', () => {
     fireEvent.click(screen.getByRole('button', { name: '工作区“Alpha”的操作' }))
     fireEvent.click(screen.getByRole('menuitem', { name: '删除工作区' }))
     fireEvent.click(screen.getByRole('button', { name: '删除工作区' }))
-    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('storage unavailable') })
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe(zh['delete.workspace.failed']) })
     expect(screen.getByRole('dialog', { name: '删除工作区' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '删除工作区' }))
-    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('denied') })
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe(zh['delete.workspace.failed']) })
     fireEvent.click(screen.getByRole('button', { name: '取消' }))
     expect(screen.queryByRole('dialog', { name: '删除工作区' })).toBeNull()
   })

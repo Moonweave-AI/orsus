@@ -50,7 +50,7 @@ PropsRuntime<'sidebar.right.chrome.leading'> & PropsLocale<'sidebarRight'> & Inj
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   return <div className={css.launcher}>
-    {error === null ? null : <ErrorBar onDismiss={() => { setError(null) }}>{error}</ErrorBar>}
+    {error === null ? null : <ErrorBar className={css.errorPopover} onDismiss={() => { setError(null) }}>{error}</ErrorBar>}
     <Tooltip label={t('assistant.ask')} shortcutKeys={shortcut?.keys} side="bottom"><button type="button" className={css.button}
       data-active={open || undefined} aria-expanded={open} aria-label={t('assistant.ask')} aria-keyshortcuts={shortcut?.aria} disabled={pending} onClick={() => {
         setPending(true); setError(null)

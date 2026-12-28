@@ -64,6 +64,15 @@ export type ProgressStep = { readonly id: number; readonly at: number } & (
   | { readonly takeover: 'mouse' | 'keyboard' | 'manual'; readonly seconds: number }
 )
 
+/** Detail and single action of a named reason why computer use did not do what was asked. */
+export interface ScreenBarCommandNotice {
+  /** The reason passes by itself. */
+  readonly waiting: boolean
+  /** Technical text, hidden until the person asks for it. */
+  readonly detail?: { readonly label: string; readonly text: string } | undefined
+  readonly action?: { readonly label: string; readonly run: () => void } | undefined
+}
+
 /** Props accepted by {@link ScreenBar}. */
 export interface ScreenBarProps {
   /** Earlier public progress, newest first. */
@@ -74,6 +83,8 @@ export interface ScreenBarProps {
   readonly thinking?: boolean
   /** Localized command failure, visible across task states. */
   readonly commandError?: string | undefined
+  /** What goes with {@link commandError} when it is a named reason. */
+  readonly commandNotice?: ScreenBarCommandNotice | undefined
   /** An instruction that did not reach the agent; it returns to the text field once the bar shows one. */
   readonly undelivered?: string | undefined
   /** The text field took {@link undelivered} back. */
@@ -279,6 +290,7 @@ export function ScreenBar({
   showFirstUse = false,
   permissionsReport,
   commandError,
+  commandNotice,
   undelivered = '',
   onUndeliveredRestored,
   reducedMotion,
@@ -1149,7 +1161,24 @@ export function ScreenBar({
           {pillContent}
         </div>
         <div ref={sheetHostRef} className={css.sheetHost}>
-          {commandError && <div role="alert" className={css.untrustedNotice}>{commandError}</div>}
+          {commandError && (
+            <div role={commandNotice?.waiting ? 'status' : 'alert'} className={css.untrustedNotice}>
+              <div className={css.noticeBody}>
+                <span>{commandError}</span>
+                {commandNotice?.detail && (
+                  <details>
+                    <summary>{commandNotice.detail.label}</summary>
+                    <span>{commandNotice.detail.text}</span>
+                  </details>
+                )}
+              </div>
+              {commandNotice?.action && (
+                <button type="button" className={css.noticeAction} onClick={commandNotice.action.run}>
+                  {commandNotice.action.label}
+                </button>
+              )}
+            </div>
+          )}
           {!onboardingVisible && activeEscHint && (
             <div className={css.feedback} role="status" aria-live="assertive">{t('bar.escOnceHint')}</div>
           )}

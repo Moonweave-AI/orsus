@@ -141,7 +141,7 @@ Cordis 适配器在主机的 `memory_client_acl` 存储域中按租户保存客�
 | `runtime.retain_max_output_tokens` / `reflect_max_output_tokens` / `writer_diagnostic_max_rows` | `8192` / `8192` / `64` | 写入与反思结构化输出 token 上限，以及单次诊断追踪采样的写入拒绝条目数。 |
 | `runtime.transient_retry_attempts` / `transient_retry_base_ms` | `3` / `1000` | 带抖动指数退避的重试次数（`0` 表示禁用）与基础退避时长（毫秒）。 |
 | `runtime.invalid_answer_limit` | `5` | 一个来源窗口在被放弃前最多可产生的被拒模型回答数。切成多个分片的窗口，每多一个分片多一次。 |
-| `runtime.model_requests_per_hour` / `model_tokens_per_hour` | `600` / `5000000` | 任意六十分钟内记忆可发出的结构化模型请求数和上报词元数，同一插件实例的所有租户合计。 |
+| `runtime.model_requests_per_hour` / `model_tokens_per_hour` | `3000` / `30000000` | 任意六十分钟内记忆可发出的结构化模型请求数和上报的 token 数；记忆设置可替换请求上限或同时取消两项上限。 |
 | `runtime.storage_queue_limit` / `storage_call_timeout_ms` | `2048` / `60000` | 嵌入式存储：可排队等待存储线程的调用数，以及单次调用超时失败前的时间（毫秒）。 |
 | `maintenance.max_replay_jobs_per_run` / `max_replay_token_budget` / `archive_inactive_days` | `25` / `32000` / `90` | 单次重放作业上限、重放 token 预算与非活跃记忆归档天数。 |
 
@@ -149,7 +149,7 @@ Cordis 适配器在主机的 `memory_client_acl` 存储域中按租户保存客�
 
 结构化回答被拒后，会把输入对半切开再试，每次先等待一段时间：起点为 `transient_retry_base_ms`，逐次翻倍，最长 30 秒。窗口的次数用完后，不再为它发送任何请求：消息仍然保存并可搜索，该区间记录为未整理。嵌入式存储会列出这些区间；记忆页面显示其数量，并通过 `retry_rejected_pieces` 修复动作一次重试最多 `maintenance.max_replay_jobs_per_run` 个。PostgreSQL 存储只把它们计为未解决，不会列出。
 
-同时在途的相同请求只发送一次。每小时上限用完后，抽取和对账会等待，消息保持待处理，后台进程只领取编码任务，召回在不使用模型的情况下作答。计数保存在内存中，进程重启后重新开始。它限制的是请求数和词元数而非金额，因为服务商不上报价格。
+同时在途的相同请求只发送一次；后台摘要仅在其覆盖的记录发生变化时重写。每小时上限用尽后，抽取与归并等待、消息保持待处理，后台工作线程只领取编码任务，召回不经模型作答；上限释放或用户调高上限后，等待的轮次随即继续。用户主动发起的摘要刷新或重试不受上限阻挡。未得到任何回答的请求不计数。计数保存在内存中，进程重启后归零。该上限限制请求数和 token 数而非金额，因为提供方不上报价格。
 
 调用方取消或超过 `budget.deadline_ms` 时，召回会结束其模型调用，并返回存储检索与融合在没有模型时找到的结果。查询向量编码与“这个问题问的是哪个时间”两步并行进行。
 

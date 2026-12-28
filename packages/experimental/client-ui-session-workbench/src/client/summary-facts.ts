@@ -8,8 +8,12 @@ import type { SessionEventLikeEntry, SessionEventSource } from '@moonweaveai/ors
 
 /** One finished command and what it printed. */
 export interface CommandOutput {
+  /** Wire name of the tool that produced the output. */
+  readonly toolName: string
   /** Command line, or the tool name when the tool takes no command. */
   readonly command: string
+  /** Optional plain-language description passed to the command tool. */
+  readonly description?: string | undefined
   /** Printed text. */
   readonly text: string
   /** Whether the command reported a failure. */
@@ -29,14 +33,18 @@ export interface SummaryFacts {
 /** Facts of a Session without a loaded window. */
 export const EMPTY_FACTS: SummaryFacts = { attachments: [], output: undefined }
 
-function commandLine(name: string, argsRaw: string): string {
+function parseCall(name: string, argsRaw: string): { readonly command: string; readonly description?: string } {
   try {
     const args: unknown = JSON.parse(argsRaw)
-    if (typeof args === 'object' && args !== null && 'command' in args && typeof args.command === 'string') return args.command
+    if (typeof args === 'object' && args !== null) {
+      const command = 'command' in args && typeof args.command === 'string' ? args.command : name
+      const rawDescription = 'description' in args && typeof args.description === 'string' ? args.description.trim() : ''
+      return rawDescription === '' ? { command } : { command, description: rawDescription }
+    }
   } catch (_malformed) {
     // Model-written arguments can be cut off; the tool name still identifies the call.
   }
-  return name
+  return { command: name }
 }
 
 /**
@@ -46,18 +54,26 @@ function commandLine(name: string, argsRaw: string): string {
  */
 export function summaryFacts(entries: readonly SessionEventLikeEntry[]): SummaryFacts {
   const attachments = new Set<string>()
-  const calls = new Map<string, { readonly command: string; readonly time: number }>()
+  const calls = new Map<string, {
+    readonly toolName: string
+    readonly command: string
+    readonly description?: string
+    readonly time: number
+  }>()
   let output: CommandOutput | undefined
   for (const { event } of entries) {
     if (event.type === 'user/message') {
       for (const block of event.data.content) if (block.type === 'file') attachments.add(block.attachment.name)
     } else if (event.type === 'tool/call') {
-      calls.set(event.data.callId, { command: commandLine(event.data.name, event.data.arguments), time: event.time })
+      const parsed = parseCall(event.data.name, event.data.arguments)
+      calls.set(event.data.callId, { toolName: event.data.name, ...parsed, time: event.time })
     } else if (event.type === 'tool/result' && event.data.effectKind === 'run') {
       const { message } = event.data
       const call = calls.get(message.toolCallId)
       output = {
+        toolName: call?.toolName ?? '',
         command: call?.command ?? '',
+        ...(call?.description === undefined ? {} : { description: call.description }),
         text: message.content.map(block => block.type === 'text' ? block.text : '').join('\n').trim(),
         failed: message.isError === true,
         durationMs: call === undefined ? undefined : event.time - call.time,

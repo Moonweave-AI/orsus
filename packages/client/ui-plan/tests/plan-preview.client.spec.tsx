@@ -340,11 +340,12 @@ describe('plan entry points and document', () => {
       ['plan/invalid-address', dictionary['preview.invalidAddress']],
       ['plan/unavailable', dictionary['preview.historyUnavailable']],
       ['plan/not-found', dictionary['preview.notFound']],
-      ['plan/read-failed', 'connection lost'],
-      ['session/not-found', 'connection lost'],
+      ['plan/read-failed', (dictionary as Record<string, string>)['preview.readFailed']],
+      ['session/not-found', (dictionary as Record<string, string>)['preview.readFailed']],
     ] as const) {
       view.rerender(<PlanPreview {...{ ...props, useResource: () => ({ status: 'failed', failure: { code, message: 'connection lost' } }) } as unknown as Parameters<typeof PlanPreview>[0]} />)
-      expect(screen.getByRole('status').textContent).toBe(dictionary['preview.failed'] + message)
+      expect(screen.getByRole('status').textContent).toBe(dictionary['preview.failed'] + (message ?? ''))
+      expect(screen.getByRole('status').textContent).not.toContain('connection lost')
     }
   })
 })

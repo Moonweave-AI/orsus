@@ -128,6 +128,7 @@ export class MemoryPipeline {
   /** Instance-scoped OpenTelemetry-compatible tracer and cardinality-safe metrics registry. */
   readonly telemetry: MemoryTelemetry
   readonly #deps
+  readonly #gate: ModelRequestGate
 
   /**
    * Create a {@link MemoryPipeline} instance with validated operational config and ports.
@@ -141,6 +142,7 @@ export class MemoryPipeline {
     const now = options.now ?? (() => new Date())
     this.telemetry = options.telemetry ?? new MemoryTelemetry({ now: () => now().getTime() })
     const gate = options.modelGate ?? createModelGate(this.config, () => now().getTime())
+    this.#gate = gate
     this.#deps = {
       storage: this.storage,
       models: gateModelPort(this.models, gate),
@@ -154,6 +156,39 @@ export class MemoryPipeline {
       reflectionScan: new ReflectionScan(),
       citationBinding: new ContextPackCitationBinding(),
     }
+  }
+
+  /**
+   * Run work a person asked for and is waiting on: the hourly model limit does not stop it.
+   * @param work - the requested pipeline operation.
+   * @returns what `work` returns.
+   */
+  forPerson<T>(work: () => Promise<T>): Promise<T> {
+    return this.#gate.forPerson(work)
+  }
+
+  /**
+   * Apply the person's own hourly request limit.
+   * @param requestsPerHour - zero removes the limit; undefined returns to the configured one.
+   */
+  chooseModelLimit(requestsPerHour: number | undefined): void {
+    this.#gate.choose(requestsPerHour)
+  }
+
+  /**
+   * Tell how long the hourly limit holds back background requests.
+   * @returns milliseconds until another one is admitted; zero when it is now.
+   */
+  modelBlockedForMs(): number {
+    return this.#gate.blockedForMs()
+  }
+
+  /**
+   * Read what memory asked its models for in the last sixty minutes.
+   * @returns requests and tokens, with the limits in force.
+   */
+  modelUsage(): ReturnType<ModelRequestGate['usage']> {
+    return this.#gate.usage()
   }
 
   /**
@@ -359,6 +394,8 @@ export class MemoryPipeline {
    * @returns updated Mental Models, optional skip reason, and audited model run IDs.
    */
   async reflect(principal: PrincipalContext, input: ReflectScopeInput): Promise<ReflectScopeResult> {
+    // A background consolidation of the same scope would otherwise write the same summaries at the same time.
+    if (input.force === true) await this.#deps.reflectionScan.waitForScope(input.tenant_id ?? principal.tenant_id, input.namespace)
     return reflectScope(this.#deps, principal, input)
   }
 

@@ -280,7 +280,7 @@ it('reports readBody failures as a page error alert and does not mount an editab
   await act(async () => { await store.selectPage(orgPage.page.id); store.show('page') })
   expect(store.getSnapshot()).toMatchObject({ status: 'error', error: 'Storage read failed', body: null })
   mount()
-  expect(screen.getByRole('alert').textContent).toBe('Storage read failed')
+  expect(screen.getByRole('alert').textContent).toContain(en['space.actionError'])
   expect(screen.queryByRole('button', { name: 'doc-change' })).toBeNull()
   readSpy.mockRestore()
 })

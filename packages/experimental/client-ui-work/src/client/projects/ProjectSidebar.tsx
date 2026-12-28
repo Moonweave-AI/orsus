@@ -98,8 +98,8 @@ export function ProjectSidebar({
   const leadLabel = leadPerson === undefined ? t('noLead') : name(leadPerson)
   const teamLabel = t(project.members.length === 1 ? 'p1People.one' : 'p1People', { p1: project.members.length })
   const activeGoals = work.goals.filter(goal => goal.archived !== true || goal.id === project.goalId)
-  const pickerPeople = work.people.map(person => personFace(person.id, person, name))
-  const stackPeople = project.members.map(memberId => personFace(memberId, personOf(memberId), name))
+  const pickerPeople = work.people.map(person => personFace(person.id, person, name, work.locale))
+  const stackPeople = project.members.map(memberId => personFace(memberId, personOf(memberId), name, work.locale))
   const docOpener = openDoc ?? work.openDoc
 
   const openProjectRun = useCallback((run: (typeof work.runs)[number]): void => {

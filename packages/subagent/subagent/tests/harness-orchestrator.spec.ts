@@ -131,6 +131,8 @@ describe('HarnessRegistry discovery, probing, and custom persistence', () => {
       command: 'my-acp',
       args: ['acp', '--stdio'],
       authEnvVars: ['MY_ACP_TOKEN'],
+      // The CLI receives no credential variable of Orsus itself, so its own environment carries the key.
+      env: { MY_ACP_TOKEN: 'custom-secret' },
       maxConcurrent: 3,
     })
     expect(custom).toMatchObject({

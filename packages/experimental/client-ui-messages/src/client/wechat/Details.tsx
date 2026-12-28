@@ -1,5 +1,5 @@
 /** Right panel: facts of the open group with its members, or of the open friend. */
-import { Button, ErrorState, SkeletonRows, Tag, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, ErrorState, IconButton, IconCloseOutlineRegular, SkeletonRows, Tag, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { WechatContact } from '@moonweaveai/orsus-experimental-messages/capture-types'
 import type { GroupView } from './controller.ts'
 import type { WechatT } from './format.ts'
@@ -12,6 +12,7 @@ export interface DetailsProps {
   readonly friend: WechatContact | undefined
   readonly onMoreMembers: () => void
   readonly onRetry: () => void
+  readonly onClose?: (() => void) | undefined
 }
 
 /**
@@ -19,13 +20,19 @@ export interface DetailsProps {
  * @param props - group view, friend record and commands.
  * @returns the panel.
  */
-export function Details({ t, group, friend, onMoreMembers, onRetry }: DetailsProps) {
+export function Details({ t, group, friend, onMoreMembers, onRetry, onClose }: DetailsProps) {
   const facts = group?.group
   const fact = (label: string, value: string | null) => (
     <div className={css.fact}><dt>{label}</dt><dd>{value ?? t('notSet')}</dd></div>
   )
   return (
     <aside className={css.details} aria-label={t('details')}>
+      <div className={css.detailsHead}>
+        <span className={css.detailsTitle}>{t('details')}</span>
+        {onClose !== undefined && (
+          <IconButton size="md" icon={IconCloseOutlineRegular} label={t('closeDetails')} onClick={onClose} />
+        )}
+      </div>
       {group?.status === 'loading' && <SkeletonRows rows={5} label={t('loading')} />}
       {group?.status === 'failed' && <ErrorState compact centered title={t('detailsFailed')} desc={t('conversationFailed')} retryLabel={t('retry')} onRetry={onRetry} />}
       {facts && (

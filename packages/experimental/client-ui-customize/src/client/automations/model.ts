@@ -373,7 +373,7 @@ function parsedObject(text: string): JsonRecord | undefined {
 }
 
 /** Initial token limit for a new step, also offered for explicit repair of older one-token steps. */
-export const NEW_STEP_TOKENS = 65_536
+export const NEW_STEP_TOKENS = 2_000_000
 
 /**
  * The stored action of one step.
@@ -386,7 +386,7 @@ export function actionSpecOf(action: ActionForm): JsonRecord {
       const { page: _page, ...raw } = action.raw ?? {}
       const page = action.page?.trim() ?? ''
       return {
-        autonomyCap: 2, budgetCap: NEW_STEP_TOKENS, ...raw,
+        autonomyCap: 4, budgetCap: NEW_STEP_TOKENS, ...raw,
         kind: 'ask-resident', resident: action.agent, instruction: action.instruction.trim(), ...(page === '' ? {} : { page }),
       }
     }

@@ -1659,7 +1659,7 @@ it('requires an explicit conversation choice before reviewing execution, includi
     expect(composer.getByRole('button', { name: zh['execution.root'] }).textContent).toContain(root.page.title)
     expect(host.space.getPage(pageId)?.parentId).toBeNull()
     // This real fixture intentionally has no Session runtime; its catalog failure must stay visible.
-    await screen.findByText('conversation choices require the session runtime')
+    await screen.findByText('conversation choices require the session runtime', { exact: false })
     expect(composer.getByRole('button', { name: zh['execution.review'] }).hasAttribute('disabled')).toBe(true)
     fireEvent.click(composer.getByRole('button', { name: zh['execution.session'] }))
     fireEvent.click(await screen.findByRole('menuitem', { name: zh['execution.newSession'] }))

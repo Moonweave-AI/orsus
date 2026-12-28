@@ -16,6 +16,14 @@ export {
   type HostScreenIpcChannel,
 } from './host-ipc-bridge.ts'
 export {
+  isScreenBarNoticeCode,
+  SCREEN_BAR_NOTICES,
+  screenBarNotice,
+  screenBarNoticeOf,
+  type ScreenBarNoticeAction,
+  type ScreenBarNoticeCode,
+} from './notices.ts'
+export {
   decodeOaf1Frame,
   encodeOaf1Frame,
   OAF1_HEADER_BYTES,
@@ -52,6 +60,8 @@ export function apply(ctx: Context, rawConfig: ScreenBarPluginConfig = DEFAULT_S
       defaultAgentName: resolved.defaultAgentName,
       liveTextMaxChars: resolved.liveTextMaxChars,
       speechProviderId: resolved.speechProviderId,
+      screenReadyWaitMs: resolved.screenReadyWaitMs,
+      agentReadyWaitMs: resolved.agentReadyWaitMs,
     })
     return () => bridge.dispose()
   }, 'screen-bar: desktop host ipc bridge')

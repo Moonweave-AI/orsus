@@ -439,6 +439,19 @@ describe('environment lifecycle controller', () => {
       expect(kinds()).not.toContain('gui-started')
     })
 
+    it('starts a service again when it exits at first, and keeps the screen up without the browser', async () => {
+      await mount({ guiStartAttempts: 2 })
+      const env = await guiEnv()
+      failOn = 'browser'
+      const starting = ctx.environments.ensureGui(env.id)
+      for (let step = 0; step < 5; step++) {
+        await settle()
+        await clock.advance(1_000)
+      }
+      await expect(starting).resolves.toMatchObject({ running: true, services: ['display', 'vnc'] })
+      expect(spawned).toEqual(['display', 'vnc', 'browser', 'browser'])
+    })
+
     it('refuses an image without lazy services and a connection no launcher serves', async () => {
       await mount()
       const plain = await provision(createFakeProvider({
@@ -468,11 +481,21 @@ describe('environment lifecycle controller', () => {
       expect(ctx.environments.activeLeaseCount(env.id)).toBe(0)
     })
 
-    it('stops every service when one exits while running', async () => {
+    it('keeps the screen when a service the picture does not need exits', async () => {
       await mount()
       const env = await guiEnv()
       await startGui(env.id)
       processes.find(process => process.name === 'browser')?.exit(139)
+      await settle()
+      expect(order).toEqual([])
+      expect(ctx.environments.activeLeaseCount(env.id)).toBe(1)
+    })
+
+    it('stops every service when one the screen needs exits', async () => {
+      await mount()
+      const env = await guiEnv()
+      await startGui(env.id)
+      processes.find(process => process.name === 'vnc')?.exit(139)
       await settle()
       expect(order).toEqual(['terminate:browser', 'terminate:vnc', 'terminate:display'])
       expect(events.at(-1)).toMatchObject({ kind: 'gui-stopped', reason: 'service-exited' })

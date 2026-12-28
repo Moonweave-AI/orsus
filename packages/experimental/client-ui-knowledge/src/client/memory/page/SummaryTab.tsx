@@ -112,7 +112,7 @@ export function SummaryTab(props: SummaryTabProps): ReactElement {
     setAskError(undefined)
     setAnswer(undefined)
     const selected = scopeOfKey(scope) ?? { layer: 'all' as const }
-    void port.traceRecall({ query: text, ...selected, limit: 20, tokenBudget: 1200 }, signal).then((result) => {
+    void port.traceRecall({ query: text, ...selected, limit: 20 }, signal).then((result) => {
       if (signal.aborted) return
       setAsking(false)
       if (result.ok) setAnswer(result.value)

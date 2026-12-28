@@ -11,12 +11,13 @@ import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import type { SessionEntity } from '../src/kinds.ts'
 import type { GroupEntity, MessageEntity, PersonEntity } from '../src/messages/entities.ts'
-import { en } from '../src/messages/locales.ts'
+import { en, zh } from '../src/messages/locales.ts'
 import { en as sessionEn } from '../src/session/locales.ts'
 import { createDirectory } from '../src/messages/model.ts'
 import { buildGrantAllowanceInput, ChannelPermissionsMenu } from '../src/messages/ChannelPermissionsMenu.tsx'
 import { SearchBar } from '../src/messages/Flows.tsx'
 import { EditBox } from '../src/messages/Msgx.tsx'
+import { Rail } from '../src/messages/Rail.tsx'
 import { ThreadBody } from '../src/messages/Thread.tsx'
 import { MessagesPage } from '../src/messages/MessagesPage.tsx'
 import { InlineApprovalBar } from '../src/shared/InlineApprovalBar.tsx'
@@ -482,9 +483,17 @@ describe('Domain 1B Comms execution trace, SearchBar guard, EditBox mentions, pe
     expect(onClose).not.toHaveBeenCalled()
 
     cleanup()
+    const cliDir = createDirectory(people, [
+      { id: 'codex', name: 'Codex', detail: 'CLI', group: 'CLI', icon: () => <span data-cli-mark="codex" /> },
+    ])
     const onSave = vi.fn()
-    render(<EditBox t={t} dir={dir} initial="Ping " onSave={onSave} onCancel={vi.fn()} />)
+    const editView = render(<EditBox t={t} dir={cliDir} initial="Ping " onSave={onSave} onCancel={vi.fn()} />)
     const box = screen.getByRole('textbox', { name: en.editMessage })
+    fireEvent.change(box, { target: { value: 'Ping @Co', selectionStart: 8 } })
+    expect(editView.container.querySelector('[data-cli-mark="codex"]')).not.toBeNull()
+    fireEvent.click(screen.getByRole('option', { name: /Codex/ }))
+    expect((box as HTMLTextAreaElement).value).toBe('Ping @Codex ')
+
     fireEvent.change(box, { target: { value: 'Ping @At', selectionStart: 8 } })
     fireEvent.click(screen.getByRole('option', { name: /Atlas/ }))
     fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${en.save}\\s*Ctrl\\+Enter$`) }))
@@ -527,8 +536,8 @@ describe('Domain 1B Comms execution trace, SearchBar guard, EditBox mentions, pe
       body: 'Deploy to staging',
       riskLevel: 'high',
       riskReason: 'Mutates production deployment',
-      impactScope: 'cluster:prod',
-      matchedRule: 'shell.deploy',
+      impactScope: 'merge-deploy',
+      matchedRule: 'AUTONOMY_L0',
     }
     const { container } = render(
       <InlineApprovalBar
@@ -549,13 +558,98 @@ describe('Domain 1B Comms execution trace, SearchBar guard, EditBox mentions, pe
           failed: 'Failed',
           details: 'Details',
           hideDetails: 'Hide',
+          riskLevel: level => level === 'high' ? 'High risk' : undefined,
+          impactScope: scope => scope === 'merge-deploy' ? 'Merge or deploy' : undefined,
         }}
       />,
     )
-    expect(container.textContent).toContain('high')
+    expect(container.textContent).toContain('High risk')
     expect(container.textContent).toContain('Mutates production deployment')
-    expect(container.textContent).toContain('cluster:prod')
-    expect(container.textContent).toContain('shell.deploy')
+    expect(container.textContent).toContain('Merge or deploy')
+    expect(container.textContent).not.toContain('AUTONOMY_L0')
+    expect(container.textContent).not.toContain('merge-deploy')
+
+    cleanup()
+    const unknownScope = render(
+      <InlineApprovalBar
+        current={{ ...approvalItem, impactScope: 'cluster:prod', matchedRule: 'TAINT_SINK_REFUSED' }}
+        agentName="Atlas"
+        pendingCount={1}
+        dataAttr="data-channel-approval"
+        act={vi.fn<ActFn>(async () => ({ ok: true, value: null }))}
+        labels={{
+          barAria: 'Approval',
+          needsPermission: 'Atlas needs permission',
+          allowOnce: 'Allow once',
+          allowSession: 'Allow session',
+          allowJob: 'Allow job',
+          allowAlways: 'Allow always',
+          similar: () => 'Allow similar',
+          reject: 'Deny',
+          failed: 'Failed',
+          details: 'Details',
+          hideDetails: 'Hide',
+          riskLevel: level => level === 'high' ? 'High risk' : undefined,
+          impactScope: scope => scope === 'merge-deploy' ? 'Merge or deploy' : undefined,
+        }}
+      />,
+    )
+    expect(unknownScope.container.textContent).not.toContain('cluster:prod')
+    expect(unknownScope.container.textContent).not.toContain('TAINT_SINK_REFUSED')
+
+    cleanup()
+    const onRetry = vi.fn()
+    render(
+      <Rail
+        t={t}
+        dir={createDirectory(agents)}
+        self="me"
+        groups={[]}
+        lastByConv={new Map()}
+        selected=""
+        onSelect={vi.fn()}
+        pending="failed"
+        query=""
+        onQuery={vi.fn()}
+        {...({ onRetry } as Record<string, unknown>)}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: en.retry }))
+    expect(onRetry).toHaveBeenCalledOnce()
+
+    cleanup()
+    const excerptPrompt = msg('m-excerpt', 'g1', {
+      from: 'me',
+      text: 'See session excerpt',
+      refs: [{ kind: 'session', id: 'ses-1', excerpt: 'User: hi\nAssistant: hello' }],
+    })
+    const excerptView = render(
+      <ThreadBody
+        t={t}
+        dir={createDirectory([person('me', 'Chika', 'human'), ...agents])}
+        self="me"
+        group={group('g1')}
+        messages={[excerptPrompt]}
+        all={[excerptPrompt]}
+        needing={[]}
+        onOpenNeed={vi.fn()}
+        editing={undefined}
+        onSaveEdit={vi.fn()}
+        onCancelEdit={vi.fn()}
+        onReact={vi.fn()}
+        onQuote={vi.fn()}
+        onThread={vi.fn()}
+        onPin={vi.fn()}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onRestore={vi.fn()}
+      />,
+    )
+    expect(excerptView.container.querySelector('[data-has-session-disclosure]')).not.toBeNull()
+
+    expect(zh.unpinPanel).not.toContain(',')
+    expect(zh.pinPanel).not.toContain(',')
+    expect(zh.needYouMany).not.toContain('位 需')
   })
 
   it('portals ChannelPermissionsMenu clamped inside a 390px viewport and restores focus on Escape', () => {

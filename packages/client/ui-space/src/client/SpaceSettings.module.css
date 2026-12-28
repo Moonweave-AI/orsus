@@ -59,6 +59,6 @@
   font: var(--dsw-type-label-regular);
 }
 .dangerNotice > svg { flex: none; margin-block-start: 2px; }
-.dangerNotice strong { font-weight: var(--dsw-font-weight-semibold); }
+.dangerNotice strong { font-weight: 500; }
 .dangerNotice p { margin: 2px 0 0; }
 .error { margin: 0; color: var(--dsw-danger-fg); font: var(--dsw-type-label-regular); }

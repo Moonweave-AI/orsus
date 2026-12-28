@@ -130,7 +130,7 @@ test('follows resident evidence and preserves newer navigation over pending auth
 
   fireEvent.click(await web.findByRole('button', { name: label }, { timeout: 5000 }))
   const failure = 'The referenced content is unavailable, changed, or no longer authorized.'
-  expect(await web.findByText(failure, {}, { timeout: 5000 })).toBeDefined()
+  expect(await web.findByText(failure, { exact: false }, { timeout: 5000 })).toBeDefined()
   expect(resolve).toHaveBeenCalledExactlyOnceWith({ actorId: 'owner', reference: staleReference })
   expect(retained.getSnapshot().retainedBy).toMatchObject({ spaceAgentConversation: 1 })
 

@@ -6,6 +6,8 @@ import {
   EpisodeId, FactId, MemoryService, ProcedureId, ResidentId, comparePreferred, conflictPart, conflictingGroups, describeConflict,
   estimateTokens, packBundle, resolveCompile, selectEpisodes,
   type BundleInput, type MemoryEpisodeItem, type MemoryFact, type MemoryItem, type Trust,
+  formatCompiledMemoryPrompt,
+  recallTokenCeiling,
 } from '../src/index.ts'
 import { InMemoryMemory } from './in-memory-memory.ts'
 
@@ -235,5 +237,19 @@ describe('the in-memory provider', () => {
     expect(earlier.episodes.map(e => e.summary)).toEqual(['Discussed deploys'])
     expect(earlier.trustFloor).toBe('internal')
     await fiber.dispose()
+  })
+})
+
+describe('the size of a recalled block', () => {
+  it('follows the model window when automatic and the person\'s choice otherwise', () => {
+    expect([undefined, 32_000, 200_000, 1_000_000].map(window => recallTokenCeiling('auto', window))).toEqual([2000, 1500, 2000, 6000])
+    expect((['small', 'medium', 'large'] as const).map(size => recallTokenCeiling(size, 1_000_000))).toEqual([800, 2000, 6000])
+  })
+
+  it('says how many matches were left out and how to read them', () => {
+    const text = formatCompiledMemoryPrompt({
+      facts: [], episodes: [], contradictions: [], tokens: 1, omitted: 3, trustFloor: 'verified', renderedContext: 'kept',
+    })
+    expect(text).toContain('kept\n\n[memory] 3 more matching memories did not fit here.')
   })
 })

@@ -7,7 +7,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
-import { Readable as NodeReadable, Writable as NodeWritable } from 'node:stream'
+import { pipeline, Readable as NodeReadable, Transform, Writable as NodeWritable } from 'node:stream'
 import {
   client as createAcpClientApp,
   methods,
@@ -24,6 +24,7 @@ import type { SessionId } from '@moonweaveai/orsus-session'
 import {
   answeredError,
   AssistantOutputFold,
+  awaitProcessFacts,
   classifyStartFailure,
   createOutputTail,
   createPosixPauseController,
@@ -33,6 +34,7 @@ import {
   startDeadline,
   subprocessRunHandle,
   withErrorOutput,
+  type OutputTail,
 } from '@moonweaveai/orsus-subagent'
 import { acpAction } from './action.ts'
 import type {
@@ -155,13 +157,16 @@ type AcpFailureCategory =
   | 'configuration'
   | 'transport'
   | 'sign-in'
+  | 'proxy'
   | 'process-start'
   | 'process-exit'
   | 'not-installed'
   | 'too-old'
   | 'time-limit'
   | 'remote-limit'
-  | 'unknown'
+  | 'script-blocked'
+  | 'wsl-only'
+  | 'other'
 
 interface AcpFailureFacts {
   readonly stage: AcpFailureStage
@@ -373,7 +378,8 @@ function startupFailure(
   const answered = answeredError(error)
   return new AcpRunFailure({
     stage,
-    category: failure.category === 'unknown' ? 'transport' : failure.category,
+    // A launch error of no known code leaves only that the connection could not be made.
+    category: launch !== undefined && failure.category === 'other' ? 'transport' : failure.category,
     ...failure.code === undefined ? {} : { code: failure.code },
     outcome,
     output: [answered, output].filter(part => part !== undefined && part !== '').join('\n'),
@@ -401,7 +407,7 @@ function terminalFailure(
         ? undefined
         : permissionDiagnostic(permission)
     default:
-      return diagnosticText({ stage: 'prompt', category: 'unknown', stopReason: 'unknown' }, permission)
+      return diagnosticText({ stage: 'prompt', category: 'other', stopReason: 'unknown' }, permission)
   }
 }
 
@@ -528,6 +534,42 @@ export function acpChildArgv(
 }
 
 /**
+ * Pass on the protocol frames of an ACP child's standard output and keep the other lines it writes before the first
+ * frame: the SDK would answer such a line with a parse error, and it can be the only word about why nothing starts.
+ */
+function createAcpJsonStdoutStream(rawStdout: NodeJS.ReadableStream, bannerTail: OutputTail): ReadableStream<Uint8Array> {
+  let carry = Buffer.alloc(0)
+  let framed = false
+  const keep = (frames: Transform, line: Buffer): void => {
+    const words = line.toString('utf8').trim()
+    if (words === '') return
+    if (words.startsWith('{') && words.endsWith('}')) {
+      framed = true
+      frames.push(`${words}\n`)
+    } else if (!framed) {
+      bannerTail.push(`${words}\n`)
+    }
+  }
+  const frames = new Transform({
+    transform(chunk: Buffer, _encoding, done) {
+      carry = Buffer.concat([carry, chunk])
+      for (let end = carry.indexOf(10); end >= 0; end = carry.indexOf(10)) {
+        keep(this, carry.subarray(0, end))
+        carry = carry.subarray(end + 1)
+      }
+      done()
+    },
+    flush(done) {
+      keep(this, carry)
+      done()
+    },
+  })
+  // A failed pipe fails the stream the SDK reads.
+  pipeline(rawStdout, frames, () => {})
+  return NodeReadable.toWeb(frames) as ReadableStream<Uint8Array>
+}
+
+/**
  * Spawns and handshakes an ACP subprocess run for the given subagent request and resolved spec.
  *
  * @param request Subagent prompt, abort signal, and parent execution context.
@@ -547,7 +589,7 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
   let child: SubprocessHandle
   try {
     child = spec.spawn({
-      // A Windows `.cmd` shim is started through the program it names.
+      // A Windows `.cmd`/`.ps1` shim is started through the program it names.
       argv: acpChildArgv(spec.command, spec.args, spec.env),
       cwd: spec.cwd,
       stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' },
@@ -560,7 +602,7 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
     throw new AcpRunFailure({
       stage: 'process',
       ...failure,
-      category: failure.category === 'unknown' ? 'process-start' : failure.category,
+      category: failure.category === 'not-installed' ? 'not-installed' : 'process-start',
     }, error)
   }
   /* v8 ignore start -- 'pipe' dispositions expose both streams by the seam contract; defensive. */
@@ -569,6 +611,7 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
   }
   /* v8 ignore stop */
   const stderrTail = createOutputTail()
+  const stdoutBannerTail = createOutputTail()
   child.stderr?.on('data', (chunk: Buffer | string) => {
     stderrTail.push(chunk)
     process.stderr.write(chunk)
@@ -841,7 +884,7 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
 
   const connection = clientApp.connect(ndJsonStream(
     NodeWritable.toWeb(child.stdin) as WritableStream<Uint8Array>,
-    NodeReadable.toWeb(child.stdout) as ReadableStream<Uint8Array>,
+    createAcpJsonStdoutStream(child.stdout, stdoutBannerTail),
   ))
   const agent = connection.agent
 
@@ -933,8 +976,12 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
     // A program that answered, or is still starting, has no exit to wait for.
     const observedOutcome = !cancelledBeforeCleanup && !(error instanceof AcpRunFailure)
       && !timedOut && answeredError(error) === undefined
-      ? await observeProcessOutcome()
+      ? (await awaitProcessFacts(child, spec.disposeGraceMs)) ?? await observeProcessOutcome()
       : undefined
+    const normalizedOutcome: SubprocessOutcome | undefined = observedOutcome === undefined
+      ? undefined
+      : { exitCode: observedOutcome.exitCode, signal: (observedOutcome.signal ?? null) as NodeJS.Signals | null }
+    const combinedOutput = stderrTail.text() || stdoutBannerTail.text()
     const startup = cancelledBeforeCleanup
       ? { kind: 'cancelled' } as const
       : {
@@ -942,7 +989,7 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
         failure: error instanceof AcpRunFailure
           ? error
           : startupFailure(error, startupStage, {
-            launch: processFailure, outcome: observedOutcome, output: stderrTail.text(), timedOut,
+            launch: processFailure, outcome: normalizedOutcome, output: combinedOutput, timedOut,
           }),
       } as const
     if (startup.kind === 'cancelled') {
@@ -959,7 +1006,7 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
       reportFailure(spec, cleanupError)
       const cleanupFailure = new AcpRunFailure({
         stage: 'teardown',
-        category: processOutcome === undefined ? 'unknown' : 'process-exit',
+        category: processOutcome === undefined ? 'other' : 'process-exit',
         ...(processOutcome === undefined ? {} : { outcome: processOutcome }),
       }, cleanupError)
       if (startup.kind === 'cancelled') {
@@ -1041,7 +1088,7 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
         reportFailure(spec, error)
         throw new AcpRunFailure({
           stage: 'teardown',
-          category: processOutcome === undefined ? 'unknown' : 'process-exit',
+          category: processOutcome === undefined ? 'other' : 'process-exit',
           ...(processOutcome === undefined ? {} : { outcome: processOutcome }),
         }, error)
       }

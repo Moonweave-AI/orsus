@@ -37,6 +37,8 @@ export interface MessagesSidebarViewProps extends Partial<PropsRenderSlots<'mess
   /** Words a workspace action an agent asks for, for that preview. */
   readonly cards?: ApprovalCards | undefined
   readonly act: ActFn
+  /** Reload conversations after an initial load failure. */
+  readonly reload?: (() => void) | undefined
 }
 
 /**
@@ -47,7 +49,7 @@ export interface MessagesSidebarViewProps extends Partial<PropsRenderSlots<'mess
  */
 export function MessagesSidebarView({
   t, self, activePanelId, panelId, dismissDrawer, useGroups, useMessages, usePeople,
-  useRailState, railState, onOpenChannel, useInbox, act, renderSlot, cards,
+  useRailState, railState, onOpenChannel, useInbox, act, reload, renderSlot, cards,
 }: MessagesSidebarViewProps) {
   const groupsView = useGroups(view => view)
   const messagesView = useMessages(view => view)
@@ -116,6 +118,7 @@ export function MessagesSidebarView({
     <Rail
       t={t}
       pending={groupsView.status === 'ready' || groupsView.items.length > 0 ? undefined : groupsView.status === 'error' ? 'failed' : 'loading'}
+      onRetry={reload}
       badge={renderSlot === undefined ? undefined : channelId => renderSlot('messages.row.badge', { channelId })}
       footer={renderSlot?.('messages.sidebar.footer', { dismissDrawer })}
       dir={dir}

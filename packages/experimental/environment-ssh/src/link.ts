@@ -19,10 +19,11 @@ import {
   type SshConnectionStateChange,
   type SshRuntimeLimit,
   type SshSecretResolver,
+  type SshSessionPool,
   type SshSetupProgress,
 } from '@moonweaveai/orsus-ssh'
 import type { SshAliasConnectionConfig } from './alias.ts'
-import { sshTargetOf } from './profile-target.ts'
+import { sshSessionKey, sshTargetOf } from './profile-target.ts'
 import type { SshProfile } from './types.ts'
 
 /** One live helper session to an SSH host. */
@@ -116,6 +117,16 @@ export interface SshProfileLinkFactory {
     signal?: AbortSignal,
     onProgress?: (progress: SshSetupProgress) => void,
   ): Promise<SshHelperLink>
+  /**
+   * Close the connections kept for a profile after its release, when it was changed or removed.
+   * @param profileId - profile identifier.
+   */
+  forget?(profileId: string): Promise<void>
+  /**
+   * Close every connection kept after a release.
+   * @returns resolution once they are closed.
+   */
+  close?(): Promise<void>
 }
 
 /** Options configuring {@link createProfileSshLinkFactory}. */
@@ -136,6 +147,10 @@ export interface ProfileSshLinkFactoryOptions {
   readonly runtime?: RemoteRuntimeSource | undefined
   /** Node.js programs of a server looked for besides `PATH` and the home folder; defaults to the usual system places. */
   readonly systemNodePaths?: readonly string[] | undefined
+  /** Keeps one signed-in client through checking, preparing and starting the helper. */
+  readonly sessions?: SshSessionPool | undefined
+  /** How long a released connection stays open for the next use of the same host; `0` closes it at once. */
+  readonly idleMs?: number | undefined
 }
 
 /**
@@ -154,70 +169,161 @@ export function readPtcBootstrap(): Promise<string> {
  * @returns profile link factory.
  */
 export function createProfileSshLinkFactory(options: ProfileSshLinkFactoryOptions = {}): SshProfileLinkFactory {
+  const open = async (
+    profile: SshProfile,
+    resolveSecret?: SshSecretResolver,
+    signal?: AbortSignal,
+    onProgress?: (progress: SshSetupProgress) => void,
+  ): Promise<SshHelperLink> => {
+    signal?.throwIfAborted()
+    const ptcBootstrap = await (options.ptcBootstrap ?? readPtcBootstrap)()
+    const target = sshTargetOf(profile, options)
+    const session = options.sessions === undefined || options.executor !== undefined
+      ? undefined : { pool: options.sessions, key: sshSessionKey(profile) }
+    const prepare = (shared: typeof session) => bootstrapRemoteHelper({
+      ...target,
+      session: shared,
+      strictHostKeyChecking: profile.strictHostKeyChecking,
+      forwardAgent: profile.forwardAgent,
+      keepaliveSeconds: profile.keepaliveSeconds,
+      helperPath: profile.helperPath,
+      helperHash: profile.helperHash,
+      remoteWorkdir: profile.remoteWorkdir,
+      resolveSecret,
+      platform: options.platform,
+      ptcBootstrap,
+      runtime: options.runtime ?? { cacheDirectory: orsusCachePath('node-runtimes') },
+      systemNodePaths: options.systemNodePaths,
+      onProgress,
+    }, signal, options.executor)
+    let bootstrapped = await prepare(session)
+    // The session that checked the server now starts the helper, carrying any file the server lacks.
+    let held = bootstrapped.mode === 'posix-fallback' || session === undefined ? undefined : await session.pool.take(session.key)
+    if (bootstrapped.mode !== 'posix-fallback' && bootstrapped.install !== undefined) {
+      // Without that session the files are sent by commands of their own.
+      if (held === undefined) bootstrapped = await prepare(undefined)
+      else held.before(bootstrapped.install)
+    }
+
+    if (bootstrapped.mode === 'posix-fallback') {
+      const fallback = bootstrapped.connection
+      return {
+        connection: fallback,
+        limit: bootstrapped.limit,
+        dispose: () => fallback.dispose(),
+      }
+    }
+
+    const { host, ...destination } = target
+    const connectionConfig: SshAliasConnectionConfig = {
+      launch: bootstrapped.launch,
+      helper: bootstrapped.helper,
+      helperHash: bootstrapped.helperHash,
+      workspace: bootstrapped.workspace,
+      ...destination,
+      strictHostKeyChecking: profile.strictHostKeyChecking,
+      ...(profile.forwardAgent === undefined ? {} : { forwardAgent: profile.forwardAgent }),
+      ...(profile.keepaliveSeconds === undefined ? {} : { keepaliveSeconds: profile.keepaliveSeconds }),
+      autoReconnect: profile.autoReconnect,
+      ...(resolveSecret === undefined ? {} : { resolveSecret }),
+      ...(options.platform === undefined ? {} : { platform: options.platform }),
+      ...(held === undefined ? {} : {
+        // A reconnect signs in anew: the server has the files by then.
+        takeSession: () => {
+          const next = held
+          held = undefined
+          return Promise.resolve(next)
+        },
+      }),
+    }
+
+    onProgress?.({ stage: 'start' })
+    // A session the helper's client did not take is closed, also when the connection failed.
+    const link = await sshConnectionLinks.open(host, connectionConfig, signal).finally(() => { held?.close() })
+    const remoteHelper = options.hostCtx?.get('remoteHelper')
+    if (remoteHelper !== undefined) {
+      const regName = `ssh:${profile.alias}`
+      const unregister = remoteHelper.replaceConnection(regName, link.connection)
+      return {
+        connection: link.connection,
+        onStateChange: link.onStateChange,
+        dispose: async () => {
+          try {
+            await unregister()
+          } finally {
+            await link.dispose()
+          }
+        },
+      }
+    }
+    return link
+  }
+  return keepIdle(open, options.idleMs ?? 0)
+}
+
+/** A released connection waiting for the next use of its host. */
+interface Kept {
+  readonly profileId: string
+  readonly link: SshHelperLink
+  readonly timer: NodeJS.Timeout
+  readonly unwatch: (() => void) | undefined
+}
+
+/** Keep released connections open for `idleMs`, so that using a host again needs no new sign-in. */
+function keepIdle(open: SshProfileLinkFactory['openProfile'], idleMs: number): SshProfileLinkFactory {
+  const kept = new Map<string, Kept>()
+  const forgotten = new Map<string, number>()
+  let closed = false
+  const take = (key: string): SshHelperLink | undefined => {
+    const entry = kept.get(key)
+    if (entry === undefined) return undefined
+    kept.delete(key)
+    clearTimeout(entry.timer)
+    entry.unwatch?.()
+    return entry.link
+  }
+  const lease = (key: string, profileId: string, link: SshHelperLink): SshHelperLink => {
+    let lost = false
+    const unwatch = link.onStateChange?.((change) => { if (change.state !== 'connected') lost = true })
+    const generation = forgotten.get(profileId) ?? 0
+    let released: Promise<void> | undefined
+    return {
+      ...link,
+      dispose: () => released ??= (async () => {
+        unwatch?.()
+        const stale = closed || lost || generation !== (forgotten.get(profileId) ?? 0) || kept.has(key)
+        if (idleMs <= 0 || link.limit !== undefined || stale) {
+          await link.dispose()
+          return
+        }
+        const drop = (): void => { void take(key)?.dispose().catch(() => {}) }
+        const timer = setTimeout(drop, idleMs)
+        timer.unref()
+        kept.set(key, {
+          profileId, link, timer,
+          unwatch: link.onStateChange?.((change) => { if (change.state !== 'connected') drop() }),
+        })
+      })(),
+    }
+  }
+  const disposeKept = async (matches: (entry: Kept) => boolean): Promise<void> => {
+    const keys = [...kept].filter(([, entry]) => matches(entry)).map(([key]) => key)
+    await Promise.all(keys.map(async (key) => { await take(key)?.dispose() }))
+  }
   return {
     async openProfile(profile, resolveSecret, signal, onProgress) {
       signal?.throwIfAborted()
-      const ptcBootstrap = await (options.ptcBootstrap ?? readPtcBootstrap)()
-      const target = sshTargetOf(profile, options)
-      const bootstrapped = await bootstrapRemoteHelper({
-        ...target,
-        strictHostKeyChecking: profile.strictHostKeyChecking,
-        forwardAgent: profile.forwardAgent,
-        keepaliveSeconds: profile.keepaliveSeconds,
-        helperPath: profile.helperPath,
-        helperHash: profile.helperHash,
-        remoteWorkdir: profile.remoteWorkdir,
-        resolveSecret,
-        platform: options.platform,
-        ptcBootstrap,
-        runtime: options.runtime ?? { cacheDirectory: orsusCachePath('node-runtimes') },
-        systemNodePaths: options.systemNodePaths,
-        onProgress,
-      }, signal, options.executor)
-
-      if (bootstrapped.mode === 'posix-fallback') {
-        const fallback = bootstrapped.connection
-        return {
-          connection: fallback,
-          limit: bootstrapped.limit,
-          dispose: () => fallback.dispose(),
-        }
-      }
-
-      const { host, ...destination } = target
-      const connectionConfig: SshAliasConnectionConfig = {
-        launch: bootstrapped.launch,
-        helper: bootstrapped.helper,
-        helperHash: bootstrapped.helperHash,
-        workspace: bootstrapped.workspace,
-        ...destination,
-        strictHostKeyChecking: profile.strictHostKeyChecking,
-        ...(profile.forwardAgent === undefined ? {} : { forwardAgent: profile.forwardAgent }),
-        ...(profile.keepaliveSeconds === undefined ? {} : { keepaliveSeconds: profile.keepaliveSeconds }),
-        autoReconnect: profile.autoReconnect,
-        ...(resolveSecret === undefined ? {} : { resolveSecret }),
-        ...(options.platform === undefined ? {} : { platform: options.platform }),
-      }
-
-      onProgress?.({ stage: 'start' })
-      const link = await sshConnectionLinks.open(host, connectionConfig, signal)
-      const remoteHelper = options.hostCtx?.get('remoteHelper')
-      if (remoteHelper !== undefined) {
-        const regName = `ssh:${profile.alias}`
-        const unregister = remoteHelper.replaceConnection(regName, link.connection)
-        return {
-          connection: link.connection,
-          onStateChange: link.onStateChange,
-          dispose: async () => {
-            try {
-              await unregister()
-            } finally {
-              await link.dispose()
-            }
-          },
-        }
-      }
-      return link
+      const key = sshSessionKey(profile)
+      const link = take(key) ?? await open(profile, resolveSecret, signal, onProgress)
+      return lease(key, profile.id, link)
+    },
+    forget: (profileId) => {
+      forgotten.set(profileId, (forgotten.get(profileId) ?? 0) + 1)
+      return disposeKept(entry => entry.profileId === profileId)
+    },
+    close: () => {
+      closed = true
+      return disposeKept(() => true)
     },
   }
 }

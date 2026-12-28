@@ -27,7 +27,7 @@ kind: "package-reference"
 
 ### 何时使用
 
-此包让常驻智能体的工具调用受当前 Host 权限约束。已归档常驻智能体绑定的 Session 仍受自治策略约束，无法执行工具。挂载权限预设后，普通工作会话也使用风险策略。必须确认的调用每次都需要人工决定，即使在审批策略为 `never` 的完全访问模式下也是如此。已记住的模式和已保存的授权额度均无法覆盖这些调用，确认也不会授予持续权限。无 Agent 的调用继续走常规执行流程。
+此包让常驻智能体的工具调用受当前 Host 权限约束。已归档常驻智能体绑定的 Session 仍受自治策略约束，无法执行工具。挂载权限预设后，普通工作会话也使用风险策略。敏感类别的调用由权限模式决定由谁判断（见下文）。需要人决定时，即使审批策略为 `never`，人也只决定这一次调用；已记住的模式和已保存的授权额度无法覆盖它，确认也不会授予持续权限。无 Agent 的调用继续走常规执行流程。
 
 ### 最小配置
 
@@ -45,6 +45,7 @@ kind: "package-reference"
 | `fallbackApprovers` | 无 | 章程升级链未指定人类时，接收该常驻智能体草稿与报告的主体。 |
 | `maxArgumentChars` | 2000 | 草稿或报告正文中保存的参数 JSON 文本的最大长度；更长的文本会被截断并注明原始长度。 |
 | `maxApprovalArgumentChars` | 100000 | 可以请求人类审批的参数 JSON 文本的最大长度。审批事项和高风险调用的草稿都携带完整文本，因此更长的调用以 `AUTONOMY_APPROVAL_UNREVIEWABLE` 失败。 |
+| `maxRefusalsInRow` | 5 | 由触发器启动的运行（例如自动化规则）连续被拒绝这么多次调用后结束。运行记录会说明原因。 |
 | `continuationTtlMinutes` | 1440 | 被挂起激活的收件箱条目在无人应答时保持打开的分钟数，之后过期。见[延续](#continuations)。 |
 | `verifyHumanPrompts` | `false` | 当 Session 日志不含未验证输入时，Host 所有者在常驻智能体自己线程中提交的提示是否在该轮解除不可信输入限制。见[输入信任](#input-trust)。 |
 
@@ -78,7 +79,13 @@ kind: "package-reference"
 
 最高风险（第 3 级）的调用每次都会询问；只有绑定到完全相同参数的 `once` 许可才覆盖它。例外是对工作区外某个文件夹的普通文件修改、向某个远程仓库的非强制推送，以及向某台主机发送数据，人可以对该文件夹、仓库或主机放行。用户主目录、根目录下的一级文件夹、启动文件和系统文件夹除外。
 
-在 `Approve for me` 模式下，由模型代替人作出决定。闸门依次处理：安全底线和策略的拒绝；策略规定只能由人决定的类别；已保存的答复；明显无害的调用（第 0 和 1 级：读取、修改工作区内的文件、测试和构建），这类调用立即运行，其中 shell 命令只有属于 [shell-instant.ts](src/shell-instant.ts) 中少数几种简单形式时才算；其余所有调用，无论风险高低，都交给通过 `registerContextualReviewer` 注册的审核器（[auto-review](../auto-review/README.zh.md)）。规则不决定这类调用，只向审核器提供事实，例如某条命令会发布软件包或打开密钥，由审核器对照人的要求来权衡。审核器认为需要时才询问人。审核器没有给出明确答复或未挂载时，安装依赖、删除构建文件夹等日常工作在沙箱内运行，其余询问。读取过他人所写的文字后，审核器会得到提示，只有本地文件操作和普通网页读取无需审核即可运行。命令行智能体通过 `decideHarnessAction` 得到同样的决定。
+在 `Approve for me` 模式下，由模型代替人作出决定。闸门依次处理：对安全底线所列操作提问；策略的拒绝；策略规定只能由人决定的类别；已保存的答复；明显无害的调用（第 0 和 1 级：读取、修改工作区内的文件、测试和构建），这类调用立即运行，其中 shell 命令只有属于 [shell-instant.ts](src/shell-instant.ts) 中少数几种简单形式时才算；其余所有调用，无论风险高低，都交给通过 `registerContextualReviewer` 注册的审核器（[auto-review](../auto-review/README.zh.md)）。规则不决定这类调用，只向审核器提供事实，例如某条命令会发布软件包或打开密钥，由审核器对照人的要求来权衡。审核器认为需要时才询问人。审核器没有给出明确答复或未挂载时，安装依赖、删除构建文件夹等日常工作在沙箱内运行，其余询问。读取过他人所写的文字后，审核器会得到提示，只有本地文件操作和普通网页读取无需审核即可运行。命令行智能体通过 `decideHarnessAction` 得到同样的决定。
+
+在 `Ask for approval` 模式下，读取、搜索、普通网页读取以及工作目录内的编辑无需询问即可运行，其余询问。无人可问时（`Full access` 之外审批策略为 `never`），会话即为只读：读取和搜索照常运行，拒绝信息会说明原因以及如何切换。`Full access` 不做任何询问，例外是安全底线所列的操作、部署自身的规则，以及读过外部文字后审阅者交给人决定的敏感调用。安全底线所列操作包括：擦除或覆盖磁盘与分区、递归删除根目录、系统目录或用户主目录（包括通过循环删除）、fork 炸弹；在 cmd 与 PowerShell 写法中还包括删除备份、启动配置或整个注册表配置单元，以及无法读出内容的编码命令。
+
+仍会拒绝的情况及原因：`never` 类别（例如付款），只能由人本人完成；部署配置的 `deny` 规则；超出常驻成员写入范围的调用；章程、职责、任务或上限为常驻成员设定的 0 级，只有人能解除（`AUTONOMY_L0`）；没有经核实的执行能力或插件权限的工具；以及词元额度已用完的触发运行（`AUTONOMY_BUDGET`），这是花费上限，并如实报告。从提供方缓存中再次读取的文本不计入该额度。该次运行启动的子智能体所用词元计入额度；Orsus 重启后从零重新计算这部分。
+
+触发器可以携带人为其工作选定的权限，自动化规则即如此。此时由该权限（而非常驻成员自身的级别）决定级别、会话权限预设和沙箱；它从会话日志中的触发消息读取，重启后依然有效。这是规则的选择，而非智能体的：服务写入它时 `appliesPermission(session)` 返回 true，因此监听方不会把它保存为智能体的级别。在“请求批准”下，工作目录内的修改若同时要求完全访问权限，仍会询问。
 
 `decideHarnessAction` 让命令行智能体请求的操作经过同样的规则。对于某个智能体 Session 启动的，适用该 Session 的模式、历史和长期回答。对于没有 Session 的运行（`run`），适用该运行的模式，审核器把它的 `task` 当作指令，“本次会话内”的回答持续到该运行结束，“以后一律”的回答归属于该运行的文件夹，与该文件夹中的普通 Session 共用。规则不可用时，向人询问一次。
 
@@ -151,10 +158,10 @@ Host 上下文消息不改变信任度。其他任何消息，包括聊天投递
 | 种类 | 类别 | 规则 |
 |---|---|---|
 | `routine` | `media-generate`（受 spend 约束）、`commerce-stage`（受 write-domain 约束） | 适用约束它的宪章类别的级别。 |
-| `sensitive` | `environment-widen`、`environment-destroy`、`egress-widen`（external-send）、`capability-install`、`external-send`、`calendar-accept`（message-human）、`publish`、`deploy`、`hardware-flash`（merge-deploy） | 任何级别都由人类逐次决定，批准不存入许可。没有收件箱时以 `AUTONOMY_NO_INBOX` 失败。参数超过 `maxApprovalArgumentChars` 的调用以 `AUTONOMY_APPROVAL_UNREVIEWABLE` 失败，无人值守激活要保存它时也一样。 |
+| `sensitive` | `environment-widen`、`environment-destroy`、`egress-widen`（external-send）、`capability-install`、`external-send`、`calendar-accept`（message-human）、`publish`、`deploy`、`hardware-flash`（merge-deploy） | `Approve for me`（代为审批）：审阅者放行人要求过或明显属于该要求的调用，只把真正的高风险交给人。`Full access`：直接运行；读过外部文字后先由审阅者判断。`Ask for approval`，以及使用自定义自治矩阵而非命名权限的常驻成员：每次调用都由人决定。批准不存入许可。需要人决定而没有收件箱时以 `AUTONOMY_NO_INBOX` 失败。参数超过 `maxApprovalArgumentChars` 的调用以 `AUTONOMY_APPROVAL_UNREVIEWABLE` 失败，无人值守激活要保存它时也一样。 |
 | `never` | `trade`、`payment`、`transfer`、`purchase-confirm` | 任何级别、批准之后也以 `AUTONOMY_NEVER_CLASS` 拒绝。`registerActionClass` 对它们设置其他种类时抛出 `AutonomyNeverClassChanged`。 |
 
-`external-send` 既是宪章类别，也是 sensitive 类别：宪章级别仍然约束调用，而且不论级别如何，每次调用都由人类决定。它适用于声明了 `external-send` 的工具（例如 `connector_send`），也适用于没有效果租约且可能写入的未声明工具，例如其服务器未声明类别的 MCP 工具。未声明的工具在持有效果租约、在任务所有者的准入下运行、或其 MCP 注解或名称表明只读时，保留受级别约束的类别，不需要逐次决定。希望某个工具不需要逐次决定的提供方，为它声明一个 routine 类别。`registerActionClass` 对把 sensitive 类别注册为 `routine` 的请求抛出 `AutonomySensitiveClassRelaxed`；sensitive 类别仍可更换约束它的宪章类别，或改为 `never`。
+`external-send` 既是宪章类别，也是 sensitive 类别：宪章级别仍然约束调用，并且与所有敏感类别一样，由权限模式决定每次调用由谁判断。它适用于声明了 `external-send` 的工具（例如 `connector_send`），也适用于没有效果租约且可能写入的未声明工具，例如其服务器未声明类别的 MCP 工具。未声明的工具在持有效果租约、在任务所有者的准入下运行、或其 MCP 注解或名称表明只读时，保留受级别约束的类别，不需要逐次决定。希望某个工具不需要逐次决定的提供方，为它声明一个 routine 类别。`registerActionClass` 对把 sensitive 类别注册为 `routine` 的请求抛出 `AutonomySensitiveClassRelaxed`；sensitive 类别仍可更换约束它的宪章类别，或改为 `never`。
 
 草稿分类按路径文本检查当前工作目录和已注册的根目录。shell 模式匹配可能漏掉间接执行。工具和后端必须在真正改变外部状态的位置执行权限限制。
 
@@ -175,7 +182,7 @@ Host 上下文消息不改变信任度。其他任何消息，包括聊天投递
 <a id="continuations"></a>
 ### 延续
 
-绑定到职责的激活没有等待中的人类。配合实现了 `suspendToolCall` 与 `consumeContinuation` 的 `humanInbox` 提供方，此类激活中需要批准的调用（sensitive 类别，或会起草、会询问的级别）被保存而不是内联询问：收件箱存入带延续（激活 id、工具以及参数文本的 SHA-256）的批准条目，调用以 `AUTONOMY_SUSPENDED` 失败。条目正文给出原因；轮次携带不可信输入时，还有一行“The turn carried untrusted input.”。适用与内联批准相同的参数长度上限。恢复调用时，审批审计记录收件箱中的原始正文。批准后发起调用的 Session 被唤醒，并被指示重复完全相同的调用，`consume` 至多放行一次：闸门放行调用时这次使用即被消耗，此后在本体检查被拒（其间章程变化）或 Host 在两者之间停止，都不会恢复它，下一次重复会再次被挂起。参数变化、重复调用、拒绝、过期，以及比收件箱 `continuationGrantMinutes` 更早的批准，都会使调用再次挂起。批准不存入许可。前台批准不创建延续；常驻智能体的前台批准仍显示为普通批准条目。
+绑定到职责的激活没有等待中的人类。配合实现了 `suspendToolCall` 与 `consumeContinuation` 的 `humanInbox` 提供方，此类激活中需要批准的调用（审阅者或敏感类别交给人的调用，或会起草、会询问的级别）被保存而不是内联询问：收件箱存入带延续（激活 id、工具以及参数文本的 SHA-256）的批准条目，调用以 `AUTONOMY_SUSPENDED` 失败。条目正文给出原因；轮次携带不可信输入时，还有一行“The turn carried untrusted input.”。适用与内联批准相同的参数长度上限。恢复调用时，审批审计记录收件箱中的原始正文。批准后发起调用的 Session 被唤醒，并被指示重复完全相同的调用，`consume` 至多放行一次：闸门放行调用时这次使用即被消耗，此后在本体检查被拒（其间章程变化）或 Host 在两者之间停止，都不会恢复它，下一次重复会再次被挂起。参数变化、重复调用、拒绝、过期，以及比收件箱 `continuationGrantMinutes` 更早的批准，都会使调用再次挂起。批准不存入许可。前台批准不创建延续；常驻智能体的前台批准仍显示为普通批准条目。
 
 ### 接缝
 
@@ -210,6 +217,7 @@ Host 上下文消息不改变信任度。其他任何消息，包括聊天投递
 
 此包的执行策略依赖 Host 所加载的提供方。
 
+- 并非由规则启动的智能体会话，在重启后重新打开时会再次采用智能体保存的权限，即使该会话的模式是由不管理该空间的人选定的。
 - **草稿交付**需要 `humanInbox` 和接收人（章程中的人类或 `fallbackApprovers`），或通过 `registerInbox` 注册的其他提供方。
 - **职责和任务权限**需要当前 Host 提供方。历史来源字段视为不可信。轮次结束提交后，或 Session 脱离存储时，令牌失效。轮次停止监听器可以在同一轮次中继续发起步骤，因此触发该监听器时令牌仍然有效。
 - **效果描述的是工具，而不是它能触及的范围。** 文件、进程和网络的约束仍由提供方的沙箱负责。读取不改变用户或智能体依赖的任何存储状态，但可以把参数发送到 Host 之外：`web_search` 和 `web_fetch` 把查询和 URL 发送给搜索提供方和目标服务器，`memory_recall` 把查询发送给所配置的嵌入服务。因此只读智能体可以借此泄露数据。

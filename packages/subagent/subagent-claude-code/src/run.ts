@@ -19,8 +19,10 @@ import type { ContentBlock } from '@moonweaveai/orsus-llm'
 import { brandString } from '@moonweaveai/orsus-brand'
 import type { SessionId } from '@moonweaveai/orsus-session'
 import {
+  awaitProcessFacts,
   classifyStartFailure,
   createOutputTail,
+  DEFAULT_START_TIMEOUT_MS,
   settleRunResult,
   withErrorOutput,
   type StartFailureCategory,
@@ -126,6 +128,13 @@ class ClaudeCodeFailure extends Error {
   }
 }
 
+const KNOWN_SDK_ERROR_SUBTYPES: ReadonlySet<string> = new Set([
+  'error_max_turns',
+  'error_max_budget_usd',
+  'error_max_structured_output_retries',
+  'error_during_execution',
+])
+
 function sdkFailureCategory(
   subtype: string,
 ): ClaudeCodeFailureCategory {
@@ -137,7 +146,7 @@ function sdkFailureCategory(
     case 'error_during_execution':
       return 'product-error'
     default:
-      return 'unknown'
+      return 'product-error'
   }
 }
 
@@ -200,6 +209,8 @@ export interface ClaudeCodeRunSpec {
   readonly env: Record<string, string>
   /** Subprocess termination grace passed to the shared managed-range owner. */
   readonly disposeGraceMs: number
+  /** Time allowed for the first SDK message before failing with `time-limit`; {@link DEFAULT_START_TIMEOUT_MS} when omitted. */
+  readonly startTimeoutMs?: number | undefined
   /** Shared subprocess service spawn operation. */
   readonly spawn: (spec: SubprocessSpawnSpec) => SubprocessHandle
   /** Optional harness identifier attached to normalized {@link HarnessRunEvent} emissions. */
@@ -256,9 +267,9 @@ export function textTask(prompt: readonly ContentBlock[]): string {
 export function successfulResult(message: SDKResultMessage): string {
   if (message.subtype !== 'success') {
     const category = sdkFailureCategory(message.subtype)
-    const detail = category === 'unknown'
-      ? undefined
-      : message.errors.join('; ')
+    const detail = KNOWN_SDK_ERROR_SUBTYPES.has(message.subtype)
+      ? message.errors.join('; ')
+      : undefined
     throw new ClaudeCodeFailure(
       { stage: 'query-run', category },
       detail === undefined || detail.length === 0
@@ -316,9 +327,13 @@ export async function consumeClaudeQuery(
     readonly harnessId?: string | undefined
     readonly onEvent?: ((event: HarnessRunEvent) => void) | undefined
     readonly onTelemetry?: ((telemetry: HarnessTelemetry) => void) | undefined
+    readonly onFirstMessage?: (() => void) | undefined
+    /** The first assistant message: the task has begun. */
+    readonly onWork?: (() => void) | undefined
   },
 ): Promise<SubagentResult> {
   let answer: string | undefined
+  let sawFirstMessage = false
   const toolNames = new Map<string, string>()
   const harnessId = hooks?.harnessId ?? 'claude-code'
   const runId = hooks?.runId ?? 'claude-code'
@@ -330,6 +345,11 @@ export async function consumeClaudeQuery(
     }
   }
   for await (const message of query) {
+    if (!sawFirstMessage) {
+      sawFirstMessage = true
+      hooks?.onFirstMessage?.()
+    }
+    if (message.type === 'assistant') hooks?.onWork?.()
     if (message.type === 'system' && message.subtype === 'permission_denied') {
       onPermissionDenied?.()
       continue
@@ -460,7 +480,7 @@ export async function disposeClaudeCodeChild(
   if (firstFailure !== undefined) {
     const facts = {
       stage: 'teardown',
-      category: 'unknown',
+      category: outcome === undefined ? 'other' : 'process',
       outcome,
     } as const
     const cause = failures.length === 1
@@ -594,6 +614,8 @@ export async function startClaudeCodeRun(
   }
 
   const controller = new AbortController()
+  // The start limit aborts the same controller as a cancellation and is a failure, not a cancellation.
+  let startExpired = false
   const requestCancel = (): void => {
     if (!controller.signal.aborted) {
       controller.abort(new Error('subagent-claude-code: run cancelled locally'))
@@ -654,7 +676,7 @@ export async function startClaudeCodeRun(
         capturePermissionDiagnostic,
       ),
     })
-    if (child === undefined || childProcessFailure === undefined) {
+    if (child === undefined || childProcessFailure === undefined || managedProcess === undefined) {
       throw new Error(
         'subagent-claude-code: official SDK did not publish a controllable Claude Code process',
       )
@@ -665,8 +687,13 @@ export async function startClaudeCodeRun(
   } catch (error: unknown) {
     request.signal.removeEventListener('abort', onAbort)
     const cancelledBeforeCleanup = controller.signal.aborted
-    // Let child.done publish a concurrently observed exit before classification.
-    await Promise.resolve()
+    // On Windows the exit status and the last error output arrive after the pipes close.
+    if (child !== undefined && !cancelledBeforeCleanup && managedProcess !== undefined
+      && managedProcess.outcome === undefined && childFailure === undefined) {
+      await awaitProcessFacts(child, Math.min(spec.disposeGraceMs, 250))
+    } else {
+      await Promise.resolve()
+    }
     const startupOutcome = managedProcess?.outcome
     const output = stderrTail.text()
     const startupFacts = {
@@ -706,7 +733,7 @@ export async function startClaudeCodeRun(
         const failure = startupFailure()
         const cleanupFailure = new ClaudeCodeFailure({
           stage: 'teardown',
-          category: 'unknown',
+          category: 'other',
         }, thrown(disposeError))
         const aggregate = new AggregateError(
           [failure, cleanupFailure],
@@ -726,12 +753,37 @@ export async function startClaudeCodeRun(
 
   const publishedQuery = query
   const publishedChild = child
+  const publishedManagedProcess = managedProcess
   const publishedProcessFailure = childProcessFailure
   const publishedId = brandString<SessionId>(randomUUID())
   let receivedResult = false
+  let sawWork = false
   let accumulatedTelemetry: HarnessTelemetry = { inputTokens: 0, outputTokens: 0, totalTokens: 0, costUsd: 0 }
+  const startTimeoutMs = spec.startTimeoutMs ?? DEFAULT_START_TIMEOUT_MS
   const result = settleRunResult({
     attempt: async () => {
+      let startTimer: ReturnType<typeof setTimeout> | undefined
+      const clearStartTimer = (): void => {
+        if (startTimer !== undefined) {
+          clearTimeout(startTimer)
+          startTimer = undefined
+        }
+      }
+      const startupDeadline = new Promise<never>((_resolve, reject) => {
+        startTimer = setTimeout(() => {
+          startTimer = undefined
+          if (!controller.signal.aborted) {
+            startExpired = true
+            controller.abort(new Error(`subagent-claude-code: did not start within ${String(startTimeoutMs)} ms`))
+          }
+          publishedChild.terminate()
+          reject(new ClaudeCodeFailure({
+            stage: 'query-start',
+            category: 'time-limit',
+          }))
+        }, startTimeoutMs)
+      })
+      startupDeadline.catch(() => {})
       try {
         return await Promise.race([
           consumeClaudeQuery(publishedQuery, () => {
@@ -748,11 +800,26 @@ export async function startClaudeCodeRun(
             harnessId: spec.harnessId ?? 'claude-code',
             onEvent: spec.onEvent,
             onTelemetry: (telemetry) => { accumulatedTelemetry = telemetry },
+            onFirstMessage: clearStartTimer,
+            onWork: () => { sawWork = true },
           }),
           publishedProcessFailure,
+          startupDeadline,
         ])
       } catch (error: unknown) {
-        const processOutcome = managedProcess?.outcome
+        clearStartTimer()
+        if (
+          !(error instanceof ClaudeCodeFailure)
+          && !receivedResult
+          && !controller.signal.aborted
+          && publishedManagedProcess.outcome === undefined
+          && childFailure === undefined
+        ) {
+          await awaitProcessFacts(publishedChild, Math.min(spec.disposeGraceMs, 250))
+        } else if (publishedManagedProcess.outcome !== undefined && !receivedResult) {
+          await awaitProcessFacts(publishedChild, Math.min(spec.disposeGraceMs, 80))
+        }
+        const processOutcome = publishedManagedProcess.outcome
         let facts: ClaudeCodeFailureFacts
         if (error instanceof ClaudeCodeFailure) {
           facts = { ...error.facts, outcome: processOutcome }
@@ -761,6 +828,7 @@ export async function startClaudeCodeRun(
           const exited = processOutcome !== undefined && !receivedResult
           const named = classifyStartFailure({
             error: childFailure ?? error, outcome: exited ? processOutcome : undefined, output,
+            phase: sawWork ? 'run' : 'start',
           })
           facts = {
             stage: exited ? 'process' : 'query-run',
@@ -776,11 +844,13 @@ export async function startClaudeCodeRun(
         throw error instanceof ClaudeCodeFailure
           ? error
           : new ClaudeCodeFailure(facts, thrown(error))
+      } finally {
+        clearStartTimer()
       }
     },
     collectOutput: () => [],
     collectDiagnostic: () => diagnostic,
-    cancelled: () => controller.signal.aborted,
+    cancelled: () => controller.signal.aborted && !startExpired,
     onError: spec.onError,
     signal: request.signal,
     onAbort,

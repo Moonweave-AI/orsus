@@ -249,6 +249,10 @@ function Row({ task: x, ops, selected, focused, peeked, anySel, place, onToggle,
   onToggle: (shift: boolean) => void
   onFocus: () => void }) {
   const t = useT(); const dueText = useDueText(); const name = useName(); const personOf = usePersonOf(); const work = useWork()
+  const [openPop, setOpenPop] = useState<string | null>(null)
+  const trackPop = (key: string) => (isOpen: boolean): void => {
+    setOpenPop(prev => (isOpen ? key : prev === key ? null : prev))
+  }
   const person = personOf(x.assignee)
   const creator = personOf(x.by)
   const labelOf = (id: string) => work.labels.find(label => label.id === id)
@@ -259,13 +263,13 @@ function Row({ task: x, ops, selected, focused, peeked, anySel, place, onToggle,
   const labelNames = x.labels.map(id => labelOf(id)?.name[0] ?? id).join(', ') || t('none')
   const hasRunningRun = work.runs.some(run => run.task === x.id && run.status === 'running')
   return (
-    <div className={css['pj-row']} role="option" aria-selected={selected} {...place} data-row={x.id} data-sel={selected} data-focus={focused} data-peek={peeked} data-any={anySel} data-done={x.status === 'done' || x.status === 'canceled'} onClick={() => { onFocus(); ops.open(x.id) }}>
+    <div className={css['pj-row']} role="option" aria-selected={selected} {...place} data-row={x.id} data-sel={selected} data-focus={focused} data-peek={peeked} data-any={anySel} data-expanded={openPop !== null || undefined} data-done={x.status === 'done' || x.status === 'canceled'} onClick={() => { onFocus(); ops.open(x.id) }}>
       <button type="button" className={css['pj-chk']} tabIndex={tab} aria-label={t('selectTask')} aria-pressed={selected} onClick={(e) => { e.stopPropagation(); onToggle(e.shiftKey) }}><kit.Check on={selected} /></button>
-      <FieldPop kind="prio" task={x} onPatch={(p) => { ops.patch(x.id, p) }} render={({ ref, toggle, open }) => (
+      <FieldPop kind="prio" task={x} onPatch={(p) => { ops.patch(x.id, p) }} onOpenChange={trackPop('prio')} render={({ ref, toggle, open }) => (
         <button type="button" ref={ref} className={css['pj-cell']} data-cell="prio" tabIndex={tab} aria-expanded={open} aria-label={`${t('priority')}: ${prioLabel(t, x.prio)}`} onClick={stop(toggle)}><PrioIcon prio={x.prio} /></button>
       )} />
       <span className={cx(css['pj-id'], css['mono'], css['c3'], css['tnum'])}>{x.id}</span>
-      <FieldPop kind="status" task={x} onPatch={(p) => { ops.patch(x.id, p) }} render={({ ref, toggle, open }) => (
+      <FieldPop kind="status" task={x} onPatch={(p) => { ops.patch(x.id, p) }} onOpenChange={trackPop('status')} render={({ ref, toggle, open }) => (
         <button type="button" ref={ref} className={css['pj-cell']} data-cell="status" tabIndex={tab} aria-expanded={open} aria-label={`${t('status')}: ${statusLabel(t, x.status)}`} onClick={stop(toggle)}><StatusIcon status={x.status} /></button>
       )} />
       <span className={cx(css['pj-title'], css['t-ui'], css['trunc'])}>{x.title[0]}</span>
@@ -292,7 +296,7 @@ function Row({ task: x, ops, selected, focused, peeked, anySel, place, onToggle,
         {x.recurring === true && <span className={css['c3']} title={t('repeatsWeekly')}><Repeat size={14} /></span>}
       </span>
       <span className={css['pj-labels']}>
-        <LabelPicker value={x.labels} onChange={(v) => { ops.patch(x.id, { labels: v }) }}
+        <LabelPicker value={x.labels} onChange={(v) => { ops.patch(x.id, { labels: v }) }} onOpenChange={trackPop('label')}
           trigger={({ ref, onClick, open }) => (
             <button type="button" ref={ref} className={css['pj-labelbtn']} data-cell="label" tabIndex={tab} aria-expanded={open} aria-label={`${t('labels')}: ${labelNames}`} onClick={stop(onClick)}>
               {x.labels.slice(0, 2).map(id => <span key={id} className={css['pj-label']}><LabelDot color={labelOf(id)?.hue ?? 'var(--dsw-text-3)'} />{labelOf(id)?.name[0] ?? id}</span>)}
@@ -301,16 +305,16 @@ function Row({ task: x, ops, selected, focused, peeked, anySel, place, onToggle,
             </button>
           )} />
       </span>
-      <FieldPop kind="due" task={x} onPatch={(p) => { ops.patch(x.id, p) }} render={({ ref, toggle, open }) => (
+      <FieldPop kind="due" task={x} onPatch={(p) => { ops.patch(x.id, p) }} onOpenChange={trackPop('due')} render={({ ref, toggle, open }) => (
         <button type="button" ref={ref} className={cx(css['pj-due'], css['tnum'])} data-cell="due" tabIndex={tab} aria-expanded={open} data-tone={tone} aria-label={`${t('dueDate')}: ${x.due === null ? t('none') : dueText(x.due)}`} onClick={stop(toggle)}>{x.due === null ? <span className={css['pj-dueempty']}>—</span> : dueText(x.due)}</button>
       )} />
-      <FieldPop kind="assignee" task={x} onPatch={(p) => { ops.patch(x.id, p) }} render={({ ref, toggle, open }) => (
+      <FieldPop kind="assignee" task={x} onPatch={(p) => { ops.patch(x.id, p) }} onOpenChange={trackPop('assignee')} render={({ ref, toggle, open }) => (
         <button type="button" ref={ref} className={css['pj-cell']} data-cell="assignee" tabIndex={tab} aria-expanded={open} aria-label={`${t('assignee')}: ${person === undefined ? t('unassigned') : name(person)}`} onClick={stop(toggle)}><Who id={x.assignee} size={20} /></button>
       )} />
       <span className={css['pj-acts']} data-flip={x.assignee !== null} onClick={(e) => { e.stopPropagation() }}>
         <kit.IconButton icon={G.panelRight} size="xs" label={t('openInSidePeek')} onClick={() => { ops.open(x.id) }} />
         {!work.readOnly && person?.kind === 'agent' && x.status !== 'done' && x.status !== 'canceled' && !hasRunningRun && <kit.IconButton icon={G.play} size="xs" label={t('startARunWithP1', { p1: name(person) })} onClick={() => { ops.open(x.id, true) }} />}
-        <kit.Menu align="end" label={t('moreMenu')} trigger={({ ref, onClick, open }) => <kit.IconButton aria-expanded={open} icon={G.more} size="xs" label={t('moreMenu')} onClick={onClick} ref={ref} />}
+        <kit.Menu align="end" label={t('moreMenu')} onOpenChange={trackPop('more')} trigger={({ ref, onClick, open }) => <kit.IconButton aria-expanded={open} icon={G.more} size="xs" label={t('moreMenu')} onClick={onClick} ref={ref} />}
           items={[
             { id: 'link', label: t('copyLink'), icon: G.copy, onSelect: () => { void navigator.clipboard.writeText(`#/projects/${x.id}`) } },
             ...work.readOnly ? [] : [

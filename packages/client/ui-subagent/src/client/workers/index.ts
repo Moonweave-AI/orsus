@@ -6,6 +6,7 @@ import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type {} from '@moonweaveai/orsus-client-ui-commands/client'
 import type {} from '@moonweaveai/orsus-client-ui-input-trigger/client'
+import type { CliWorkersService } from '@moonweaveai/orsus-client-ui-sidebar-right/client'
 import type {} from '@moonweaveai/orsus-client-ui-sidebar-terminal/client'
 import type { NS } from '../locales.ts'
 import { createWorkers } from './store.ts'
@@ -51,6 +52,7 @@ export function registerWorkers(ctx: Context, t: TranslateNS<typeof NS>): void {
     hooks,
     openWorker,
     explain: (recorded, name) => cliFailureWords(recorded, name, t),
+    failedPlain: name => t('worker.failedPlain', { name }),
     detailsLabel: () => t('worker.failure.details'),
   }) satisfies WorkerLineInjected
 
@@ -60,6 +62,7 @@ export function registerWorkers(ctx: Context, t: TranslateNS<typeof NS>): void {
       key: 'dispatch_harness',
       inject: (): WorkerCallInjected => ({
         explain: (recorded, name) => cliFailureWords(recorded, name, t),
+        failedPlain: name => t('worker.failedPlain', { name }),
         detailsLabel: () => t('worker.failure.details'),
         nameOf: id => store.getSnapshot().agents.find(agent => agent.id === id)?.displayName ?? id,
       }),
@@ -74,8 +77,8 @@ export function registerWorkers(ctx: Context, t: TranslateNS<typeof NS>): void {
     order: 40,
     locale: 'subagent',
     inject: (): WorkerDockInjected => ({
-      hooks, openWorker, stop: actions.stop, clearFinished: actions.clearFinished,
-      clearMention: actions.clearMention, dismissError: actions.dismissError,
+      hooks,
+      clearMention: actions.clearMention,
     }),
   }, WorkerDock))
   ctx.slots.inject('sidebar.session.row.badge', () => ctx.slots.register({
@@ -119,6 +122,15 @@ export function registerWorkers(ctx: Context, t: TranslateNS<typeof NS>): void {
     }, WorkerTab))
   })
 
+  const cliWorkers: CliWorkersService = {
+    state: store,
+    openWorker,
+    stop: actions.stop,
+    keep: actions.keep,
+    clearFinished: actions.clearFinished,
+    dismissError: actions.dismissError,
+  }
+  ctx.provide('cliWorkers', cliWorkers)
   ctx.provide('cliMentionRows', cliMentionRows(store, t))
   ctx.inject(['uiConversation'], (scope) => {
     scope.effect(() => followAgentNames(store, agents => scope.uiConversation.userText.register(cliReferenceRule(agents))),

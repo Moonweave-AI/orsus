@@ -67,6 +67,10 @@ export interface Config {
   readonly maxResponseBytes: number
   /** Delay in milliseconds between Unicode keyboard events during `typeText`. */
   readonly textEventIntervalMs: number
+  /** Longest wait in milliseconds for the desktop to hide its own windows from a Windows screen picture. */
+  readonly windowProtectionWaitMs: number
+  /** How long in milliseconds Windows input waits before it reports that the window did not change; `0` never looks. */
+  readonly windowChangeWaitMs: number
 }
 
 /** Partial configuration as written in `cordis.yml`; absent fields receive explicit defaults in {@link resolveConfig}. */
@@ -110,6 +114,8 @@ export const Config = z.object({
   maxRequestBytes: z.number().step(1).min(1024).default(1024 * 1024),
   maxResponseBytes: z.number().step(1).min(1024).default(32 * 1024 * 1024),
   textEventIntervalMs: z.number().min(0).max(1000).default(0.25),
+  windowProtectionWaitMs: z.number().step(1).min(0).max(5000).default(600),
+  windowChangeWaitMs: z.number().step(1).min(0).max(5000).default(400),
 }) satisfies z<Record<string, unknown>, Config>
 
 const KNOWN_KEYS: ReadonlySet<string> = new Set([
@@ -136,6 +142,8 @@ const KNOWN_KEYS: ReadonlySet<string> = new Set([
   'maxRequestBytes',
   'maxResponseBytes',
   'textEventIntervalMs',
+  'windowProtectionWaitMs',
+  'windowChangeWaitMs',
 ])
 
 function requireIntInRange(value: number, field: string, min: number, max: number): void {
@@ -189,6 +197,8 @@ export function resolveConfig(input: ConfigInput = {}): ResolvedConfig {
   if (!Number.isFinite(parsed.textEventIntervalMs) || parsed.textEventIntervalMs < 0 || parsed.textEventIntervalMs > 1000) {
     throw new Error('computer-use-host-screen: "textEventIntervalMs" must be a finite number between 0 and 1000')
   }
+  requireIntInRange(parsed.windowProtectionWaitMs, 'windowProtectionWaitMs', 0, 5000)
+  requireIntInRange(parsed.windowChangeWaitMs, 'windowChangeWaitMs', 0, 5000)
   if (parsed.helperPath !== undefined && !isAbsolute(parsed.helperPath)) {
     throw new Error('computer-use-host-screen: "helperPath" must be an absolute path')
   }
@@ -223,6 +233,8 @@ export function resolveConfig(input: ConfigInput = {}): ResolvedConfig {
     maxRequestBytes: parsed.maxRequestBytes,
     maxResponseBytes: parsed.maxResponseBytes,
     textEventIntervalMs: parsed.textEventIntervalMs,
+    windowProtectionWaitMs: parsed.windowProtectionWaitMs,
+    windowChangeWaitMs: parsed.windowChangeWaitMs,
     ...(parsed.helperPath === undefined ? {} : { helperPath: parsed.helperPath }),
     ...(orsusProcessPids === undefined ? {} : { orsusProcessPids }),
   })

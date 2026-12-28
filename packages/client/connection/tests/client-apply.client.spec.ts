@@ -299,7 +299,7 @@ describe('connection client apply', () => {
     vi.useFakeTimers()
     const browser = new BrowserNetworkProbe()
     vi.stubGlobal('window', browser)
-    ;(globalThis as Win).location = { hostname: 'localhost' }
+    ;(globalThis as Win).location = { hostname: 'host.example' }
     const handle = await mount()
     handle.registerGenerationSource((signal, ready) => new Promise<void>((resolve) => {
       ready({ home: '/h' })
@@ -368,7 +368,7 @@ describe('connection client apply', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const browser = new BrowserNetworkProbe()
     vi.stubGlobal('window', browser)
-    ;(globalThis as Win).location = { hostname: 'localhost' }
+    ;(globalThis as Win).location = { hostname: 'host.example' }
     const handle = await mount()
     let calls = 0
     const source: ConnectionGenerationSource = (signal, ready) => new Promise<void>((resolve) => {
@@ -589,6 +589,68 @@ describe('connection client apply', () => {
     await expect(handle.rpc.call('/api', 'session/list', { args: [] })).resolves.toEqual({
       ok: true, value: { endpoint: 'session/list', payload: { args: [] } },
     })
+  })
+
+  it.each([
+    ['a desktop window', { hostname: 'app' }, true, false],
+    ['a page served from this computer whose Host answers', { hostname: '127.0.0.1' }, false, false],
+    ['a page served from this computer whose Host is out of reach', { hostname: '127.0.0.1' }, false, true],
+  ] as const)('reads the browser losing its network for %s', async (_name, location, ownsHost, unreachable) => {
+    const browser = new BrowserNetworkProbe()
+    browser.navigator.onLine = false
+    vi.stubGlobal('window', browser)
+    ;(globalThis as Win).location = location
+    const fetch = vi.fn<RpcFetch>(async () => {
+      if (unreachable) throw new Error('net::ERR_INTERNET_DISCONNECTED')
+      return new Response(null, { status: 404 })
+    })
+    ;(globalThis as Win).__ORSUS_TRANSPORT__ = { fetch, ownsHost }
+    vi.stubGlobal('__ORSUS_CONNECTION_RECOVERY__', { lossNoticeMs: 0 })
+    const handle = await mount()
+    installGeneration(handle)
+    const states: (ConnectionState | undefined)[] = []
+    const loop = handle.start({ onStateChange: state => states.push(state) })
+    await vi.waitFor(() => { expect(handle.generation.getSnapshot()?.id).toBe(1) })
+    browser.setOnline(true)
+    browser.setOnline(false)
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(handle.generation.getSnapshot()?.id).toBe(unreachable ? undefined : 1)
+    expect(states).toEqual(unreachable ? ['connected', 'disconnected'] : ['connected'])
+    loop.stop()
+  })
+
+  it.each([
+    ['silent', false, { generation: undefined, request: 'ended' }],
+    ['silent', true, { generation: 1, request: 'answered' }],
+    ['refused', true, { generation: 2, request: 'answered' }],
+  ] as const)('a Host that stays %s while it is the shell\'s own: %s', async (kind, ownsHost, expected) => {
+    vi.stubGlobal('__ORSUS_CONNECTION_RECOVERY__', { requestStallMs: 20, requestCheckTimeoutMs: 20, backoffBaseMs: 1 })
+    let answer: ((response: Response) => void) | undefined
+    let refuse = kind === 'refused'
+    const fetch = vi.fn<RpcFetch>((_path, init) => new Promise<Response>((resolve, reject) => {
+      const signal = init.signal as AbortSignal
+      signal.addEventListener('abort', () => { reject(signal.reason as Error) }, { once: true })
+      if (init.method !== 'HEAD') answer = resolve
+      else if (refuse) {
+        refuse = false
+        reject(new Error('ECONNREFUSED'))
+      }
+    }))
+    ;(globalThis as Win).location = { hostname: 'app.example' }
+    ;(globalThis as Win).__ORSUS_TRANSPORT__ = { fetch, ownsHost }
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const handle = await mount()
+    installGeneration(handle)
+    const loop = handle.start({})
+    await vi.waitFor(() => { expect(handle.generation.getSnapshot()?.id).toBe(1) })
+    let outcome = 'waiting'
+    void handle.http!.fetch('api/fixture', { method: 'POST' }).then(() => { outcome = 'answered' }, () => { outcome = 'ended' })
+    await new Promise(resolve => setTimeout(resolve, 150))
+    // A silent Host that is not the shell's own has been given up on; its replacement may be connected already.
+    if (expected.generation !== undefined) expect(handle.generation.getSnapshot()?.id).toBe(expected.generation)
+    answer?.(new Response('{}'))
+    await vi.waitFor(() => { expect(outcome).toBe(expected.request) })
+    loop.stop()
   })
 
   it('exposes a worker-local Gateway stream through connection.rpc.open', async () => {

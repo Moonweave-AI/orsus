@@ -17,7 +17,7 @@ import {
   chatChannelDomainSpec, chatChannelMigration, chatLinkDomainSpec, chatMessageDomainSpec, chatMessageMigration, chatPreferenceDomainSpec,
   chatReadDomainSpec,
 } from './schema.ts'
-import { chatDeliveriesProjectionDefinition } from './deliveries.ts'
+import { chatDeliveriesProjectionDefinition, withoutRepeatedHistory } from './deliveries.ts'
 import { SpaceChat } from './service.ts'
 import { spaceRegistryTaskStore } from './task-store.ts'
 import type { ChatTaskStore, SpaceChatService } from './types.ts'
@@ -375,9 +375,11 @@ async function start(ctx: Context, config: Config, options: SpaceChatPluginOptio
   // Deleted messages leave what a model is sent before its next step, whichever route delivered them.
   ctx.inject(['sessionProjections'], (scope) => {
     scope.sessionProjections.register(chatDeliveriesProjectionDefinition)
-    scope.on('agent/pre-step', ({ agent }, next) => {
+    scope.on('agent/pre-step', async ({ agent }, next) => {
       chat.redactDeleted(agent.session, scope.sessionProjections.stateOf(agent.session, 'chatDeliveries') ?? [])
-      return next()
+      const decision = await next()
+      if (decision.kind === 'reject' || !decision.messages.some(message => message.source.kind === 'chat')) return decision
+      return { ...decision, messages: withoutRepeatedHistory(agent.session.deriveMessages(), decision.messages) }
     })
   })
   await chat.purgeExpiredGroups()

@@ -13106,6 +13106,9 @@ importers:
       '@moonweaveai/orsus-host-webserver':
         specifier: workspace:*
         version: link:../../host/webserver
+      '@moonweaveai/orsus-http-proxy':
+        specifier: workspace:*
+        version: link:../../util/http-proxy
       '@moonweaveai/orsus-llm':
         specifier: workspace:*
         version: link:../../llm/llm
@@ -15824,6 +15827,9 @@ importers:
       '@moonweaveai/orsus-experimental-speech-to-text':
         specifier: workspace:*
         version: link:../speech-to-text
+      '@moonweaveai/orsus-http-proxy':
+        specifier: workspace:*
+        version: link:../../util/http-proxy
       '@types/ws':
         specifier: ^8.18.1
         version: 8.18.1

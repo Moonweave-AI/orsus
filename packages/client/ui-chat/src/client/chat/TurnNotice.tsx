@@ -8,7 +8,7 @@ import type { InjectFace } from '@moonweaveai/orsus-client-ui-slots'
 import type { ChatNodeViewProps, TurnNoticeInjected } from '../contract/slots.ts'
 import type { ChatNode } from '../contract/chat-nodes.ts'
 import type { ChatSnapshot } from '../contract/snapshot.ts'
-import { failureMessage } from './failure-message.ts'
+import { failureMessage, needsModelSettings } from './failure-message.ts'
 import { toolDuration } from './step-process.ts'
 import css from './TurnNotice.module.css'
 
@@ -22,12 +22,13 @@ function abortedCall(snapshot: ChatSnapshot, turn: number): boolean {
 }
 
 /** One notice card: icon, title, explanation, and the action that continues the work. */
-function TurnNotice({ tone, icon, title, text, code, action }: {
+function TurnNotice({ tone, icon, title, text, details, action }: {
   readonly tone: 'neutral' | 'danger' | 'warning'
   readonly icon: ReactNode
   readonly title: string
   readonly text?: string | undefined
-  readonly code?: string | undefined
+  /** The recorded failure, kept out of sight until the reader asks for it. */
+  readonly details?: { readonly label: string; readonly body: string } | undefined
   readonly action?: ReactNode
 }) {
   return (
@@ -36,7 +37,12 @@ function TurnNotice({ tone, icon, title, text, code, action }: {
       <div className={css.copy}>
         <strong className={css.title}>{title}</strong>
         {text !== undefined && text !== '' && <span className={css.text}>{text}</span>}
-        {code !== undefined && <code className={css.code}>{code}</code>}
+        {details !== undefined && (
+          <details>
+            <summary>{details.label}</summary>
+            <code className={css.code}>{details.body}</code>
+          </details>
+        )}
       </div>
       {action}
     </div>
@@ -76,23 +82,30 @@ function useResumable(
 
 /** Notice for a Turn that failed, or that restart recovery closed. */
 export const TurnErrorNodeView = memo(function TurnErrorNodeView({
-  node, useChat, useSession, useAccess, useArchived, resume, t,
+  node, useChat, useSession, useAccess, useArchived, resume, openModelSettings, t,
 }: ChatNodeViewProps<'turn-error'> & InjectFace<TurnNoticeInjected>) {
   const { message, code, turn } = node.data
   const resumable = useResumable({ useChat, useSession, useAccess, useArchived }, turn)
   const stopped = code === 'ACCOUNT_SIGNED_OUT' || code === 'INTERRUPTED'
+  const text = failureMessage(message, code, t)
+  const recorded = [code, message].filter(Boolean).join(' · ')
   return (
     <TurnNotice
       tone="danger"
       icon={code === 'INTERRUPTED' ? <IconWifiOffOutlineRegular size={16} /> : <IconWarningOutlineRegular size={16} />}
       title={stopped ? t('message.taskStopped') : t('message.turnError')}
-      text={failureMessage(message, code, t)}
-      code={code === 'INTERRUPTED' ? undefined : code}
-      action={resumable && (
-        <Button variant="secondary" size="sm" icon={<IconRefreshOutlineRegular size={14} />} onClick={resume}>
-          {t('message.resume')}
-        </Button>
-      )}
+      text={text}
+      details={code === 'INTERRUPTED' || recorded === text ? undefined : { label: t('message.failure.details'), body: recorded }}
+      action={<>
+        {openModelSettings !== undefined && needsModelSettings(code) && (
+          <Button variant="secondary" size="sm" onClick={openModelSettings}>{t('message.failure.settings')}</Button>
+        )}
+        {resumable && (
+          <Button variant="secondary" size="sm" icon={<IconRefreshOutlineRegular size={14} />} onClick={resume}>
+            {t('message.resume')}
+          </Button>
+        )}
+      </>}
     />
   )
 })

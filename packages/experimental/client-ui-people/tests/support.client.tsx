@@ -55,8 +55,8 @@ export const applied: Outcome = { ok: true, value: null }
  */
 export const detailText = (): string => screen.getByRole('complementary', { name: en['title'] }).textContent ?? ''
 
-/** `useSignedInName` of the renderer for a viewer without an explicit sign-in, unless a name is given. */
-export const useSignedInNameOf = (name: string | null = null) => <T,>(select: (state: string | null) => T): T => select(name)
+/** `useSwitchOffered` of the renderer; no member to switch between unless said. */
+export const useSwitchOfferedOf = (offered = false) => <T,>(select: (state: boolean) => T): T => select(offered)
 
 /** Controller whose commands resolve `applied` unless a test replaces them. */
 export function controller(overrides: Partial<Record<keyof OrgController, unknown>> = {}) {

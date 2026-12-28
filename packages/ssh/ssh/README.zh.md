@@ -29,9 +29,11 @@ kind: "package-reference"
 
 ### 部署前提
 
-远端需运行 Linux 或 macOS；本地客户端支持 Linux、macOS（使用 Unix 套接字 ControlMaster 复用）以及 Windows（使用 `ssh.exe` 与 `stream-bridge` 通道）。启动前配置主机别名、凭据与已知主机记录：本服务强制启用 `PermitLocalCommand=no`，默认 `StrictHostKeyChecking=yes` 与 `ForwardAgent=no`，清除未请求转发（`ClearAllForwardings=yes`），并在未提供延迟 `resolveSecret`（`SSH_ASKPASS`）时启用 `BatchMode=yes`。`authentication: 'password'` 时只尝试一次密码与 keyboard-interactive，不使用任何密钥；`'key'` 时只使用公钥。askpass 程序就是当前运行的 Node 可执行文件，通过 `NODE_OPTIONS` 设置预加载脚本，因此没有任何 shell 或 `.cmd` 文件读取提问内容。在 Windows 上，如果 askpass 程序的路径含有非 ASCII 字符，`ssh.exe` 就找不到它；此时 Orsus 只给出程序名，把它所在的文件夹放在 `PATH` 最前面，并在一个私有文件夹中启动 `ssh.exe`，因此用户自己 SSH 配置里的相对路径也从该文件夹算起。密码或口令只回答关于所配置服务器或密钥的提问，每个 `ssh` 进程只回答一次；跳板机和两步验证的提问得不到任何秘密。早于 8.4 的 OpenSSH 客户端不说明提问来自哪台服务器，因此不使用 keyboard-interactive 登录；经跳板机或代理命令连接时也不启用 askpass 程序。登录或主机密钥被拒绝后，自动重连即停止。`readHostKey` 返回未知服务器密钥的 SHA-256 指纹，只有把用户接受的指纹传回时才保存密钥；发生变化的密钥一律拒绝。
+远端需运行 Linux 或 macOS；本地客户端支持 Linux、macOS 以及 Windows（`ssh.exe`）。启动前配置主机别名、凭据与已知主机记录：本服务强制启用 `PermitLocalCommand=no`，默认 `StrictHostKeyChecking=yes` 与 `ForwardAgent=no`，清除未请求转发（`ClearAllForwardings=yes`），并在未提供延迟 `resolveSecret`（`SSH_ASKPASS`）时启用 `BatchMode=yes`。`authentication: 'password'` 时只尝试一次密码与 keyboard-interactive，不使用任何密钥；`'key'` 时只使用公钥。askpass 程序就是当前运行的 Node 可执行文件，通过 `NODE_OPTIONS` 设置预加载脚本，因此没有任何 shell 或 `.cmd` 文件读取提问内容。在 Windows 上，如果 askpass 程序的路径含有非 ASCII 字符，`ssh.exe` 就找不到它；此时 Orsus 只给出程序名，把它所在的文件夹放在 `PATH` 最前面，并在一个私有文件夹中启动 `ssh.exe`，因此用户自己 SSH 配置里的相对路径也从该文件夹算起。密码或口令只回答关于所配置服务器或密钥的提问，每个 `ssh` 进程只回答一次；跳板机和两步验证的提问得不到任何秘密。早于 8.4 的 OpenSSH 客户端不说明提问来自哪台服务器，因此不使用 keyboard-interactive 登录；经跳板机或代理命令连接时也不启用 askpass 程序。登录或主机密钥被拒绝后，自动重连即停止。`readHostKey` 返回未知服务器密钥的 SHA-256 指纹，只有把用户接受的指纹传回时才保存密钥；发生变化的密钥一律拒绝。
 
-在 Linux 和 macOS 客户端上，进程输出和交互终端需要服务器允许该账户使用 Unix 套接字本地转发。登录和文件操作成功并不能验证转发权限。若数据流在认证前关闭并报告 `TRANSPORT_STREAM_FAILED`，请检查远端助手是否仍在运行，并请管理员核对 `AllowStreamLocalForwarding`、`DisableForwarding` 以及账户和密钥的转发限制。客户端不会改用其他通道重试。
+一次辅助会话只用一个 OpenSSH 客户端：管理调用和所有程序流都经过它。服务器无需允许端口或套接字转发。`SshSessionPool` 在检查服务器、准备环境和启动辅助程序之间保留已登录的客户端，因此首次连接只登录一次。登录最长可用 60 秒；连接端口限时 15 秒；每条准备命令各自限定无响应时间。每 5 秒一次的保活用于发现断开的连接。HTTP 代理环境变量不会传给 SSH。检查时会按 SHA-256 报告服务器上已有哪些 helper 文件；缺失或内容不同的文件由启动 helper 的同一条命令写入，检查显示的延迟是一个往返时间。
+
+同时运行多个 VPN 工具时，对有多个地址的主机名会并行尝试，把先回应的地址交给 OpenSSH，主机密钥仍按主机名查找；`ProxyJump` 或 `ProxyCommand` 由客户端处理。`diagnoseSshRoute` 可指出缺少 Tailscale 或 NetBird 路由（`100.64.0.0/10`）、代理工具给出的占位地址（`198.18.0.0/15`）、端口关闭、主机名无法解析或服务器响应缓慢。
 
 安装 [SSH helper 可执行文件发行包](../ssh-helper-runtime/README.zh.md)，或已构建的 helper 脚本及其匹配的 Node 依赖。运行时必须位于工作区和可写临时目录之外，也必须位于后端会替换的临时目录树之外，例如 bwrap 的私有 `/tmp`；工作区仍可位于 `/tmp` 下。摘要校验在辅助程序启动后发现非预期的已安装产物；它不能保证可写部署文件的执行安全，也不能认证恶意 SSH 主机。
 
@@ -48,7 +50,7 @@ kind: "package-reference"
 | `maxPending` | `128` | 普通未完成请求的数量上限；心跳与有界清理请求使用预留容量 |
 | `leaseMs` | `30000` | 辅助进程心跳租期，范围为 3000 至 600000 毫秒 |
 
-将验证后的 `ctx.ssh.ptcLaunch` 作为 [`NodePtcRuntime`](../../ptc-runtime/ptc-runtime-node/README.zh.md) 的 `launch` 配置。可执行文件部署包含 worker；脚本部署使用 PTC 时需要两个引导字段，仅使用文件系统和 Bash 时可以省略。脚本引导未配置时，getter 会拒绝访问。调用方提供 `ptcBootstrap` 时，`bootstrapRemoteHelper` 会填写这两个字段：它把 worker 源码上传到 `~/.cache/orsus` 中的 helper 旁边，并在握手时校验其摘要。客户端在就绪前拒绝不匹配的协议版本、运行形式和 helper 摘要。
+将验证后的 `ctx.ssh.ptcLaunch` 作为 [`NodePtcRuntime`](../../ptc-runtime/ptc-runtime-node/README.zh.md) 的 `launch` 配置。可执行文件部署包含 worker；脚本部署使用 PTC 时需要两个引导字段，仅使用文件系统和 Bash 时可以省略。脚本引导未配置时，getter 会拒绝访问。调用方提供 `ptcBootstrap` 时，`bootstrapRemoteHelper` 会填写这两个字段：它把 worker 源码保存在 `~/.cache/orsus` 中的 helper 旁边，并在握手时校验其摘要。客户端在就绪前拒绝不匹配的协议版本、运行形式和 helper 摘要。
 
 `bootstrapRemoteHelper` 通过 `/bin/sh` 在服务器上查找 `node`，不运行任何登录脚本：`PATH`，nvm、fnm、volta、asdf、mise、n、conda、Homebrew、snap 与 `~/.local` 的目录，以及 `~/.cache/orsus`。它依次询问版本（以版本号命名的目录优先，从新到旧），每次调用限时三秒，取第一个能运行辅助程序的版本（22.14 及以上，23 系列为 23.7 及以上）。同时建立的多个连接共用一次下载，连接同一服务器时共用一次传输。服务器上一个也没有时，传入了 `runtime` 的调用方会得到固定版本的官方发行版（`linux` 或 `darwin`，`x64` 或 `arm64`）：本机通过 Orsus 的代理设置下载一次，校验 SHA-256，再经 SSH 把程序及其许可证发送到 `~/.cache/orsus/node-<version>`。服务器不需要联网，也不需要管理员权限，但需要有 `gzip` 和 `tar`。传输没有总时限，通过 `onProgress` 报告进度，取消即停止。无法运行它的服务器（musl、早于 2.28 的 glibc、早于 13.5 的 macOS、其他处理器、空间不足、`noexec`）只提供文件访问，结果中的 `limit` 说明原因。
 
@@ -62,11 +64,11 @@ kind: "package-reference"
 <details>
 <summary>实现细节 — 点击展开</summary>
 
-OpenSSH 主连接承载私有管理 RPC。每条程序流使用独立转发的 Unix 套接字和独立 SSH 通道。程序 stdout 无法伪造管理回复，也不会占用控制流的通道窗口；SSH 传输拥塞仍会影响共享连接。
+辅助程序以 `mux` 参数启动：`[长度][流编号][类型][数据]` 格式的帧在 0 号流上承载管理 RPC，每条程序管道另用一条流，各有 256 KiB 窗口，因此无人读取的流只阻塞自己。程序 stdout 无法伪造管理回复。SSH 传输拥塞会影响所有流。
 
 每个流预留项都有一个随机 256 位 TLS 预共享密钥，仅由管理 RPC 传递。TLS 认证两端并保护流中的每个字节；密钥绝不作为流前缀发送。套接字目录为私有目录（`0700`），套接字使用 `0600` 权限。替换可写套接字路径无法冒充端点或获知流密钥；攻击者仍可中断服务或转发不透明的 TLS 记录。
 
-连接释放会先等待转发与取消子进程，以及尚在建立的流结束，再删除本地资源。传输丢失会拒绝待处理操作并使当前会话失效。辅助进程在 SSH EOF、终止信号或心跳到期时启动托管清理。启用 `autoReconnect` 时，`ReconnectingRemoteHelperConnection` 仅以有界指数退避重连控制/管理会话；在途不可逆操作绝不会自动重放，其远端结果在对账前保持未知。
+连接释放会结束客户端，并等待尚在建立的流结束，再删除本地资源。传输丢失会拒绝待处理操作并使当前会话失效。辅助进程在 SSH EOF、终止信号或心跳到期时启动托管清理。启用 `autoReconnect` 时，`ReconnectingRemoteHelperConnection` 仅以有界指数退避重连控制/管理会话；在途不可逆操作绝不会自动重放，其远端结果在对账前保持未知。
 
 启动或进程结果失败后，预留项在原生进程范围清空后释放；有界完成缓存保留原始拒绝结果，供后续读取。辅助程序关闭也会等待已在进行的端点与目录清理。
 

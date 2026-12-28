@@ -900,3 +900,46 @@ describe('Memory engine settings responses', () => {
     }
   })
 })
+
+describe('what memory costs and why a refresh failed', () => {
+  it('shows the hourly use and saves the limit and the recall size the person picks', async () => {
+    const status = {
+      ...DEFAULT_STUB_ENGINE_STATUS,
+      recallSize: 'auto' as const,
+      modelUse: { limit: 3000, requests: 7, tokens: 900, byTask: { extract_window: 4, synthesize_community: 3 } },
+    }
+    const answer = vi.fn(async () => ({ ok: true as const, value: status }))
+    const updateEngineSettings = vi.fn(answer)
+    const port = makeStubKnowledgePort({ getEngineStatus: answer, updateEngineSettings })
+    render(<MemorySettingsSection port={port} lease={new AbortController().signal} t={t} />)
+    const use = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>('[data-memory-use]')
+      expect(found).not.toBeNull()
+      return found!
+    })
+    expect(use.textContent).toContain(t('memory.settings.lastHour', { count: 7 }))
+    expect(use.textContent).toContain(t('memory.settings.use.organise', { count: 4 }))
+    fireEvent.click(within(use).getByRole('button', { name: en['memory.settings.hourlyLimit'] }))
+    fireEvent.click(await screen.findByRole('option', { name: en['memory.settings.noLimit'] }))
+    await waitFor(() => {
+      expect(updateEngineSettings).toHaveBeenCalledWith({ modelCallsPerHour: 0 }, expect.any(AbortSignal))
+    })
+  })
+
+  it('says why the summaries could not be refreshed', async () => {
+    const triggerReflect = vi.fn(async () => ({
+      ok: true as const, value: { updatedModels: [], failure: 'credential' as const },
+    }))
+    const port = makeStubKnowledgePort({ triggerReflect }, { snapshot: baseSnapshot })
+    render(<MemoryExplorer port={port} lease={new AbortController().signal} t={t} />)
+    await screen.findByText(baseFact.statement)
+    fireEvent.click(document.querySelector('[data-memory-nav="models"]')!)
+    fireEvent.click(await screen.findByRole('button', { name: en['memory.models.refresh'] }))
+    const banner = await waitFor(() => {
+      const found = document.querySelector('[data-models-refresh-error]')
+      expect(found).not.toBeNull()
+      return found!
+    })
+    expect(banner.textContent).toContain(t('memory.models.failure.credential'))
+  })
+})

@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 /** The sidebar document tree, its saved folding, and the Space landing against the real registry. */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { useSyncExternalStore } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
@@ -348,4 +350,39 @@ it('names the current Space in the page header and stays empty without one', asy
   named.unmount()
   const none = render(<SpaceRootCrumb useSpace={select => select({ ...state, spaceId: null })} />)
   expect(none.container.textContent).toBe('')
+})
+
+it('renders calm background-free 16px Space icons and preserves user-chosen pictures intact', async () => {
+  const pageCss = readFileSync(resolve(import.meta.dirname, '../src/client/SpacePage.module.css'), 'utf8')
+  const sidebarCss = readFileSync(resolve(import.meta.dirname, '../src/client/SpaceSidebar.module.css'), 'utf8')
+  const landingCss = readFileSync(resolve(import.meta.dirname, '../src/client/SpaceLanding.module.css'), 'utf8')
+  expect(pageCss).not.toContain(':has(')
+  expect(landingCss).not.toContain(':has(')
+  expect(sidebarCss).not.toMatch(/\.switcher > span:first-child\s*\{[^}]*--space-identity-fill/u)
+
+  const { store } = await workspace()
+  const base = store.getSnapshot()
+  const english = makeTranslate(en)
+  const first = base.spaces[0]!
+  const folderSpace = { ...first, id: 's-folder', title: 'Folder Space', settings: { ...first.settings, icon: 'icon:lucide:folder:default', accent: 'teal' as const } }
+  const customImgUrl = 'https://example.com/custom-space.png'
+  const pictureSpace = { ...first, id: 's-pic', title: 'Picture Space', settings: { ...first.settings, icon: customImgUrl, accent: 'rose' as const } }
+  const nullSpace = { ...first, id: 's-null', title: 'Null Icon Space', settings: { ...first.settings, icon: null } }
+
+  const stateWithFolder = { ...base, spaceId: folderSpace.id, spaces: [folderSpace, pictureSpace, nullSpace] }
+  const view = render(<SpaceSwitcher wide t={english} actions={createSpaceActions(store)}
+    useSpace={selector => selector(stateWithFolder)} navigate={() => {}} />)
+  const trigger = screen.getByRole('button', { name: 'Switch space · Folder Space' })
+  expect(trigger.querySelector('[data-accent]')).toBeNull()
+  expect(trigger.querySelector('svg')?.getAttribute('width')).toBe('16')
+  fireEvent.click(trigger)
+  const picCard = screen.getByRole('menuitemradio', { name: /Picture Space/ })
+  const img = picCard.querySelector('img')
+  expect(img?.getAttribute('src')).toBe(customImgUrl)
+  expect(img?.getAttribute('width')).toBe('16')
+  expect(img?.getAttribute('height')).toBe('16')
+  expect(picCard.querySelector('[data-accent]')).toBeNull()
+  const nullCard = screen.getByRole('menuitemradio', { name: /Null Icon Space/ })
+  expect(nullCard.querySelector('svg')?.getAttribute('width')).toBe('16')
+  view.unmount()
 })

@@ -552,7 +552,7 @@ export class WorkspaceDomain implements WorkspaceDomainService {
 
   /** @inheritDoc */
   listKinds(): readonly string[] {
-    return [...this.kinds.keys()].sort()
+    return [...this.kinds].filter(([, adapter]) => adapter.internal !== true).map(([kind]) => kind).sort()
   }
 
   /** @inheritDoc */

@@ -17,7 +17,7 @@ describe('plugin', () => {
   it('fills the documented limit defaults', () => {
     expect(Config({})).toEqual({
       defaultRecallLimit: 8, maxRecallLimit: 25, maxTextChars: 1000, maxEntities: 16,
-      defaultTokenBudget: 1500, maxTokenBudget: 8000, trustedResultTools: [], retainConversationTurns: true, recallIntoPrompt: true,
+      maxTokenBudget: 8000, trustedResultTools: [], retainConversationTurns: true, recallIntoPrompt: true,
       memoryRecallBudgetMs: 15_000,
     })
   })
@@ -52,7 +52,7 @@ describe('plugin', () => {
     expect(tools[0]?.parameters).toMatchObject({
       properties: {
         limit: { description: `${CANDIDATES} from 1 to 25. Defaults to 8.` },
-        tokenBudget: { description: `${BUDGET} from 1 to 8000. Defaults to 1500. ${UNCOUNTED} ${RETRY}` },
+        tokenBudget: { description: `${BUDGET} from 1 to 8000. Defaults to the size set in memory settings. ${UNCOUNTED} ${RETRY}` },
         asOf: {
           oneOf: [
             { type: 'string' },

@@ -19,6 +19,13 @@ const DEFAULT_HEIGHT = 800
 export interface HostScreenServiceLike {
   /** The mounted driver's platform; only macOS has a Screen Recording permission. */
   readonly driverCapabilities?: { readonly platform?: string }
+  /** Try each part of screen control; the picture stays in memory and no input is sent. */
+  selfTest?(signal?: AbortSignal): Promise<readonly {
+    readonly id: 'load' | 'displays' | 'picture' | 'pointer' | 'input'
+    readonly ok: boolean
+    readonly code?: string
+    readonly detail?: string
+  }[]>
   /** Check OS capture and accessibility permissions without opening permission prompts. */
   checkPermissions(signal?: AbortSignal): Promise<{
     readonly screenRecording: boolean

@@ -29,7 +29,7 @@
   display: flex;
   flex-direction: column;
   width: 500px;
-  max-width: min(560px, calc(100vw - 32px));
+  max-width: min(560px, calc(100vw - 24px));
   max-height: min(480px, calc(100vh - 140px));
   overflow: hidden;
   --dsw-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
@@ -92,8 +92,10 @@
 /* Live rows read as filled cards so running work outranks the settled tail;
    the inner padding frames the row and both trailing controls on the fill,
    and the hover wash sits on the card so the controls never escape it. */
-.rowLineLive:hover {
-  background: var(--dsw-state-hover);
+@media (hover: hover) {
+  .rowLineLive:hover {
+    background: var(--dsw-state-hover);
+  }
 }
 
 /* The kind badge shares the card fill, so it pops on the menu surface instead. */
@@ -121,13 +123,18 @@
   padding: 0;
 }
 
-.stop:hover,
 .stop:focus-visible {
   color: var(--dsw-danger-fg);
 }
 
+@media (hover: hover) {
+  .stop:hover {
+    color: var(--dsw-danger-fg);
+  }
+}
+
 /* The armed press widens into a labeled danger pill so the confirm step is
-   legible without hover; the state-error token is the one StateDot uses. */
+   legible without hover. */
 .stop.stopArmed,
 .stopArmed:hover,
 .stopArmed:focus-visible {
@@ -165,7 +172,6 @@
   cursor: pointer;
 }
 
-.row:hover,
 .row:focus-visible {
   background: var(--dsw-state-hover);
 }
@@ -175,8 +181,10 @@
   cursor: default;
 }
 
-.rowStatic:hover {
-  background: transparent;
+@media (hover: hover) {
+  .row:not(.rowStatic):hover {
+    background: var(--dsw-state-hover);
+  }
 }
 
 .rowSettled {
@@ -221,19 +229,20 @@
 }
 
 .label {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 96px;
+  min-width: 72px;
   overflow: hidden;
   font-family: var(--dsw-font-family-code);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-/* A failed task's detail is the producer's raw text, so it has no bound;
-   without this it widens the row past the menu instead of eliding like .label. */
+/* A failed task's detail is the producer's raw text, so it shrinks before
+   crushing the command label on narrow screens. */
 .status {
-  flex: none;
-  max-width: 60%;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 40%;
   overflow: hidden;
   color: var(--dsw-text-3);
   font-size: var(--dsw-font-size-12);

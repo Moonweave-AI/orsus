@@ -451,7 +451,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: 'async mountSelection(ctx: Context, id: string, allowed: readonly string[]): Promise<AgentPreset>',
         description: 'Bind an Agent to an isolated selection from a declared preset\'s plugin rows.',
-        parameters: [{ name: 'ctx', description: 'Agent context that owns the selection.' }, { name: 'id', description: 'Preset supplying vetted module names and configuration.' }, { name: 'allowed', description: 'Enabled modules within the declared composition.' }],
+        parameters: [{ name: 'ctx', description: 'Agent context that owns the selection.' }, { name: 'id', description: 'Preset supplying vetted module names and configuration.' }, { name: 'allowed', description: 'Enabled modules within the declared composition. A group isolating `compaction` is always kept.' }],
         returns: 'Bound preset identity.',
       },
       {
@@ -3858,6 +3858,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'resolution once every service has exited.',
       },
       {
+        signature: 'openPort(id: EnvironmentId, port: number, signal?: AbortSignal): Promise<Duplex | undefined>',
+        description: 'Open a byte stream to a TCP port on a running environment\'s loopback, without a Host listener.',
+        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'port', description: 'TCP port inside the environment.' }, { name: 'signal', description: 'cancels opening.' }],
+        returns: 'the stream, or `undefined` when the environment does not run or its provider has no direct way.',
+      },
+      {
         signature: 'guiStatus(id: EnvironmentId): EnvironmentGuiStatus',
         description: 'Read the on-demand service state.',
         parameters: [{ name: 'id', description: 'target environment id.' }],
@@ -4258,6 +4264,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Save `"How you like things done"` natural-language full-screen preferences (`CU-11`).',
         parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'preferencesText', description: 'Preference text edited by the user.' }, { name: 'signal', description: 'cancels persistence.' }],
         returns: 'Stored preference text.',
+      },
+      {
+        signature: '@Remote async checkComputerUse(agent: Agent, signal: AbortSignal): Promise<readonly ComputerUseCheckStep[]>',
+        description: 'Try screen control on this computer: load, displays, one picture kept in memory, pointer, input path.',
+        parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'signal', description: 'cancels the check.' }],
+        returns: 'every step with its result.',
       },
       {
         signature: '@Remote resetFirstUseSheet(agent: Agent, signal: AbortSignal): void',
@@ -5530,6 +5542,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Central multi-harness registry and live discovery engine. Tracks all 7 canonical harness families, live version/auth/health probes, mounted execution adapters, slot utilization, and persistent custom ACP/CLI harnesses.',
     methods: [
       {
+        signature: 'readonly cliProbes: CliProbes = new CliProbes(file => this.fileStamp(file))',
+        description: 'Version and help probes, shared with the plugins that start these programs.',
+        parameters: [],
+      },
+      {
         signature: 'listHarnesses(): readonly HarnessDescriptor[]',
         description: 'Snapshot every registered harness (built-in and custom) in stable order.',
         parameters: [],
@@ -6160,6 +6177,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Check OS permission preflight flags without prompting.',
         parameters: [{ name: 'signal', description: 'optional cancellation signal.' }],
         returns: 'current permission flags and console lock state.',
+      },
+      {
+        signature: 'selfTest(signal?: AbortSignal): Promise<readonly HostScreenSelfTestStep[]>',
+        description: 'Try each part of screen control now. The picture stays in memory and no input is sent.',
+        parameters: [{ name: 'signal', description: 'cancels the test.' }],
+        returns: 'every step with its result.',
       },
     ],
   },
@@ -7686,6 +7709,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Start the normal source projection worker using the Host\'s current Resident authority.',
         parameters: [{ name: 'residents', description: 'returns the currently admitted Resident owners for their private namespaces.' }],
         returns: 'a disposer that retires the worker and waits for its claimed step before dependency teardown.',
+      },
+      {
+        signature: 'recallTokenBudget?(contextWindow?: number): number',
+        description: 'Most tokens a recall should use when its caller names none. Absent on a provider without a setting.',
+        parameters: [{ name: 'contextWindow', description: 'context window of the model that will read the result, when known.' }],
+        returns: 'the ceiling in estimated tokens.',
       },
       {
         signature: 'retainConversationTurn?(scope: MemoryScope, session: SessionId, sources: readonly MemoryExtractionSource[]): Promise<void>',
@@ -15366,10 +15395,46 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: '`{ deleted: true }` when removed, `{ deleted: false }` when absent.',
       },
       {
-        signature: 'async listConfigHosts(signal?: AbortSignal): Promise<readonly string[]>',
+        signature: 'isStaticHost(alias: string): boolean',
+        description: 'Whether the deployment configuration names this host.',
+        parameters: [{ name: 'alias', description: 'SSH alias.' }],
+        returns: 'whether it is one of the static hosts.',
+      },
+      {
+        signature: 'isShelllessHost(alias: string): boolean',
+        description: 'Whether a saved entry names a code hosting service, which gives no shell.',
+        parameters: [{ name: 'alias', description: 'SSH alias.' }],
+        returns: 'whether the entry cannot be a work device.',
+      },
+      {
+        signature: '@Remote async removeHost(nameOrId: string, signal?: AbortSignal): Promise<{ readonly removed: boolean; readonly hidden: boolean }>',
+        description: 'Remove a host from the list. Its connections close and a remembered password is deleted. A host that the OpenSSH config file names is hidden and can be shown again; the file is never changed.',
+        parameters: [{ name: 'nameOrId', description: 'profile id, alias, or config host.' }, { name: 'signal', description: 'optional cancellation signal.' }],
+        returns: 'whether the host was hidden rather than deleted; `removed: false` when there was none.',
+      },
+      {
+        signature: '@Remote async restoreHost(nameOrId: string, signal?: AbortSignal): Promise<{ readonly restored: boolean }>',
+        description: 'Show a hidden host in the list again.',
+        parameters: [{ name: 'nameOrId', description: 'profile id or alias.' }, { name: 'signal', description: 'optional cancellation signal.' }],
+        returns: 'whether a hidden entry was found.',
+      },
+      {
+        signature: '@Remote async renameHost(nameOrId: string, label: string, signal?: AbortSignal): Promise<{ readonly renamed: boolean }>',
+        description: 'Give a host a name of the person\'s own, or take it away with an empty one. The host itself does not change.',
+        parameters: [{ name: 'nameOrId', description: 'profile id, alias, or config host.' }, { name: 'label', description: 'new name.' }, { name: 'signal', description: 'optional cancellation signal.' }],
+        returns: 'whether the host was found.',
+      },
+      {
+        signature: '@Remote checkHosts(signal?: AbortSignal): Promise<{ readonly checked: number }>',
+        description: 'Dial the saved hosts to show which answer, a few at a time. No sign-in is tried, so no password is used and the server records no failed login. A host reached through another server is left as it is.',
+        parameters: [{ name: 'signal', description: 'optional cancellation signal.' }],
+        returns: 'how many hosts were measured; calls made while a check runs share it.',
+      },
+      {
+        signature: '@Remote async listConfigHosts(signal?: AbortSignal): Promise<readonly string[]>',
         description: 'Hosts of the configured OpenSSH config file, so a device list can offer them before they are saved.',
         parameters: [{ name: 'signal', description: 'cancels the read.' }],
-        returns: 'the alias of every concrete host; empty when the file is missing.',
+        returns: 'the alias of every concrete host that can be a work device and is not in the list already; empty when the file is missing.',
       },
       {
         signature: '@Remote async importSshConfig( options?: SshConfigImportOptions, signal?: AbortSignal, ): Promise<SshConfigImportResult>',
@@ -17110,7 +17175,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'listKinds(): readonly string[]',
-        description: 'Names of all currently registered entity kinds, sorted alphabetically.',
+        description: 'Names of the currently registered entity kinds without the internal ones, sorted alphabetically.',
         parameters: [],
         returns: 'registered kind names.',
       },
@@ -18038,6 +18103,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'delivery', description: 'the acknowledged delivery and its recipients.' }],
   },
   {
+    name: 'screen/protect-windows',
+    mode: 'emit',
+    signature: '\'screen/protect-windows\'(request: { readonly stepAside: boolean }): void',
+    summary: 'A screen picture or action is about to meet an Orsus window that this process cannot protect.',
+    description: 'A screen picture or action is about to meet an Orsus window that this process cannot protect.',
+    parameters: [{ name: 'request', description: 'whether the main window must also move out of the way.' }],
+  },
+  {
     name: 'screen/state',
     mode: 'emit',
     signature: '\'screen/state\'(event: ScreenStateEvent): void',
@@ -18591,7 +18664,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ActionReceipt',
-    declaration: 'export interface ActionReceipt {\n    readonly index: number;\n    readonly kind: AutomationActionKind;\n    readonly status: ReceiptStatus;\n    readonly detail?: string | undefined;\n    readonly inboxItem?: string | undefined;\n    readonly durationMs?: number | undefined;\n    readonly sessionId?: string | undefined;\n    readonly createdPageId?: string | undefined;\n}',
+    declaration: 'export interface ActionReceipt {\n    readonly index: number;\n    readonly kind: AutomationActionKind;\n    readonly status: ReceiptStatus;\n    readonly detail?: string | undefined;\n    readonly inboxItem?: string | undefined;\n    readonly durationMs?: number | undefined;\n    readonly sessionId?: string | undefined;\n    readonly createdPageId?: string | undefined;\n    readonly fullAccessRefused?: boolean | undefined;\n}',
   },
   {
     name: 'ActionRemediation',
@@ -18967,7 +19040,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AppRequest',
-    declaration: 'export interface AppRequest {\n    readonly method?: \'GET\' | \'POST\' | \'PUT\' | \'PATCH\' | \'DELETE\' | \'PROPFIND\' | \'REPORT\' | \'MKCOL\' | \'MOVE\' | \'COPY\' | \'HEAD\';\n    readonly path: string;\n    readonly params?: Readonly<Record<string, string | number>>;\n    readonly query?: Readonly<Record<string, string | number | boolean | readonly string[] | undefined>>;\n    readonly headers?: Readonly<Record<string, string>>;\n    readonly json?: JsonValue;\n    readonly form?: Readonly<Record<string, string>>;\n    readonly body?: {\n        readonly type: string;\n        readonly data: string | Uint8Array;\n    };\n    readonly accept?: readonly number[];\n}',
+    declaration: 'export interface AppRequest {\n    readonly method?: \'GET\' | \'POST\' | \'PUT\' | \'PATCH\' | \'DELETE\' | \'PROPFIND\' | \'REPORT\' | \'MKCOL\' | \'MOVE\' | \'COPY\' | \'HEAD\';\n    readonly reads?: boolean;\n    readonly path: string;\n    readonly params?: Readonly<Record<string, string | number>>;\n    readonly query?: Readonly<Record<string, string | number | boolean | readonly string[] | undefined>>;\n    readonly headers?: Readonly<Record<string, string>>;\n    readonly json?: JsonValue;\n    readonly form?: Readonly<Record<string, string>>;\n    readonly body?: {\n        readonly type: string;\n        readonly data: string | Uint8Array;\n    };\n    readonly accept?: readonly number[];\n}',
   },
   {
     name: 'AppResponse',
@@ -19303,7 +19376,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AutomationAction',
-    declaration: 'export type AutomationAction = {\n    readonly kind: \'set-property\';\n    readonly propertyId: string;\n    readonly value: string;\n} | {\n    readonly kind: \'move\';\n    readonly parentId: string | null;\n} | {\n    readonly kind: \'create-record\';\n    readonly title: string;\n    readonly recordKind: \'content\' | \'task\';\n    readonly parentId?: string | undefined;\n} | {\n    readonly kind: \'assign\';\n    readonly agentId: string | null;\n} | {\n    readonly kind: \'notify\';\n    readonly to: readonly PrincipalId[];\n    readonly text: string;\n} | {\n    readonly kind: \'ask-resident\';\n    readonly resident: ResidentId;\n    readonly instruction: string;\n    readonly page?: string | undefined;\n    readonly autonomyCap: AutonomyLevel;\n    readonly budgetCap: number;\n} | {\n    readonly kind: \'mcp-call\';\n    readonly server: string;\n    readonly tool: string;\n    readonly args: {\n        readonly [key: string]: JsonValue;\n    };\n} | {\n    readonly kind: \'http\';\n    readonly method: (typeof HTTP_METHODS)[number];\n    readonly url: string;\n    readonly body?: string | undefined;\n} | {\n    readonly kind: \'a2a-call\';\n    readonly peer: string;\n    readonly text: string;\n    readonly actor: ResidentId;\n    readonly taskId?: string | undefined;\n    readonly contextId?: string | undefined;\n} | {\n    readonly kind: \'app-call\';\n    readonly connection: string;\n    readonly operation: string;\n    readonly input: {\n        readonly [key: string]: JsonValue;\n    };\n};',
+    declaration: 'export type AutomationAction = {\n    readonly kind: \'set-property\';\n    readonly propertyId: string;\n    readonly value: string;\n} | {\n    readonly kind: \'move\';\n    readonly parentId: string | null;\n} | {\n    readonly kind: \'create-record\';\n    readonly title: string;\n    readonly recordKind: \'content\' | \'task\';\n    readonly parentId?: string | undefined;\n} | {\n    readonly kind: \'assign\';\n    readonly agentId: string | null;\n} | {\n    readonly kind: \'notify\';\n    readonly to: readonly PrincipalId[];\n    readonly text: string;\n} | {\n    readonly kind: \'ask-resident\';\n    readonly resident: ResidentId;\n    readonly instruction: string;\n    readonly page?: string | undefined;\n    readonly autonomyCap: AutonomyLevel;\n    readonly budgetCap: number;\n    readonly permission?: \'ask\' | \'auto\' | \'full\' | undefined;\n} | {\n    readonly kind: \'mcp-call\';\n    readonly server: string;\n    readonly tool: string;\n    readonly args: {\n        readonly [key: string]: JsonValue;\n    };\n} | {\n    readonly kind: \'http\';\n    readonly method: (typeof HTTP_METHODS)[number];\n    readonly url: string;\n    readonly body?: string | undefined;\n} | {\n    readonly kind: \'a2a-call\';\n    readonly peer: string;\n    readonly text: string;\n    readonly actor: ResidentId;\n    readonly taskId?: string | undefined;\n    readonly contextId?: string | undefined;\n} | {\n    readonly kind: \'app-call\';\n    readonly connection: string;\n    readonly operation: string;\n    readonly input: {\n        readonly [key: string]: /* …truncated — full shape in source */',
   },
   {
     name: 'AutomationActionKind',
@@ -19371,7 +19444,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AutomationRuleView',
-    declaration: 'export interface AutomationRuleView extends Omit<AutomationRule, \'origin\'> {\n    readonly origin: AutomationOrigin;\n    readonly spaceId?: string | undefined;\n    readonly unavailable?: string | undefined;\n    readonly holds?: \'rule\' | \'agent\' | undefined;\n    readonly today?: {\n        readonly used: number;\n        readonly limit: number;\n        readonly own?: true | undefined;\n    } | undefined;\n}',
+    declaration: 'export interface AutomationRuleView extends Omit<AutomationRule, \'origin\'> {\n    readonly origin: AutomationOrigin;\n    readonly spaceId?: string | undefined;\n    readonly unavailable?: string | undefined;\n    readonly holds?: \'rule\' | undefined;\n    readonly today?: {\n        readonly used: number;\n        readonly limit: number;\n        readonly own?: true | undefined;\n    } | undefined;\n}',
   },
   {
     name: 'AutomationRun',
@@ -20510,6 +20583,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ClinicalTrialStudyResult {\n    readonly nctId: NctId;\n    readonly briefTitle: string;\n    readonly overallStatus: string;\n    readonly phases: readonly string[];\n    readonly conditions: readonly string[];\n    readonly interventions: readonly string[];\n    readonly enrollmentCount?: number | undefined;\n    readonly evidence: ScienceEvidenceSource;\n}',
   },
   {
+    name: 'CliProbeResult',
+    declaration: 'export interface CliProbeResult {\n    readonly exitCode: number | null;\n    readonly stdout: string;\n    readonly stderr: string;\n}',
+  },
+  {
+    name: 'CliProbes',
+    declaration: 'export class CliProbes {\n    constructor(readonly stamp: (file: string) => string | undefined = cliFileStamp);\n    ask(program: string, args: readonly string[], run: (signal: AbortSignal) => Promise<CliProbeResult>, signal?: AbortSignal, fresh: boolean = false): Promise<CliProbeResult>;\n    clear(): void;\n}',
+  },
+  {
     name: 'Clock',
     declaration: 'export interface Clock {\n    now(): Date;\n    setTimeout(callback: ClockCallback, delayMs: number): TimerHandle;\n    clearTimeout(handle: TimerHandle): void;\n    setInterval(callback: ClockCallback, delayMs: number): TimerHandle;\n    clearInterval(handle: TimerHandle): void;\n}',
   },
@@ -20804,6 +20885,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ComputerUseBrowserSettings',
     declaration: 'export interface ComputerUseBrowserSettings {\n    readonly mode: BrowserModeSetting;\n    readonly modes: readonly BrowserModeSetting[];\n    readonly sitePolicyMode: BrowserSitePolicyModeSetting;\n    readonly allowedOrigins: readonly string[];\n    readonly blockedOrigins: readonly string[];\n    readonly downloadFolder: string;\n    readonly partitions: readonly {\n        readonly residentId: string;\n        readonly name: string;\n        readonly partitionKey: string;\n        readonly activeTab: boolean;\n    }[];\n}',
+  },
+  {
+    name: 'ComputerUseCheckStep',
+    declaration: 'export interface ComputerUseCheckStep {\n    readonly id: \'load\' | \'displays\' | \'picture\' | \'pointer\' | \'input\';\n    readonly ok: boolean;\n    readonly screenState?: HostDesktopStatusCode | undefined;\n    readonly detail?: string | undefined;\n}',
   },
   {
     name: 'ComputerUseExecutor',
@@ -21667,7 +21752,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'DeskItem',
-    declaration: 'export interface DeskItem {\n    readonly id: string;\n    readonly place: DeskPlace;\n    readonly label: string;\n    readonly agentName?: string | undefined;\n    readonly residentId?: string | undefined;\n    readonly environmentId?: string | undefined;\n    readonly activeSessionId?: string | undefined;\n    readonly provider?: string | undefined;\n    readonly sizePreset?: DeskSizePreset | undefined;\n    readonly specSummary?: string | undefined;\n    readonly status: \'running\' | \'suspended\' | \'provisioning\' | \'unavailable\';\n    readonly runState: DeskRunState;\n    readonly statusLine?: string | undefined;\n    readonly url?: string | undefined;\n    readonly title?: string | undefined;\n    readonly signIn?: DeskSignInState | undefined;\n    readonly thumbnail?: DeskThumbnailFrame | undefined;\n}',
+    declaration: 'export interface DeskItem {\n    readonly id: string;\n    readonly place: DeskPlace;\n    readonly label: string;\n    readonly ordinal?: number | undefined;\n    readonly agentName?: string | undefined;\n    readonly residentId?: string | undefined;\n    readonly environmentId?: string | undefined;\n    readonly activeSessionId?: string | undefined;\n    readonly provider?: string | undefined;\n    readonly sizePreset?: DeskSizePreset | undefined;\n    readonly specSummary?: string | undefined;\n    readonly status: \'running\' | \'suspended\' | \'provisioning\' | \'unavailable\';\n    readonly runState: DeskRunState;\n    readonly statusLine?: string | undefined;\n    readonly url?: string | undefined;\n    readonly title?: string | undefined;\n    readonly signIn?: DeskSignInState | undefined;\n    readonly thumbnail?: DeskThumbnailFrame | undefined;\n}',
   },
   {
     name: 'DeskLifecycleRequest',
@@ -21891,7 +21976,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'DisplayInputReceipt',
-    declaration: 'export interface DisplayInputReceipt {\n    readonly dispatched: true;\n    readonly verified: boolean;\n    readonly tier: 1 | 2 | 3;\n}',
+    declaration: 'export interface DisplayInputReceipt {\n    readonly dispatched: true;\n    readonly verified: boolean;\n    readonly tier: 1 | 2 | 3;\n    readonly note?: string;\n}',
   },
   {
     name: 'DisposableOwner',
@@ -22258,12 +22343,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EngineMigrationStatus {\n    readonly migratedFromLegacy: boolean;\n    readonly legacyBackupPath?: string | undefined;\n    readonly migratedFactsCount?: number | undefined;\n}',
   },
   {
+    name: 'EngineModelUse',
+    declaration: 'export interface EngineModelUse {\n    readonly limit: number;\n    readonly requests: number;\n    readonly tokens: number;\n    readonly byTask: Readonly<Record<string, number>>;\n}',
+  },
+  {
     name: 'EngineSourceObservation',
     declaration: 'export interface EngineSourceObservation {\n    readonly observationId: string;\n    readonly sessionId: string;\n    readonly speakerRole: string;\n    readonly content: string;\n    readonly eventTime: string | null;\n    readonly receivedAt: string;\n}',
   },
   {
     name: 'EngineStatusSnapshot',
-    declaration: 'export interface EngineStatusSnapshot {\n    readonly storageMode: \'embedded\' | \'postgres\';\n    readonly engine_id?: \'orsus-memory-embedded\' | \'orsus-memory-postgres\' | undefined;\n    readonly pipeline_version?: string | undefined;\n    readonly schema_version?: string | undefined;\n    readonly storageSchemaVersion?: number | undefined;\n    readonly embedding_space_id?: string | undefined;\n    readonly raw_events_retained?: boolean | undefined;\n    readonly pending_derivation_jobs?: number | undefined;\n    readonly lastSuccessAt?: string | undefined;\n    readonly model_status?: \'OK\' | \'MODEL_UNAVAILABLE\' | undefined;\n    readonly embeddedPath?: string | undefined;\n    readonly postgresConfigured: boolean;\n    readonly storageChoiceKept?: boolean | undefined;\n    readonly postgresHostDisplay?: string | undefined;\n    readonly postgresSslMode?: \'disable\' | \'prefer\' | \'require\' | \'verify-full\' | undefined;\n    readonly postgresMaxPoolSize?: number | undefined;\n    readonly tokenUsage?: EngineTokenUsageStats | undefined;\n    readonly migration?: EngineMigrationStatus | undefined;\n    readonly llm: EngineLlmStatus;\n    readonly localModel: EngineLocalModelStatus;\n    readonly doctor: EngineDoctorReport;\n    readonly experimental?: EngineExperimentalFlags | undefined;\n}',
+    declaration: 'export interface EngineStatusSnapshot {\n    readonly storageMode: \'embedded\' | \'postgres\';\n    readonly engine_id?: \'orsus-memory-embedded\' | \'orsus-memory-postgres\' | undefined;\n    readonly pipeline_version?: string | undefined;\n    readonly schema_version?: string | undefined;\n    readonly storageSchemaVersion?: number | undefined;\n    readonly embedding_space_id?: string | undefined;\n    readonly raw_events_retained?: boolean | undefined;\n    readonly pending_derivation_jobs?: number | undefined;\n    readonly lastSuccessAt?: string | undefined;\n    readonly model_status?: \'OK\' | \'MODEL_UNAVAILABLE\' | undefined;\n    readonly embeddedPath?: string | undefined;\n    readonly postgresConfigured: boolean;\n    readonly storageChoiceKept?: boolean | undefined;\n    readonly postgresHostDisplay?: string | undefined;\n    readonly postgresSslMode?: \'disable\' | \'prefer\' | \'require\' | \'verify-full\' | undefined;\n    readonly postgresMaxPoolSize?: number | undefined;\n    readonly tokenUsage?: EngineTokenUsageStats | undefined;\n    readonly migration?: EngineMigrationStatus | undefined;\n    readonly llm: EngineLlmStatus;\n    readonly modelUse?: EngineModelUse | undefined;\n    readonly recallSize?: RecallSize | undefined;\n    readonly localModel: EngineLocalModelStatus;\n    readonly doctor: EngineDoctorReport;\n    readonly experimental?: EngineExperimentalFlags | undefined;\n}',
   },
   {
     name: 'EngineTokenUsageStats',
@@ -22519,7 +22608,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'EnvironmentProvider',
-    declaration: 'export interface EnvironmentProvider {\n    readonly kind: EnvironmentProviderKind;\n    readonly isolation: EnvironmentIsolation;\n    readonly supportedEgressPostures?: readonly EgressPosture[] | undefined;\n    probe(signal?: AbortSignal): Promise<ProbeResult>;\n    prepareRuntime?(signal?: AbortSignal): Promise<ProbeResult>;\n    hasImage?(imageRef: ImageRef, signal?: AbortSignal): Promise<boolean>;\n    create(spec: EnvironmentSpec, id: EnvironmentId, signal?: AbortSignal): Promise<ProviderCreateResult>;\n    start(id: string, signal?: AbortSignal): Promise<void>;\n    stop(id: string, signal?: AbortSignal): Promise<void>;\n    pause?(id: string, signal?: AbortSignal): Promise<void>;\n    remove(id: string, keepVolumes: boolean, signal?: AbortSignal): Promise<void>;\n    connect(id: string, signal?: AbortSignal): Promise<RemoteHelperConnection>;\n    snapshot?(id: string, label: string, signal?: AbortSignal): Promise<string>;\n    restore?(id: string, snapshotRef: string, signal?: AbortSignal): Promise<void>;\n    reconfigure?(id: string, spec: EnvironmentSpec): Promise<void>;\n    stats(id: string, signal?: AbortSignal): Promise<EnvironmentStats>;\n    exec?(id: string, command: readonly string[], options?: EnvironmentExecOptions): Promise<EnvironmentExecResult>;\n    streamUrl?(id: string, surface: SandboxStreamSurface, signal?: AbortSignal): Promise<SandboxStreamEndpoint | undefined>;\n}',
+    declaration: 'export interface EnvironmentProvider {\n    readonly kind: EnvironmentProviderKind;\n    readonly isolation: EnvironmentIsolation;\n    readonly supportedEgressPostures?: readonly EgressPosture[] | undefined;\n    probe(signal?: AbortSignal): Promise<ProbeResult>;\n    prepareRuntime?(signal?: AbortSignal): Promise<ProbeResult>;\n    hasImage?(imageRef: ImageRef, signal?: AbortSignal): Promise<boolean>;\n    create(spec: EnvironmentSpec, id: EnvironmentId, signal?: AbortSignal): Promise<ProviderCreateResult>;\n    start(id: string, signal?: AbortSignal): Promise<void>;\n    stop(id: string, signal?: AbortSignal): Promise<void>;\n    pause?(id: string, signal?: AbortSignal): Promise<void>;\n    remove(id: string, keepVolumes: boolean, signal?: AbortSignal): Promise<void>;\n    connect(id: string, signal?: AbortSignal): Promise<RemoteHelperConnection>;\n    snapshot?(id: string, label: string, signal?: AbortSignal): Promise<string>;\n    restore?(id: string, snapshotRef: string, signal?: AbortSignal): Promise<void>;\n    reconfigure?(id: string, spec: EnvironmentSpec): Promise<void>;\n    stats(id: string, signal?: AbortSignal): Promise<EnvironmentStats>;\n    exec?(id: string, command: readonly string[], options?: EnvironmentExecOptions): Promise<EnvironmentExecResult>;\n    openPort?(id: string, port: number, signal?: AbortSignal): Promise<Duplex>;\n    streamUrl?(id: string, surface: SandboxStreamSurface, signal?: AbortSignal): Promise<SandboxStreamEndpoint | undefined>;\n}',
   },
   {
     name: 'EnvironmentProviderKind',
@@ -22791,7 +22880,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ExecutionTargetSummary',
-    declaration: 'export interface ExecutionTargetSummary {\n    readonly id: string;\n    readonly kind: ExecutionTargetKind;\n    readonly label: string;\n    readonly provider: string;\n    readonly active: boolean;\n    readonly state: string;\n    readonly health: ExecutionTargetHealth;\n    readonly latencyMs?: number | undefined;\n    readonly cpuPercent?: number | undefined;\n    readonly memoryMiB?: number | undefined;\n    readonly os?: string | undefined;\n    readonly setup?: {\n        readonly stage: \'examine\' | \'download\' | \'send\' | \'start\';\n        readonly percent?: number | undefined;\n    } | undefined;\n    readonly limit?: {\n        readonly reason: \'no-node\' | \'unsupported-system\' | \'musl\' | \'old-glibc\' | \'old-macos\' | \'no-space\' | \'noexec\' | \'home-unwritable\' | \'no-tools\' | \'cannot-run\';\n        readonly detail?: string | undefined;\n    } | undefined;\n}',
+    declaration: 'export interface ExecutionTargetSummary {\n    readonly id: string;\n    readonly kind: ExecutionTargetKind;\n    readonly label: string;\n    readonly provider: string;\n    readonly active: boolean;\n    readonly state: string;\n    readonly health: ExecutionTargetHealth;\n    readonly latencyMs?: number | undefined;\n    readonly cpuPercent?: number | undefined;\n    readonly memoryMiB?: number | undefined;\n    readonly os?: string | undefined;\n    readonly setup?: {\n        readonly stage: \'connect\' | \'examine\' | \'download\' | \'send\' | \'start\';\n        readonly percent?: number | undefined;\n    } | undefined;\n    readonly limit?: {\n        readonly reason: \'no-node\' | \'unsupported-system\' | \'musl\' | \'old-glibc\' | \'old-macos\' | \'no-space\' | \'noexec\' | \'home-unwritable\' | \'no-tools\' | \'cannot-run\';\n        readonly detail?: string | undefined;\n    } | undefined;\n}',
   },
   {
     name: 'ExpectedProperty',
@@ -23439,7 +23528,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'HarnessDescriptor',
-    declaration: 'export interface HarnessDescriptor {\n    readonly launcherAvailable?: boolean | undefined;\n    readonly id: string;\n    readonly family: HarnessFamily;\n    readonly displayName: string;\n    readonly description: string;\n    readonly protocol: HarnessProtocol;\n    readonly command: string;\n    readonly args: readonly string[];\n    readonly providerName: string;\n    readonly custom: boolean;\n    readonly capabilities: HarnessCapabilities;\n    readonly health: HarnessHealthState;\n    readonly installed: boolean;\n    readonly resolvedBinary?: string | undefined;\n    readonly version?: string | undefined;\n    readonly auth: HarnessAuthStatus;\n    readonly latencyMs?: number | undefined;\n    readonly diagnostic?: string | undefined;\n    readonly lastProbedAt?: number | undefined;\n    readonly activeSlots: number;\n    readonly maxSlots: number;\n    readonly enabled: boolean;\n    readonly model?: string | undefined;\n    readonly canOnlyRead?: boolean | undefined;\n    readonly takesModel?: boolean | undefined;\n    readonly models?: readonly HarnessModelOption[] | undefined;\n    readonly readConversation?: boolean | undefined;\n    readonly permissionMode?: HarnessPermissionMode | undefined;\n    readonly signInCommand?: string | undefined;\n    readonly docsUrl?: string | undefined;\n}',
+    declaration: 'export interface HarnessDescriptor {\n    readonly launcherAvailable?: boolean | undefined;\n    readonly id: string;\n    readonly family: HarnessFamily;\n    readonly displayName: string;\n    readonly description: string;\n    readonly protocol: HarnessProtocol;\n    readonly command: string;\n    readonly args: readonly string[];\n    readonly providerName: string;\n    readonly custom: boolean;\n    readonly capabilities: HarnessCapabilities;\n    readonly health: HarnessHealthState;\n    readonly readiness?: HarnessReadinessState | undefined;\n    readonly needsUpdate?: boolean | undefined;\n    readonly updateCommand?: string | undefined;\n    readonly installed: boolean;\n    readonly resolvedBinary?: string | undefined;\n    readonly version?: string | undefined;\n    readonly auth: HarnessAuthStatus;\n    readonly latencyMs?: number | undefined;\n    readonly diagnostic?: string | undefined;\n    readonly lastProbedAt?: number | undefined;\n    readonly activeSlots: number;\n    readonly maxSlots: number;\n    readonly enabled: boolean;\n    readonly model?: string | undefined;\n    readonly canOnlyRead?: boolean | undefined;\n    readonly takesModel?: boolean | undefined;\n    readonly models?: readonly HarnessModelOption[] | undefined;\n    readonly readConversation?: boolean | undefined;\n    readonly permissionMode?: HarnessPermissionMode | undefined;\n    readonly signInCommand?: string | undefined;\n    readonly docsUrl?: string | undefined;\n}',
   },
   {
     name: 'HarnessDiffFile',
@@ -23524,6 +23613,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'HarnessProtocol',
     declaration: 'export type HarnessProtocol = \'native\' | \'claude-sdk\' | \'codex-app-server\' | \'acp\' | \'stream-json\' | \'cli\';',
+  },
+  {
+    name: 'HarnessReadinessState',
+    declaration: 'export type HarnessReadinessState = \'ready\' | \'not-installed\' | \'wsl-only\' | \'needs-sign-in\' | \'needs-update\' | \'degraded\';',
   },
   {
     name: 'HarnessRemoveResult',
@@ -23611,7 +23704,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'HelperChannel',
-    declaration: 'export interface HelperChannel {\n    readonly input: Readable;\n    readonly output: Writable;\n    readonly socketRoot?: string;\n    readonly startupFault?: (() => string | undefined) | undefined;\n    readonly streamResetHint?: string | undefined;\n    openStream(endpoint: SshStreamEndpoint, signal?: AbortSignal): Promise<Socket>;\n    onClose(listener: (error: Error) => void): () => void;\n    close(): Promise<void>;\n}',
+    declaration: 'export interface HelperChannel {\n    readonly input: Readable;\n    readonly output: Writable;\n    readonly socketRoot?: string;\n    readonly started?: Promise<undefined> | undefined;\n    readonly startupFault?: (() => string | undefined) | undefined;\n    openStream(endpoint: SshStreamEndpoint, signal?: AbortSignal): Promise<Socket>;\n    onClose(listener: (error: Error) => void): () => void;\n    close(): Promise<void>;\n}',
   },
   {
     name: 'HelperHello',
@@ -23687,7 +23780,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'HostScreenErrorCode',
-    declaration: 'export type HostScreenErrorCode = \'HOST_SCREEN_DRIVER_UNIMPLEMENTED\' | \'SECURE_FIELD_REFUSED\' | \'HELPER_CRASHED\' | \'HELPER_RESTART_EXHAUSTED\' | \'FRAME_NOT_CACHED\' | \'DISPLAY_NOT_FOUND\' | \'DISPLAY_UNAVAILABLE\' | \'APP_PROVIDER_UNAVAILABLE\' | \'COMPUTER_ENV_UNSUPPORTED\' | \'PERMISSION_DENIED\' | \'SCREEN_LOCKED\' | \'LOCK_STATE_UNKNOWN\' | \'CAPTURE_UNSUPPORTED\' | \'TARGET_ELEVATED\' | \'TARGET_UNVERIFIED\' | \'WINDOW_CHANGED\' | \'NO_WINDOW_AT_TARGET\' | \'FOCUS_MOVED\' | \'INPUT_PARTIAL\' | \'SHARING_DECLINED\' | \'HELPER_UNAVAILABLE\' | \'HELPER_TIMEOUT\' | \'INVALID_ARGUMENT\';',
+    declaration: 'export type HostScreenErrorCode = \'HOST_SCREEN_DRIVER_UNIMPLEMENTED\' | \'SECURE_FIELD_REFUSED\' | \'HELPER_CRASHED\' | \'HELPER_RESTART_EXHAUSTED\' | \'FRAME_NOT_CACHED\' | \'DISPLAY_NOT_FOUND\' | \'DISPLAY_UNAVAILABLE\' | \'APP_PROVIDER_UNAVAILABLE\' | \'COMPUTER_ENV_UNSUPPORTED\' | \'PERMISSION_DENIED\' | \'SCREEN_LOCKED\' | \'LOCK_STATE_UNKNOWN\' | \'CAPTURE_UNSUPPORTED\' | \'TARGET_ELEVATED\' | \'TARGET_UNVERIFIED\' | \'ORSUS_WINDOW\' | \'WINDOW_CHANGED\' | \'NO_WINDOW_AT_TARGET\' | \'FOCUS_MOVED\' | \'INPUT_PARTIAL\' | \'SHARING_DECLINED\' | \'HELPER_UNAVAILABLE\' | \'HELPER_TIMEOUT\' | \'INVALID_ARGUMENT\';',
   },
   {
     name: 'HostScreenImageFormat',
@@ -23708,6 +23801,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'HostScreenProblem',
     declaration: 'export interface HostScreenProblem {\n    readonly code: HostScreenErrorCode;\n    readonly message: string;\n    readonly stopsCapture: boolean;\n}',
+  },
+  {
+    name: 'HostScreenSelfTestStep',
+    declaration: 'export interface HostScreenSelfTestStep {\n    readonly id: \'load\' | \'displays\' | \'picture\' | \'pointer\' | \'input\';\n    readonly ok: boolean;\n    readonly code?: string;\n    readonly detail?: string;\n}',
   },
   {
     name: 'HostScreenTargetInspection',
@@ -24419,7 +24516,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'KindAdapter',
-    declaration: 'export interface KindAdapter {\n    readonly descriptor?: KindDescriptor;\n    list(filter: EntityFilter, actor: WorkspaceActor): EntityPage;\n    get(id: EntityId, actor: WorkspaceActor): WorkspaceEntity | undefined;\n    withholds?(id: EntityId, actor: WorkspaceActor): boolean;\n}',
+    declaration: 'export interface KindAdapter {\n    readonly descriptor?: KindDescriptor;\n    list(filter: EntityFilter, actor: WorkspaceActor): EntityPage;\n    get(id: EntityId, actor: WorkspaceActor): WorkspaceEntity | undefined;\n    withholds?(id: EntityId, actor: WorkspaceActor): boolean;\n    readonly internal?: true;\n}',
   },
   {
     name: 'KindDescriptor',
@@ -24527,7 +24624,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'LayeredMemoryCompileRequest',
-    declaration: 'export interface LayeredMemoryCompileRequest extends CanonicalMemoryScopeInput {\n    readonly query: string;\n    readonly entities?: readonly string[] | undefined;\n    readonly kinds?: readonly MemoryKind[] | undefined;\n    readonly limit?: number | undefined;\n    readonly tokenBudget?: number | undefined;\n    readonly minTrust?: Trust | undefined;\n    readonly asOf?: Date | undefined;\n    readonly recordedBy?: Date | undefined;\n    readonly recordUse?: boolean | undefined;\n    readonly includeProcedures?: boolean | undefined;\n    readonly clientId?: string | undefined;\n    readonly signal?: AbortSignal | undefined;\n    readonly deadlineMs?: number | undefined;\n    readonly modelSteps?: boolean | undefined;\n}',
+    declaration: 'export interface LayeredMemoryCompileRequest extends CanonicalMemoryScopeInput {\n    readonly query: string;\n    readonly entities?: readonly string[] | undefined;\n    readonly kinds?: readonly MemoryKind[] | undefined;\n    readonly limit?: number | undefined;\n    readonly tokenBudget?: number | undefined;\n    readonly contextWindow?: number | undefined;\n    readonly minTrust?: Trust | undefined;\n    readonly asOf?: Date | undefined;\n    readonly recordedBy?: Date | undefined;\n    readonly recordUse?: boolean | undefined;\n    readonly includeProcedures?: boolean | undefined;\n    readonly clientId?: string | undefined;\n    readonly signal?: AbortSignal | undefined;\n    readonly deadlineMs?: number | undefined;\n    readonly modelSteps?: boolean | undefined;\n}',
   },
   {
     name: 'LearningCycleId',
@@ -24723,7 +24820,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'LlmResolvedModelInfo',
-    declaration: 'export interface LlmResolvedModelInfo extends LlmModelInfo {\n    context?: LlmModelContext;\n    defaultMaxTokens?: number;\n    reasoning?: LlmModelReasoningInfo;\n    systemPromptUpdate?: SystemPromptUpdate;\n    supportsJsonSchemaOutput?: true;\n    toolUpdate?: ToolUpdate;\n}',
+    declaration: 'export interface LlmResolvedModelInfo extends LlmModelInfo {\n    context?: LlmModelContext;\n    maxOutputTokens?: number;\n    defaultMaxTokens?: number;\n    reasoning?: LlmModelReasoningInfo;\n    systemPromptUpdate?: SystemPromptUpdate;\n    supportsJsonSchemaOutput?: true;\n    toolUpdate?: ToolUpdate;\n}',
   },
   {
     name: 'LlmRouteUser',
@@ -25471,7 +25568,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'MemoryExplorerEngineStatus',
-    declaration: 'export interface MemoryExplorerEngineStatus extends Pick<EngineStatusSnapshot, \'storageMode\' | \'engine_id\' | \'pipeline_version\' | \'schema_version\' | \'storageSchemaVersion\' | \'embedding_space_id\' | \'raw_events_retained\' | \'pending_derivation_jobs\' | \'lastSuccessAt\' | \'model_status\' | \'embeddedPath\' | \'storageChoiceKept\'> {\n    readonly backups?: readonly MemoryExplorerStoredBackup[] | undefined;\n    readonly postgresConfigured: boolean;\n    readonly postgresHostDisplay?: string | undefined;\n    readonly postgresSslMode?: MemoryExplorerPostgresSslMode | undefined;\n    readonly postgresMaxPoolSize?: number | undefined;\n    readonly tokenUsage?: MemoryExplorerTokenUsageStats | undefined;\n    readonly migration?: {\n        readonly migratedFromLegacy: boolean;\n        readonly legacyBackupPath?: string | undefined;\n        readonly migratedFactsCount?: number | undefined;\n    } | undefined;\n    readonly llm: {\n        readonly configured: boolean;\n        readonly defaultProvider?: string | undefined;\n        readonly defaultModel?: string | undefined;\n        readonly availableModels: readonly MemoryExplorerConfiguredModelOption[];\n        readonly roleOverrides: MemoryExplorerLlmRoleOverrides;\n        readonly offlineFallbackActive: boolean;\n    };\n    readonly localModel: MemoryExplorerLocalModelFacts & {\n        readonly tier: \'tier0_bm25\' | \'tier1_local_pack\';\n        readonly remediationAction?: MemoryExplorerDoctorRemediationAction | undefined;\n        readonly tiers?: read /* …truncated — full shape in source */',
+    declaration: 'export interface MemoryExplorerEngineStatus extends Pick<EngineStatusSnapshot, \'storageMode\' | \'engine_id\' | \'pipeline_version\' | \'schema_version\' | \'storageSchemaVersion\' | \'embedding_space_id\' | \'raw_events_retained\' | \'pending_derivation_jobs\' | \'lastSuccessAt\' | \'model_status\' | \'embeddedPath\' | \'storageChoiceKept\'> {\n    readonly backups?: readonly MemoryExplorerStoredBackup[] | undefined;\n    readonly postgresConfigured: boolean;\n    readonly postgresHostDisplay?: string | undefined;\n    readonly postgresSslMode?: MemoryExplorerPostgresSslMode | undefined;\n    readonly postgresMaxPoolSize?: number | undefined;\n    readonly tokenUsage?: MemoryExplorerTokenUsageStats | undefined;\n    readonly migration?: {\n        readonly migratedFromLegacy: boolean;\n        readonly legacyBackupPath?: string | undefined;\n        readonly migratedFactsCount?: number | undefined;\n    } | undefined;\n    readonly modelUse?: EngineStatusSnapshot[\'modelUse\'];\n    readonly recallSize?: EngineStatusSnapshot[\'recallSize\'];\n    readonly llm: {\n        readonly configured: boolean;\n        readonly defaultProvider?: string | undefined;\n        readonly defaultModel?: string | undefined;\n        readonly availableModels: readonly MemoryExplorerConfiguredModelOption[];\n        readonly roleOverrides: MemoryExplorerLlmRoleOverrides;\n        readonly offlineFallbackActive: boolean;\n    };\n    readonly localModel: MemoryExplorerLocalModelFacts & {\n        readonly tier: \'tier0_bm25\' | \'tier1_local_pack /* …truncated — full shape in source */',
   },
   {
     name: 'MemoryExplorerEntityAlias',
@@ -25630,6 +25727,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type MemoryExplorerProcedureValidationStatus = \'candidate\' | \'sandbox_validated\' | \'in_use\' | \'deprecated\';',
   },
   {
+    name: 'MemoryExplorerRefreshFailure',
+    declaration: 'export type MemoryExplorerRefreshFailure = \'hourly_limit\' | \'timeout\' | \'credential\' | \'quota\' | \'provider_busy\' | \'network\' | \'model_unknown\' | \'model_failed\' | \'busy\';',
+  },
+  {
     name: 'MemoryExplorerRepairEngineRequest',
     declaration: 'export interface MemoryExplorerRepairEngineRequest {\n    readonly action: MemoryExplorerDoctorRemediationAction;\n}',
   },
@@ -25707,7 +25808,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'MemoryExplorerTriggerReflectResult',
-    declaration: 'export interface MemoryExplorerTriggerReflectResult {\n    readonly updatedModels: readonly MemoryExplorerMentalModel[];\n    readonly skippedReason?: string | undefined;\n    readonly llmNotConfigured?: boolean | undefined;\n    readonly unusableAnswer?: boolean | undefined;\n}',
+    declaration: 'export interface MemoryExplorerTriggerReflectResult {\n    readonly updatedModels: readonly MemoryExplorerMentalModel[];\n    readonly skippedReason?: string | undefined;\n    readonly llmNotConfigured?: boolean | undefined;\n    readonly unusableAnswer?: boolean | undefined;\n    readonly failure?: MemoryExplorerRefreshFailure | undefined;\n}',
   },
   {
     name: 'MemoryExplorerTrust',
@@ -25715,7 +25816,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'MemoryExplorerUpdateEngineSettingsRequest',
-    declaration: 'export interface MemoryExplorerUpdateEngineSettingsRequest {\n    readonly storageMode?: \'embedded\' | \'postgres\' | undefined;\n    readonly postgresUrl?: string | undefined;\n    readonly sslMode?: MemoryExplorerPostgresSslMode | undefined;\n    readonly maxPoolSize?: number | undefined;\n    readonly llmRoleOverrides?: MemoryExplorerLlmRoleOverrides | undefined;\n}',
+    declaration: 'export interface MemoryExplorerUpdateEngineSettingsRequest {\n    readonly storageMode?: \'embedded\' | \'postgres\' | undefined;\n    readonly postgresUrl?: string | undefined;\n    readonly sslMode?: MemoryExplorerPostgresSslMode | undefined;\n    readonly maxPoolSize?: number | undefined;\n    readonly llmRoleOverrides?: MemoryExplorerLlmRoleOverrides | undefined;\n    readonly modelCallsPerHour?: number | undefined;\n    readonly recallSize?: \'auto\' | \'small\' | \'medium\' | \'large\' | undefined;\n}',
   },
   {
     name: 'MemoryExplorerUpdateEntityRequest',
@@ -27568,6 +27669,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RecallScoreBreakdown',
     declaration: 'export interface RecallScoreBreakdown {\n    readonly factId: FactId;\n    readonly statement: string;\n    readonly scopeLayer: MemoryScopeLayer;\n    readonly scopeId: string;\n    readonly trust: Trust;\n    readonly ppr: number;\n    readonly fts: number;\n    readonly vector: number;\n    readonly recency: number;\n    readonly entityBonus: number;\n    readonly trustWeight: number;\n    readonly total: number;\n}',
+  },
+  {
+    name: 'RecallSize',
+    declaration: 'export type RecallSize = \'auto\' | \'small\' | \'medium\' | \'large\';',
   },
   {
     name: 'RecallWithTraceResult',
@@ -30779,11 +30884,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SshProblem',
-    declaration: 'export type SshProblem = \'unknown-host-key\' | \'changed-host-key\' | \'auth\' | \'key-file\' | \'unknown-host\' | \'refused\' | \'timeout\' | \'no-route\' | \'no-client\' | \'old-node\' | \'other\';',
+    declaration: 'export type SshProblem = \'unknown-host-key\' | \'changed-host-key\' | \'auth\' | \'key-file\' | \'unknown-host\' | \'refused\' | \'timeout\' | \'no-route\' | \'no-client\' | \'old-node\' | \'vpn-down\' | \'fake-dns\' | \'slow\' | \'other\';',
   },
   {
     name: 'SshProfile',
-    declaration: 'export interface SshProfile {\n    readonly id: string;\n    readonly alias: string;\n    readonly host: string;\n    readonly port: number;\n    readonly username: string;\n    readonly authMethod: SshAuthMethod;\n    readonly identityFile?: string | undefined;\n    readonly credentialRef?: string | undefined;\n    readonly proxyJump?: string | undefined;\n    readonly remoteWorkdir?: string | undefined;\n    readonly helperPath?: string | undefined;\n    readonly helperHash?: string | undefined;\n    readonly knownHostFingerprint?: string | undefined;\n    readonly strictHostKeyChecking: SshHostKeyPolicy;\n    readonly forwardAgent?: boolean | undefined;\n    readonly keepaliveSeconds?: number | undefined;\n    readonly autoReconnect: boolean;\n    readonly lastHealth?: SshProfileHealth | undefined;\n    readonly source?: \'manual\' | \'ssh-config\' | \'static\' | undefined;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n}',
+    declaration: 'export interface SshProfile {\n    readonly id: string;\n    readonly alias: string;\n    readonly host: string;\n    readonly port: number;\n    readonly label?: string | undefined;\n    readonly hidden?: boolean | undefined;\n    readonly username: string;\n    readonly authMethod: SshAuthMethod;\n    readonly identityFile?: string | undefined;\n    readonly credentialRef?: string | undefined;\n    readonly proxyJump?: string | undefined;\n    readonly remoteWorkdir?: string | undefined;\n    readonly helperPath?: string | undefined;\n    readonly helperHash?: string | undefined;\n    readonly knownHostFingerprint?: string | undefined;\n    readonly strictHostKeyChecking: SshHostKeyPolicy;\n    readonly forwardAgent?: boolean | undefined;\n    readonly keepaliveSeconds?: number | undefined;\n    readonly autoReconnect: boolean;\n    readonly lastHealth?: SshProfileHealth | undefined;\n    readonly source?: \'manual\' | \'ssh-config\' | \'static\' | undefined;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n}',
   },
   {
     name: 'SshProfileConnectionState',
@@ -30823,7 +30928,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SshSetupProgress',
-    declaration: 'export interface SshSetupProgress {\n    readonly stage: \'examine\' | \'download\' | \'send\' | \'start\';\n    readonly percent?: number | undefined;\n}',
+    declaration: 'export interface SshSetupProgress {\n    readonly stage: \'connect\' | \'examine\' | \'download\' | \'send\' | \'start\';\n    readonly percent?: number | undefined;\n}',
   },
   {
     name: 'SshStreamEndpoint',
@@ -32107,7 +32212,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'TriggerLimitInput',
-    declaration: 'export interface TriggerLimitInput {\n    readonly dutyId: DutyId;\n    readonly dutyAutonomy: AutonomyLevel;\n    readonly autonomyCap: AutonomyLevel;\n    readonly budgetCap: number;\n}',
+    declaration: 'export interface TriggerLimitInput {\n    readonly dutyId: DutyId;\n    readonly dutyAutonomy: AutonomyLevel;\n    readonly autonomyCap: AutonomyLevel;\n    readonly budgetCap: number;\n    readonly permission?: PermissionMode | undefined;\n}',
   },
   {
     name: 'TriggerRecord',
@@ -32543,7 +32648,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ViewFrame',
-    declaration: 'export type ViewFrame = {\n    readonly type: \'ready\';\n    readonly surface: ViewSurface;\n    readonly viewId: ViewId | null;\n    readonly controlling: boolean;\n    readonly takeover: TakeoverView | null;\n} | {\n    readonly type: \'takeover\';\n    readonly controlling: boolean;\n    readonly takeover: TakeoverView | null;\n} | {\n    readonly type: \'waiting\';\n} | {\n    readonly type: \'frame\';\n    readonly data: string;\n    readonly width: number;\n    readonly height: number;\n} | {\n    readonly type: \'vnc\';\n    readonly data: string;\n} | {\n    readonly type: \'refused\';\n} | {\n    readonly type: \'cursor\';\n    readonly cursor: VirtualCursorState;\n} | {\n    readonly type: \'pause\';\n    readonly paused: boolean;\n} | {\n    readonly type: \'browser-meta\';\n    readonly agentTab?: DeskSignInState | undefined;\n    readonly url: string;\n    readonly title: string;\n    readonly canGoBack: boolean;\n    readonly canGoForward: boolean;\n    readonly tabs: readonly BrowserTabMeta[];\n} | {\n    readonly type: \'step-in\';\n    readonly active: boolean;\n    readonly reason?: string | undefined;\n} | {\n    readonly type: \'host-status\';\n    readonly code: HostDesktopStatusCode;\n    readonly message: string;\n} | {\n    readonly type: \'closed\';\n    readonly reason: ViewClosedReason;\n    readonly failure?: \'runtime\' | \'display\';\n};',
+    declaration: 'export type ViewFrame = {\n    readonly type: \'ready\';\n    readonly surface: ViewSurface;\n    readonly viewId: ViewId | null;\n    readonly controlling: boolean;\n    readonly takeover: TakeoverView | null;\n} | {\n    readonly type: \'takeover\';\n    readonly controlling: boolean;\n    readonly takeover: TakeoverView | null;\n} | {\n    readonly type: \'waiting\';\n} | {\n    readonly type: \'progress\';\n    readonly step: \'computer\' | \'screen\';\n} | {\n    readonly type: \'frame\';\n    readonly data: string;\n    readonly width: number;\n    readonly height: number;\n} | {\n    readonly type: \'vnc\';\n    readonly data: string;\n} | {\n    readonly type: \'refused\';\n} | {\n    readonly type: \'cursor\';\n    readonly cursor: VirtualCursorState;\n} | {\n    readonly type: \'pause\';\n    readonly paused: boolean;\n} | {\n    readonly type: \'browser-meta\';\n    readonly agentTab?: DeskSignInState | undefined;\n    readonly url: string;\n    readonly title: string;\n    readonly canGoBack: boolean;\n    readonly canGoForward: boolean;\n    readonly tabs: readonly BrowserTabMeta[];\n} | {\n    readonly type: \'step-in\';\n    readonly active: boolean;\n    readonly reason?: string | undefined;\n} | {\n    readonly type: \'host-status\';\n    readonly code: HostDesktopStatusCode;\n    readonly message: string;\n} | {\n    readonly type: \'closed\';\n    readonly reason: ViewClosedReason;\n    readonly failure?: \'runtime\' | \'display\' | \'screen\';\n};',
   },
   {
     name: 'ViewId',

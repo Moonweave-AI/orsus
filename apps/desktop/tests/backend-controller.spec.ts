@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { DesktopBackendController, type DesktopBackendState } from '../src/backend-controller.ts'
+import { DesktopBackendController, DesktopHostRestarts, type DesktopBackendState } from '../src/backend-controller.ts'
 
 function deferred() {
   let resolve!: () => void
@@ -171,5 +171,57 @@ describe('desktop backend controller', () => {
     await expect(f.controller.start(async () => {})).rejects.toThrow('child did not exit')
     expect(f.create).toHaveBeenCalledTimes(1)
     await expect(f.controller.close()).rejects.toThrow('child did not exit')
+  })
+})
+
+describe('replacing a Host that ended during use', () => {
+  function restarts(start: () => Promise<void> = async () => {}) {
+    const clock = { now: 0 }
+    const operations = {
+      allowed: vi.fn(() => true), record: vi.fn(), start: vi.fn(start), resume: vi.fn(async () => {}), giveUp: vi.fn(),
+    }
+    return { clock, operations, hosts: new DesktopHostRestarts(operations, () => clock.now) }
+  }
+
+  it('records the reason, starts a replacement at once, and reloads the window', async () => {
+    const f = restarts()
+    const failure = new Error('orsus desktop host exited with 134')
+    await f.hosts.failed(failure)
+    expect(f.operations.record).toHaveBeenCalledWith(failure)
+    expect(f.operations.start).toHaveBeenCalledTimes(1)
+    expect(f.operations.resume).toHaveBeenCalledTimes(1)
+    expect(f.operations.giveUp).not.toHaveBeenCalled()
+  })
+
+  it('tries a replacement that fails again, up to three times in ten minutes', async () => {
+    const last = new Error('again')
+    const f = restarts(async () => { throw last })
+    await f.hosts.failed(new Error('first'))
+    expect(f.operations.start).toHaveBeenCalledTimes(3)
+    expect(f.operations.giveUp).toHaveBeenCalledWith(last)
+    await f.hosts.failed(new Error('soon after'))
+    expect(f.operations.start).toHaveBeenCalledTimes(3)
+    f.clock.now = 10 * 60_000
+    await f.hosts.failed(new Error('much later'))
+    expect(f.operations.start).toHaveBeenCalledTimes(6)
+  })
+
+  it('leaves a failure reported during a replacement to that replacement', async () => {
+    const gate = deferred()
+    const f = restarts(() => gate.promise)
+    const first = f.hosts.failed(new Error('first'))
+    await f.hosts.failed(new Error('from the replacement'))
+    gate.resolve()
+    await first
+    expect(f.operations.start).toHaveBeenCalledTimes(1)
+  })
+
+  it('gives up at once while the application quits or installs an update', async () => {
+    const f = restarts()
+    f.operations.allowed.mockReturnValue(false)
+    const failure = new Error('gone')
+    await f.hosts.failed(failure)
+    expect(f.operations.start).not.toHaveBeenCalled()
+    expect(f.operations.giveUp).toHaveBeenCalledWith(failure)
   })
 })

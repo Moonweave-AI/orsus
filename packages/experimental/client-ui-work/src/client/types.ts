@@ -5,6 +5,7 @@
  */
 
 import type { EntityBase } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
+import type { EntityPage, WorkspaceQueryRequest } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 
 /** Task status in lifecycle order. */
 export type TaskStatus = 'backlog' | 'todo' | 'progress' | 'review' | 'done' | 'canceled'
@@ -177,12 +178,34 @@ export interface AttachmentEntity extends EntityBase {
   readonly at: number
 }
 
+/** Server-computed per-status task counts served by the `work_task_board` kind. */
+export interface WorkTaskCountsEntity extends EntityBase {
+  readonly counts: Readonly<Record<TaskStatus, number>>
+  /** Per column, a number that changes when the cards of the column change. */
+  readonly stamps: Readonly<Record<TaskStatus, number>>
+  readonly total: number
+}
+
+/** Page-by-page workspace query capability used by the Board view to fetch server counts and task pages on demand. */
+export interface BoardPager {
+  /** Execute a `workspace/query` call against the existing workspace service. */
+  query(
+    request: WorkspaceQueryRequest,
+    signal?: AbortSignal,
+  ): Promise<
+    | { readonly ok: true; readonly value: EntityPage }
+    | { readonly ok: false; readonly error: { readonly code: string; readonly message: string } }
+  >
+}
+
 declare module '@moonweaveai/orsus-experimental-client-workspace-store/client' {
   interface WorkspaceKinds {
     /** Work area projects. */
     project: ProjectEntity
     /** Work area tasks. */
     task: TaskEntity
+    /** Server-side task counts per status. */
+    work_task_board: WorkTaskCountsEntity
     /** Work area saved views. */
     view: ViewEntity
     /** Work area milestones. */

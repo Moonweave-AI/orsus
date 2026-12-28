@@ -36,7 +36,14 @@ describe('the name of a failure', () => {
     ['an unknown method', { error: Object.assign(new Error('method not found'), { code: -32_601 }) }, { category: 'protocol' }],
     ['another exit', { outcome: { exitCode: 3 }, output: 'thread main panicked' }, { category: 'process-exit' }],
     ['the time limit', { timedOut: true, outcome: { exitCode: 1 } }, { category: 'time-limit' }],
-    ['no fact at all', { error: new Error('closed') }, { category: 'unknown' }],
+    ['a wrong local proxy', { outcome: { exitCode: 1 }, output: 'Error: connect ECONNREFUSED 127.0.0.1:7890' }, { category: 'proxy' }],
+    ['a missing SDK native binary', { error: new Error('Native CLI binary for win32-x64 not found') }, { category: 'not-installed' }],
+    ['a closed transport stream', { error: new Error('codex app-server closed stdout') }, { category: 'transport' }],
+    ['no fact at all', { error: new Error('the window was closed') }, { category: 'other' }],
+    ['an answered error of no known kind', { error: Object.assign(new Error('boom'), { code: -32_603 }) }, { category: 'other' }],
+    ['a refused PowerShell script', { outcome: { exitCode: 1 }, output: '无法加载文件 C:\\npm\\codex.ps1，因为在此系统上禁止运行脚本。' }, { category: 'script-blocked' }],
+    ['a task that wrote of a closed port', { outcome: { exitCode: 1 }, output: 'ECONNREFUSED 198.18.0.3; parse error; unknown option', phase: 'run' as const }, { category: 'process-exit' }],
+    ['a task stream that wrote of a parse error', { error: new Error('failed'), output: 'invalid json, closed', phase: 'run' as const }, { category: 'other' }],
   ])('%s', (_name, input, expected) => {
     expect(classifyStartFailure(input)).toEqual(expected)
   })

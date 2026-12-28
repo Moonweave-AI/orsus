@@ -182,11 +182,11 @@ describe('CU-14 First-use onboarding sheet and live permissions', () => {
     const input = screen.getByRole('textbox') as HTMLInputElement
     expect(input.placeholder).toBe('输入要 Orsus 做的事')
     fireEvent.change(input, { target: { value: 'Draft' } })
-    act(() => { mock.pushVoice({ kind: 'error', code: 'screen-unavailable', message: 'screen-unavailable' }) })
+    act(() => { mock.pushVoice({ kind: 'error', code: 'component-blocked', message: 'component-blocked' }) })
     act(() => { mock.pushState({ ...ready, locale: 'en' }) })
     expect(document.documentElement.lang).toBe('en')
     expect(screen.getByText('Use Orsus on your screen')).toBeTruthy()
-    expect(screen.getByRole('alert').textContent).toContain('Screen control is unavailable')
+    expect(screen.getByRole('alert').textContent).toContain('did not run')
     expect(screen.getByRole('textbox')).toBe(input)
     expect(input.value).toBe('Draft')
     expect(input.placeholder).toBe('Type what Orsus should do')
@@ -194,6 +194,21 @@ describe('CU-14 First-use onboarding sheet and live permissions', () => {
     expect(subscribe).toHaveBeenCalledOnce()
     expect(subscribeVoice).toHaveBeenCalledOnce()
     expect(mock.pollingEvents).toEqual([true])
+  })
+
+  it('shows one plain sentence, one action and the technical text behind details for a named reason', async () => {
+    const mock = createMockBridge({ visible: true, snapPosition: 'center', state: { kind: 'idle' } }, MISSING_MACOS_PERMS)
+    const show = vi.spyOn(mock.bridge.screen.command, 'show')
+    render(<ScreenBarApp bridge={mock.bridge} locale="en" disableAudioCapture />)
+    await act(async () => { await Promise.resolve() })
+    act(() => { mock.pushVoice({ kind: 'error', code: 'preparing', message: 'preparing' }) })
+    expect(screen.getByText(/It opens by itself/).closest('[role="status"]')).toBeTruthy()
+    act(() => { mock.pushVoice({ kind: 'error', code: 'no-display', message: 'no-display', detail: 'EnumDisplayDevicesW' }) })
+    expect(screen.getByRole('alert').textContent).toContain('No usable display')
+    expect(screen.getByRole('alert').textContent).not.toMatch(/permission/i)
+    expect(screen.getByText('EnumDisplayDevicesW').closest('details')?.open).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(show).toHaveBeenCalledOnce()
   })
 
   it('keeps the microphone off while dismissing setup and shows setup on the next open', async () => {

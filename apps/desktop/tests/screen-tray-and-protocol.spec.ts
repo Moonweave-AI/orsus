@@ -252,7 +252,13 @@ describe('host-protocol screen messages and binary audio framing', () => {
       const message = { type: 'screen.state', state }
       expect(parseHostToDesktopScreenMessage(message)).toEqual(message)
     }
-    const error = { type: 'screen.voice', event: { kind: 'error', code: 'screen-unavailable', message: 'screen-unavailable' } }
+    const protect = { type: 'screen.protect-windows', stepAside: true }
+    expect(parseHostToDesktopScreenMessage(protect)).toEqual(protect)
+    expect(parseHostToDesktopScreenMessage({ type: 'screen.protect-windows' })).toBeUndefined()
+    const error = {
+      type: 'screen.voice',
+      event: { kind: 'error', code: 'busy', message: 'busy', detail: 'd', sessionId: 's' },
+    }
     expect(parseHostToDesktopScreenMessage(error)).toEqual(error)
     const undelivered = { type: 'screen.voice', event: { ...error.event, code: 'prompt-failed', text: 'Open calendar' } }
     expect(parseHostToDesktopScreenMessage(undelivered)).toEqual(undelivered)

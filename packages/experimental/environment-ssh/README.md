@@ -31,6 +31,8 @@ Choose this package when an agent or work Session needs a reachable POSIX host, 
 
 The Host imports missing profiles from `$ORSUS_HOME/ssh-profiles.json` when storage mounts, keeps existing database rows by ID, and archives the JSON after the writes succeed. Set `profilesJsonPath` to use a separate JSON store exclusively. A stale probe cannot restore a deleted profile or mark an edited profile healthy.
 
+`removeHost` deletes a saved host, closes its connections and forgets its password; a host named by the OpenSSH config file is hidden instead, the file is never changed, and `restoreHost` shows it again. `renameHost` sets a display name. A second entry for the same server, port, login, jump host and key is refused, and code hosting services such as `github.com` are not offered. `checkHosts` dials saved hosts four at a time without signing in. A released connection stays open for `idleConnectionSeconds` so that using the host again needs no new sign-in; editing or removing the host closes it.
+
 ### Minimal configuration
 
 ```yaml
@@ -50,6 +52,7 @@ The Host imports missing profiles from `$ORSUS_HOME/ssh-profiles.json` when stor
 | `aliases` | optional | Static OpenSSH aliases or an empty list for dynamic profiles. The device picker imports only the chosen alias with `importSshConfig({ alias })` when no saved profile exists. Alias names start with a letter or digit and use only letters, digits, `_`, `.`, and `-`. |
 | `knownHostsFile` | OpenSSH defaults | Absolute deployment-owned known_hosts file. Uses strict checking for direct connections, ignores local SSH configuration and disallows ProxyJump. `knownHostFingerprint` is display metadata only. |
 | `sshConfigPath` | `~/.ssh/config` | File read by alias import. |
+| `idleConnectionSeconds` | `300` | Seconds a released connection stays open for the next use of the host; `0` closes it at once. Default 300. |
 | `aliases.<alias>.launch` | required | `{ kind: executable }` or `{ kind: node-script, node, bootstrapPath?, bootstrapHash? }`, with absolute remote paths and a paired bootstrap path and hash. |
 | `aliases.<alias>.helper` | required | Absolute remote path of the installed helper entry. |
 | `aliases.<alias>.helperHash` | required | Lowercase SHA-256 of that helper; a different digest refuses the connection. |

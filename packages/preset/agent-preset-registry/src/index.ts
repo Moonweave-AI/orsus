@@ -422,7 +422,7 @@ export class AgentPresetRegistry extends TypertRemoteService {
   /** Bind an Agent to an isolated selection from a declared preset's plugin rows.
    * @param ctx - Agent context that owns the selection.
    * @param id - Preset supplying vetted module names and configuration.
-   * @param allowed - Enabled modules within the declared composition.
+   * @param allowed - Enabled modules within the declared composition. A group isolating `compaction` is always kept.
    * @returns Bound preset identity.
    */
   async mountSelection(ctx: Context, id: string, allowed: readonly string[]): Promise<AgentPreset> {
@@ -432,6 +432,8 @@ export class AgentPresetRegistry extends TypertRemoteService {
     const modules = new Set(allowed)
     const select = (rows: PresetDefinition['plugins']): PresetDefinition['plugins'] => rows.flatMap((row) => {
       if (row.group === true && Array.isArray(row.config)) {
+        // A selection chooses capabilities; the rows that keep the history inside the model's window stay.
+        if (row.isolate?.['compaction'] !== undefined) return [row]
         const children = select(row.config)
         return children.length ? [{ ...row, config: children }] : []
       }

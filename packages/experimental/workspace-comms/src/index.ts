@@ -243,6 +243,16 @@ function hasSessionTurns(ctx: Context, session: Agent['session']): boolean {
   return boundary !== undefined && (boundary.openTurnStartSeq !== null || boundary.lastTurn > 0)
 }
 
+/** The part of `ctx.autonomy` that tells which permission changes triggered work makes; the plugin is optional. */
+interface TriggerPermissions {
+  appliesPermission?(session: Agent['session']): boolean
+  triggerPermission?(session: Agent['session']): string | undefined
+}
+
+function triggerPermissionsOf(ctx: Context): TriggerPermissions | undefined {
+  return (ctx as { get?: (key: string) => TriggerPermissions | undefined }).get?.('autonomy')
+}
+
 function sameModelSelection(
   left: SessionModelData | undefined,
   right: SessionModelData | undefined,
@@ -618,6 +628,12 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const syncThreadPermission = (agent: Agent, view: ResidentView): void => {
     const presets = ctx.get('permissionPresets' as string) as { current?(session: Agent['session']): string } | undefined
     const custom = presets?.current?.(agent.session) === 'danger-full-access' ? 'auto' : undefined
+    startWorkSessionPermission(agent, view, custom)
+  }
+
+  /** Put the agent's level on a Session that opens, unless a rule's permission governs its latest work. */
+  const startWorkSessionPermission = (agent: Agent, view: ResidentView, custom?: AutonomyMode): void => {
+    if (triggerPermissionsOf(ctx)?.triggerPermission?.(agent.session) !== undefined) return
     syncWorkSessionPermission(agent, view, custom)
   }
 
@@ -633,7 +649,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     const initial = currentView()
     if (initial === undefined) return
     syncExternalBinding(agent.id, residentId)
-    syncWorkSessionPermission(agent, initial)
+    startWorkSessionPermission(agent, initial)
     const agentCtx = 'ctx' in agent ? (agent as { readonly ctx?: Context }).ctx : undefined
     if (agentCtx === undefined || typeof agentCtx.get !== 'function') return
     const cleanups: (() => void)[] = []
@@ -1095,6 +1111,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
           : readStringField(event.data, 'mode')
         const wantedAutonomy = presetToAutonomyMode(rawValue)
         if (wantedAutonomy === undefined || startingSessions.has(session.id)) return
+        // A rule's permission is for its own run; it must not become the agent's level.
+        if (triggerPermissionsOf(ctx)?.appliesPermission?.(session) === true) return
         const residentId = resolveResidentForSession(session.id) ?? ctx.get('residentBindings')?.boundResidentId(session.id)
         if (residentId === undefined) return
         const guardKey = `${session.id}\0${wantedAutonomy}`

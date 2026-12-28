@@ -18,7 +18,6 @@ import type {} from '@moonweaveai/orsus-space'
 import type {} from '@moonweaveai/orsus-credentials'
 import type {} from '@moonweaveai/orsus-experimental-autonomy'
 import type {} from '@moonweaveai/orsus-experimental-resident'
-import type { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import type {} from '@moonweaveai/orsus-tools'
 import type {} from '@moonweaveai/orsus-agent'
 import type {} from '@moonweaveai/orsus-schedule'
@@ -395,12 +394,6 @@ function isPerson(ctx: Context, principal: string): boolean {
   return kind === 'local-user' || kind === 'account'
 }
 
-/** Lowest level at which a resident reads and writes on its own. */
-function agentLevelOf(ctx: Context, resident: ResidentId): number | undefined {
-  const autonomy = ctx.get('residents')?.list().find(entry => entry.id === resident)?.charter.autonomy
-  return autonomy === undefined ? undefined : Math.min(autonomy.read, autonomy['write-domain'])
-}
-
 /** Whether a principal is a resident agent. */
 function isResident(residents: unknown, principal: string): boolean {
   if (typeof residents !== 'object' || residents === null || !('get' in residents) || typeof residents.get !== 'function') return false
@@ -505,7 +498,6 @@ async function start(ctx: Context, config: Config, options: AutomationsPluginOpt
     residentSpace: resident => residentSpaceOf(ctx, resident),
     ownSession: (sessionId, owner) => ownRuleSession(ctx, sessionId, owner),
     sessionWorking: sessionId => ctx.get('agents')?.get(brandString<Agent['id']>(sessionId))?.status === 'running',
-    agentLevel: resident => agentLevelOf(ctx, resident),
   })
   engine.registerExecutor('a2a-call', createA2aCallExecutor(() => ctx.get('a2aPeers')))
   engine.registerExecutor('mcp-call', createMcpCallExecutor(() => optionalService(ctx, 'tools')))

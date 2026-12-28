@@ -18,7 +18,7 @@ export interface ConnectionRecoveryConfig {
   generationReadyTimeoutMs?: number
   /**
    * How long a lost connection stays unannounced, so a short interruption shows nothing. `state` keeps reading
-   * `connected` that long. Default: 5000.
+   * `connected` that long. Default: 3000.
    */
   lossNoticeMs?: number
   /**
@@ -45,7 +45,7 @@ export const ConnectionRecoveryConfigSchema: z<ConnectionRecoveryConfig> = z.obj
   backoffMaxMs: z.natural().min(1).max(MAX_TIMER_MS).default(10_000),
   generationReadyWarnMs: z.natural().min(1).max(MAX_TIMER_MS).default(3_000),
   generationReadyTimeoutMs: z.natural().min(1).max(MAX_TIMER_MS).default(15_000),
-  lossNoticeMs: z.natural().min(0).max(MAX_TIMER_MS).default(5_000),
+  lossNoticeMs: z.natural().min(0).max(MAX_TIMER_MS).default(3_000),
   requestStallMs: z.natural().min(1).max(MAX_TIMER_MS).default(15_000),
   requestCheckTimeoutMs: z.natural().min(1).max(MAX_TIMER_MS).default(10_000),
   wakeGapMs: z.natural().min(0).max(MAX_TIMER_MS).default(90_000),

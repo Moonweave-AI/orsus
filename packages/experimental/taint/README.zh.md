@@ -42,7 +42,7 @@ kind: "package-reference"
 | 字段 | 默认值 | 含义 |
 |---|---|---|
 | `sinks` | 见下文 | 本轮不可信期间每个出口类别的策略：`allow`、`approve` 或 `refuse`。每个省略字段都由 `resolveTaintSpec()` 填入默认值。 |
-| `sinkTools` | `environment`（`request_change`、`restore`）；对外抓取/搜索/信息流/MCP 资源工具为 `external-send`；shell、终端与代码工具（`bash`、`pwsh`、`terminal_send`、`run_code`）为 `external-write`（shell 工具、`write` 与 `edit` 放宽 `sandbox_permissions` 时为 `environment-widen`）；`capability_request`；`plugin_manager` 变更（`capability-install`）与 `review_update`（`external-send`）；共享写入工具；带 `requestVerified` 的 `memory_remember` | 把指定工具定为出口的规则，可按参数值进一步选择；先于任何只读捷径检查。 |
+| `sinkTools` | `environment`（`request_change`、`restore`）；对外抓取/搜索/信息流/MCP 资源工具为 `external-send`；shell、终端与代码工具（`bash`、`pwsh`、`terminal_send`、`run_code`）为 `external-write`（shell 工具、`write` 与 `edit` 通过 `sandbox_permissions` 要求比会话现有权限更大的访问时为 `environment-widen`）；`capability_request`；`plugin_manager` 变更（`capability-install`）与 `review_update`（`external-send`）；共享写入工具；带 `requestVerified` 的 `memory_remember` | 把指定工具定为出口的规则，可按参数值进一步选择；先于任何只读捷径检查。 |
 | `mcpSink` | `external-send` | 提供方未声明为只读的 MCP 工具所属的出口类别；`none` 关闭该规则。 |
 | `untrustedTools` | 网页、浏览器、计算机、频道、信息流、消息、插件市场及 MCP 资源工具；工作流、作业输出、终端读取、团队记忆、会话查询、压缩历史召回（`history_recall`）、Zotero 读取、邮件与日历连接器读取和搜索、空间、数据查询、项目图与工作区读取工具 | 其结果不可信的工具名或 `*` 模式。你设置的列表会替换这些默认值，因此它还必须列出外部内容工具（`zotero_read`、`connector_read`、`connector_search`、`history_recall`、`web_fetch` 以及上文其他工具）。 |
 | `routineTools` | 内置本地文件、会话本地、本地只读查询与本地作业/终端/子智能体控制工具的精确名称，以及 `environment`、`plugin_manager`、`memory_remember` 与 `memory_request_forget` 的非出口动作 | 被污染期间在未命中任何出口或路径规则时无需决定即可运行的精确工具名（不允许 `*` 通配符）。 |
@@ -53,7 +53,7 @@ kind: "package-reference"
 | `trustedFileRoots`、`maxTrackedFiles` | `[]`、`10000` | 未经智能体写入但视为 `internal` 的宿主机绝对目录（绝不作用于租用环境内），以及内存中保留的 `internal` 文件标签上限。 |
 | `signalEgress` | `true` | 被污染的会话是否把其租用环境的出站切换为 `strict`。 |
 
-默认策略：`egress-widen` 与 `environment-widen` 为 `refuse`，其余七类（`external-send`、`external-write`、`credential-use`、`capability-install`、`memory-write`、`space-write-shared` 与 `unclassified-tool`）为 `approve`。[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-experimental-taint)列出所有接受的字段。无效的名称、模式、规则、根目录或上限会在加载时失败，不会注册任何内容。
+所有出口类别默认均为 `approve`，默认不拒绝任何类别；只有部署显式配置时才使用 `refuse`。完全访问权限放行 `approve` 出口（连接应用发起的调用除外）；部署配置的 `refuse` 依然生效。会话处于不可信状态时，发布等敏感类别的调用先由自治策略的审阅者判断。[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-experimental-taint)列出所有接受的字段。无效的名称、模式、规则、根目录或上限会在加载时失败，不会注册任何内容。
 
 ### 污点期间的工具分类
 
@@ -96,7 +96,7 @@ dispose()
 
 **标签。** `tools/result` 给每个结果打标签：先是已注册的标注器（总线工具给线程读取打标签），然后依次为 MCP 结果、`untrustedTools` 模式、召回事实与片段（取最低信任，读自 `trustFloor`）、按 `FileLabels` 检查所属技能目录的 `skill` 工具结果、文件读取与 shell 文本。文件标签按单个文件系统作用域（`host` 或每个租用环境 id 分别键控，绝不拼接为联合字符串）与规范路径键控；读取取所有活跃作用域中的最低信任，写入与目录树污染标记每个活跃作用域；宿主机符号链接解析（`realpathSync`）仅在宿主机路径上执行，绝不在环境路径上执行。智能体写入的文件带写入时的标签（被污染时写入为 `untrusted`，否则为 `internal`）；局部编辑保留较低标签；智能体未写入的文件除非位于宿主机 `trustedFileRoots` 下，否则不可信。不带路径的搜索覆盖工作目录，并取其下最低的标签。`untrusted` 文件与目录树标签存放在 `taint_file` 域中且永不淘汰，重启后仍在；`internal` 标签在内存中，受 `maxTrackedFiles` 限制，被淘汰的按未标记读取。闸门给调用打上其参数所处污点级别的标记（`labelOf`），`memory_remember` 取该级别与当前级别中较低者存储。
 
-**Shell 与程序。** 污点期间，`bash`、`pwsh`、`terminal_send` 与 `run_code` 均属于 `external-write` 出口（放宽 `sandbox_permissions` 时为 `environment-widen`），因为任意 shell 或程序文本都可能访问网络或外部目标。任何已执行的被污染 shell 或程序调用——即使运行中途报错退出——都会污染工作目录树（`taintTree`）、`args.workdir`（如有）、会话工作区根目录、包含它的宿主机 `trustedFileRoots` 根目录以及指向工作目录外的路径标记（含 `../` 父目录树），后续读取保持不可信，直到干净的整文件写入将其替换；未运行即被拒绝或驳回的调用不会污染这些目录树。读取方面，点名不可信文件（按 `args.workdir ?? cwd` 解析）的 shell 文本按读取该文件判断；间接路径（`~`、`$`、反引号、`*`、`?`、`eval`、`source`、`xargs`）无条件标为不可信；`dynamic: true` 运行时（例如 `NodePtcRuntime` 直接开放 `node:fs` 的 `run_code`）的结果始终标为不可信。
+**Shell 与程序。** 污点期间，`bash`、`pwsh`、`terminal_send` 与 `run_code` 均属于 `external-write` 出口（要求比会话现有权限更大的访问时为 `environment-widen`），因为任意 shell 或程序文本都可能访问网络或外部目标。任何已执行的被污染 shell 或程序调用——即使运行中途报错退出——都会污染工作目录树（`taintTree`）、`args.workdir`（如有）、会话工作区根目录、包含它的宿主机 `trustedFileRoots` 根目录以及指向工作目录外的路径标记（含 `../` 父目录树），后续读取保持不可信，直到干净的整文件写入将其替换；未运行即被拒绝或驳回的调用不会污染这些目录树。读取方面，点名不可信文件（按 `args.workdir ?? cwd` 解析）的 shell 文本按读取该文件判断；间接路径（`~`、`$`、反引号、`*`、`?`、`eval`、`source`、`xargs`）无条件标为不可信；`dynamic: true` 运行时（例如 `NodePtcRuntime` 直接开放 `node:fs` 的 `run_code`）的结果始终标为不可信。
 
 **出口闸门。** `tools/pre-execute` 监听器以 `prepend: true` 注册，使其他监听器无法抢先回答被污染的出口调用，并先对允许与批准路径调用 `next()`，因此更晚的拒绝仍然有效。后续监听器（例如 PreToolUse 钩子）返回的 `ask` 不算对污点决定的批准：闸门以自己的新鲜 `ask` 取而代之，并在污点文本之后附上该监听器的理由。`tools/execute` 监听器拒绝分发闸门从未运行的出口调用，即排在闸门之前的监听器未委托就回答了 `allow` 或 `ask` 的情形。被污染时闸门按顺序分类：已注册分类器给出的出口类别、`sinkTools`、工作区越界与技能定义路径规则（每个路径段先去掉 HFS+ 会忽略的 U+200C 等默认可忽略码位，再依次做 NFKC、完整大小写折叠和 NFKC，且已存在技能目录下的路径按设备号与 inode 匹配，因此 `ſkills` 或全角字母等写法同样命中；已存在的悬空符号链接会追溯到其目标，写入时的原路径与目标路径都会检查，链接环或过长的链接链会请求审批）、分类器的 `'routine'` 回答（后注册分类器给出的汇点类别仍优先）、MCP 声明，再检查 `effect === 'read'` 或精确 `routineTools`，否则归为 `unclassified-tool`。随后应用类别策略：`allow` 继续，`refuse` 返回带类型的拒绝，指明来源工具与安全的下一步，`approve` 注册 `ctx.approval.requireFreshApproval(sessionId, callId)` 并返回 `ask` 决定，由审批服务内联应答或经人工收件箱应答器应答。`freshApproval: true` 持久化在收件箱条目上，使该调用不受 `ApprovalService.unblockForSession` 影响（`danger-full-access` 与 `setPolicy('never')` 绝不会自动放行），在 `ui-approval`、`workspace-comms` 与 `InlineApprovalBar` 中省略 `pluginId` 并隐藏多轮范围，令 `human-inbox.decide` 拒绝非 `once` 范围，并使该条目跳过 `approveOpenMatching` 与 `autonomy` 的 `disposeAsyncCredits`。向收件箱描述审批失败时，调用按失败关闭直接拒绝。参数超过 `maxApprovalArgumentChars` 的调用会被拒绝。`origin` 为 `mcp-app` 的调用（由 `ctx.mcpApps.callTool` 从 MCP 应用 iframe 转发）无论 Session 处于何种级别，都按 Session 不可信来决定，原因记为 `an MCP App`；其标记的标签为 `untrusted`，其 MCP 结果与其他 MCP 结果一样降低 Session 的信任。该调用所属类别的显式 `allow` 出口策略或 `mcpSink: none` 同样让 MCP 应用调用不经询问直接运行。决定在执行器中作出，因此工具模式或提示词无法绕过。挂载 `ctx.autonomy` 时，`approve` 决定交给自治闸门：在 `Approve for me` 模式下由审核器决定，并告知其已读取外部文字；只有 `credential-use` 和 `capability-install` 始终询问人。
 
@@ -130,7 +130,7 @@ dispose()
 
 #### 模型看到什么
 
-本包不注册任何提示文本或模型工具。被拒绝的出口调用返回名称为 `TaintSinkRefused`、错误码为 `TAINT_SINK_REFUSED` 的工具错误，指明工具名、其出口类别、结果携带不可信输入的来源工具，以及下一步（请用户发送新消息）。需要询问的调用会显示携带完整调用的审批问题，被驳回时返回标准的驳回结果。
+本包不注册任何提示文本或模型工具。被拒绝的出口调用返回名称为 `TaintSinkRefused`、错误码为 `TAINT_SINK_REFUSED` 的工具错误，指明工具名、其出口类别、结果携带不可信输入的来源工具，以及下一步（不做它继续，或告诉对方本来想做什么）。需要询问的调用会显示携带完整调用的审批问题，被驳回时返回标准的驳回结果。
 
 #### Token 影响
 

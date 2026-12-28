@@ -712,6 +712,15 @@ touchGui(id: EnvironmentId): boolean
 stopGui(id: EnvironmentId): Promise<void>
 
 /**
+ * Open a byte stream to a TCP port on a running environment's loopback, without a Host listener.
+ * @param id - target environment id.
+ * @param port - TCP port inside the environment.
+ * @param signal - cancels opening.
+ * @returns the stream, or `undefined` when the environment does not run or its provider has no direct way.
+ */
+openPort(id: EnvironmentId, port: number, signal?: AbortSignal): Promise<Duplex | undefined>
+
+/**
  * Read the on-demand service state.
  * @param id - target environment id.
  * @returns the state; `running: false` when stopped or never started.
@@ -1265,6 +1274,14 @@ Typed Remote control of the environment view; it also owns the EnvironmentTakeov
  * @returns Stored preference text.
  */
 @Remote async saveScreenPreferences(agent: Agent, preferencesText: string, signal: AbortSignal): Promise<string>
+
+/**
+ * Try screen control on this computer: load, displays, one picture kept in memory, pointer, input path.
+ * @param agent - Session owner supplied by the Gateway.
+ * @param signal - cancels the check.
+ * @returns every step with its result.
+ */
+@Remote async checkComputerUse(agent: Agent, signal: AbortSignal): Promise<readonly ComputerUseCheckStep[]>
 
 /**
  * Reset the full-screen first-use introduction sheet flag so `"Show again"` displays it (`CU-11`).

@@ -160,13 +160,27 @@ export function SpaceMembers({
     setEntry(mode)
   }
   const optionCounts = ['all', ...roles] as const
+  const sso = useResource<'space-sso'>(spaceId === null || startSso === undefined ? ''
+    : `orsus-resource://space-sso/status?spaceId=${encodeURIComponent(spaceId)}`)
+  const ssoAvailable = startSso !== undefined && sso.status === 'live' && sso.value === true
+  // Only managers see other members' sign-ins, so a member signed in with one here keeps the way to switch.
+  const canSwitchMember = name !== null || ssoAvailable || active.some(
+    member => member.principalId !== viewerId
+      && (credentialIds.includes(member.principalId) || member.pendingInvitation === true),
+  )
   return <section className={landingCss.wide}>
     <SpaceLandingHeading title={t('page.members')} subtitle={t(active.length === 1 ? 'space.membersSubtitle.one' : 'space.membersSubtitle',
       { count: active.length })}
     actions={<>
-      <Button size="sm" variant="ghost" onClick={() => { openForm('login') }}>
-        {t(name === null ? 'member.login' : 'space.loginSwitchMember')}
-      </Button>
+      {viewerId === null ? (
+        <Button size="sm" variant="ghost" onClick={() => { openForm('login') }}>
+          {t('member.login')}
+        </Button>
+      ) : canSwitchMember ? (
+        <Button size="sm" variant="ghost" onClick={() => { openForm('login') }}>
+          {t('space.loginSwitchMember')}
+        </Button>
+      ) : null}
       {canInvite && <Button size="sm" variant="primary" icon={<IconPlusOutlineRegular size={16} />}
         onClick={() => { openForm('invite') }}>{t('space.inviteMember')}</Button>}
     </>} />

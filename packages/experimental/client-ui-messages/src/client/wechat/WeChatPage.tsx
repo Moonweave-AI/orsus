@@ -96,7 +96,8 @@ export function WeChatPage({ t, useWechat, commands, openSettings }: WeChatPageP
             : <div className={css.pick}><EmptyState centered illustration="messages" title={t('pickTitle')} body={t('pick')} /></div>}
           {open && state.details && (
             <Details t={t} group={state.group} friend={state.friend ?? (contact?.kind === 'friend' ? contact : undefined)}
-              onMoreMembers={() => { void commands.loadMoreMembers() }} onRetry={() => { commands.retryGroup() }} />
+              onMoreMembers={() => { void commands.loadMoreMembers() }} onRetry={() => { commands.retryGroup() }}
+              onClose={() => { if (state.details) commands.toggleDetails() }} />
           )}
         </div>
       )}

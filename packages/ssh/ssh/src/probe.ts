@@ -8,6 +8,8 @@ import { once } from 'node:events'
 import type { Writable } from 'node:stream'
 import { createAskpassSession, type SshAskpassSession } from './askpass.ts'
 import { compareVersions, HELPER_NODE_SHELL_PATTERN, helperRunsOn } from './node-runtime.ts'
+import { preferredAddressArgs } from './route.ts'
+import type { SshSessionPool } from './session.ts'
 import { classifySshFailure, type SshProblem } from './ssh-problem.ts'
 import { noStartText } from './start-marker.ts'
 import {
@@ -15,6 +17,7 @@ import {
   decodeSshText,
   quotePosixShellArg,
   sshBinaryForPlatform,
+  sshEnvironment,
   validateSshConnectionOptions,
   type SshConnectionOptions,
 } from './transport.ts'
@@ -23,17 +26,36 @@ import {
 export interface SshHostProbeTarget extends SshConnectionOptions {
   /** Optional absolute path to a pre-installed remote helper binary or script. */
   readonly helperPath?: string | undefined
-  /** Probe timeout in milliseconds; defaults to `10_000`. */
+  /**
+   * Longest silence of one step in milliseconds, `10_000` by default. Without `session` it also bounds the
+   * whole check, sign-in included.
+   */
   readonly timeoutMs?: number | undefined
+  /** Files expected in the server's cache folder; the check reports the ones whose content is already right. */
+  readonly cachedFiles?: readonly SshCachedFile[] | undefined
+  /** Keeps the signed-in client for the next steps of connecting. */
+  readonly session?: { readonly pool: SshSessionPool; readonly key: string } | undefined
   /** Node.js programs of the server looked for besides `PATH` and the home folder; defaults to the usual system places. */
   readonly systemNodePaths?: readonly string[] | undefined
 }
 
+/** A file a server keeps in `~/.cache/orsus`, with the digest of its content. */
+export interface SshCachedFile {
+  /** File name. */
+  readonly name: string
+  /** SHA-256 of the content, in hex. */
+  readonly sha256: string
+}
+
 /** Structured outcome of one remote SSH health check. */
 export interface SshHostProbeResult {
+  /** Home folder of the login, or `/tmp` when it has none. */
+  readonly home?: string | undefined
+  /** Names of the {@link SshHostProbeTarget.cachedFiles} the server already has. */
+  readonly cached?: readonly string[] | undefined
   /** Whether SSH connected and printed the health marker. */
   readonly ok: boolean
-  /** Round-trip probe latency in milliseconds. */
+  /** One round trip in the open session; without a session, the time the whole check took. */
   readonly latencyMs: number
   /** Epoch milliseconds when the probe completed. */
   readonly checkedAt: number
@@ -69,6 +91,8 @@ export interface SshCommandOutput {
   readonly stderr: string
   /** Process exit code, or `null` when terminated by a signal. */
   readonly exitCode: number | null
+  /** In an open session, the time from sending the command to its first output: one round trip. */
+  readonly roundTripMs?: number | undefined
 }
 
 /** How one SSH command runs. */
@@ -162,7 +186,7 @@ export async function execSshCommand(
     const child = spawn(binary, [...args], {
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
-      ...(options.env === undefined ? {} : { env: options.env }),
+      env: sshEnvironment(options.env),
       ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
     })
     const stdoutChunks: Buffer[] = []
@@ -224,9 +248,12 @@ export async function execSshCommand(
  * the helper.
  * @param helperPath - optional pre-installed helper path to check on the remote host.
  * @param systemNodePaths - programs outside `PATH` and the home folder; defaults to the usual system places.
- * @returns script printing health, system facts, one line per Node.js asked and the optional helper marker.
+ * @param cachedFiles - files to look for in the cache folder, compared by digest.
+ * @returns script printing health, system facts, the cached files found, one line per Node.js asked and the
+ *   optional helper marker.
  */
-export function buildProbeCommand(helperPath?: string, systemNodePaths: readonly string[] = SYSTEM_NODE_PATHS): string {
+export function buildProbeCommand(helperPath?: string, systemNodePaths: readonly string[] = SYSTEM_NODE_PATHS,
+  cachedFiles: readonly SshCachedFile[] = []): string {
   const patterns = [...HOME_NODE_PATTERNS, ...systemNodePaths.map(path => path.includes('*') ? path : quotePosixShellArg(path))]
   const helper = helperPath === undefined || helperPath.trim().length === 0
     ? []
@@ -251,6 +278,11 @@ export function buildProbeCommand(helperPath?: string, systemNodePaths: readonly
     'h=${HOME:-/nonexistent}',
     // The tools of the search are in the system folders, whatever the account's `PATH` lists.
     'account_path=$PATH; PATH=$PATH:/usr/bin:/bin',
+    'echo "orsus-home ${HOME:-/tmp}"',
+    ...cachedFiles.length === 0 ? [] : [
+      'digest() { { sha256sum "$1" || shasum -a 256 "$1"; } 2>/dev/null | cut -c1-64; }',
+      ...cachedFiles.map(file => `[ "$(digest "\${HOME:-/tmp}/.cache/orsus/${file.name}")" = ${file.sha256} ] && echo "orsus-cached ${file.name}"`),
+    ],
     `candidates() { for n in ${patterns.join(' ')}; do found "$n"; done; IFS=:; `
     + 'for d in $account_path; do case $d in /*) found "$d/node"; found "$d/nodejs";; esac; done; unset IFS; }',
     // The release a folder is named after sorts first; the order of listing breaks a tie.
@@ -305,7 +337,9 @@ export async function probeHost(
     if (profile.resolveSecret !== undefined) {
       askpass = await createAskpassSession(profile.resolveSecret, { platform, connection: profile })
     }
-    const connectTimeoutSeconds = Math.max(1, Math.ceil(timeoutMs / 1000))
+    const run = profile.session === undefined ? executor
+      : profile.session.pool.executor(profile.session.key, executor, () => preferredAddressArgs({ ...profile, platform }))
+    const connectTimeoutSeconds = profile.session === undefined ? Math.max(1, Math.ceil(timeoutMs / 1000)) : 15
     const args = buildSshArgs({
       ...profile,
       platform,
@@ -313,10 +347,11 @@ export async function probeHost(
       connectTimeoutSeconds,
       remoteCommand: PROBE_SHELL,
     })
-    const stdin = buildProbeCommand(profile.helperPath, profile.systemNodePaths)
-    const output = await executor(binary, [...askpass?.args ?? [], ...args], { stdin, timeoutMs, signal, ...askpass?.processOptions() })
+    const stdin = buildProbeCommand(profile.helperPath, profile.systemNodePaths, profile.cachedFiles)
+    const output = await run(binary, [...askpass?.args ?? [], ...args], { stdin, timeoutMs, signal, ...askpass?.processOptions() })
     const checkedAt = Date.now()
-    const latencyMs = Math.max(0, checkedAt - startedAt)
+    const latencyMs = profile.session === undefined ? Math.max(0, checkedAt - startedAt)
+      : output.roundTripMs ?? Math.max(0, checkedAt - startedAt)
     const lines = output.stdout
       .split(/\r?\n/u)
       .map(line => line.trim())
@@ -346,6 +381,8 @@ export async function probeHost(
     const libc = value('orsus-libc')
     const macosVersion = value('orsus-macos')
     const workdir = value('orsus-pwd')
+    const home = value('orsus-home')
+    const cached = rest.filter(line => line.startsWith('orsus-cached ')).map(line => line.slice('orsus-cached '.length))
     return {
       ok: true,
       latencyMs,
@@ -355,6 +392,8 @@ export async function probeHost(
       ...(libc === undefined ? {} : { libc }),
       ...(macosVersion === undefined ? {} : { macosVersion }),
       ...(workdir === undefined ? {} : { workdir }),
+      ...(home === undefined ? {} : { home }),
+      ...(cached.length === 0 ? {} : { cached }),
       hasNode: best !== undefined,
       hasHelper,
     }

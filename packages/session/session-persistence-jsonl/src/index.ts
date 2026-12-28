@@ -74,7 +74,7 @@ const DEFAULT_COMPRESSION: JsonlCompression = 'zstd'
  * frame-boundary event-loop yields against `setImmediate` overhead. One frame
  * remains an indivisible synchronous decode.
  */
-const ZSTD_DECODE_YIELD_INTERVAL_MS = 500
+const ZSTD_DECODE_YIELD_INTERVAL_MS = 50
 
 /** Assert that the independently decodable first frame contains only the header record. */
 function assertZstdHeaderFrame(plaintext: Buffer): void {

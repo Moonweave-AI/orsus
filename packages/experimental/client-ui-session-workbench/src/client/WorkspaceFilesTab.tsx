@@ -40,6 +40,7 @@ import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-c
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { fetchEnvironmentList, fetchEnvironmentRead, fetchGitStatus, postWorkbenchFile, type WorkbenchFetch } from './api.ts'
 import type { DraftStore } from './drafts.ts'
+import { Cause, causeText } from './error-cause.tsx'
 import { applyEditorText, toEditorText } from './editor-text.ts'
 import { useSessionEnvironment } from './environment.ts'
 import type { NS } from './locales.ts'
@@ -268,7 +269,12 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
   const [loadingFile, setLoadingFile] = useState(false)
   const [saving, setSaving] = useState(false)
   const [savedNotice, setSavedNotice] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [failure, setFailure] = useState<{ readonly text: string; readonly cause: string } | null>(null)
+  const error = failure?.text ?? null
+  const setError = useCallback((text: string | null, cause?: unknown): void => {
+    setFailure(text === null ? null : { text, cause: causeText(cause) })
+  }, [])
+  const [dismissedLookupError, setDismissedLookupError] = useState<string | null>(null)
   const [createMode, setCreateMode] = useState<'file' | 'folder' | null>(null)
   const [createPath, setCreatePath] = useState('')
   const [renaming, setRenaming] = useState(false)
@@ -289,7 +295,7 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
   const lookupReady = environmentState.status === 'host' || environment !== undefined
   const lookupError = environmentState.status === 'not-running'
     ? t('files.error.environmentNotRunning')
-    : environmentState.status === 'error' ? (environmentState.message || t('files.error.environment')) : null
+    : environmentState.status === 'error' ? t('files.error.environment') : null
   const worldKey = environment !== undefined ? environment.environmentId : environmentState.status === 'host' ? 'host' : undefined
   const previousWorld = useRef(restored?.world)
   const canMakeFolders = environment === undefined || environment.capabilities.mkdir || createDirectory !== undefined
@@ -304,6 +310,10 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
   const hasDraft = (path: string): boolean => drafts.get(draftKey(path)) !== undefined
   const unstored = shown !== null && drafts.held(draftKey(shown.path))
   const crowding = unstored ? drafts.oldest(draftKey(shown.path)) : []
+
+  useEffect(() => {
+    setDismissedLookupError(null)
+  }, [lookupError, reloadTick])
 
   useEffect(() => actions.bindCommands({ refresh: () => { setReloadTick(tick => tick + 1) } }), [actions])
 
@@ -353,7 +363,7 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
     void Promise.all(dirs.map(dir => loadDirectory(dir, controller.signal)))
       .catch((cause: unknown) => {
         if (controller.signal.aborted) return
-        setError(cause instanceof Error ? cause.message : t('files.error.list'))
+        setError(t('files.error.list'), cause)
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoadingTree(false)
@@ -400,7 +410,7 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
       })
       .catch((cause: unknown) => {
         if (controller.signal.aborted) return
-        setError(cause instanceof Error ? cause.message : t('files.error.read'))
+        setError(t('files.error.read'), cause)
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoadingFile(false)
@@ -486,7 +496,7 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
           content: draft,
         }, undefined, fetcher)
         if (!res.ok) {
-          setError(res.error || t('files.error.save'))
+          setError(t('files.error.save'), res.error)
           return
         }
       }
@@ -498,8 +508,8 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
       setSavedNotice(true)
       setSaveTick(tick => tick + 1)
     } catch (cause: unknown) {
-      if (cause instanceof StaleFileError) setError(t('files.error.stale'))
-      else setError(cause instanceof Error ? cause.message : t('files.error.save'))
+      if (cause instanceof StaleFileError) setError(t('files.error.stale'), cause)
+      else setError(t('files.error.save'), cause)
     } finally {
       setSaving(false)
     }
@@ -532,7 +542,7 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
           ...(createMode === 'file' ? { content: '' } : {}),
         }, undefined, fetcher)
         if (!res.ok) {
-          setError(res.error || t('files.error.create'))
+          setError(t('files.error.create'), res.error)
           return
         }
         createdPath = res.path
@@ -542,7 +552,7 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
       setReloadTick(tick => tick + 1)
       if (createMode === 'file') setSelectedPath(createdPath)
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : t('files.error.create'))
+      setError(t('files.error.create'), cause)
     }
   }
 
@@ -570,12 +580,12 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
       setReloadTick(tick => tick + 1)
     } catch (cause: unknown) {
       if (cause instanceof FileExistsError) setError(t('files.error.exists', { path: nextPath }))
-      else setError(cause instanceof Error ? cause.message : t('files.error.rename'))
+      else setError(t('files.error.rename'), cause)
     }
   }
 
   const uploadFailure = (cause: unknown): void => {
-    setError(cause instanceof Error ? cause.message : t('files.error.upload'))
+    setError(t('files.error.upload'), cause)
   }
 
   const handleUploadChange = async (event: ChangeEvent<HTMLInputElement>): Promise<void> => {
@@ -646,7 +656,7 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
       anchor.click()
       URL.revokeObjectURL(url)
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : t('files.error.download'))
+      setError(t('files.error.download'), cause)
     }
   }
 
@@ -662,7 +672,7 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
           path,
         }, undefined, fetcher)
         if (!res.ok) {
-          setError(res.error || t('files.error.delete'))
+          setError(t('files.error.delete'), res.error)
           return
         }
       }
@@ -671,7 +681,7 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
       setDoc(null)
       setReloadTick(tick => tick + 1)
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : t('files.error.delete'))
+      setError(t('files.error.delete'), cause)
     }
   }
 
@@ -711,11 +721,19 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
   }
   const rootListing = listings['.']
   // Without a root listing the tree has nothing to keep on screen, so the failure takes its place.
-  const bannerError = error ?? lookupError
+  const activeLookupError = lookupError !== null && lookupError !== dismissedLookupError ? lookupError : null
+  const bannerError = error ?? activeLookupError
+  const lookupCause = environmentState.status === 'error' ? causeText(environmentState.message) : ''
+  const bannerCause = error === null ? lookupCause : failure?.cause ?? ''
   const unlisted = rootListing === undefined && (lookupError !== null || (error !== null && !loadingTree))
     ? lookupError ?? error
     : null
   const emptyRoot = rootListing !== undefined && rootListing.entries.every(entry => entry.name === '.git')
+  const showEmptyFolder = unlisted === null
+    && !(loadingTree && Object.keys(listings).length === 0)
+    && treeNodes.length === 0
+    && filter.trim().length === 0
+    && emptyRoot
   const treeActions = (folder: string): kit.MenuEntry[] => [
     { id: 'new-file', label: t('files.newFile'), icon: FilePlus2, onSelect: () => { startCreate('file', folder) } },
     ...canMakeFolders
@@ -795,12 +813,29 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
         </div>
       )}
 
-      {unlisted === null && bannerError !== null && <ErrorBar key={bannerError}>{bannerError}</ErrorBar>}
+      {unlisted === null && bannerError !== null && (
+        <>
+          <ErrorBar
+            key={bannerError}
+            onDismiss={() => {
+              if (error !== null) setError(null)
+              else if (lookupError !== null) setDismissedLookupError(lookupError)
+            }}
+          >
+            {bannerError}
+          </ErrorBar>
+          <Cause cause={bannerCause} label={t('summary.errorDetails')} />
+        </>
+      )}
 
-      <div className={css.filesBody} data-has-file={selectedPath !== null}
-        data-workbench-files-root={environmentState.status === 'host' ? 'host' : undefined}>
+      <div
+        className={css.filesBody}
+        data-has-file={selectedPath !== null}
+        data-folder-empty={showEmptyFolder || undefined}
+        data-workbench-files-root={environmentState.status === 'host' ? 'host' : undefined}
+      >
         <kit.ContextMenu items={menuFor}>
-          <div className={css.treePane}>
+          <div className={css.treePane} data-folder-empty={showEmptyFolder || undefined}>
             <div className={css.searchRow}>
               <SearchField
                 className={css.fileSearch ?? ''}
@@ -851,10 +886,13 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
 
             {unlisted !== null
               ? (
-                <ErrorState
-                  compact centered illustration="folder" title={t('files.listErrorTitle')} desc={unlisted} retryLabel={t('files.retry')}
-                  onRetry={() => { setReloadTick(tick => tick + 1) }}
-                />
+                <>
+                  <ErrorState
+                    compact centered illustration="folder" title={t('files.listErrorTitle')} desc={unlisted} retryLabel={t('files.retry')}
+                    onRetry={() => { setReloadTick(tick => tick + 1) }}
+                  />
+                  <Cause cause={lookupError === null ? failure?.cause ?? '' : lookupCause} label={t('summary.errorDetails')} />
+                </>
               )
               : loadingTree && Object.keys(listings).length === 0
                 ? <SkeletonRows label={t('files.loading')} />

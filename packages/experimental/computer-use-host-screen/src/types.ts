@@ -40,6 +40,8 @@ export type HostScreenErrorCode =
   | 'CAPTURE_UNSUPPORTED'
   | 'TARGET_ELEVATED'
   | 'TARGET_UNVERIFIED'
+  /** The input would land in one of Orsus's own windows, which the agent never operates. */
+  | 'ORSUS_WINDOW'
   | 'WINDOW_CHANGED'
   | 'NO_WINDOW_AT_TARGET'
   | 'FOCUS_MOVED'
@@ -182,6 +184,20 @@ export interface DriverCaptureOptions {
   readonly signal?: AbortSignal | undefined
 }
 
+/** The window in front as text, for a model that cannot read pictures. */
+export interface DriverWindowText {
+  readonly displayId: DisplayId
+  /** Controls in reading order, framed in logical points relative to the display. */
+  readonly elements: readonly {
+    readonly role: string
+    readonly name: string
+    readonly x: number
+    readonly y: number
+    readonly width: number
+    readonly height: number
+  }[]
+}
+
 /** Raw display frame returned by {@link HostScreenDriver.captureDisplay}. */
 export interface DriverCaptureResult {
   /** Display that produced this frame. */
@@ -268,6 +284,8 @@ export interface DriverInputReceipt {
   readonly verified: boolean
   /** Delivery tier actually executed (`1` AX, `2` per-process, `3` tagged HID). */
   readonly tier: 1 | 2 | 3
+  /** One sentence for the model when the driver saw that the action changed nothing. */
+  readonly note?: string
 }
 
 /** Held buttons and modifier key codes released by {@link HostScreenDriver.releaseHeldInputs}. */
@@ -391,6 +409,12 @@ export interface HostScreenDriver {
    */
   subscribeDisplayChanges(handler: DisplayChangeHandler): () => void
   /**
+   * Read the window in front as text. Absent where an app-scoped provider already offers that.
+   * @param signal - optional cancellation signal.
+   * @returns its controls, or `undefined` when there is no window to read.
+   */
+  readFrontWindow?(signal?: AbortSignal): Promise<DriverWindowText | undefined>
+  /**
    * Check OS permissions required for capture, accessibility, and input monitoring without prompting.
    * @param signal - optional cancellation signal.
    * @returns permission preflight flags and session lock state.
@@ -406,6 +430,17 @@ export interface HostScreenDriver {
    * @returns completion after cleanup settles.
    */
   dispose(): Promise<void>
+}
+
+/** One step of {@link HostScreenService.selfTest}. */
+export interface HostScreenSelfTestStep {
+  /** Native parts loaded, displays listed, one picture taken, pointer read, input path ready. */
+  readonly id: 'load' | 'displays' | 'picture' | 'pointer' | 'input'
+  readonly ok: boolean
+  /** Why the step failed, as a {@link HostScreenErrorCode}. */
+  readonly code?: string
+  /** Technical text of the failure. */
+  readonly detail?: string
 }
 
 /**
@@ -468,6 +503,12 @@ export interface HostScreenService {
    * @returns current permission flags and console lock state.
    */
   checkPermissions(signal?: AbortSignal): Promise<HostScreenPermissions>
+  /**
+   * Try each part of screen control now. The picture stays in memory and no input is sent.
+   * @param signal - cancels the test.
+   * @returns every step with its result.
+   */
+  selfTest(signal?: AbortSignal): Promise<readonly HostScreenSelfTestStep[]>
 }
 
 declare module '@moonweaveai/cordis' {

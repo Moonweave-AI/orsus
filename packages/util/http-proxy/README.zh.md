@@ -36,6 +36,7 @@ kind: "package-reference"
 | 普通请求，或最终落到 `globalThis.fetch` 的 SDK | 什么都不用——全局 dispatcher 已经在路由它 |
 | 需要按“这次请求是否走代理”分支的调用 | `proxyRouteFor(url)` |
 | 接受自有代理 URL 的 SDK | `proxyRouteFor(url)`，把 `route.proxy` 传进去 |
+| 自行打开 socket 的客户端，例如 `ws` | `proxiedSocket(url, signal)`，并把该 socket 交给 `createConnection` |
 | 由你自己构造环境的 spawn | 把 `proxyEnvironmentForChild()` 应用到该 spawn（`undefined` 表示删除） |
 | 必须连到自带 fixture（测试前置数据）服务器的 harness | 把 `clearedProxyEnv()` 应用到该 spawn |
 
@@ -59,6 +60,8 @@ loopback 始终被绕过——`localhost`、整个 `127.0.0.0/8` 段、`::1`、`
 
 本包无法使用的代理值——SOCKS 或 PAC URL、无法解析的字符串、不受支持的协议——会被报告并跳过，该 scheme 转为直连。该变量可能是用户为其他工具导出的，不应因此阻止 agent（智能体）启动。
 
+策略安装之后连接仍可能中断，因为代理和 VPN 软件会丢弃空闲隧道、切换节点或重启。此时，没有请求体且方法为 `GET`、`HEAD` 或 `OPTIONS` 的请求最多再发送两次，分别在 100 毫秒和 600 毫秒之后。会产生改动的请求只有在尚未建立连接时才会重新发送。经由所跟随代理的空闲连接在四秒后关闭。当所跟随的系统代理位于本机且其端口无人监听时，请求会在 15 秒内直连，之后再次尝试该代理，并且只报告一次；位于其他计算机的代理或由环境变量指定的代理绝不会被绕过。策略安装期间，进程解析名称时优先使用 IPv4，并给每个地址一秒时间，然后才并行尝试下一个地址。
+
 -----
 
 <a id="understand-the-implementation"></a>
@@ -78,6 +81,8 @@ loopback 始终被绕过——`localhost`、整个 `127.0.0.0/8` 段、`::1`、`
 |---|---|
 | `src/policy.ts` | 解析与绕过匹配；诊断只点名变量，从不带出它的值。不引入任何传输实现，因此在没有 undici 的环境中仍可加载。 |
 | `src/install.ts` | 全局 dispatcher、生效策略记录、路由与子进程环境。动态引入 undici。 |
+| `src/recovery.ts` | 哪些失败允许重新发送请求，以及执行重发的拦截器。 |
+| `src/tunnel.ts` | 供自行打开 socket 的客户端使用的 HTTP 或 SOCKS5 代理隧道。 |
 | `src/index.ts` | 本包的对外接口：四个函数与一个类型。 |
 
 ### 绕过匹配

@@ -1,45 +1,51 @@
 /**
- * One-shot Codex child lifecycle: spawn the real app-server through the
- * subprocess seam, publish only after initialization and ephemeral thread
- * creation, flatten post-publication failures, and dispose to whole-range
- * quiescence.
+ * One-shot Codex child lifecycle: ask the installed `codex` which app-server flags it has, start the app-server,
+ * publish only after initialization and thread creation, flatten post-publication failures, and dispose to
+ * whole-range quiescence.
  *
  * @module @moonweaveai/orsus-subagent-codex/run
  */
 
-import { homedir } from 'node:os'
 import { randomUUID } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { homedir } from 'node:os'
 import { dirname, resolve } from 'node:path'
 import { brandString } from '@moonweaveai/orsus-brand'
 import type { ContentBlock } from '@moonweaveai/orsus-llm'
 import type { SessionId } from '@moonweaveai/orsus-session'
 import {
   answeredError,
+  awaitProcessFacts,
   classifyStartFailure,
+  codexAppServerArgs,
   createOutputTail,
   createPosixPauseController,
+  type CliProbes,
   DEFAULT_START_TIMEOUT_MS,
-  startDeadline,
-  withErrorOutput,
-  type StartFailureCategory,
+  hostArgv,
+  launchArgv,
+  parseCliVersion,
+  runCliProbe,
   resolveExecutableOnPath,
   settleRunResult,
+  startDeadline,
   subprocessRunHandle,
+  withErrorOutput,
   type HarnessApprovalForwardResult,
+  type HarnessPlatform,
   type HarnessRunEvent,
   type HarnessTelemetry,
+  type StartFailureCategory,
   type SubagentResult,
   type SubagentRun,
   type SubagentStartRequest,
   type SubagentStopReason,
-  hostArgv,
 } from '@moonweaveai/orsus-subagent'
-import type {
-  SubprocessHandle,
-  SubprocessOutcome,
-  SubprocessSpawnSpec,
+import {
+  type SubprocessHandle,
+  type SubprocessOutcome,
+  type SubprocessSpawnSpec,
 } from '@moonweaveai/orsus-subprocess'
 import {
   CodexAppServerWire,
@@ -48,6 +54,12 @@ import {
 } from './wire.ts'
 
 export type { CodexApprovalPrompt } from './wire.ts'
+
+/** Command offered when the installed Codex has no app-server. */
+export const CODEX_UPDATE_COMMAND = 'npm install -g @openai/codex@latest'
+
+/** Time one question to `codex` gets. A probe that runs out of it starts the plain `app-server`. */
+const PROBE_TIMEOUT_MS = 5_000
 
 /** Extended Codex run handle exposing live interrupt, steer, POSIX pause/resume, and token/cost telemetry. */
 export interface CodexSubagentRun extends SubagentRun {
@@ -159,9 +171,14 @@ class CodexRunFailure extends Error {
 }
 
 /** A program that could not be launched never ran, whatever the launch error looks like. */
-function launchFailureOf(error: unknown): ReturnType<typeof classifyStartFailure> {
+function launchFailureOf(error: unknown): { readonly category: 'not-installed' | 'process-start'; readonly code?: string } {
   const failure = classifyStartFailure({ error })
-  return failure.category === 'unknown' ? { category: 'process-start' } : failure
+  if (failure.category === 'not-installed' || failure.category === 'process-start') {
+    return failure.code === undefined
+      ? { category: failure.category }
+      : { category: failure.category, code: failure.code }
+  }
+  return { category: 'process-start' }
 }
 
 /**
@@ -191,22 +208,59 @@ export function bundledCodexAvailable(): boolean {
 }
 
 /**
+ * Ask the installed `codex` for its app-server flags and version at the same time, without blocking the Host.
+ * @returns the start arguments; `undefined` for a program that is no file on disk.
+ * @throws when this Codex has no app-server, or the request is aborted.
+ */
+async function probeAppServer(
+  executable: string,
+  spec: CodexRunSpec,
+  signal: AbortSignal,
+): Promise<readonly string[] | undefined> {
+  const probes = spec.probes
+  if (probes === undefined || probes.stamp(executable) === undefined) return undefined
+  const at: HarnessPlatform = { platform: process.platform, env: { ...process.env, ...spec.env }, home: homedir() }
+  const ask = (args: readonly string[]) => probes.ask(executable, args, async (stop) => {
+    const [program, ...rest] = launchArgv(executable, args, at)
+    return runCliProbe(program as string, rest, { timeoutMs: PROBE_TIMEOUT_MS, signal: stop, env: spec.env })
+  }, signal)
+  let answers
+  try {
+    answers = await Promise.all([ask(['--version']), ask(['app-server', '--help'])])
+  } catch (error: unknown) {
+    if (signal.aborted) throw new Error('subagent-codex: request was aborted before app-server startup')
+    throw new CodexRunFailure({ stage: 'initialize', ...launchFailureOf(error) }, thrown(error))
+  }
+  const [version, help] = answers
+  const appServer = codexAppServerArgs(help)
+  if (appServer !== undefined) return appServer
+  const installed = parseCliVersion(`${version.stdout}\n${version.stderr}`)
+  throw new CodexRunFailure({
+    stage: 'initialize',
+    category: 'too-old',
+    output: `Codex ${installed ?? '(version unknown)'} has no "app-server" mode. Update it with: ${CODEX_UPDATE_COMMAND}`,
+  })
+}
+
+/**
  * Resolve the Codex app-server launch command, preferring the discovered `PATH`
  * `codex` executable before falling back to the bundled `@openai/codex` wrapper.
  * @param env - Environment map supplying `PATH` (defaults to `process.env`).
  * @param executable - Program the harness registry found; it wins over a search of `PATH`.
- * @returns Executable and fixed `app-server --stdio` arguments.
+ * @param appServerArgs - Arguments its `--help` offered; stdio is what plain `app-server` speaks.
+ * @returns Executable and `app-server` arguments.
  */
 export function codexAppServerArgv(
   env: Readonly<Record<string, string | undefined>> = process.env,
   executable?: string,
+  appServerArgs: readonly string[] = ['app-server'],
 ): string[] {
   const discovered = executable ?? resolveExecutableOnPath('codex', env)
   if (discovered !== undefined) {
     // A Windows `.cmd` shim is started through the program it names.
-    return hostArgv(discovered, ['app-server', '--stdio'], { platform: process.platform, env, home: homedir() })
+    return hostArgv(discovered, appServerArgs, { platform: process.platform, env, home: homedir() })
   }
-  return [process.execPath, CODEX_PACKAGE_BIN, 'app-server', '--stdio']
+  return [process.execPath, CODEX_PACKAGE_BIN, ...appServerArgs]
 }
 
 /** Fully resolved inputs for one Codex app-server run. */
@@ -219,6 +273,8 @@ export interface CodexRunSpec {
   readonly threadParams?: Readonly<Record<string, string>>
   /** The `codex` program found on this computer. */
   readonly executable?: string | undefined
+  /** Asks the installed program for its flags; without it the run starts the plain `app-server`. */
+  readonly probes?: CliProbes | undefined
   /** Profile-selected native non-interactive permission mode. */
   readonly permissionMode: CodexPermissionMode
   /** Explicit deployment/test environment layered after the shared scrub. */
@@ -298,7 +354,7 @@ export async function disposeCodexChild(
   } catch (error: unknown) {
     throw new CodexRunFailure({
       stage: 'teardown',
-      category: 'unknown',
+      category: outcome === undefined ? 'other' : 'process',
       outcome,
     }, thrown(error))
   }
@@ -306,10 +362,10 @@ export async function disposeCodexChild(
 }
 
 /**
- * Start the real `codex app-server --stdio` child and publish its one-shot run.
+ * Start the real `codex app-server` child and publish its one-shot run.
  * @param request - resolved shared subagent request.
  * @param spec - Workspace, environment, process service, and diagnostic policy.
- * @returns the published run after initialization and ephemeral thread creation.
+ * @returns the published run after initialization and thread creation.
  */
 export async function startCodexRun(
   request: SubagentStartRequest,
@@ -320,7 +376,10 @@ export async function startCodexRun(
     throw new Error('subagent-codex: request was aborted before app-server startup')
   }
 
-  const argv = codexAppServerArgv({ ...process.env, ...spec.env }, spec.executable)
+  const mergedEnv = { ...process.env, ...spec.env }
+  const discovered = spec.executable ?? resolveExecutableOnPath('codex', mergedEnv)
+  const appServerArgs = discovered === undefined ? undefined : await probeAppServer(discovered, spec, request.signal)
+  const argv = codexAppServerArgv(mergedEnv, discovered, appServerArgs)
   if (argv[1] === CODEX_PACKAGE_BIN && !(spec.bundledAvailable ?? bundledCodexAvailable)()) {
     throw new CodexRunFailure({ stage: 'initialize', category: 'not-installed' })
   }
@@ -342,8 +401,26 @@ export async function startCodexRun(
   }
 
   const publishedId = brandString<SessionId>(randomUUID())
+  const stdoutStream = child.stdout as NonNullable<SubprocessHandle['stdout']>
+  const stdoutBannerTail = createOutputTail()
+  const stdoutTapState = { sawJsonStdout: false }
+  const onStdoutTap = (chunk: Buffer | string): void => {
+    if (stdoutTapState.sawJsonStdout) return
+    const text = typeof chunk === 'string' ? chunk : chunk.toString('utf8')
+    for (const line of text.split(/\r?\n/u)) {
+      const trimmed = line.trim()
+      if (trimmed.length === 0) continue
+      if (trimmed.startsWith('{')) {
+        stdoutTapState.sawJsonStdout = true
+        return
+      }
+      stdoutBannerTail.push(`${line}\n`)
+    }
+  }
+  stdoutStream.on('data', onStdoutTap)
+
   const wire = new CodexAppServerWire(
-    child.stdout as NonNullable<SubprocessHandle['stdout']>,
+    stdoutStream,
     child.stdin as NonNullable<SubprocessHandle['stdin']>,
     spec.permissionMode,
     spec.model,
@@ -385,30 +462,38 @@ export async function startCodexRun(
       // its forwarding listeners are detached.
       await new Promise<void>((resolve) => { setImmediate(resolve) })
     } finally {
+      stdoutStream.off('data', onStdoutTap)
       child.stderr?.off('data', onStderr)
       child.stderr?.off('error', onStderrError)
     }
   }
 
-  let processFailureFacts: CodexFailureFacts | undefined
-  let launchFailure: Error | undefined
+  const processState: {
+    failureFacts: CodexFailureFacts | undefined
+    launchFailure: Error | undefined
+  } = {
+    failureFacts: undefined,
+    launchFailure: undefined,
+  }
+  const readFailureFacts = (): CodexFailureFacts | undefined => processState.failureFacts
   const processFailure: Promise<never> = child.done.then<never>(
     (outcome) => {
-      processFailureFacts = {
+      processState.failureFacts = {
         stage: 'process',
         category: 'process',
         outcome,
-        output: stderrTail.text(),
+        output: stderrTail.text() || stdoutBannerTail.text(),
       }
-      throw new CodexRunFailure(processFailureFacts)
+      throw new CodexRunFailure(processState.failureFacts)
     },
     (error: unknown) => {
-      launchFailure = thrown(error)
-      processFailureFacts = {
+      const failed = thrown(error)
+      processState.launchFailure = failed
+      processState.failureFacts = {
         stage: 'process',
         ...launchFailureOf(error),
       }
-      throw new CodexRunFailure(processFailureFacts, launchFailure)
+      throw new CodexRunFailure(processState.failureFacts, failed)
     },
   )
   // A normal post-result dispose also closes the process. Keep its expected
@@ -439,26 +524,36 @@ export async function startCodexRun(
     request.signal.removeEventListener('abort', onAbort)
     const cancelledBeforeCleanup = runAbort.signal.aborted
     const answered = answeredError(error)
-    if (!(error instanceof CodexRunFailure) && !cancelledBeforeCleanup && !timedOut && answered === undefined) {
-      // The pipes close before the exit status or the launch error arrives, on Windows through a separate
-      // runner process. Wait for it, within the termination grace, so the failure can name it.
-      await new Promise<void>((resolve) => { setImmediate(resolve) })
-      if (processFailureFacts === undefined && wire.disconnected()) {
-        try {
-          await child.waitForExit(AbortSignal.timeout(Math.ceil(spec.disposeGraceMs)))
-          await child.done
-        } catch (_reportedByProcessFailure) {
-          // A rejected launch is recorded by the `processFailure` handler.
+    let awaitedOutcome: SubprocessOutcome | undefined
+    if (!cancelledBeforeCleanup && !timedOut && answered === undefined) {
+      // On Windows, `WindowsJobRunner` delivers exit status over IPC after pipes close or error,
+      // and `stderr` chunks can drain right after exit notification. Wait briefly for both.
+      if (error instanceof CodexRunFailure) {
+        await awaitProcessFacts(child, Math.min(120, spec.disposeGraceMs))
+      } else if (processState.launchFailure === undefined && (wire.disconnected() || processState.failureFacts !== undefined)) {
+        if (processState.failureFacts === undefined) {
+          try {
+            const exited = await child.waitForExit(AbortSignal.timeout(Math.ceil(spec.disposeGraceMs)))
+            if (exited) await child.done
+          } catch {
+            // A rejected launch is recorded by `processFailure`.
+          }
+        }
+        const waited = await awaitProcessFacts(child, Math.min(120, spec.disposeGraceMs))
+        if (waited !== undefined) {
+          awaitedOutcome = { exitCode: waited.exitCode, signal: (waited.signal ?? null) as NodeJS.Signals | null }
         }
       }
     }
-    const outcome = error instanceof CodexRunFailure ? error.facts.outcome : processFailureFacts?.outcome
-    const output = stderrTail.text()
+    const outcome = error instanceof CodexRunFailure
+      ? error.facts.outcome
+      : processState.failureFacts?.outcome ?? awaitedOutcome
+    const output = stderrTail.text() || (!stdoutTapState.sawJsonStdout ? stdoutBannerTail.text() : '')
     const failure = new CodexRunFailure({
       stage: startupStage,
-      ...launchFailure === undefined || timedOut
+      ...processState.launchFailure === undefined || timedOut
         ? classifyStartFailure({ error, outcome, output, timedOut })
-        : launchFailureOf(launchFailure),
+        : launchFailureOf(processState.launchFailure),
       outcome,
       output: [answered, output].filter(part => part !== undefined && part !== '').join('\n'),
     }, thrown(error))
@@ -482,14 +577,17 @@ export async function startCodexRun(
     throw failure
   }
 
+  stdoutStream.off('data', onStdoutTap)
   const collectOutput = (): ContentBlock[] => wire.collectOutput()
   let diagnostic: string | undefined
   const recordFailureDiagnostic = (facts: CodexFailureFacts): string => {
-    diagnostic = failureDiagnostic(facts, wire.collectDiagnostic())
+    // A failure of no known kind is told by the program's own last lines.
+    const told = facts.category === 'other' && !facts.output ? { ...facts, output: stderrTail.text() } : facts
+    diagnostic = failureDiagnostic(told, wire.collectDiagnostic())
     return diagnostic
   }
   const withProcessOutcome = (facts: CodexFailureFacts): CodexFailureFacts => {
-    const outcome = processFailureFacts?.outcome
+    const outcome = processState.failureFacts?.outcome
     return outcome === undefined
       ? facts
       : { ...facts, outcome }
@@ -510,20 +608,16 @@ export async function startCodexRun(
           publishedProcessFailure,
         ])
         if (terminal.stopReason === 'completed') return terminal
-        // Let stderr already queued with the terminal frame reach the Host
-        // before the non-completed result settles.
         await new Promise<void>((resolve) => { setImmediate(resolve) })
         const facts = withProcessOutcome(wire.collectFailure())
         const reported = recordFailureDiagnostic(facts)
         return { ...terminal, diagnostic: terminal.diagnostic ?? reported }
       } catch (error: unknown) {
-        // Give stderr data already queued in Node one turn to reach the Host
-        // before error settlement.
         await new Promise<void>((resolve) => { setImmediate(resolve) })
         const endedBeforeTerminal = wire.endedBeforeTerminal()
         if (
           endedBeforeTerminal
-          && processFailureFacts === undefined
+          && processState.failureFacts === undefined
           && !runAbort.signal.aborted
         ) {
           try {
@@ -534,11 +628,20 @@ export async function startCodexRun(
           } catch {
             // The wire failure remains authoritative when exit observation fails.
           }
+          await awaitProcessFacts(child, Math.min(80, spec.disposeGraceMs))
+          const observedFacts = readFailureFacts()
+          if (observedFacts !== undefined) {
+            processState.failureFacts = {
+              ...observedFacts,
+              output: stderrTail.text(),
+            }
+          }
         }
+        const postWaitFacts = readFailureFacts()
         const facts = error instanceof CodexRunFailure
-          ? error.facts
-          : endedBeforeTerminal && processFailureFacts !== undefined
-            ? processFailureFacts
+          ? { ...error.facts, output: error.facts.output || stderrTail.text() }
+          : endedBeforeTerminal && postWaitFacts !== undefined
+            ? postWaitFacts
             : withProcessOutcome(wire.collectFailure())
         recordFailureDiagnostic(facts)
         throw error instanceof CodexRunFailure

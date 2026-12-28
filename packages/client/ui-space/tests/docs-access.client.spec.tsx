@@ -78,14 +78,14 @@ describe('AccessRequests', () => {
     })
     render(<AccessRequests port={host as never} spaceId="s" actorId="owner" nameOf={nameOf} t={t} />)
     fireEvent.click(await screen.findByRole('button', { name: en['docs.requests.deny'] }))
-    expect((await screen.findByRole('alert')).textContent).toBe('Only managers decide.')
+    expect((await screen.findByRole('alert')).textContent).toContain(en['space.actionError'])
     expect(host.decideAccessRequest).toHaveBeenCalledWith({ requestId: 'req-1', actorId: 'owner', decision: 'denied' })
   })
 
   it('reports a failed load', async () => {
     const host = port({ listAccessRequests: vi.fn(async () => { throw new Error('offline') }) })
     render(<AccessRequests port={host as never} spaceId="s" actorId="owner" nameOf={nameOf} t={t} />)
-    expect((await screen.findByRole('alert')).textContent).toBe('offline')
+    expect((await screen.findByRole('alert')).textContent).toContain(en['space.actionError'])
     expect(screen.getByRole('status', { name: en['docs.requests.loading'] })).toBeTruthy()
   })
 })
@@ -111,11 +111,11 @@ describe('RequestAccess', () => {
     })
     render(<RequestAccess port={host as never} spaceId="s" pageId="p" actorId="bo" t={t} />)
     fireEvent.click(screen.getByRole('button', { name: en['docs.request.send'] }))
-    expect((await screen.findByRole('alert')).textContent).toBe('Already asked.')
+    expect((await screen.findByRole('alert')).textContent).toContain(en['space.actionError'])
     expect(host.requestAccess).toHaveBeenCalledWith(expect.not.objectContaining({ note: expect.anything() as string }))
     fireEvent.click(screen.getByRole('button', { name: en['docs.request.send'] }))
     fireEvent.click(await screen.findByRole('button', { name: en['docs.request.withdraw'] }))
-    expect((await screen.findByRole('alert')).textContent).toBe('Too late.')
+    expect((await screen.findByRole('alert')).textContent).toContain(en['space.actionError'])
   })
 })
 
@@ -149,7 +149,7 @@ describe('BlockAuthors', () => {
     const closed = failing.container.querySelector('details') as HTMLDetailsElement
     closed.open = true
     fireEvent(closed, new Event('toggle'))
-    expect((await screen.findByRole('alert')).textContent).toBe('denied')
+    expect((await screen.findByRole('alert')).textContent).toContain(en['space.actionError'])
   })
 })
 
@@ -168,6 +168,6 @@ describe('TemplateLibrary', () => {
     unmount()
     render(<TemplateLibrary port={port({ listTemplates: vi.fn(async () => { throw new Error('nope') }) }) as never}
       spaceId="s" actorId="owner" onOpen={() => {}} t={t} />)
-    expect(within(await screen.findByRole('region', { name: en['docs.templates.title'] })).getByRole('alert').textContent).toBe('nope')
+    expect(within(await screen.findByRole('region', { name: en['docs.templates.title'] })).getByRole('alert').textContent).toContain(en['space.actionError'])
   })
 })

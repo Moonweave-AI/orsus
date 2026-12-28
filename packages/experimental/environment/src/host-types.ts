@@ -5,6 +5,7 @@
  * @module @moonweaveai/orsus-experimental-environment/host-types
  */
 
+import type { Duplex } from 'node:stream'
 import type { FileSystem } from '@moonweaveai/orsus-fs'
 import type { RemoteHelperConnection as HelperConnection } from '@moonweaveai/orsus-remote-helper'
 import type { SandboxProvider } from '@moonweaveai/orsus-sandbox'
@@ -235,6 +236,14 @@ export interface EnvironmentProvider {
    * @returns exit status and decoded stdout/stderr.
    */
   exec?(id: string, command: readonly string[], options?: EnvironmentExecOptions): Promise<EnvironmentExecResult>
+  /**
+   * Optional byte stream to a TCP port on a running instance's loopback, opened over the provider's own control channel.
+   * @param id - provider instance identifier.
+   * @param port - TCP port inside the instance.
+   * @param signal - cancels opening.
+   * @returns the stream; it fails when nothing listens on the port, and destroying it releases what carries it.
+   */
+  openPort?(id: string, port: number, signal?: AbortSignal): Promise<Duplex>
   /**
    * Optional stream endpoint override for a surface (`'desktop'`, `'browser'`, `'vnc'`, `'cdp'`).
    * @param id - provider instance identifier.
@@ -562,6 +571,14 @@ export interface EnvironmentService {
    * @returns resolution once every service has exited.
    */
   stopGui(id: EnvironmentId): Promise<void>
+  /**
+   * Open a byte stream to a TCP port on a running environment's loopback, without a Host listener.
+   * @param id - target environment id.
+   * @param port - TCP port inside the environment.
+   * @param signal - cancels opening.
+   * @returns the stream, or `undefined` when the environment does not run or its provider has no direct way.
+   */
+  openPort(id: EnvironmentId, port: number, signal?: AbortSignal): Promise<Duplex | undefined>
   /**
    * Read the on-demand service state.
    * @param id - target environment id.

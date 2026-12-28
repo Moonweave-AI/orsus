@@ -120,7 +120,7 @@ function ArchiveConfirmForm({ request, stopAndArchiveSession, onSettle, t }: {
         ))}
       </ul>
       {archiving && <div className={browserCss.deleteStatus} role="status">{t('archive.confirm.pending')}</div>}
-      {error !== null && <div className={browserCss.renameError} role="alert">{error}</div>}
+      {error !== null && <div className={browserCss.renameError} role="alert" title={error}>{t('toast.archiveFailed')}</div>}
     </Modal>
   )
 }

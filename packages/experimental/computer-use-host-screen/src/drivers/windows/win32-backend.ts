@@ -11,7 +11,7 @@ import type { DisplayBounds, DisplayId, DisplayInfo } from '@moonweaveai/orsus-e
 import { assertNever } from '@moonweaveai/orsus-util-values'
 import { resolveConfig } from '../../config.ts'
 import { bindWin32Display } from './win32-display.ts'
-import { bindWin32Automation, packWindowsPoint } from './win32-uia.ts'
+import { bindWin32Automation, packWindowsPoint, type WindowsUiaNode } from './win32-uia.ts'
 import { HostScreenDriverError, type HostScreenImageMimeType } from '../../types.ts'
 
 /** Minimum Windows 10 build (version 2004) required for `WDA_EXCLUDEFROMCAPTURE`. */
@@ -185,6 +185,19 @@ export interface WindowsWindowRecord {
   readonly role?: 'main' | 'bar' | 'overlay' | 'other' | undefined
   /** Existing window display affinity prior to exclusion, when already queried. */
   readonly displayAffinity?: number | undefined
+}
+
+/** A visible top-level window as screen capture sees it. */
+export interface WindowsScreenWindow extends WindowsWindowRecord {
+  /** Visible frame in virtual-desktop physical pixels, without the invisible resize border. */
+  readonly bounds: DisplayBounds
+  readonly minimized: boolean
+  /** Hidden by the system, for example on another virtual desktop. */
+  readonly cloaked: boolean
+  /** What is behind this window may show through it. */
+  readonly seeThrough: boolean
+  /** Pointer input passes through this window. */
+  readonly clickThrough: boolean
 }
 
 /** Full-resolution monitor frame returned by the capture device. */
@@ -423,12 +436,18 @@ export interface WindowsNativeBackend {
    */
   getCursorPosition(signal?: AbortSignal): Promise<{ readonly x: number; readonly y: number } | undefined>
   /**
-   * Enumerate visible top-level HWNDs owned by any process identifier in `pids`.
-   * @param pids - process identifiers belonging to Orsus main, bar, and overlay windows.
+   * Enumerate every visible top-level window from the front to the back.
    * @param signal - optional cancellation signal.
-   * @returns matching window records.
+   * @returns window records with frames in physical pixels.
    */
-  listWindowsForPids(pids: readonly number[], signal?: AbortSignal): Promise<readonly WindowsWindowRecord[]>
+  listWindows(signal?: AbortSignal): Promise<readonly WindowsScreenWindow[]>
+  /**
+   * Read the on-screen controls of one window through UI Automation.
+   * @param hwnd - window handle.
+   * @param signal - optional cancellation signal.
+   * @returns controls in tree order; empty without UI Automation.
+   */
+  readWindowTree(hwnd: WindowsHwnd, signal?: AbortSignal): Promise<readonly WindowsUiaNode[]>
   /**
    * Query the current display affinity of `hwnd` via `GetWindowDisplayAffinity`.
    * @param hwnd - target window handle.
@@ -474,13 +493,34 @@ export interface WindowsNativeBackend {
    */
   windowFromPoint(x: number, y: number, signal?: AbortSignal): Promise<WindowsHwnd | undefined>
   /**
+   * The window class of `hwnd` (`GetClassNameW`).
+   * @param hwnd - window or control handle.
+   * @param signal - optional cancellation signal.
+   * @returns the class name, or `undefined` when Windows gives none.
+   */
+  getWindowClassName(hwnd: WindowsHwnd, signal?: AbortSignal): Promise<string | undefined>
+  /**
+   * The top-level window that holds `hwnd` (`GetAncestor` with `GA_ROOT`).
+   * @param hwnd - window or control handle.
+   * @param signal - optional cancellation signal.
+   * @returns the top-level window, `hwnd` itself when Windows gives none.
+   */
+  getRootWindow(hwnd: WindowsHwnd, signal?: AbortSignal): Promise<WindowsHwnd>
+  /**
+   * Ask Windows to bring a top-level window to the front (`SetForegroundWindow`). Windows may refuse.
+   * @param hwnd - top-level window.
+   * @param signal - optional cancellation signal.
+   */
+  setForegroundWindow(hwnd: WindowsHwnd, signal?: AbortSignal): Promise<void>
+  /**
    * Resolve the currently active foreground window (`GetForegroundWindow`).
    * @param signal - optional cancellation signal.
    * @returns foreground HWND, or `undefined`.
    */
   getForegroundWindow(signal?: AbortSignal): Promise<WindowsHwnd | undefined>
   /**
-   * Convert physical virtual-desktop coordinates to client coordinates of `hwnd` (`ScreenToClient`).
+   * Convert physical virtual-desktop coordinates to client coordinates of `hwnd` (`ScreenToClient`), for a posted
+   * message. `undefined` also when the window counts in scaled pixels, where such a message would miss.
    * @param hwnd - target window handle.
    * @param x - physical desktop X coordinate.
    * @param y - physical desktop Y coordinate.
@@ -620,6 +660,24 @@ export interface KoffiModule {
    * @returns HRESULT or reference count.
    */
   call(ptr: unknown, type: unknown, ...args: readonly unknown[]): unknown
+  /**
+   * Get the pointer type of a prototype, as callback registration needs it.
+   * @param type - Prototype from {@link KoffiModule.proto}.
+   * @returns Opaque pointer type.
+   */
+  pointer(type: unknown): unknown
+  /**
+   * Make a native callback from a function.
+   * @param callback - Function the native code calls.
+   * @param type - Pointer type of the callback.
+   * @returns Callback address to pass as a pointer argument.
+   */
+  register(callback: (...args: unknown[]) => number, type: unknown): unknown
+  /**
+   * Release a callback made by {@link KoffiModule.register}.
+   * @param callback - Address returned by registration.
+   */
+  unregister(callback: unknown): void
 }
 
 /** Async loader returning the `koffi` runtime on `win32`. */
@@ -639,6 +697,8 @@ export interface LiveWin32BackendOptions {
   readonly pollIntervalMs?: number | undefined
   /** Polling cadence for display topology and DPI. */
   readonly displayPollIntervalMs?: number | undefined
+  /** Diagnostic sink for parts of the machine that could not be read. */
+  readonly log?: ((message: string) => void) | undefined
 }
 
 /**
@@ -713,7 +773,7 @@ export function assessWindowsElevation(
   const hwndLabel = targetHwnd === undefined ? '' : ` (HWND ${hwndKey(targetHwnd)})`
   const blocker = !blockedByUipi ? undefined : blockedByAccess ? 'unverified' as const : 'elevated' as const
   const reason = blocker === 'elevated'
-    ? `Target window${hwndLabel} (PID ${targetToken.pid}) runs as administrator or at a higher integrity level (elevated=${String(targetToken.elevated)}, IL=0x${targetToken.integrityLevel.toString(16)}) than Orsus (elevated=${String(processToken.elevated)}, IL=0x${processToken.integrityLevel.toString(16)}); Windows UIPI blocks synthetic input. Please take over and complete this elevated step directly. No permission setting changes this.`
+    ? `This one window${hwndLabel} (PID ${targetToken.pid}) runs as administrator and Orsus does not, so Windows lets Orsus neither click nor type in it. Ask the person to take over this step in that window, and continue with the other windows. No permission setting changes this.`
     : processToken.accessDenied === true
       ? 'Orsus could not read its own Windows privileges, so it cannot compare them with the target window. Input stays refused. Restart Orsus; do this step yourself until then.'
       : blocker === 'unverified'
@@ -1024,6 +1084,8 @@ function isKoffiModule(value: unknown): value is KoffiModule {
     && 'address' in value && typeof value.address === 'function'
     && 'decode' in value && typeof value.decode === 'function'
     && 'call' in value && typeof value.call === 'function'
+    && 'register' in value && typeof value.register === 'function'
+    && 'unregister' in value && typeof value.unregister === 'function'
 }
 
 function failureName(error: unknown): string {
@@ -1055,10 +1117,17 @@ async function defaultLoadKoffi(): Promise<KoffiModule> {
   return candidate
 }
 
+const GA_ROOT = 2
 const TOKEN_QUERY = 0x0008
 const PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 const TOKEN_ELEVATION_CLASS = 20
 const TOKEN_INTEGRITY_LEVEL_CLASS = 25
+/** The last-input time can be stamped shortly after `SendInput` returns. */
+const OWN_INPUT_SETTLE_MS = 100
+const WTS_CURRENT_SESSION = -1
+const WTS_SESSION_INFO_EX = 25
+const WTS_DISCONNECTED = 4
+const WTS_SESSION_LOCKED = 0
 
 interface BoundWin32Functions {
   readonly pointerSize: 4 | 8
@@ -1073,6 +1142,9 @@ interface BoundWin32Functions {
   readonly postMessageW: (...args: readonly unknown[]) => unknown
   readonly sendInput: (...args: readonly unknown[]) => unknown
   readonly getForegroundWindow: (...args: readonly unknown[]) => unknown
+  readonly setForegroundWindow: (...args: readonly unknown[]) => unknown
+  readonly getClassName: (...args: readonly unknown[]) => unknown
+  readonly getAncestor: (...args: readonly unknown[]) => unknown
   readonly getCursorPos: (...args: readonly unknown[]) => unknown
   readonly screenToClient: (...args: readonly unknown[]) => unknown
   readonly getWindowThreadProcessId: (...args: readonly unknown[]) => unknown
@@ -1083,9 +1155,61 @@ interface BoundWin32Functions {
   readonly closeHandle: (...args: readonly unknown[]) => unknown
   readonly openProcessToken: (...args: readonly unknown[]) => unknown
   readonly getTokenInformation: (...args: readonly unknown[]) => unknown
+  /** Milliseconds since start, on the clock of the last-input time. */
+  readonly tickCount: (() => number | undefined)
+  /** Whether Windows Terminal Services reports the session locked or disconnected; `undefined` when it cannot say. */
+  readonly sessionLockedByWts: (() => boolean | undefined)
 }
 
-function bindWin32Functions(koffi: KoffiModule, pointerSize: 4 | 8): BoundWin32Functions {
+function bindTickCount(koffi: KoffiModule, log: (message: string) => void): () => number | undefined {
+  try {
+    const tick = koffi.load('kernel32.dll').func('uint32_t __stdcall GetTickCount()')
+    return () => {
+      const value = tick()
+      return typeof value === 'number' ? value : undefined
+    }
+  } catch (error) {
+    log(`[host-screen.windows] no tick count: ${failureName(error)}`)
+    return () => undefined
+  }
+}
+
+function bindSessionState(koffi: KoffiModule, log: (message: string) => void): () => boolean | undefined {
+  try {
+    const wts = koffi.load('wtsapi32.dll')
+    const query = wts.func('int32_t __stdcall WTSQuerySessionInformationW(uintptr_t, int32_t, int32_t, _Out_ void **, _Out_ uint32_t *)')
+    const free = wts.func('void __stdcall WTSFreeMemory(void *)')
+    return () => {
+      const out: unknown[] = [null]
+      const length = [0]
+      if (!query(0, WTS_CURRENT_SESSION, WTS_SESSION_INFO_EX, out, length) || !out[0]) return undefined
+      try {
+        // WTSINFOEXW: Level, padding, SessionId, SessionState, SessionFlags.
+        if ((length[0] ?? 0) < 20 || koffi.decode(out[0], 0, 'int32_t') !== 1) return undefined
+        if (koffi.decode(out[0], 12, 'int32_t') === WTS_DISCONNECTED) return true
+        const flags = koffi.decode(out[0], 16, 'int32_t')
+        return flags === WTS_SESSION_LOCKED ? true : flags === 1 ? false : undefined
+      } finally {
+        free(out[0])
+      }
+    }
+  } catch (error) {
+    log(`[host-screen.windows] no session state: ${failureName(error)}`)
+    return () => undefined
+  }
+}
+
+/** UI Automation is separate from pictures and pointer input: without it those still work. */
+function bindAutomation(koffi: KoffiModule, pointerSize: 4 | 8, log: (message: string) => void): ReturnType<typeof bindWin32Automation> {
+  try {
+    return bindWin32Automation(koffi, pointerSize)
+  } catch (error) {
+    log(`[host-screen.windows] UI Automation is not available: ${failureName(error)}`)
+    return { inspect: () => undefined, dispatch: () => false, tree: () => [], available: () => false }
+  }
+}
+
+function bindWin32Functions(koffi: KoffiModule, pointerSize: 4 | 8, log: (message: string) => void): BoundWin32Functions {
   const user32 = koffi.load('user32.dll')
   const kernel32 = koffi.load('kernel32.dll')
   const advapi32 = koffi.load('advapi32.dll')
@@ -1096,8 +1220,10 @@ function bindWin32Functions(koffi: KoffiModule, pointerSize: 4 | 8): BoundWin32F
     pointerSize,
     address: buffer => koffi.address(buffer),
     processImage: kernel32.func('int32_t __stdcall QueryFullProcessImageNameW(uintptr_t, uint32_t, void *, _Inout_ uint32_t *)'),
-    display: bindWin32Display(koffi),
-    automation: bindWin32Automation(koffi, pointerSize),
+    display: bindWin32Display(koffi, log),
+    automation: bindAutomation(koffi, pointerSize, log),
+    tickCount: bindTickCount(koffi, log),
+    sessionLockedByWts: bindSessionState(koffi, log),
     windowAt: user32.func('uintptr_t __stdcall WindowFromPoint(int64_t)'),
     lastInput: user32.func('int32_t __stdcall GetLastInputInfo(void *)'),
     setWindowDisplayAffinity: user32.func('int32_t __stdcall SetWindowDisplayAffinity(uintptr_t hWnd, uint32_t dwAffinity)'),
@@ -1105,6 +1231,9 @@ function bindWin32Functions(koffi: KoffiModule, pointerSize: 4 | 8): BoundWin32F
     postMessageW: user32.func('int32_t __stdcall PostMessageW(uintptr_t hWnd, uint32_t Msg, uintptr_t wParam, intptr_t lParam)'),
     sendInput: user32.func('uint32_t __stdcall SendInput(uint32_t cInputs, void *pInputs, int32_t cbSize)'),
     getForegroundWindow: user32.func('uintptr_t __stdcall GetForegroundWindow()'),
+    setForegroundWindow: user32.func('int32_t __stdcall SetForegroundWindow(uintptr_t hWnd)'),
+    getClassName: user32.func('int32_t __stdcall GetClassNameW(uintptr_t hWnd, void *lpClassName, int32_t nMaxCount)'),
+    getAncestor: user32.func('uintptr_t __stdcall GetAncestor(uintptr_t hWnd, uint32_t gaFlags)'),
     getCursorPos: user32.func('int32_t __stdcall GetCursorPos(void *lpPoint)'),
     screenToClient: user32.func('int32_t __stdcall ScreenToClient(uintptr_t hWnd, void *lpPoint)'),
     getWindowThreadProcessId: user32.func('uint32_t __stdcall GetWindowThreadProcessId(uintptr_t hWnd, _Out_ uint32_t *lpdwProcessId)'),
@@ -1209,9 +1338,10 @@ export function createLiveWin32Backend(options: LiveWin32BackendOptions = {}): W
   const buildInfo: WindowsBuildInfo = parseWindowsBuildFromRelease(rawRelease)
     ?? { major: 0, minor: 0, build: 0, release: rawRelease }
 
+  const log = options.log ?? (() => {})
   let boundPromise: Promise<BoundWin32Functions> | undefined
   const ensureBound = (): Promise<BoundWin32Functions> => {
-    boundPromise ??= loadKoffi().then(koffi => bindWin32Functions(koffi, pointerSize)).catch((error: unknown) => {
+    boundPromise ??= loadKoffi().then(koffi => bindWin32Functions(koffi, pointerSize, log)).catch((error: unknown) => {
       boundPromise = undefined
       if (error instanceof HostScreenDriverError) throw error
       throw new HostScreenDriverError(
@@ -1228,6 +1358,8 @@ export function createLiveWin32Backend(options: LiveWin32BackendOptions = {}): W
   const inputListeners = new Set<(event: WindowsLowLevelHookEvent) => void>()
   const displayListeners = new Set<(event: WindowsDisplayNotification) => void>()
   let lastActivity: number | undefined
+  /** Tick range of the newest input this process sent. */
+  let ownInput: { readonly from: number; readonly to: number } | undefined
   let lastLayout: string | undefined
   let inputTimer: ReturnType<typeof setInterval> | undefined
   let displayTimer: ReturnType<typeof setInterval> | undefined
@@ -1240,7 +1372,9 @@ export function createLiveWin32Backend(options: LiveWin32BackendOptions = {}): W
   function pollInput(fns: BoundWin32Functions): void {
     if (inputListeners.size) {
       const tick = activityTick(fns)
-      const changed = tick === undefined || (lastActivity !== undefined && tick !== lastActivity)
+      const own = tick !== undefined && ownInput !== undefined
+        && ((tick - ownInput.from) >>> 0) <= ((ownInput.to - ownInput.from) >>> 0)
+      const changed = tick === undefined || (lastActivity !== undefined && tick !== lastActivity && !own)
       lastActivity = tick
       if (changed) {
         for (const notify of inputListeners) {
@@ -1264,6 +1398,17 @@ export function createLiveWin32Backend(options: LiveWin32BackendOptions = {}): W
         for (const notify of displayListeners) notify({ message: WIN32_MESSAGES.WM_DISPLAYCHANGE, monitors })
       }
       lastLayout = layout
+    }
+  }
+
+  /** A UI Automation fault leaves the element unknown; pointer input and pictures do not depend on it. */
+  function inspect(fns: BoundWin32Functions, point?: { readonly x: number; readonly y: number }): WindowsUiaElementInfo | undefined {
+    try {
+      return fns.display.physical(() => fns.automation.inspect(point))
+    } catch (error) {
+      if (!(error instanceof HostScreenDriverError)) throw error
+      log(`[host-screen.windows] UI Automation inspection failed: ${error.message}`)
+      return undefined
     }
   }
 
@@ -1320,11 +1465,18 @@ export function createLiveWin32Backend(options: LiveWin32BackendOptions = {}): W
       return ok ? { x: point[0] ?? 0, y: point[1] ?? 0 } : undefined
     },
 
-    async listWindowsForPids(pids: readonly number[], signal?: AbortSignal): Promise<readonly WindowsWindowRecord[]> {
+    async listWindows(signal?: AbortSignal): Promise<readonly WindowsScreenWindow[]> {
       signal?.throwIfAborted()
       const fns = await ensureBound()
       signal?.throwIfAborted()
-      return fns.display.listWindowsForPids(pids)
+      return fns.display.listWindows()
+    },
+
+    async readWindowTree(hwnd: WindowsHwnd, signal?: AbortSignal): Promise<readonly WindowsUiaNode[]> {
+      signal?.throwIfAborted()
+      const fns = await ensureBound()
+      signal?.throwIfAborted()
+      return fns.display.physical(() => fns.automation.tree(BigInt(hwnd)))
     },
 
     async getWindowDisplayAffinity(hwnd: WindowsHwnd, signal?: AbortSignal): Promise<number> {
@@ -1356,14 +1508,14 @@ export function createLiveWin32Backend(options: LiveWin32BackendOptions = {}): W
       signal?.throwIfAborted()
       const fns = await ensureBound()
       signal?.throwIfAborted()
-      return withProcessName(fns, fns.automation.inspect({ x, y }))
+      return withProcessName(fns, inspect(fns, { x, y }))
     },
 
     async getFocusedElement(signal?: AbortSignal): Promise<WindowsUiaElementInfo | undefined> {
       signal?.throwIfAborted()
       const fns = await ensureBound()
       signal?.throwIfAborted()
-      return withProcessName(fns, fns.automation.inspect())
+      return withProcessName(fns, inspect(fns))
     },
 
     async windowFromPoint(x: number, y: number, signal?: AbortSignal): Promise<WindowsHwnd | undefined> {
@@ -1371,6 +1523,26 @@ export function createLiveWin32Backend(options: LiveWin32BackendOptions = {}): W
       const fns = await ensureBound()
       signal?.throwIfAborted()
       return fns.display.physical(() => asHandleNumber(fns.windowAt(packWindowsPoint({ x, y }))))
+    },
+
+    async getWindowClassName(hwnd: WindowsHwnd, signal?: AbortSignal): Promise<string | undefined> {
+      signal?.throwIfAborted()
+      const fns = await ensureBound()
+      const chars = Buffer.alloc(512)
+      const length = fns.getClassName(hwnd, chars, chars.length / 2)
+      return typeof length === 'number' && length > 0 ? chars.toString('utf16le', 0, length * 2) : undefined
+    },
+
+    async getRootWindow(hwnd: WindowsHwnd, signal?: AbortSignal): Promise<WindowsHwnd> {
+      signal?.throwIfAborted()
+      const fns = await ensureBound()
+      return asHandleNumber(fns.getAncestor(hwnd, GA_ROOT)) ?? hwnd
+    },
+
+    async setForegroundWindow(hwnd: WindowsHwnd, signal?: AbortSignal): Promise<void> {
+      signal?.throwIfAborted()
+      const fns = await ensureBound()
+      fns.setForegroundWindow(hwnd)
     },
 
     async getForegroundWindow(signal?: AbortSignal): Promise<WindowsHwnd | undefined> {
@@ -1387,6 +1559,7 @@ export function createLiveWin32Backend(options: LiveWin32BackendOptions = {}): W
     ): Promise<{ readonly x: number; readonly y: number } | undefined> {
       signal?.throwIfAborted()
       const fns = await ensureBound()
+      if (!fns.display.sharesPixels(hwnd, { x, y })) return undefined
       const point = new Int32Array([Math.round(x), Math.round(y)])
       const ok = fns.display.physical(() => Boolean(fns.screenToClient(hwnd, point)))
       return ok ? { x: point[0] ?? 0, y: point[1] ?? 0 } : undefined
@@ -1429,7 +1602,7 @@ export function createLiveWin32Backend(options: LiveWin32BackendOptions = {}): W
       signal?.throwIfAborted()
       const fns = await ensureBound()
       signal?.throwIfAborted()
-      return fns.automation.dispatch({ x, y })
+      return fns.display.physical(() => fns.automation.dispatch({ x, y }))
     },
 
     async uiaSetValue(
@@ -1440,7 +1613,7 @@ export function createLiveWin32Backend(options: LiveWin32BackendOptions = {}): W
       signal?.throwIfAborted()
       const fns = await ensureBound()
       signal?.throwIfAborted()
-      return fns.automation.dispatch(point, value)
+      return fns.display.physical(() => fns.automation.dispatch(point, value))
     },
 
     async postWindowMessages(
@@ -1470,8 +1643,13 @@ export function createLiveWin32Backend(options: LiveWin32BackendOptions = {}): W
       const { buffer, structSize } = encodeWin32SendInputBuffer(records, pointerSize)
       if (inputListeners.size) pollInput(fns)
       signal?.throwIfAborted()
+      const from = fns.tickCount()
       const sent = fns.sendInput(records.length, buffer, structSize)
-      if (sent && inputListeners.size) lastActivity = activityTick(fns)
+      const to = fns.tickCount()
+      if (sent && inputListeners.size) {
+        lastActivity = activityTick(fns)
+        ownInput = from === undefined || to === undefined ? undefined : { from, to: (to + OWN_INPUT_SETTLE_MS) >>> 0 }
+      }
       return typeof sent === 'number' ? sent : 0
     },
 
@@ -1487,23 +1665,33 @@ export function createLiveWin32Backend(options: LiveWin32BackendOptions = {}): W
         screenRecording = false
         displayFailure = error.message
       }
-      return { screenRecording, accessibility: fns.automation.available(), listenEvent: activityTick(fns) !== undefined, displayFailure }
+      let accessibility = false
+      try {
+        accessibility = fns.automation.available()
+      } catch (error) {
+        if (!(error instanceof HostScreenDriverError)) throw error
+        log(`[host-screen.windows] UI Automation failed: ${error.message}`)
+      }
+      return { screenRecording, accessibility, listenEvent: activityTick(fns) !== undefined, displayFailure }
     },
 
     async isSessionLocked(signal?: AbortSignal): Promise<boolean | null> {
       signal?.throwIfAborted()
       const fns = await ensureBound()
-      let desktop: WindowsHwnd | undefined
+      if (fns.sessionLockedByWts() === true) return true
+      let opened: boolean | undefined
       try {
         // DESKTOP_SWITCHDESKTOP: refused while another desktop (sign-in, UAC) receives input.
-        desktop = asHandleNumber(fns.openInputDesktop(0, 0, 0x0100))
+        const desktop = asHandleNumber(fns.openInputDesktop(0, 0, 0x0100))
+        opened = desktop !== undefined
+        if (desktop !== undefined) fns.closeDesktop(desktop)
       } catch (_error) {
-        // A failing call says nothing about the lock, which is what `null` reports.
-        return null
+        // A failing call says nothing about the lock; the foreground window and the picture still can.
+        opened = undefined
       }
-      if (desktop === undefined) return true
-      fns.closeDesktop(desktop)
-      return false
+      // A refusal alone is not a lock: a window in front means a person is using this desktop.
+      if (opened === true || asHandleNumber(fns.getForegroundWindow()) !== undefined) return false
+      return opened === false ? true : null
     },
 
     subscribeLowLevelInputHooks(listener): () => void {

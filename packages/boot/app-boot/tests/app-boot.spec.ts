@@ -638,6 +638,22 @@ describe('installFailLoud', () => {
     expect(proc.exits).toEqual([1])
   })
 
+  it('goes on after a stray failure once it serves people, and writes a repeated one only at the powers of ten', () => {
+    const proc = fakeProc()
+    let serving = false
+    installFailLoud(NAME, proc, undefined, () => serving)
+    serving = true
+    for (let index = 0; index < 11; index += 1) proc.rejection(new Error('one plugin lost its request'))
+    proc.exception(Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }))
+    expect(proc.exits).toEqual([])
+    expect(proc.written).toHaveLength(3)
+    expect(proc.written[0]).toContain(`${NAME}: unhandled rejection: Error: one plugin lost its request`)
+    expect(proc.written[1]).toContain('(10 times)')
+    expect(proc.written[2]).toContain('ECONNRESET')
+    proc.exception(new Error('listener threw mid-update'))
+    expect(proc.exits).toEqual([1])
+  })
+
   it('awaits the release hook for an uncaught exception as it does for a rejection', async () => {
     const proc = fakeProc()
     let released = false

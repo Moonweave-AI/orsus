@@ -313,7 +313,7 @@ test('retries a stale Space policy edit after the current settings arrive', asyn
     const retained = () => host.space.snapshot(space.id).space.settings
     const policy = { ...settings.confirm, crossSpace: initiallyConfirmed ? 'auto' as const : 'confirm' as const }
     fireEvent.click(crossSpace)
-    await web.findByText('settings revision is stale', {}, { timeout: 5000 })
+    await web.findByText(en['space.actionError'], { exact: false }, { timeout: 5000 })
     expect(settingsPanel.getByRole('switch', { ...label, checked: initiallyConfirmed })).toBeDefined()
     expect(retained()).toEqual({ ...settings, revision: concurrent.revision, memberCanReadInherited: false })
     expect(save).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, expectedRevision: settings.revision, confirm: policy })
@@ -607,7 +607,7 @@ test('invites, promotes, and signs in a Space administrator who removes a guest'
     expect(setRole).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, actorId: 'owner', principalId: invited.id, role: 'admin' })
     expect(host.space.snapshot(space.id).members.find(item => item.principalId === invited.id)?.role).toBe('admin')
 
-    fireEvent.click(web.getByRole('button', { name: en['member.login'] }))
+    fireEvent.click(web.getByRole('button', { name: en['space.loginSwitchMember'] }))
     const signIn = within(await menus.findByRole('dialog', { name: en['space.loginTitle'].replace('{space}', space.title) }, { timeout: 5000 }))
     expect(signIn.getByRole('textbox', { name: en['space.joinLoginName'] })).toBeDefined()
     fireEvent.click(signIn.getByRole('button', { name: en['space.joinUseInvitation'] }))
@@ -1062,7 +1062,7 @@ test('restores the latest stored cell after returning to a conflicting draft', a
     const property = { pageId: row.id, propertyId: reading.id, actorId: 'owner' }
     await controller.setProperty({ ...property, text: '9', expectedText: '4' })
     fireEvent.blur(original)
-    await web.findByText('property value changed; refresh before saving', {}, { timeout: 5000 })
+    await web.findByText(en['space.actionError'], { exact: false }, { timeout: 5000 })
     await expect.poll(() => original.getAttribute('aria-invalid'), { timeout: 5000 }).toBe('true')
     const stored = () => host.space.snapshot(space.id).propertyValues.find(value =>
       value.pageId === row.id && value.propertyId === reading.id)?.text
@@ -1165,7 +1165,7 @@ test('saves title metadata and confirms column removal after a stale schema', as
     const removeRequest = { pageId: page.id, scope: 'database', actorId: 'owner', propertyId: reading.id }
     fireEvent.click(menus.getByRole('button', { name: en['property.remove'] }))
     await menus.findByText(en['editor.saveFailed'], {}, { timeout: 5000 })
-    expect(web.getByText('property definitions changed; refresh before deleting')).toBeDefined()
+    expect(web.getByText(en['space.actionError'], { exact: false })).toBeDefined()
     expect(remove).toHaveBeenCalledExactlyOnceWith({ ...removeRequest, expectedRevision: database.revision, previewId: null })
     expect(menus.queryByRole('dialog', dialog)).toBeNull()
     expect(snapshot().previews).toEqual(current.previews)
@@ -1220,7 +1220,7 @@ test('retries Space Session bindings from the Workspace sidebar', async ({ mock,
     const { container, ctx } = await start()
     if (container === undefined) throw new Error('The Web shell did not mount')
     const web = within(container)
-    const error = await web.findByText(message, {}, { timeout: 5000 })
+    const error = await web.findByText('Could not load the work session list. Try again.', {}, { timeout: 5000 })
     const alert = error.closest('[role="alert"]')
     if (!(alert instanceof HTMLElement)) throw new Error('Workspace hierarchy failure did not render an alert')
     bindings.mockClear()
@@ -1230,7 +1230,7 @@ test('retries Space Session bindings from the Workspace sidebar', async ({ mock,
     expect(ctx.uiWorkspace.sessionHierarchy.getSnapshot()).toMatchObject({ pending: true, error: null })
     await act(async () => { recover.resolve(undefined) })
     await expect.poll(() => ctx.uiWorkspace.sessionHierarchy.getSnapshot()).toMatchObject({ pending: false, error: null })
-    expect(web.queryByText(message)).toBeNull()
+    expect(web.queryByText('Could not load the work session list. Try again.')).toBeNull()
   } finally {
     closing = true
     await act(async () => {

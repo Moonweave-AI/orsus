@@ -22,9 +22,11 @@ import {
   type ResolvedSubagentStartRequest,
   type SubagentCapabilities,
   type SubagentProvider,
+  CliProbes,
 } from '@moonweaveai/orsus-subagent'
 import {
   CODEX_PERMISSION_MODES,
+  CODEX_UPDATE_COMMAND,
   DEFAULT_CODEX_PERMISSION_MODE,
   DEFAULT_DISPOSE_GRACE_MS,
   codexStartupFailure,
@@ -35,6 +37,7 @@ import {
   type CodexSubagentRun,
 } from './run.ts'
 
+export { CODEX_UPDATE_COMMAND }
 export type { CodexApprovalPrompt, CodexPermissionMode, CodexRunSpec, CodexSubagentRun }
 
 export const name = 'subagent-codex'
@@ -94,6 +97,7 @@ class CodexProvider implements SubagentProvider {
     readonly name: string,
     private readonly ctx: Context,
     private readonly config: ResolvedConfig,
+    private readonly probes: () => CliProbes,
   ) {}
 
   start(request: ResolvedSubagentStartRequest) {
@@ -115,6 +119,7 @@ class CodexProvider implements SubagentProvider {
       env: this.config.env,
       disposeGraceMs: this.config.disposeGraceMs,
       startTimeoutMs: this.config.startTimeoutMs,
+      probes: this.probes(),
       ...installedCodex(this.ctx, this.config.env),
       harnessId: 'codex',
       spawn: spawnSpec => this.ctx.subprocess.spawn(spawnSpec),
@@ -172,10 +177,15 @@ export function apply(ctx: Context, config: Config): void {
       `subagent-codex: disposeGraceMs must be no greater than ${MAX_TIMER_DELAY_MS}`,
     )
   }
+  // The registry's probes when it is mounted, so that its check and this start ask `codex` once.
+  const own = new CliProbes()
+  ctx.effect(() => () => { own.clear() }, 'subagent-codex.probes()')
+  const probes = (): CliProbes => ctx.get('harnessRegistry')?.cliProbes ?? own
   ctx.subagents.registerProvider(new CodexProvider(
     resolved.providerName,
     ctx,
     resolved,
+    probes,
   ))
   ctx.inject(['harnessRegistry'], (scope: Context) => {
     const adapter: HarnessExecutionAdapter = {
@@ -214,6 +224,7 @@ export function apply(ctx: Context, config: Config): void {
           env: { ...resolved.env, ...(request.env ?? {}) },
           disposeGraceMs: resolved.disposeGraceMs,
           startTimeoutMs: resolved.startTimeoutMs,
+          probes: probes(),
           harnessId: request.descriptor.id,
           runId: request.runId,
           spawn: spawnSpec => scope.subprocess.spawn(spawnSpec),

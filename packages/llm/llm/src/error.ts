@@ -86,6 +86,8 @@ export function isContextWindowExceededError(detail: string): boolean {
     || TOO_LARGE_FOR_CONTEXT.test(detail)
     || /\b(?:input|prompt|request)\s+(?:is\s+)?too\s+(?:long|large)\s+for\s+(?:this|the)\s+model\b/i.test(detail)
     || EXCEEDS_MODEL_CONTEXT.test(detail)
+    || /\bprompt is too long\b|\brequest_too_large\b|\bexceed(?:s)? context limit\b|\binput token count\b.{0,40}\bexceeds\b/i.test(detail)
+    || /上下文(?:长度|窗口)?(?:超出|超过|超限)|超(?:出|过)了?(?:模型的?)?最大上下文/.test(detail)
 }
 
 /**

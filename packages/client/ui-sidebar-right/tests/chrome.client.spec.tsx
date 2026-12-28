@@ -46,7 +46,7 @@ describe('SidebarRightChrome', () => {
     expect(toggleSidebar).toHaveBeenCalledOnce()
   })
 
-  it('allows another toggle after a synchronous opening failure', async () => {
+  it('allows another toggle and shows a dismissable error alert after an opening failure', async () => {
     const report = vi.spyOn(console, 'error').mockImplementation(() => {})
     const failure = new Error('Session is unavailable')
     const toggleSidebar = vi.fn<() => void>().mockImplementationOnce(() => { throw failure })
@@ -62,6 +62,11 @@ describe('SidebarRightChrome', () => {
     await act(async () => { fireEvent.click(button) })
     expect(button.hasAttribute('disabled')).toBe(false)
     expect(report).toHaveBeenCalledWith('Right sidebar toggle failed:', failure)
+    const alert = view.getByRole('alert')
+    expect(alert.textContent).toBe('chrome.failed')
+    expect(alert.textContent).not.toContain('Session is unavailable')
+    fireEvent.click(alert.querySelector('button')!)
+    expect(view.queryByRole('alert')).toBeNull()
     await act(async () => { fireEvent.click(button) })
     expect(toggleSidebar).toHaveBeenCalledTimes(2)
     expect(button.hasAttribute('disabled')).toBe(false)

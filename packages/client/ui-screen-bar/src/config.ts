@@ -25,6 +25,8 @@ export const DEFAULT_SCREEN_BAR_CONFIG: ResolvedScreenBarConfig = {
   audioFrameMs: 20,
   defaultAgentName: 'Orsus',
   liveTextMaxChars: 280,
+  screenReadyWaitMs: 30_000,
+  agentReadyWaitMs: 20_000,
 }
 
 /** Schemastery schema validating deployment overrides from `cordis.yml`. */
@@ -43,6 +45,8 @@ export const Config: z<ScreenBarPluginConfig> = z.object({
   defaultAgentName: z.string().min(1).default(DEFAULT_SCREEN_BAR_CONFIG.defaultAgentName),
   liveTextMaxChars: z.natural().min(40).max(2000).default(DEFAULT_SCREEN_BAR_CONFIG.liveTextMaxChars),
   speechProviderId: z.string().min(1).required(false),
+  screenReadyWaitMs: z.natural().max(600_000).default(DEFAULT_SCREEN_BAR_CONFIG.screenReadyWaitMs),
+  agentReadyWaitMs: z.natural().min(100).max(600_000).default(DEFAULT_SCREEN_BAR_CONFIG.agentReadyWaitMs),
 })
 
 const VALID_SAMPLE_RATES = new Set<number>([16000, 24000, 48000])
@@ -144,6 +148,18 @@ export function resolveScreenBarConfig(input: ScreenBarConfigInput = {}): Resolv
       40,
       2000,
       'liveTextMaxChars',
+    )),
+    screenReadyWaitMs: Math.round(assertRange(
+      input.screenReadyWaitMs ?? DEFAULT_SCREEN_BAR_CONFIG.screenReadyWaitMs,
+      0,
+      600_000,
+      'screenReadyWaitMs',
+    )),
+    agentReadyWaitMs: Math.round(assertRange(
+      input.agentReadyWaitMs ?? DEFAULT_SCREEN_BAR_CONFIG.agentReadyWaitMs,
+      100,
+      600_000,
+      'agentReadyWaitMs',
     )),
     ...(speechProviderId === undefined ? {} : { speechProviderId }),
   }

@@ -126,6 +126,10 @@ describe('worktree controls', () => {
       expect(worktreeFailure(refused(code), t)).not.toBe('')
       expect(worktreeFailure(refused(code), makeTranslate(zh))).not.toBe('')
     }
+    // What Git said stays readable under the sentence, without credentials in a remote address.
+    const said = worktreeFailure({ ok: false, code: 'git-failed', detail: 'fatal: https://ann:hunter2@host refused' }, t)
+    expect(said).toContain('Git said: fatal:')
+    expect(said).not.toContain('hunter2')
   })
 })
 

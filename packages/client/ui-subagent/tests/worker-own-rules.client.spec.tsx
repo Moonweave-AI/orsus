@@ -56,49 +56,49 @@ describe('a CLI that cannot ask', () => {
   })
 })
 
-describe('CLI worker keyboard, IME 229, and localized error bar', () => {
-  it('closes the WorkerDock list on Escape and renders localized ErrorBar dismissal', () => {
-    const dismissError = vi.fn()
+describe('CLI worker dock, plain failure copy, and IME 229', () => {
+  it('renders no floating pill above the composer while still inserting requested @CLI mentions', () => {
+    const clearMention = vi.fn()
+    const insertReference = vi.fn()
+    const captureInsertion = vi.fn(() => ({ anchor: 0 }))
+    const codex = agent('codex', { displayName: 'Codex' })
     const run = {
       runId: 'hrun-1',
       harnessId: 'codex',
       conversation: 'session:s1',
-      status: 'running',
+      status: 'completed',
       label: 'Check build',
       createdAt: 1_000,
+      endedAt: 3_000,
       cwd: String.raw`C:\Users\dev\repo`,
     } as HarnessRunRecord
     const state = {
-      agents: [agent('codex', { displayName: 'Codex' })],
+      agents: [codex],
       runs: [run],
       approvals: [],
       transcripts: {},
+      mention: { sessionId: 's1', agent: codex },
       checking: false,
       error: 'worker.actionFailed',
       kept: [],
       cleared: [],
     }
-    render(
+    const { container } = render(
       createElement(WorkerDock, {
         sessionId: 's1',
-        inputActions: { captureInsertion: () => ({}), insertText: () => true },
+        inputActions: { captureInsertion, insertReference },
         useWorkers: <T,>(select: (v: typeof state) => T) => select(state),
-        openWorker: vi.fn(),
-        stop: async () => true,
-        clearMention: vi.fn(),
-        clearFinished: vi.fn(),
-        dismissError,
+        clearMention,
         t: tZh,
       } as never),
     )
-    expect(screen.getByRole('alert').textContent).toBe(zh['worker.actionFailed'])
-    fireEvent.click(screen.getByRole('button', { name: /1 个运行中/ }))
-    expect(screen.getByRole('list', { name: zh['worker.title'] })).toBeTruthy()
-    fireEvent.keyDown(document, { key: 'Escape' })
-    expect(screen.queryByRole('list', { name: zh['worker.title'] })).toBeNull()
+    expect(container.innerHTML).toBe('')
+    expect(container.querySelector('[data-worker-pill]')).toBeNull()
+    expect(insertReference).toHaveBeenCalledOnce()
+    expect(clearMention).toHaveBeenCalledOnce()
   })
 
-  it('says in words why a program failed, offers to sign in, and keeps what a program wrote itself', () => {
+  it('says in words why a program failed, offers to sign in, and keeps raw CLI diagnostics behind details', () => {
     const signIn = vi.fn(() => true)
     const show = (text: string) => {
       const run = { runId: 'hrun-3', harnessId: 'antigravity', status: 'failed', label: 'x', createdAt: 1, endedAt: 2, cwd: '/w' } as HarnessRunRecord
@@ -110,16 +110,21 @@ describe('CLI worker keyboard, IME 229, and localized error bar', () => {
         useResource: () => ({ value: { runId: 'hrun-3' } }), useTabInfo: () => ({ tab: { contentId: 'x' } }),
         useWorkers: <T,>(select: (v: typeof state) => T) => select(state), watchTranscript: () => () => {}, signIn, t,
       } as never))
-      return screen.getByRole('alert').textContent
+      return screen.getByRole('alert')
     }
-    expect(show('subagent-acp: Subagent failure (provider: ACP; stage: new-session; category: sign-in)')).toContain('Antigravity is not signed in.')
+    expect(show('subagent-acp: Subagent failure (provider: ACP; stage: new-session; category: sign-in)').textContent)
+      .toContain('Antigravity is not signed in.')
     fireEvent.click(screen.getByRole('button', { name: en['worker.signIn'] }))
     expect(signIn).toHaveBeenCalledWith('agy')
     cleanup()
-    expect(show('Subagent failure (provider: ACP; stage: process; category: process-exit; exit code: 1)')).toContain('stopped before it finished')
+    expect(show('Subagent failure (provider: ACP; stage: process; category: process-exit; exit code: 1)').textContent)
+      .toContain('stopped before it finished')
     expect(screen.queryByRole('button', { name: en['worker.signIn'] })).toBeNull()
     cleanup()
-    expect(show('Quota used up until 18:00')).toBe('Quota used up until 18:00')
+    const unknownAlert = show('STDERR: unhandled EPIPE stack trace')
+    expect(unknownAlert.childNodes[0]?.textContent).toContain('Antigravity')
+    expect(unknownAlert.childNodes[0]?.textContent).not.toContain('STDERR')
+    expect(unknownAlert.querySelector('details')?.textContent).toContain('STDERR: unhandled EPIPE stack trace')
   })
 
   it('ignores IME keyCode 229 on Enter in WorkerTab composer and ModelChoice text input', () => {
@@ -175,5 +180,80 @@ describe('CLI worker keyboard, IME 229, and localized error bar', () => {
     fireEvent.keyDown(box, { key: 'Enter' })
     expect(send).toHaveBeenCalledWith('hrun-2', '你好')
     expect(screen.getByText('repo')).toBeTruthy()
+  })
+
+  it('says that a program found only inside WSL has to be installed in Windows', () => {
+    const state = {
+      agents: [agent('codex', { installed: false, readiness: 'wsl-only' }), agent('claude-code', { installed: false, readiness: 'not-installed' })],
+      checking: false, error: undefined,
+    }
+    const { container } = render(createElement(AgentsSection, {
+      close: () => {}, t,
+      useWorkers: <T,>(select: (value: typeof state) => T) => select(state),
+      check: async () => {}, update: async () => true, add: async () => true, remove: async () => true,
+      dismissError: () => {}, signIn: () => true,
+    } as never))
+    expect(container.querySelector('[data-agent="codex"]')!.textContent).toContain('Only installed inside WSL')
+    expect(container.querySelector('[data-agent="claude-code"]')!.textContent).not.toContain('WSL')
+  })
+
+  it('surfaces needs-update readiness and updateCommand in settings and failed worker tabs', () => {
+    const signIn = vi.fn(() => true)
+    const outdated = agent('codex', {
+      displayName: 'Codex',
+      version: '0.1.0',
+      readiness: 'needs-update',
+      needsUpdate: true,
+      updateCommand: 'npm install -g @openai/codex@latest',
+    })
+    const settingsState = { agents: [outdated], checking: false, error: undefined }
+    const { container } = render(createElement(AgentsSection, {
+      close: () => {},
+      t,
+      useWorkers: <T,>(select: (value: typeof settingsState) => T) => select(settingsState),
+      check: async () => {},
+      update: async () => true,
+      add: async () => true,
+      remove: async () => true,
+      dismissError: () => {},
+      signIn,
+    } as never))
+    const row = container.querySelector('[data-agent="codex"]')!
+    expect(row.textContent).toContain('Needs update')
+    expect(row.textContent).toContain('0.1.0')
+    expect(row.textContent).toContain('npm install -g @openai/codex@latest')
+    fireEvent.click(screen.getByRole('button', { name: 'Update in terminal' }))
+    expect(signIn).toHaveBeenCalledWith('npm install -g @openai/codex@latest')
+    cleanup()
+
+    const run = {
+      runId: 'hrun-4',
+      harnessId: 'codex',
+      status: 'failed',
+      label: 'Check',
+      createdAt: 1,
+      endedAt: 2,
+      cwd: '/w',
+    } as HarnessRunRecord
+    const tabState = {
+      agents: [outdated],
+      runs: [run],
+      approvals: [],
+      transcripts: { 'hrun-4': [{ kind: 'error', text: 'subagent-codex: Product subagent failure (product: Codex; stage: initialize; category: too-old; exit code: 2)' }] },
+      checking: false,
+      error: undefined,
+      kept: [],
+      cleared: [],
+    }
+    render(createElement(WorkerTab, {
+      useResource: () => ({ value: { runId: 'hrun-4' } }),
+      useTabInfo: () => ({ tab: { contentId: 'x' } }),
+      useWorkers: <T,>(select: (v: typeof tabState) => T) => select(tabState),
+      watchTranscript: () => () => {},
+      signIn,
+      t,
+    } as never))
+    fireEvent.click(screen.getByRole('button', { name: 'Update in terminal' }))
+    expect(signIn).toHaveBeenCalledTimes(2)
   })
 })

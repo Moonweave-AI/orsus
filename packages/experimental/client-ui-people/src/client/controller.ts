@@ -163,24 +163,15 @@ export function outcomeOf(result: StoreResult): Outcome {
 export const reasonKey: (reason: I18nText) => PeopleKey = kit.knownReasonKey<PeopleKey>(REASONS, 'reason.generic')
 
 /**
- * Resolve user-facing error copy from a failed outcome, preserving any Host message detail.
+ * Resolve the sentence of a failed outcome, followed by the Host's own words where the sentence cannot name the fault.
  * @param outcome - failed action outcome.
  * @param t - localized translator.
  * @returns human-readable failure text.
  */
 export function outcomeErrorText(outcome: Extract<Outcome, { readonly ok: false }>, t: PeopleT): string {
-  if (
-    outcome.message !== undefined
-    && outcome.message !== ''
-    && (
-      outcome.key === 'reason.generic'
-      || outcome.key === 'reason.error.agent-profile/invalid-agent'
-      || outcome.key === 'reason.error.resident-profile/invalid-agent'
-    )
-  ) {
-    return outcome.message
-  }
-  return t(outcome.key)
+  const unnamed = outcome.key === 'reason.generic' || outcome.key.endsWith('/invalid-agent')
+  const said = unnamed ? (outcome.message ?? '').replace(/\b(?:sk|ghp|github_pat)[-_][A-Za-z0-9_-]{8,}/gu, '•••').trim() : ''
+  return said === '' ? t(outcome.key) : `${t(outcome.key)} ${t('reason.said', { message: said.slice(0, 300) })}`
 }
 
 type Views = readonly [EntityView<'person'>, EntityView<'team'>, EntityView<'role'>, EntityView<'allowance'>]

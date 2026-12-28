@@ -57,6 +57,11 @@ export const NOTHING_NEW_TOOL = 'automation_nothing_new'
 /** Longest reason kept from that report. */
 const REASON_CHARS = 300
 
+/** The run history code of each cause with which the autonomy policy ends a run. */
+const GUARD_ENDS: Readonly<Record<string, string>> = {
+  'automation-token-limit': 'token-limit', 'automation-refusals': 'refused-repeatedly',
+}
+
 /** Requests kept per Session; a run older than these is judged already. */
 const KEPT = 8
 
@@ -108,7 +113,8 @@ function skippedAll(message: unknown): boolean {
 
 function endOf(data: unknown): TurnEnd {
   const reason = field(data, 'reason')
-  const message = field(field(reason, 'error'), 'message')
+  // A turn that a guard aborted names the guard's cause.
+  const message = field(field(reason, 'error'), 'message') ?? field(field(reason, 'reason'), 'reason')
   return { kind: String(field(reason, 'kind')), ...(typeof message === 'string' ? { message } : {}) }
 }
 
@@ -208,8 +214,9 @@ export function judgeAgentWork(input: {
   const { log, held, now, graceMs } = input
   if (input.openRequest !== undefined) return { state: 'waiting', inboxItem: input.openRequest }
   if (held?.state === 'rejected') return { state: 'failed', detail: 'declined' }
-  if (held?.state === 'expired') return { state: 'failed', detail: 'request-expired' }
   const work = log?.works.findLast(entry => entry.trigger === input.trigger)
+  // A request that a restart cut off expires with its turn; the run was interrupted, nobody let the request lapse.
+  if (held?.state === 'expired') return { state: 'failed', detail: work?.end?.kind === 'interrupted' ? 'interrupted' : 'request-expired' }
   const decidedAt = held?.decidedAt
   if (decidedAt !== undefined && (work === undefined || work.resumedAt < decidedAt) && now - decidedAt < graceMs) {
     return { state: 'working' }
@@ -224,7 +231,7 @@ export function judgeAgentWork(input: {
   }
   switch (work.end?.kind) {
     case 'error': return { state: 'failed', detail: `model-error: ${work.end.message ?? ''}`.slice(0, 500) }
-    case 'aborted':
+    case 'aborted': return { state: 'failed', detail: GUARD_ENDS[work.end.message ?? ''] ?? 'stopped' }
     case 'forked': return { state: 'failed', detail: 'stopped' }
     case 'interrupted': return { state: 'failed', detail: 'interrupted' }
     case 'blocked': return { state: 'failed', detail: 'blocked' }

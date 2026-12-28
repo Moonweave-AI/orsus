@@ -24,6 +24,7 @@ import {
 import { EnvironmentViewError } from './errors.ts'
 import { classifyHostScreen, classifyHostScreenFailure, resolveHostScreenService } from './host-desktop.ts'
 import type {
+  ComputerUseCheckStep,
   AllowedApplication,
   BrowserModeSetting,
   BrowserSitePolicyModeSetting,
@@ -674,6 +675,20 @@ export class ComputerUseSettingsCoordinator {
     }
     const emitter = this.ctx.root as Context & { emit(name: string, payload: unknown): void }
     emitter.emit('screen/first-use-reset', {})
+  }
+
+  /**
+   * Try screen control on this computer now.
+   * @param signal - cancels the check.
+   * @returns every step with what a failure means.
+   */
+  async check(signal: AbortSignal): Promise<readonly ComputerUseCheckStep[]> {
+    const hostScreen = resolveHostScreenService(this.ctx)
+    if (hostScreen?.selfTest === undefined) return [{ id: 'load', ok: false, screenState: 'HOST_SCREEN_UNAVAILABLE' }]
+    const steps = await hostScreen.selfTest(signal)
+    return steps.map(step => step.ok
+      ? { id: step.id, ok: true }
+      : { id: step.id, ok: false, screenState: classifyHostScreenFailure(hostScreen, step), detail: step.detail })
   }
 
   private async readPermissions(signal: AbortSignal): Promise<ScreenAccess> {

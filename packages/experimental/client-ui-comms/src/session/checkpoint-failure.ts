@@ -1,4 +1,5 @@
 /** Copy of the reasons the Host gives for not saving or restoring the files of a checkpoint. */
+import { redactCause } from '../messages/failure.ts'
 import type { CommsSessionKey } from './locales.ts'
 import type { SessionTranslate } from './translate.ts'
 
@@ -45,5 +46,7 @@ export function checkpointFailure(reason: ActionReason | undefined, t: SessionTr
     const value = reason?.params?.[name]
     return typeof value === 'string' ? value : ''
   }
-  return t(key, { path: text('path'), detail: text('detail') })
+  const sentence = t(key, { path: text('path') })
+  const git = key === 'checkpointGitFailed' || key === 'checkpointIncomplete' ? redactCause(text('detail')) : ''
+  return git === '' ? sentence : `${sentence}\n${t('gitSaid', { detail: git })}`
 }

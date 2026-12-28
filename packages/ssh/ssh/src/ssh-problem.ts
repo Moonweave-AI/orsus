@@ -6,7 +6,7 @@
 /** Why an SSH connection failed, as far as the OpenSSH client says. */
 export type SshProblem =
   | 'unknown-host-key' | 'changed-host-key' | 'auth' | 'key-file' | 'unknown-host' | 'refused' | 'timeout' | 'no-route'
-  | 'no-client' | 'old-node' | 'other'
+  | 'no-client' | 'old-node' | 'vpn-down' | 'fake-dns' | 'slow' | 'other'
 
 const SSH_PROBLEMS: readonly (readonly [SshProblem, RegExp])[] = [
   // Node older than 22.14 rejects the flag the helper is started with.

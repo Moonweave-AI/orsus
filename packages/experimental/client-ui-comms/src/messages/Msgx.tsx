@@ -342,26 +342,41 @@ export function EditBox({ t, initial, dir, onSave, onCancel }: EditBoxProps) {
 
   const mentionCandidates = useMemo(() => {
     if (dir === undefined || mentionMatch === null) return []
-    return dir.all.filter(person =>
-      person.status === 'active'
-      && (mentionMatch.query === '' || person.name.toLowerCase().includes(mentionMatch.query)))
+    type CliRow = Directory['cli'][number]
+    type Candidate =
+      | { readonly kind: 'person'; readonly id: string; readonly name: string; readonly person: PersonEntity }
+      | { readonly kind: 'cli'; readonly id: string; readonly name: string; readonly cli: CliRow }
+    const peopleRows: Candidate[] = dir.all
+      .filter(person =>
+        person.status === 'active'
+        && (mentionMatch.query === '' || person.name.toLowerCase().includes(mentionMatch.query)))
+      .map(person => ({ kind: 'person', id: person.id, name: person.name, person }))
+    const takenNames = new Set(dir.all.map(person => person.name))
+    const cliRows: Candidate[] = dir.cli
+      .filter(cli =>
+        !takenNames.has(cli.name)
+        && (mentionMatch.query === '' || cli.name.toLowerCase().includes(mentionMatch.query) || cli.id.toLowerCase().includes(mentionMatch.query)))
+      .map(cli => ({ kind: 'cli', id: `cli:${cli.id}`, name: cli.name, cli }))
+    return [...peopleRows, ...cliRows]
   }, [dir, mentionMatch])
 
   const mentionOpen = mentionMatch !== null && mentionCandidates.length > 0
   const clampedIdx = mentionCandidates.length === 0 ? 0 : Math.min(mentionIdx, mentionCandidates.length - 1)
 
-  const insertMention = (person: PersonEntity): void => {
+  const insertMention = (candidate: (typeof mentionCandidates)[number]): void => {
     if (mentionMatch === null) return
-    const link = formatEntityMarkdownLink({
-      kind: person.kind === 'agent' ? 'agent' : 'person',
-      id: person.id,
-      label: person.name,
-    })
+    const replacement = candidate.kind === 'person'
+      ? formatEntityMarkdownLink({
+        kind: candidate.person.kind === 'agent' ? 'agent' : 'person',
+        id: candidate.person.id,
+        label: candidate.person.name,
+      })
+      : `@${candidate.cli.name}`
     const before = value.slice(0, mentionMatch.atIndex)
     const after = value.slice(mentionMatch.endIndex)
     const spacer = after.startsWith(' ') ? '' : ' '
-    const nextValue = `${before}${link}${spacer}${after}`
-    const nextCaret = before.length + link.length + spacer.length
+    const nextValue = `${before}${replacement}${spacer}${after}`
+    const nextCaret = before.length + replacement.length + spacer.length
     setValue(nextValue)
     setCaret(nextCaret)
     setMentionDismissed(false)
@@ -379,9 +394,9 @@ export function EditBox({ t, initial, dir, onSave, onCancel }: EditBoxProps) {
     <div className={`${css.edit} ${css.editWrap}`}>
       {mentionOpen && dir !== undefined && (
         <MenuSurface className={css.editMentionPop} role="listbox" aria-label={t('mention')}>
-          {mentionCandidates.map((person, index) => (
+          {mentionCandidates.map((candidate, index) => (
             <button
-              key={person.id}
+              key={candidate.id}
               type="button"
               className={css.popItem}
               role="option"
@@ -389,10 +404,15 @@ export function EditBox({ t, initial, dir, onSave, onCancel }: EditBoxProps) {
               data-active={index === clampedIdx || undefined}
               onMouseEnter={() => { setMentionIdx(index) }}
               onMouseDown={(event) => { event.preventDefault() }}
-              onClick={() => { insertMention(person) }}
+              onClick={() => { insertMention(candidate) }}
             >
-              <PersonAvatar dir={dir} id={person.id} size={20} live={false} />
-              <span className={css.grow}>{person.name}</span>
+              {candidate.kind === 'person'
+                ? <PersonAvatar dir={dir} id={candidate.person.id} size={20} live={false} />
+                : <candidate.cli.icon />}
+              <span className={css.grow}>{candidate.name}</span>
+              {candidate.kind === 'cli' && candidate.cli.detail !== '' && (
+                <span className={`${css.caption} ${css.c3}`}>{candidate.cli.detail}</span>
+              )}
             </button>
           ))}
         </MenuSurface>

@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.0-beta.7/memory-recall-size-and-limit/guide.md
+/:
+  en: 1b4f2d739d5a3225
+  zh: 71c3120922ed1d6c
+/check-the-size-and-the-limit-of-memory:
+  en: 6330f863d5d01f95
+  zh: db11bc2be17c3adc
+/check-the-size-and-the-limit-of-memory/change:
+  en: dcea158d44139dba
+  zh: 498800970e3687ce
+/check-the-size-and-the-limit-of-memory/migration:
+  en: e9b55825cac5d7a2
+  zh: fc14295331fe42ef

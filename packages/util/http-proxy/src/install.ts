@@ -7,6 +7,9 @@
  * @module @moonweaveai/orsus-http-proxy/install
  */
 
+// Namespace imports, so that the browser-worker runtime's partial modules still load this one.
+import * as dns from 'node:dns'
+import * as net from 'node:net'
 import type { Dispatcher, Pool } from 'undici'
 import { createFollowingDispatcher, SystemRoute, type SystemRouteOptions } from './follow.ts'
 import {
@@ -18,7 +21,13 @@ import {
   type EnvLookup,
   type ProxyPolicy,
 } from './policy.ts'
+import { recoverConnections } from './recovery.ts'
 
+/**
+ * Time one address gets before the next address of the same host is tried beside it. Node's 250 ms are shorter than one
+ * round trip through a distant VPN server, so every address would be given up although each of them answers.
+ */
+const ADDRESS_ATTEMPT_MS = 1000
 
 /** The active policy, or `undefined` until one is installed. Process-wide, like the dispatcher it tracks. */
 let active: ProxyPolicy | undefined
@@ -173,7 +182,7 @@ function writeProxyEnv(values: Readonly<Record<string, string | undefined>>): ()
  */
 async function createPolicyDispatcher(policy: ProxyPolicy): Promise<Dispatcher> {
   const { Agent, Pool, ProxyAgent } = await import('undici')
-  return new Agent({
+  const agent = new Agent({
     factory(origin, options) {
       // undici declares this parameter as `Object`, discarding the pool options it actually passes.
       const passed = options as Pool.Options
@@ -185,6 +194,23 @@ async function createPolicyDispatcher(policy: ProxyPolicy): Promise<Dispatcher> 
       return new Pool(origin, passed)
     },
   })
+  return agent.compose(recoverConnections())
+}
+
+/**
+ * Prepare name lookups and connections for a computer with several VPN apps: IPv4 first, because such apps often leave
+ * an IPv6 address that leads nowhere, and enough time for one distant address.
+ * @returns a function restoring the previous defaults of the process.
+ */
+function tuneConnections(): () => void {
+  const order = dns.getDefaultResultOrder()
+  const attempt = net.getDefaultAutoSelectFamilyAttemptTimeout()
+  dns.setDefaultResultOrder('ipv4first')
+  net.setDefaultAutoSelectFamilyAttemptTimeout(Math.max(attempt, ADDRESS_ATTEMPT_MS))
+  return () => {
+    dns.setDefaultResultOrder(order)
+    net.setDefaultAutoSelectFamilyAttemptTimeout(attempt)
+  }
 }
 
 /**
@@ -346,6 +372,24 @@ export async function installProxyFromEnvironment(
   env: EnvLookup,
   report: (message: string) => void,
   system: SystemRouteOptions = {},
+): Promise<() => Promise<void>> {
+  const restoreDefaults = tuneConnections()
+  let dispose: () => Promise<void>
+  try {
+    dispose = await installRoute(env, report, system)
+  } catch (error) {
+    restoreDefaults()
+    throw error
+  }
+  return async () => {
+    restoreDefaults()
+    await dispose()
+  }
+}
+
+/** Follow the operating system's proxy when the launcher asks for it, otherwise route by the environment. */
+async function installRoute(
+  env: EnvLookup, report: (message: string) => void, system: SystemRouteOptions,
 ): Promise<() => Promise<void>> {
   const platform = system.platform ?? process.platform
   if (env.systemProxy === true && (platform === 'darwin' || platform === 'win32' || platform === 'linux')) {

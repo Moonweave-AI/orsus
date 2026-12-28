@@ -164,7 +164,7 @@ it('reports a failed mention lookup, retries it, and opens stored references thr
     fireEvent.click(screen.getByRole('link', { name: 'file' }))
     await act(async () => { fireEvent.click(screen.getByRole('link', { name: 'page' })) })
     expect(opened).toEqual(['src/main.ts', url])
-    expect(screen.getByRole('alert').textContent).toBe('The reference moved')
+    expect(screen.getByRole('alert').textContent).toContain(en['space.actionError'])
     await act(async () => {
       editor().focus()
       editor().update(() => {
@@ -176,7 +176,7 @@ it('reports a failed mention lookup, retries it, and opens stored references thr
       }, { discrete: true })
     })
     const retry = await screen.findByRole('button', { name: en['editor.retry'] })
-    expect(screen.getByRole('alert').textContent).toContain('Reference index offline')
+    expect(screen.getByRole('alert').textContent).toContain(en['space.actionError'])
     offline = false
     await act(async () => { fireEvent.click(retry) })
     const option = await screen.findByRole('option', { name: /Source/ })

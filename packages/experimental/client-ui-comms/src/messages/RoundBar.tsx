@@ -1,7 +1,7 @@
 /** The agents of the current round above the composer: what each one is doing, and what the person can do about it. */
 
 import { useEffect, useState, type ReactNode } from 'react'
-import { Button } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, IconChevronDownOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { GroupFloorQueue, InboxEntity, RoundAgentPhase, RoundAgentState } from '../kinds.ts'
 import type { ApprovalCards } from '../shared/approval-cards.ts'
 import { ApprovalRequest } from './ChannelApprovalBar.tsx'
@@ -17,6 +17,42 @@ const ACTIVE: ReadonlySet<RoundAgentPhase> = new Set(['queued', 'starting', 'run
 const CONTINUABLE: ReadonlySet<RoundAgentPhase> = new Set(['interrupted', 'failed', 'stopped'])
 /** Request key of the whole round. */
 const ALL = ''
+const MAX_TURN_FOLD_ENTRIES = 200
+
+interface TurnAgentStamp {
+  readonly phase: RoundAgentPhase
+}
+
+interface TurnFoldEntry {
+  readonly allDone: boolean
+  readonly agents: ReadonlyMap<string, TurnAgentStamp>
+  readonly manual: boolean | undefined
+}
+
+const TURN_FOLD_MEMORY = new Map<string, TurnFoldEntry>()
+
+function rememberTurnFold(key: string, entry: TurnFoldEntry): void {
+  if (TURN_FOLD_MEMORY.has(key)) TURN_FOLD_MEMORY.delete(key)
+  else if (TURN_FOLD_MEMORY.size >= MAX_TURN_FOLD_ENTRIES) {
+    const oldest = TURN_FOLD_MEMORY.keys().next().value
+    if (oldest !== undefined) TURN_FOLD_MEMORY.delete(oldest)
+  }
+  TURN_FOLD_MEMORY.set(key, entry)
+}
+
+function syncTurnFoldEntry(prev: TurnFoldEntry | undefined, agents: readonly RoundAgentState[]): TurnFoldEntry {
+  const allDone = agents.length > 0 && agents.every(agent => agent.phase === 'done')
+  const snapshot = new Map<string, TurnAgentStamp>(
+    agents.map(agent => [agent.resident, { phase: agent.phase }]),
+  )
+  if (prev === undefined) return { allDone, agents: snapshot, manual: undefined }
+  const justFinishedAll = !prev.allDone && allDone
+  const newlyAsking = agents.some(agent => agent.phase === 'waiting-approval'
+    && prev.agents.get(agent.resident)?.phase !== 'waiting-approval')
+  // A round the person folded opens again only for a question; one they opened folds once everyone is done.
+  const manual = newlyAsking || (justFinishedAll && prev.manual === true) ? undefined : prev.manual
+  return { allDone, agents: snapshot, manual }
+}
 
 /** Props of {@link RoundBar}. */
 export interface RoundBarProps {
@@ -59,9 +95,19 @@ export function RoundBar({ t, dir, conv, queue, approvals, act, cards, onOpenSes
   const { agents, round } = queue
   const active = agents.filter(agent => ACTIVE.has(agent.phase))
   const continuable = agents.filter(agent => CONTINUABLE.has(agent.phase))
-  const allDone = agents.every(agent => agent.phase === 'done')
-  const [unfolded, setUnfolded] = useState<boolean>()
-  const expanded = unfolded ?? !allDone
+  const allDone = agents.length > 0 && agents.every(agent => agent.phase === 'done')
+  const failed = agents.filter(agent => agent.phase === 'failed').length
+  const turnKey = `${conv}:${round}`
+  const [, bumpFold] = useState(0)
+  const syncedFold = syncTurnFoldEntry(TURN_FOLD_MEMORY.get(turnKey), agents)
+  const expanded = syncedFold.manual ?? !allDone
+  useEffect(() => {
+    rememberTurnFold(turnKey, syncedFold)
+  }, [turnKey, syncedFold])
+  const toggleExpanded = (): void => {
+    rememberTurnFold(turnKey, { ...syncedFold, manual: !expanded })
+    bumpFold(count => count + 1)
+  }
   const [now, setNow] = useState(() => Date.now())
   const ticking = active.length > 0
   useEffect(() => {
@@ -123,14 +169,17 @@ export function RoundBar({ t, dir, conv, queue, approvals, act, cards, onOpenSes
   }
 
   return (
-    <section className={css.round} aria-label={t('round.label')} data-round-bar={round}>
+    <section className={css.round} aria-label={t('round.label')} data-round-bar={round} data-expanded={expanded ? 'true' : 'false'}>
       <div className={css.head}>
-        <Button size="xs" variant="ghost" aria-expanded={expanded} onClick={() => { setUnfolded(!expanded) }}>
-          {allDone
-            ? t('round.allDone', { total: agents.length })
-            : t('round.progress', { done: agents.filter(agent => agent.phase === 'done').length, total: agents.length })}
-        </Button>
-        <span className={css.spacer} />
+        <button type="button" className={css.toggle} aria-expanded={expanded} onClick={toggleExpanded}>
+          <IconChevronDownOutlineRegular size={12} aria-hidden="true" className={css.chev} />
+          <span className={css.summary}>
+            {allDone
+              ? t('round.allDone', { total: agents.length })
+              : t('round.progress', { done: agents.filter(agent => agent.phase === 'done').length, total: agents.length })}
+            {!expanded && failed > 0 && ` · ${t('round.failedCount', { count: failed })}`}
+          </span>
+        </button>
         {viewer !== true && continuable.length > 1 && active.length === 0 && (
           <Button size="xs" variant="ghost" disabled={pending('continue', ALL)} onClick={() => { ask('continue', ALL) }}>
             {t('round.continueAll')}

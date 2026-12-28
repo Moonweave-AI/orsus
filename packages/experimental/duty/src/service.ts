@@ -1140,12 +1140,16 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     limits: NonNullable<TriggerEvent['limits']>,
     duty: { readonly id: DutyId; readonly autonomy: AutonomyLevel },
   ): boolean {
-    const dutyAutonomy: AutonomyLevel = duty.autonomy < limits.autonomyCap ? duty.autonomy : limits.autonomyCap
+    // A chosen permission states what the work may do, so the duty's own level does not lower it.
+    const dutyAutonomy: AutonomyLevel = limits.permission === undefined && duty.autonomy < limits.autonomyCap
+      ? duty.autonomy
+      : limits.autonomyCap
     return this.options.triggerLimits(agent.session, {
       dutyId: duty.id,
       dutyAutonomy,
       autonomyCap: limits.autonomyCap,
       budgetCap: limits.budgetCap,
+      ...(limits.permission === undefined ? {} : { permission: limits.permission }),
     })
   }
 

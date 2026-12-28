@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-普通工作会话与 resident 可通过 `ctx.memory` 和 `ctx.memoryEngine` 召回、写入、申请遗忘与整合记忆。Session 日志保存模型可见的结果及聊天卡片所用的元数据。普通对话每轮也会使用记忆：每个完成的回合会保存以供提取事实，每条提示词召回的记忆会在其请求之前记入日志。工具仍处于实验阶段。
+工作会话与常驻智能体可通过 `ctx.memory` 和 `ctx.memoryEngine` 召回、记录、请求删除和整合记忆。Session 日志保留模型可见的结果以及对话卡片使用的元数据。工作会话还会在每个轮次使用记忆：每个完成的顶层轮次被保存用于事实抽取；来自用户、其他智能体或定时任务的每条提示（子智能体中同样如此）所召回的记忆会在请求之前写入日志。系统提示中有一段告诉模型何时调用 `memory_recall` 和 `memory_remember`。这些工具是实验性的。
 
 ## 目录
 
@@ -41,7 +41,7 @@ kind: "package-reference"
 | `maxRecallLimit` | 25 | 一次召回最多可请求的事实数 |
 | `maxTextChars` | 1000 | 查询、陈述、理由或实体名称的最大长度，按 UTF-16 代码单元计数（`String.length`） |
 | `maxEntities` | 16 | 一条被记住的事实最多可点名的实体数 |
-| `defaultTokenBudget` | 1500 | 调用省略 `tokenBudget` 时，召回 bundle 可使用的估算 token 数 |
+| `defaultTokenBudget` | 未设置 | 调用省略 `tokenBudget` 时召回结果可用的估算 token 数；未设置时采用记忆设置中选择的大小 |
 | `maxTokenBudget` | 8000 | 一次召回最多可请求的估算 token 数 |
 | `trustedResultTools` | `[]` | `memory_remember` 引用其结果时，结果可支持 `internal` 事实的工具名 |
 | `retainConversationTurns` | `true` | 把普通工作会话每个完成的回合交给记忆提供方以提取事实 |
@@ -163,7 +163,7 @@ kind: "package-reference"
 
 #### Token 影响
 
-每条有匹配记忆的已领取提示词最多增加 `defaultTokenBudget` 个估算 token，外加固定的包装文本。该消息会保留在历史中，直到被压缩。
+每条有匹配记忆的已领取提示最多增加 `defaultTokenBudget`（或记忆设置中选择的大小）个估算 token 外加固定包装文本。该段会说明还有多少条匹配未放入。该消息保留在历史中直至压缩。
 
 #### KV 缓存影响
 

@@ -778,7 +778,8 @@ export function apply(ctx: ClientContext): void {
     if (await store.mountDirectory(selected.id, selected.title)) return selected
     const failed = store.getSnapshot()
     if (spaceId !== failed.spaceId || actorId !== failed.actorId || failed.error === null) throw new Error(t('mount.unavailable'))
-    throw Object.assign(new Error(spaceErrorText(failed.error, t, failed)), { name: 'SpaceMountError' })
+    const refused = new Error(spaceErrorText(failed.error, t, failed), { cause: new Error(failed.error) })
+    throw Object.assign(refused, { name: 'SpaceMountError' })
   }), 'ui-space: mount directory picker')
   const injection = {
     t,

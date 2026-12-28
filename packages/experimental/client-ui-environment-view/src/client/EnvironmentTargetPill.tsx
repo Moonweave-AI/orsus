@@ -153,6 +153,12 @@ export function EnvironmentTargetPill({
 
   const connection = useRef(0)
   useEffect(() => () => { connection.current++ }, [sessionId])
+  // Which hosts answer is measured in the background while the list of hosts is on screen.
+  useEffect(() => {
+    if (page !== 'ssh' || sshProfiles?.checkHosts === undefined) return
+    void sshProfiles.checkHosts().then(() => model.refreshControlPlane(true))
+      .catch((_checkFailed: unknown) => { /* The list keeps the last results; connecting reports its own failure. */ })
+  }, [page, sshProfiles, model])
   const closeMenu = (): void => {
     connection.current++
     setMenuOpen(false)
@@ -583,7 +589,7 @@ export function EnvironmentTargetPill({
             && <div className={css.deviceAddHost}><small role="status">{t('connection.connecting')}</small></div>}
           {sshTargets.map(target => (
             <SshHostStatus key={target.id} target={target} t={t} className={css.deviceAddHost}
-              onCancel={sshProfiles?.cancelConnect === undefined ? undefined : () => { cancelSetup(target.label) }} />
+              onCancel={sshProfiles?.cancelConnect === undefined ? undefined : () => { cancelSetup(target.id.slice(4)) }} />
           ))}
           {aliasError !== undefined && <div className={css.deviceAddHost}>
             <small role="alert">{aliasError}</small>
@@ -595,6 +601,12 @@ export function EnvironmentTargetPill({
             </>}
           </div>}
           <div className={css.deviceSeparator} role="separator" />
+          {sshTargets.length > 0 && <button type="button" role="menuitem" className={css.deviceItem}
+            data-target-manage-ssh="" onClick={() => {
+              closeMenu()
+              setAddingHost(false)
+              setSshOpen(true)
+            }}><SlidersHorizontal size={16} aria-hidden="true" />{t('ssh.manage')}</button>}
           {addButton(t('targetPill.connectSsh'), () => {
             closeMenu()
             setAddingHost(true)
