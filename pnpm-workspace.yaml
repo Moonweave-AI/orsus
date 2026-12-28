@@ -17,13 +17,20 @@ packages:
   - python/sdk-runtime
 
 overrides:
-  'extract-zip>yauzl': '3.4.0'
   # These parents pin a line without the security repair; the named versions keep the API they use.
   '@browserbasehq/stagehand>zod': '4.6.7'
   '@deepseek-ai/libreoffice-kit>fflate': '0.8.4'
+  '@electron/rebuild>node-gyp': '13.2.0'
+  '@electron/universal>minimatch': '11.0.28'
   '@fortune-sheet/core>uuid': '11.1.1'
   '@jackwener/opencli>undici': '7.30.5'
   '@lexical/headless>happy-dom': '21.0.4'
+  '@modelcontextprotocol/node>@hono/node-server': '2.1.13'
+  '@modelcontextprotocol/sdk>@hono/node-server': '2.1.13'
+  '@yao-pkg/pkg>tar': '8.2.2'
+  'app-builder-lib>minimatch': '11.0.28'
+  'app-builder-lib>semver': '7.8.6'
+  'app-builder-lib>tar': '8.2.2'
   'electron-updater>semver': '7.8.6'
   'exceljs>unzipper': '0.12.5'
   'exceljs>uuid': '11.1.1'
@@ -32,6 +39,9 @@ overrides:
   'micromark-extension-math>katex': '^0.18.7'
   'miniflare>ws': '8.23.4'
   'vite@5': '6.4.6'
+  # Newer adapters need a newer @modelcontextprotocol/server than the workspace pins.
+  '@modelcontextprotocol/server-everything>@modelcontextprotocol/node': '2.1.1'
+  '@modelcontextprotocol/server-filesystem>@modelcontextprotocol/node': '2.1.1'
 
 peerDependencyRules:
   allowedVersions:
@@ -122,7 +132,7 @@ minimumReleaseAgeExclude:
   - '@trycua/cua-driver@0.28.0'
   # The package manager is a workspace devDependency, so its own exact pin
   # must be exempt from the release-age window that guards other packages.
-  - pnpm@11.28.5
+  - pnpm@11.29.1
   # Desktop packaging requires this Electron fingerprint with node-addon-require-builtin 0.1.10.
   - electron@44.11.5
 patchedDependencies:

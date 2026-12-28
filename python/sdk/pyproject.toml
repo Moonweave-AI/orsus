@@ -22,7 +22,8 @@ Issues = "https://github.com/Moonweave-AI/orsus/issues"
 Source = "https://github.com/Moonweave-AI/orsus"
 
 [dependency-groups]
-test = ["pytest>=8.0", "Pillow==12.3.0"]
+# Pillow 13 needs Python 3.11 and older releases have advisories, so 3.10 skips the pixel checks.
+test = ["pytest>=8.0", "Pillow==13.0.0; python_version >= '3.11'"]
 
 [tool.pytest.ini_options]
 addopts = "-q"

@@ -28,7 +28,8 @@ def main() -> int:
     output = Path(args.output)
     with tempfile.TemporaryDirectory() as work:
         run = subprocess.run(
-            [sys.executable, "-m", "olmocr.pipeline", work, "--pdfs", args.input, "--model", args.model_dir],
+            # olmOCR hands --host to its vLLM server, which has no API key and otherwise listens on every interface.
+            [sys.executable, "-m", "olmocr.pipeline", work, "--pdfs", args.input, "--model", args.model_dir, "--host=127.0.0.1"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=args.timeout_s, check=False,
         )
         if run.returncode != 0:

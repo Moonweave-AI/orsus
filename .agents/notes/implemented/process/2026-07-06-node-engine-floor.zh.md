@@ -26,6 +26,7 @@ Status: implemented
 - 宣传的 LTS 分支不再低于 Pi 适配器依赖的下限。
 - CI 通过 Node 22.19 直接验证 Node 22 LTS 下限，将主要覆盖率任务保留在 `node: 24`，并用 Node 26 验证下一个偶数线；三个版本均运行聚焦的兼容性冒烟测试。
 - 构建模式冒烟测试无需版本条件标志：在 22.19 上类型剥离已是默认行为，因此示例自有的 TypeScript driver 保持使用纯 `node fixture.ts` 路径。
+- 仅用于开发的工具可以声明更新的 Node 版本线，而不提高下限。MCP 参考服务器（Node 24）只在 MCP e2e 测试中运行，`node-gyp` 13（Node 22.22.2 或 24.15）只在桌面打包中运行，二者在 CI 中都使用 Node 24。因此 `pnpm install --engine-strict` 需要 Node 24.15 或更高版本。
 - 未来若依赖或源码 API 提高运行时下限，必须在同一变更中同步调整 `engines.node`、兼容性矩阵和本 Agent Note。
 
 ## 曾考虑的替代方案

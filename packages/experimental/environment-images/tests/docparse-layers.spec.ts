@@ -72,6 +72,8 @@ describe('python layers', () => {
     for (const line of requirements) expect(line, line).toMatch(/ \\$/)
     const hashes = lock.split('\n').filter(line => line.startsWith('    --hash='))
     for (const hash of hashes) expect(hash).toMatch(/^ {4}--hash=sha256:[0-9a-f]{64}( \\)?$/)
+    // The default index has no +cpu builds, so the image must name the index that the lock was resolved with.
+    expect(read(`env-docparse-${engine}/Dockerfile`).includes('--torch-backend cpu')).toBe(lock.includes('+cpu ;'))
   })
 
   it.each(['mineru', 'olmocr'] as const)('downloads the %s model at a fixed Hugging Face revision', (engine) => {

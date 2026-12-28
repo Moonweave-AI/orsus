@@ -11,7 +11,7 @@ ENV UV_CACHE_DIR=/tmp/uv-cache UV_PYTHON_INSTALL_DIR=/opt/uv-python UV_PYTHON_PR
 
 RUN --mount=type=bind,from=docparse,source=/,target=/docparse set -eu; \
     uv venv --python 3.12 /opt/docparse/venv; \
-    uv pip install --python /opt/docparse/venv/bin/python --require-hashes --no-deps -r /docparse/mineru.requirements.lock; \
+    uv pip install --python /opt/docparse/venv/bin/python --torch-backend cpu --require-hashes --no-deps -r /docparse/mineru.requirements.lock; \
     rm -rf /tmp/uv-cache
 
 RUN set -eu; \

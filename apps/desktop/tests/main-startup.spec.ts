@@ -497,7 +497,7 @@ async function configureLegacyMacDevelopmentLauncher(metadata?: string): Promise
   writeFileSync(join(root, 'package.json'), '{}')
   writeFileSync(join(project, 'desktop-runtime.json'), JSON.stringify({
     schemaVersion: 1, platform: 'darwin', arch: 'arm64', files: [],
-    release: { version: '1.0.0', nodeVersion: '24.21.0', pnpmVersion: '11.28.5' },
+    release: { version: '1.0.0', nodeVersion: '24.21.0', pnpmVersion: '11.29.1' },
     sharedPackages: ['@moonweaveai/orsus', '@moonweaveai/orsus-desktop-host'].map(name => ({ name, version: '1.0.0', path: `node_modules/${name}` })),
   }))
   const runtimeTree = await import('../src/runtime-tree.ts')

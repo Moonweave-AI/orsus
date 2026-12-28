@@ -26,6 +26,7 @@ Those source features clear on the 22.x line at **22.18**, but the installed Pi 
 - The advertised LTS branch no longer undercuts the Pi adapter dependency floor.
 - CI proves the Node 22 LTS floor directly with Node 22.19, keeps primary coverage on `node: 24`, and exercises Node 26 as the next even line; focused compatibility smokes run on all three versions.
 - The built-mode smoke needs no version-conditional flag: at 22.19 type-stripping is already the default, so the example-owned TypeScript driver stays a plain `node fixture.ts` path.
+- Development-only tools may declare a newer Node line without moving the floor. The MCP reference servers (Node 24) run only in the MCP e2e tests and `node-gyp` 13 (Node 22.22.2 or 24.15) only in desktop packaging, and both run on Node 24 in CI. `pnpm install --engine-strict` therefore needs Node 24.15 or later.
 - A future dependency or source API that raises the runtime floor must move `engines.node`, the compatibility matrix, and this Agent Note in the same change.
 
 ## Alternatives considered

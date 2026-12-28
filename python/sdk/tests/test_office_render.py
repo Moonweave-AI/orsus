@@ -4,12 +4,16 @@ from __future__ import annotations
 
 import builtins
 import runpy
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from PIL import Image, ImageDraw
 
+if sys.version_info >= (3, 11):
+    from PIL import Image, ImageDraw
+
+needs_pillow = pytest.mark.skipif(sys.version_info < (3, 11), reason="the pinned Pillow needs Python 3.11")
 
 CHECKS = runpy.run_path(Path(__file__).resolve().parents[3] / "scripts/fixtures/office-render.py")
 
@@ -36,6 +40,7 @@ def content_image() -> Image.Image:
     return image
 
 
+@needs_pillow
 @pytest.mark.parametrize("invalid", [None, "white", "transparent", "swapped", "no-text"])
 def test_content_guard_checks_visible_colors_and_order(tmp_path: Path, invalid: str | None) -> None:
     image = content_image()
@@ -56,10 +61,11 @@ def test_content_guard_checks_visible_colors_and_order(tmp_path: Path, invalid: 
             CHECKS["check_image"](path)
 
 
-@pytest.mark.parametrize("invalid", [None, "backend", "rasterEngine", "source", "images"])
+@pytest.mark.parametrize("invalid", [pytest.param(None, marks=needs_pillow), "backend", "rasterEngine", "source", "images"])
 def test_manifest_guard_requires_direct_native_office(tmp_path: Path, invalid: str | None) -> None:
     path = tmp_path / "page.png"
-    content_image().save(path)
+    if invalid is None:
+        content_image().save(path)
     manifest = {"backend": "native", "rasterEngine": "libreoffice", "source": "saved", "images": [{"path": str(path)}]}
     if invalid:
         manifest[invalid] = [] if invalid == "images" else "other"
@@ -79,7 +85,7 @@ def test_workspace_retains_only_render_evidence_and_cleans_its_root(tmp_path: Pa
             CHECKS["copy_documents"](inputs)
             batch = inputs / "cli-docx"
             batch.mkdir()
-            content_image().save(batch / "page.png")
+            (batch / "page.png").write_bytes(b"fixture")
             (batch / "manifest.json").write_text("{}")
             (batch / "not-render-evidence.txt").write_text("excluded")
             (root / "runtime.bin").write_bytes(b"excluded")

@@ -111,7 +111,7 @@ describe('desktop core package set', () => {
       version: '1.2.3',
       hostProtocolVersion: DESKTOP_HOST_PROTOCOL_VERSION,
       nodeVersion: '24.21.0',
-      pnpmVersion: '11.28.5',
+      pnpmVersion: '11.29.1',
     })
     const workspaceYaml = readFileSync(join(root, 'pnpm-workspace.yaml'), 'utf8')
     expect(workspaceYaml).toContain('blockExoticSubdeps: false')
@@ -124,7 +124,7 @@ describe('desktop core package set', () => {
       version: '1.2.3',
       hostProtocolVersion: DESKTOP_HOST_PROTOCOL_VERSION,
       nodeVersion: '24.21.0',
-      pnpmVersion: '11.28.5',
+      pnpmVersion: '11.29.1',
     })
     const settings = (path: string) => yaml.load(readFileSync(path, 'utf8')) as { allowBuilds: Record<string, boolean> }
     const refused = Object.entries(settings(join(import.meta.dirname, '../../../pnpm-workspace.yaml')).allowBuilds)
