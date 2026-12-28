@@ -25,9 +25,15 @@ interface Machine {
   reachable?: readonly string[]
 }
 
-/** The check that a request gets through the tunnel runs here with this computer's bash. */
+// The first start of bash and of each of its tools takes about a second on a fresh Windows computer.
+vi.setConfig({ testTimeout: 30_000 })
+
+/**
+ * The check that a request gets through the tunnel runs here with this computer's bash. Like `timeout` in the
+ * distribution, it gives up on an answer that never comes, so a lost answer fails the check instead of the test's time.
+ */
 const bash = (script: string): Promise<number> => new Promise((resolve) => {
-  spawn('bash', ['-c', script], { stdio: 'ignore' }).on('close', (code) => { resolve(code ?? 1) })
+  spawn('bash', ['-c', script], { stdio: 'ignore', timeout: 15_000 }).on('close', (code) => { resolve(code ?? 124) })
 })
 
 /** Runs a check with a pause before each of its commands, so that every answer is there before the next one starts. */
