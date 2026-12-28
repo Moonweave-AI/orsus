@@ -7,7 +7,7 @@
 import { Client, type OAuthClientProvider } from '@modelcontextprotocol/client'
 import { resolveProtocolPolicy, versionNegotiationOf } from './connection.ts'
 import { createTransport } from './transport.ts'
-import { formatClassifiedMcpError } from './uv-runtime.ts'
+import { describeMcpFailure } from './uv-runtime.ts'
 import type { Config } from './index.ts'
 
 /** What a test connection found. */
@@ -52,7 +52,7 @@ export async function testMcpServer(config: Config, authProvider?: OAuthClientPr
   } catch (error) {
     return {
       ok: false,
-      error: formatClassifiedMcpError(error, config.transport === 'stdio' ? config.command : undefined),
+      error: describeMcpFailure(error, config.transport === 'stdio' ? config.command : undefined),
       durationMs: Date.now() - started,
     }
   }
@@ -75,7 +75,7 @@ export async function testMcpServer(config: Config, authProvider?: OAuthClientPr
     }
     return {
       ok: false,
-      error: formatClassifiedMcpError(error, config.transport === 'stdio' ? config.command : undefined),
+      error: describeMcpFailure(error, config.transport === 'stdio' ? config.command : undefined),
       durationMs: elapsed,
     }
   } finally {

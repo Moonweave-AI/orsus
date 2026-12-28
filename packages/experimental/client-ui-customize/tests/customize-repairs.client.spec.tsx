@@ -238,7 +238,7 @@ describe('Point B — Dedicated MCP tab, offline banner, and plain localized err
       on: true,
       transport: 'streamable-http',
       conn: 'error',
-      connNote: 'TypeError: fetch failed (UND_ERR_SOCKET via 127.0.0.1:7890)',
+      connNote: '[ORSUS_MCP_PROXY_ERROR] The proxy 127.0.0.1:7890 refused the connection (UND_ERR_SOCKET)',
       tools: [],
       agents: [],
     }
@@ -385,8 +385,8 @@ describe('Point D — Google Colab connection, sharp SVG logo, and failure cases
     const cases: readonly (readonly [string, keyof typeof en])[] = [
       ['[ORSUS_MCP_NO_PYTHON] python3 not found', 'fail.no-python'],
       ['[ORSUS_MCP_NO_UV] uvx not found', 'fail.no-uv'],
-      ['[ORSUS_MCP_PROXY_ERROR] connect ECONNREFUSED 127.0.0.1:7890', 'fail.proxy'],
-      ['[ORSUS_MCP_SPACE_PATH] path with spaces failed to launch', 'fail.space-path'],
+      ['[ORSUS_MCP_PROXY_ERROR] The proxy 127.0.0.1:7890 refused the connection', 'fail.proxy'],
+      ['[ORSUS_MCP_UNREACHABLE] fetch failed: connect ECONNREFUSED 127.0.0.1:7890', 'fail.unreachable'],
       ['browser closed during sign-in', 'fail.cancelled'],
       ['access_denied: sign-in refused by user', 'fail.signin-refused'],
       ['invalid_grant: token expired', 'fail.signed-out'],

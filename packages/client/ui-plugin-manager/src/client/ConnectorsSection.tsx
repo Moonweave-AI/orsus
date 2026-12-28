@@ -32,8 +32,8 @@ const ISSUE_KEYS: Record<DraftIssue, ConnectorsLocaleKey> = {
 const RAW_ERROR_RULES: readonly (readonly [RegExp, ConnectorsLocaleKey])[] = [
   [/\[ORSUS_MCP_NO_PYTHON\]|no\s+python|python3?['"`]?\s+not\s+found/i, 'errNoPython'],
   [/\[ORSUS_MCP_NO_UV\]|uvx?['"`]?\s+not\s+found|missing\s+uv\b/i, 'errNoUv'],
-  [/\[ORSUS_MCP_PROXY_ERROR\]|127\.0\.0\.1:7890|socksio|socks5?h?:\/\/|proxy\s+(?:error|refused|unreachable|connect)/i, 'errProxy'],
-  [/UND_ERR_(?:SOCKET|CONNECT_TIMEOUT|HEADERS_TIMEOUT|BODY_TIMEOUT)|ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|fetch\s+failed|socket\s+hang\s+up/i, 'errUnreachable'],
+  [/\[ORSUS_MCP_PROXY_ERROR\]|socksio|socks5?h?:\/\/|proxy\s+(?:error|refused|unreachable|connect)/i, 'errProxy'],
+  [/\[ORSUS_MCP_(?:UNREACHABLE|TIMEOUT)\]|UND_ERR_(?:SOCKET|CONNECT_TIMEOUT|HEADERS_TIMEOUT|BODY_TIMEOUT)|ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|fetch\s+failed|socket\s+hang\s+up/i, 'errUnreachable'],
   [/\bENOENT\b|\bEACCES\b|\bEPERM\b/i, 'errProgramMissing'],
 ]
 
@@ -75,7 +75,9 @@ function ServerRow({ server, face, state, t, confirm, awaiting, onSignIn }: {
         {connection === undefined || connection.failedAttempts === 0 ? null
           : <span className={css.meta}>{fill(t('attempts'), { count: connection.failedAttempts, max: connection.maxAttempts })}</span>}
       </div>
-      {connection?.lastError === undefined ? null : <p className={css.error}>{plainConnectorError(t, connection.lastError)}</p>}
+      {connection?.lastError === undefined ? null : (
+        <p className={css.error} title={connection.lastError}>{plainConnectorError(t, connection.lastError)}</p>
+      )}
       {oauth === undefined ? null : (
         <p className={css.meta}>
           {oauth.signedIn ? t('signedIn') : t('signedOut')}

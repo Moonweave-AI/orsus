@@ -106,7 +106,7 @@ export const zh = {
   errUnreachable: '当前无法连接到该服务器，请检查网络或代理设置后重试。',
   errProgramMissing: '未找到启动所需的本地程序或缺少执行权限，请检查安装后重试。',
   errNoPython: '这台电脑尚未安装 Python 3.12+，无法启动该本地 MCP 服务器。',
-  errNoUv: '缺少运行组件 uv 且自动下载未完成，请检查网络或代理后重试。',
+  errNoUv: '此服务器需要 uv 程序，这台电脑尚未安装。请从 docs.astral.sh/uv 安装后重试。',
 } as const
 
 /** English dictionary. */
@@ -215,7 +215,7 @@ export const en: { readonly [Key in keyof typeof zh]: string } = {
   errUnreachable: 'Could not reach the server right now. Check your network or proxy settings, then try again.',
   errProgramMissing: 'The local program could not be found or lacks permission to run. Check its installation and try again.',
   errNoPython: 'Python 3.12+ is not installed on this computer, so this local MCP server could not start.',
-  errNoUv: 'The uv launcher is missing and could not be downloaded automatically. Check your network or proxy, then try again.',
+  errNoUv: 'This server needs the program uv, which is not installed on this computer. Install it from docs.astral.sh/uv, then try again.',
 }
 
 /** Keys of the Connectors and configuration dictionaries. */

@@ -11,7 +11,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { scrubbedParentEnv } from '@moonweaveai/orsus-subprocess'
 import type { Config } from './index.ts'
-import { resolveStdioSpawnSpec } from './uv-runtime.ts'
+import { resolveStdioCommand } from './uv-runtime.ts'
 
 /**
  * The subprocess seam's scrubbed parent env (credential-shaped and stale
@@ -60,11 +60,12 @@ export function assertNoReservedHttpHeaders(headers: Readonly<Record<string, str
 export function createTransport(config: Config, authProvider?: OAuthClientProvider): Transport {
   switch (config.transport) {
     case 'stdio': {
-      const resolved = resolveStdioSpawnSpec(config.command, config.args, buildChildEnv(config.env))
+      const env = buildChildEnv(config.env)
+      const resolved = resolveStdioCommand(config.command, config.args, env)
       return new StdioClientTransport({
         command: resolved.command,
         args: [...resolved.args],
-        env: { ...resolved.env },
+        env,
         ...(config.cwd.trim() === '' ? {} : { cwd: config.cwd }),
       })
     }

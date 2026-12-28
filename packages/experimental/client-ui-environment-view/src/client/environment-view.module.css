@@ -164,6 +164,7 @@
 .deviceItemDetail { flex: 1; min-width: 0; overflow: hidden; color: var(--dsw-text-3); text-overflow: ellipsis; white-space: nowrap; }
 .deviceItemText + .deviceItemDetail { flex: none; font-size: var(--dsw-font-size-11); }
 .deviceSeparator { height: 1px; margin: 4px 6px; background: var(--dsw-border-subtle); }
+.deviceList > .deviceSeparator:first-child { display: none; }
 .deviceAddHost { display: grid; gap: 8px; padding: 8px; color: var(--dsw-text-3); font-size: var(--dsw-font-size-13); }
 .deviceAlias { width: 100%; min-width: 0; box-sizing: border-box; height: 32px; padding: 0 10px; border: 0; border-radius: var(--dsw-radius-6); background: var(--dsw-field); color: var(--dsw-text-1); font-size: var(--dsw-font-size-13); }
 .targetPillSearchWrap { display: flex; flex: none; align-items: center; gap: 8px; height: 33px; margin: 0 5px 4px; padding: 0 9px 5px; border-bottom: 1px solid var(--dsw-border-subtle); color: var(--dsw-text-3); }
@@ -297,7 +298,8 @@
 .settingsPermBadge { font-size: var(--dsw-font-size-12); font-weight: 500; color: var(--dsw-warn-fg); }
 .settingsPermBadge[data-granted] { color: var(--dsw-success-fg); }
 .settingsRuntimeRight { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.settingsMirrorRow { min-width: 200px; max-width: 260px; }
+.settingsMirrorRow { display: flex; width: 240px; max-width: 100%; }
+.settingsMirrorRow > * { flex: 1; min-width: 0; }
 .settingsPrivacyNotice { margin: 0; padding: 12px 0; border-top: 1px solid var(--dsw-border-subtle); font-size: var(--dsw-font-size-12); color: var(--dsw-text-2); line-height: 1.5; }
 .settingsPermBanner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 10px 14px; border-radius: var(--dsw-radius-8); background: var(--dsw-warn-bg); }
 .settingsPermBannerCopy { font-size: var(--dsw-font-size-12); line-height: 1.45; color: var(--dsw-warn-fg); flex: 1 1 220px; }

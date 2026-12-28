@@ -290,12 +290,41 @@ function EngineControls({
         {actionError?.action === 'settings' && <ErrorBar>{actionError.message}</ErrorBar>}
         <p className={css.inspSub}>{t('memory.settings.llmNoKeysNote')}</p>
         <MemoryUseControls t={t} status={status} busy={busy} modelRoutes={modelRoutes} onUpdate={onUpdateEngineSettings} />
-        <dl className={css.propList}>
-          <div className={css.propRow}>
-            <dt className={css.propKey}>{t(useFirst ? 'memory.settings.llmCatalogFallback' : 'memory.settings.llmDefaultLabel')}</dt>
-            <dd className={`${css.propVal} ${css.propMono}`}>{defaultModelDisplay}</dd>
-          </div>
-        </dl>
+        {useFirst && <p className={css.inspSub}>{t('memory.settings.llmFirstUsed', { model: defaultModelDisplay })}</p>}
+        {(modelRoutes.size > 0 || Object.keys(llm.roleOverrides).length > 0) && (
+          <details className={css.modelSteps} open={new Set(LLM_ROLE_ITEMS.map(({ key }) => llm.roleOverrides[key] ?? '')).size > 1}>
+            <summary>{t('memory.settings.modelSteps')}</summary>
+            <div className={css.formRow2}>
+              {LLM_ROLE_ITEMS.map(({ key, labelKey }) => {
+                const currentValue = llm.roleOverrides[key] ?? ''
+                return (
+                  <div key={key} className={css.formField}>
+                    <span className={css.filterLabel}>{t(labelKey)}</span>
+                    <kit.SelectMenu
+                      size="sm"
+                      triggerWidth="full"
+                      ariaLabel={t(labelKey)}
+                      value={currentValue}
+                      options={[
+                        {
+                          id: '',
+                          label: key === 'judge' && llm.roleOverrides.resolver !== undefined
+                            ? t('memory.settings.llmUseResolver', { model: llm.roleOverrides.resolver })
+                            : t(useFirst ? 'memory.settings.llmCatalogFallback' : 'memory.settings.llmUseDefault'),
+                        },
+                        ...(currentValue && !modelRoutes.has(currentValue)
+                          ? [{ id: currentValue, label: t('memory.settings.llmOutsideCatalog', { model: currentValue }) }]
+                          : []),
+                        ...Array.from(modelRoutes, ([id, label]) => ({ id, label })),
+                      ].map(option => ({ ...option, disabled: busy }))}
+                      onChange={(value) => { void handleRoleOverrideChange(key, value) }}
+                    />
+                  </div>
+                )
+              })}
+            </div>
+          </details>
+        )}
         {status.llm.configured && onOpenOrsusModelSettings !== undefined && (
           <div className={css.actionRow}>
             <Button size="sm" variant="secondary"
@@ -303,37 +332,6 @@ function EngineControls({
             >
               {t('memory.settings.openOrsusModels')}
             </Button>
-          </div>
-        )}
-        {(modelRoutes.size > 0 || Object.keys(llm.roleOverrides).length > 0) && (
-          <div className={css.formRow2}>
-            {LLM_ROLE_ITEMS.map(({ key, labelKey }) => {
-              const currentValue = llm.roleOverrides[key] ?? ''
-              return (
-                <div key={key} className={css.formField}>
-                  <span className={css.filterLabel}>{t(labelKey)}</span>
-                  <kit.SelectMenu
-                    size="sm"
-                    triggerWidth="full"
-                    ariaLabel={t(labelKey)}
-                    value={currentValue}
-                    options={[
-                      {
-                        id: '',
-                        label: key === 'judge' && llm.roleOverrides.resolver !== undefined
-                          ? t('memory.settings.llmUseResolver', { model: llm.roleOverrides.resolver })
-                          : t(useFirst ? 'memory.settings.llmCatalogFallback' : 'memory.settings.llmUseDefault'),
-                      },
-                      ...(currentValue && !modelRoutes.has(currentValue)
-                        ? [{ id: currentValue, label: t('memory.settings.llmOutsideCatalog', { model: currentValue }) }]
-                        : []),
-                      ...Array.from(modelRoutes, ([id, label]) => ({ id, label })),
-                    ].map(option => ({ ...option, disabled: busy }))}
-                    onChange={(value) => { void handleRoleOverrideChange(key, value) }}
-                  />
-                </div>
-              )
-            })}
           </div>
         )}
         {status.tokenUsage !== undefined && <UsagePanel t={t} usage={status.tokenUsage} />}

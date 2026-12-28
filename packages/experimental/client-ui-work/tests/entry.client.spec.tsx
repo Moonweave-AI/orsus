@@ -86,6 +86,40 @@ describe('work client entry', () => {
     await silent.fiber.dispose()
   })
 
+  it('opens the page and reads the board in parts through the Host workspace service', async () => {
+    const mount = async (query?: () => Promise<unknown>) => {
+      const ctx = new Context()
+      const registered: Slot[] = []
+      ctx.provide('slots', {
+        inject: (_name: string, callback: () => unknown) => callback(),
+        register: (slot: never) => { registered.push(slot); return () => {} },
+      })
+      ctx.provide('locale', { register: () => () => {}, bind: () => t, getLocale: () => ({ active: 'en' }), subscribe: () => () => {} })
+      ctx.provide('breadcrumbs', { register: () => () => {} })
+      const load = vi.fn(() => Promise.resolve())
+      ctx.provide('workspaceStore', { getSnapshot: () => stateOf({}), subscribe: () => () => {}, load })
+      // The page does not declare `remote`, so reading one of its members through the container is refused.
+      ctx.provide('remote' as never, {} as never)
+      if (query !== undefined) ctx.provide('remote.workspace' as never, { query } as never)
+      const fiber = ctx.plugin({ inject, apply })
+      await fiber.await()
+      const face = registered.find(slot => slot.name === 'main')!.inject!() as Injected & {
+        readonly boardPager?: { query(request: { readonly kind: string }, signal?: AbortSignal): Promise<unknown> }
+      }
+      return { fiber, load, boardPager: face.boardPager }
+    }
+    const query = vi.fn(() => Promise.resolve({ ok: true }))
+    const live = await mount(query)
+    await expect(live.boardPager?.query({ kind: 'work_task_board' })).resolves.toEqual({ ok: true })
+    await live.boardPager?.query({ kind: 'work_task_board' })
+    expect(query).toHaveBeenCalledTimes(2)
+    expect(live.load.mock.calls).toEqual([['work_task_board']])
+    await live.fiber.dispose()
+    const without = await mount()
+    expect(without.boardPager).toBeUndefined()
+    await without.fiber.dispose()
+  })
+
   it('registers dictionaries, panels, breadcrumbs, and sidebar entries', async () => {
     const ctx = new Context()
     const registered: { slot: Slot; component: unknown }[] = []

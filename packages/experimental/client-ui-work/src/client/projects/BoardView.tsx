@@ -5,7 +5,7 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MutableRefObject, type ReactNode } from 'react'
-import { CalendarDays, ListChecks, Minimize2, ShieldAlert } from 'lucide-react'
+import { CalendarDays, ChevronsRightLeft, ListChecks, ShieldAlert } from 'lucide-react'
 import { Button, kit, isComposingKey, useRowWindow } from '@moonweaveai/orsus-client-ui-primitives'
 import { useBoardFoldState } from './board-fold.ts'
 import { canMove, doneByAgent, dueTone, statusLabel, useDueText } from './cells.tsx'
@@ -435,7 +435,7 @@ export function BoardView({
                 {count}
               </span>
               <kit.IconButton
-                icon={Minimize2}
+                icon={ChevronsRightLeft}
                 size="xs"
                 aria-expanded={true}
                 data-col-fold={status}

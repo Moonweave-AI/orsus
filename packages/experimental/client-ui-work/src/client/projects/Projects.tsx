@@ -576,7 +576,7 @@ function ProjectsWorkspaceBody({
                   <EmptyState illustration="search-none" title={t('noTasksMatch')} filtered={{ count: t(totalTaskCount === 1 ? 'tasks.one' : 'tasks', { n: totalTaskCount }), text: t('hiddenByFiltersText'), action: t('clearFilters'), onAction: () => { setFilters(emptyFilters()); setQ('') } }} />
                 ) : view === 'list' ? <ListView tasks={visible} by={by} ops={ops} peekId={peekId} sel={sel} setSel={setSel} composing={work.readOnly ? null : composing} setComposing={setComposing} total={tasks.length} onManageLabels={() => { setMore('labels') }} />
                   : view === 'board' ? (
-                    <div className={cx(css['pj-scroll'], css['pj-scroll-x'])}>
+                    <div className={cx(css['pj-scroll'], css['pj-scroll-x'])} data-board="">
                       <BoardView
                         tasks={visible}
                         ops={ops}

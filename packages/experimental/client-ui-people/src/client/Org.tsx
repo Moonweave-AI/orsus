@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type KeyboardEvent, type Rea
 import { Bot, Clock, Inbox, MessageSquare, Network, Pencil, Plus, Users } from 'lucide-react'
 import {
   Button, CliMark, EmptyState, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular,
-  IconNetworkOutlineRegular, IconPlusOutlineRegular, IconTrashOutlineRegular,
+  IconNetworkOutlineRegular, IconPlusOutlineRegular, IconTrashOutlineRegular, IconUsersOutlineRegular,
   IconUserOutlineRegular, SearchField, Skeleton, Spark, StatCard, StatRow, Tabs, TrayCard,
   isComposingKey, kit, popupSelector, useRowWindow, type ChangeChipProps, type FigurePart, type WeekFigure,
 } from '@moonweaveai/orsus-client-ui-primitives'
@@ -1737,7 +1737,9 @@ export function Org({
   const newMenu = (
     <div className={css.headActions}>
       {switchOffered && openMemberSignIn !== undefined && (
-        <Button size="sm" variant="ghost" onClick={openMemberSignIn}>{t('member.switch')}</Button>
+        <Button size="sm" variant="ghost" aria-label={t('member.switch')} icon={<IconUsersOutlineRegular size={16} />} onClick={openMemberSignIn}>
+          <span className={css.wideLabel}>{t('member.switch')}</span>
+        </Button>
       )}
       <Button size="sm" variant="ghost" aria-label={t('swarm.launch')} icon={<IconNetworkOutlineRegular size={16} />} onClick={dispatchOrgSwarm}>
         <span className={css.wideLabel}>{t('swarm.launch')}</span>

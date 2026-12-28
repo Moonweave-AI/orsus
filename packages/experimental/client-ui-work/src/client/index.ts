@@ -318,7 +318,7 @@ export function apply(ctx: ClientContext): void {
     kit.optionalService(ctx, 'settingsNavigation') as { readonly openSection: (id: string) => void } | undefined
   const injected = () => {
     const store = ctx.workspaceStore
-    const remoteWorkspace = (kit.optionalService(ctx, 'remote') as { readonly workspace?: BoardPager } | undefined)?.workspace
+    const remoteWorkspace = kit.optionalService(ctx, 'remote.workspace') as BoardPager | undefined
     let countsSubscribed = false
     const boardPager: BoardPager | undefined = remoteWorkspace === undefined ? undefined : {
       query: (request, signal) => {

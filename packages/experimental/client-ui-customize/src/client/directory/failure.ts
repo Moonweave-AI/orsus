@@ -23,7 +23,6 @@ const REASONS: Readonly<Record<string, DirectoryKey>> = {
   'no-python': 'fail.no-python',
   'no-uv': 'fail.no-uv',
   'proxy': 'fail.proxy',
-  'space-path': 'fail.space-path',
   'signin-refused': 'fail.signin-refused',
 }
 
@@ -49,8 +48,8 @@ const RAW_PATTERNS: readonly (readonly [RegExp, DirectoryKey])[] = [
   [/\[ORSUS_COLAB_UNREADABLE\]/, 'fail.colab-unreadable'],
   [/\[ORSUS_MCP_NO_PYTHON\]|no\s+python|python3?['"`]?\s+not\s+found/i, 'fail.no-python'],
   [/\[ORSUS_MCP_NO_UV\]|uvx?['"`]?\s+not\s+found|missing\s+uv\b/i, 'fail.no-uv'],
-  [/\[ORSUS_MCP_SPACE_PATH\]|path.*spaces.*launch/i, 'fail.space-path'],
-  [/\[ORSUS_MCP_PROXY_ERROR\]|127\.0\.0\.1:7890|socksio|socks5?h?:\/\/|proxy\s+(?:error|refused|unreachable|connect)/i, 'fail.proxy'],
+  [/\[ORSUS_MCP_(?:UNREACHABLE|TIMEOUT)\]/, 'fail.unreachable'],
+  [/\[ORSUS_MCP_PROXY_ERROR\]|socksio|socks5?h?:\/\/|proxy\s+(?:error|refused|unreachable|connect)/i, 'fail.proxy'],
   [/access_denied|user_denied|sign[- ]?in\s+refused|consent\s+refused/i, 'fail.signin-refused'],
   [/browser\s+closed|sign[- ]?in\s+cancelled|flow\s+cancelled|aborted\s+by\s+user/i, 'fail.cancelled'],
   [/invalid_grant|token\s+expired|sign[- ]?in\s+expired|http\s*401|\bunauthorized\b/i, 'fail.signed-out'],

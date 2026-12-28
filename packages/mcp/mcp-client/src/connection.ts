@@ -25,6 +25,7 @@ import type { McpServerState } from '@moonweaveai/orsus-mcp-resources'
 import type { ServerContext } from './server-context.ts'
 import { MAX_TIMER_DELAY_MS } from '@moonweaveai/orsus-timeout'
 import { createTransport } from './transport.ts'
+import { describeMcpFailure } from './uv-runtime.ts'
 import { SubprocessTransport } from './subprocess-transport.ts'
 import { openEnvironmentTransport, resolvePlacement } from './placement.ts'
 import { scopeOf } from '@moonweaveai/orsus-scope'
@@ -422,7 +423,7 @@ export function startConnection(
       generation.onerror = (error) => {
         if (ending || !isCurrent(generation) || !endsSession(error)) return
         ending = true
-        lastError = String(error)
+        lastError = describeMcpFailure(error, config.transport === 'stdio' ? config.command : undefined)
         // Closing raises `onclose`, which starts the supervised reconnect.
         void closeGeneration()
       }
@@ -489,7 +490,7 @@ export function startConnection(
         if (released && isCurrent(generation)) return connectGeneration(startup, true)
       }
       if (firstAttemptError === undefined) firstAttemptError = error
-      lastError = String(error)
+      lastError = describeMcpFailure(error, config.transport === 'stdio' ? config.command : undefined)
       // Disposal clears current ownership before it closes the generation, so
       // only a live supervisor reports an attempt failure.
       if (isCurrent(generation)) ctx.logger.warn(`${label}: connection attempt failed: ${String(error)}`)

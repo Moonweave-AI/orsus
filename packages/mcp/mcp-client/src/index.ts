@@ -47,8 +47,8 @@ export type { RelayEndpoint, RelaySocket, RelayTunnelOptions } from './relay.ts'
 export { testMcpServer } from './probe.ts'
 export type { McpProbeResult } from './probe.ts'
 export { assertNoReservedHttpHeaders } from './transport.ts'
-export { classifyMcpFailure, formatClassifiedMcpError, mergeProxyAndRuntimeEnv, resolveStdioSpawnSpec } from './uv-runtime.ts'
-export type { McpDiagnosticCode, ResolvedStdioSpawn, ResolveStdioOptions } from './uv-runtime.ts'
+export { classifyMcpFailure, describeMcpFailure, resolveStdioCommand } from './uv-runtime.ts'
+export type { McpDiagnosticCode, ResolvedStdioCommand, ResolveStdioOptions } from './uv-runtime.ts'
 export {
   beginMcpOAuth, completeMcpOAuth, createOAuthProvider, credentialOAuthStore, mcpOAuthStatus, revokeMcpOAuth,
 } from './oauth.ts'

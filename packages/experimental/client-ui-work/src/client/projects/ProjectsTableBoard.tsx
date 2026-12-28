@@ -3,7 +3,7 @@
  */
 
 import { useState } from 'react'
-import { ChevronDown, Diamond, ExternalLink, Minimize2, Target } from 'lucide-react'
+import { ChevronDown, ChevronsRightLeft, Diamond, ExternalLink, Target } from 'lucide-react'
 import {
   ChangeChip,
   Figure,
@@ -254,7 +254,7 @@ export function ProjectsBoard({
                 <span className={cx(css['grow'], css['trunc'])}>{colLabel}</span>
                 <span className={cx(css['t-ui-reg'], css['c3'], css['tnum'])}>{items.length}</span>
                 <kit.IconButton
-                  icon={Minimize2}
+                  icon={ChevronsRightLeft}
                   size="xs"
                   aria-expanded={true}
                   label={t('board.foldColumn', { name: colLabel })}

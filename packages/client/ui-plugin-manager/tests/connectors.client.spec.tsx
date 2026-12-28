@@ -458,14 +458,17 @@ describe('ConnectorsSection', () => {
     const rawState: ConnectorsState = {
       ...READY,
       servers: [
-        { name: 'proxy-srv', oauth: false, removable: true, connection: { status: 'failed', toolCount: 0, failedAttempts: 1, maxAttempts: 5, lastError: 'TypeError: fetch failed (UND_ERR_SOCKET via 127.0.0.1:7890)' } },
+        { name: 'proxy-srv', oauth: false, removable: true, connection: { status: 'failed', toolCount: 0, failedAttempts: 1, maxAttempts: 5, lastError: '[ORSUS_MCP_PROXY_ERROR] The proxy 127.0.0.1:7890 refused the connection' } },
+        { name: 'down-srv', oauth: false, removable: true, connection: { status: 'failed', toolCount: 0, failedAttempts: 1, maxAttempts: 5, lastError: 'TypeError: fetch failed (ECONNREFUSED 127.0.0.1:7890)' } },
         { name: 'py-srv', oauth: false, removable: true, connection: { status: 'failed', toolCount: 0, failedAttempts: 1, maxAttempts: 5, lastError: '[ORSUS_MCP_NO_PYTHON] python3 not found' } },
       ],
     }
     render(<ConnectorsSection {...sectionProps(face, rawState)} />)
     expect(screen.getByText(en.errProxy)).toBeTruthy()
+    // The original message stays readable when the pointer rests on the sentence.
+    expect(screen.getByText(en.errUnreachable).title).toContain('ECONNREFUSED')
     expect(screen.getByText(en.errNoPython)).toBeTruthy()
-    expect(document.body.textContent).not.toContain('UND_ERR_SOCKET')
+    expect(document.body.textContent).not.toContain('ECONNREFUSED')
     expect(document.body.textContent).not.toContain('ORSUS_MCP_NO_PYTHON')
   })
 

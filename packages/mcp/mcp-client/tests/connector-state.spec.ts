@@ -89,7 +89,7 @@ describe('connection state', () => {
     mockConnect.mockRejectedValue(new Error('boom'))
     const { handle, status, ctx } = await open(stdio({ initialDelayMs: 1, maxDelayMs: 2, maxAttempts: 2 }))
     await handle.ready
-    expect(status()).toMatchObject({ status: 'reconnecting', toolCount: 0, lastError: 'Error: boom' })
+    expect(status()).toMatchObject({ status: 'reconnecting', toolCount: 0, lastError: 'boom' })
     await vi.waitFor(() => { expect(status()?.status).toBe('failed') })
     expect(status()).toMatchObject({ failedAttempts: 3, maxAttempts: 2 })
     await handle.dispose()
