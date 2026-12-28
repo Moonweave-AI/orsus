@@ -5,7 +5,7 @@ import { accountCommunicationsApps } from './apps/account-communications.ts'
 import { aiApps } from './apps/ai-services.ts'
 import { bookstack } from './apps/bookstack.ts'
 import { calendar } from './apps/calendar.ts'
-import { createChatApps } from './apps/chat-services.ts'
+import { createChatApps, type ChatRuntimeServices } from './apps/chat-services.ts'
 import type { LocalMessageHostResolver } from './apps/local-message-bridge.ts'
 import { computeApps } from './apps/compute-services.ts'
 import { contacts } from './apps/contacts.ts'
@@ -285,9 +285,10 @@ function withResolvedMark(app: AppDefinition): AppDefinition {
 /**
  * Build every shipped app definition, optionally wired to the Host's local WeChat/QQ runtime bridge.
  * @param host - optional lazy resolver for the Host's local message runtime and onboarding services.
+ * @param chatRuntime - optional effect-scoped runtime services for QQ Bot v2 gateway and WeChat rate limiting.
  * @returns all shipped app definitions with resolved brand marks.
  */
-export function createApps(host?: LocalMessageHostResolver): readonly AppDefinition[] {
+export function createApps(host?: LocalMessageHostResolver, chatRuntime?: ChatRuntimeServices): readonly AppDefinition[] {
   const rawApps: readonly AppDefinition[] = [
     forgejo, gitea, github, gitlab,
     openproject, plane, vikunja,
@@ -307,7 +308,7 @@ export function createApps(host?: LocalMessageHostResolver): readonly AppDefinit
     ...lifeApps,
     ...officeApps,
     ...computeApps,
-    ...createChatApps(host),
+    ...createChatApps(host, chatRuntime),
     ...aiApps,
     obsidian,
     ...networkApps,
