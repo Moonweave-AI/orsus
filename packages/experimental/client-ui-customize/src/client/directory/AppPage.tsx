@@ -23,7 +23,7 @@ import type { CustomizeKey, CustomizeT } from '../locales.ts'
 import type { McpConnectorTemplate } from '../mcp-templates.ts'
 import type { PluginEntity, PluginToolEntry } from '../types.ts'
 import { HookSecret } from '../automations/HookSecret.tsx'
-import type { LocalWechatClient, McpAppCommands } from './ConnectDialog.tsx'
+import type { McpAppCommands } from './ConnectDialog.tsx'
 import { failureText, plainErrorSentence } from './failure.ts'
 import { ScopeRow } from './ScopeRow.tsx'
 import { isConnectionSignedOut, isConnectionUnreachable, isConnectionVerified, local } from './model.ts'
@@ -61,8 +61,8 @@ export interface AppPageProps {
   readonly freeOnly: boolean
   readonly commands?: AppsCommands | undefined
   readonly mcpCommands?: McpAppCommands | undefined
-  /** Local WeChat/QQ messaging bridge client migrated from Plugins. */
-  readonly localWechat?: LocalWechatClient | undefined
+  /** Open the local message settings shown on the WeChat and QQ pages. */
+  readonly onMessageSettings?: (() => void) | undefined
   /** Create or replace the webhook secret used by QQ OneBot v11 automation deliveries. */
   readonly onHookSecret?: ((renew: boolean) => Promise<Outcome>) | undefined
   /** Open a new session with the text in the message box. */
@@ -131,11 +131,11 @@ export function AppExamples({ t, name, mark, examples, onTry }: {
 export function AppPage(props: AppPageProps): ReactNode {
   const {
     t, app, mcpTemplate, mcpConnectors = [], fallbackName, fallbackSummary, mark, entry,
-    connections, agents = [], people = [], freeOnly, commands, mcpCommands, onHookSecret, onTry, onConnect,
+    connections, agents = [], people = [], freeOnly, commands, mcpCommands, onHookSecret, onMessageSettings, onTry, onConnect,
   } = props
   const zh = t('locale.code') === 'zh'
   const viewOnly = useViewOnly()
-  const isColab = app?.id === 'colab' || mcpTemplate?.slug === 'colab'
+  const isColab = app?.id === 'colab'
   const onebotUrl = `${typeof window !== 'undefined' && window.location.origin !== '' ? window.location.origin : 'http://127.0.0.1:3080'}/api/automations/onebot`
 
   const productName = app?.name ?? mcpTemplate?.name ?? mcpConnectors[0]?.name ?? fallbackName ?? 'App'
@@ -726,6 +726,15 @@ export function AppPage(props: AppPageProps): ReactNode {
             <HookSecret t={t} address={onebotUrl} hint={t('channel.onebotHint')} disabled={viewOnly !== undefined} onCreate={onHookSecret} />
           </div>
         )}
+        {(app?.id === 'wechat' || app?.id === 'qq') && onMessageSettings !== undefined && (
+          <div className={css.line}>
+            <div className={css.lineText}>
+              <div className={css.lineName}>{t('app.localMessages')}</div>
+              <div className={css.meta}>{t('app.localMessagesHint')}</div>
+            </div>
+            <Button size="sm" variant="secondary" onClick={onMessageSettings}>{t('app.localMessagesOpen')}</Button>
+          </div>
+        )}
         {isColab && (
           <div className={css.colabCard}>
             <p>{t('connect.colabIntro')}</p>
@@ -739,9 +748,11 @@ export function AppPage(props: AppPageProps): ReactNode {
           <dd>
             {app?.server.kind === 'fixed'
               ? t('info.data.fixed', { url: app.server.url ?? productName })
-              : mcpTemplate !== undefined && mcpTemplate.transport === 'streamable-http'
-                ? t('info.data.fixed', { url: mcpTemplate.target })
-                : t('info.data.own')}
+              : isColab
+                ? t('info.data.fixed', { url: 'https://colab.research.google.com' })
+                : mcpTemplate !== undefined && mcpTemplate.transport === 'streamable-http'
+                  ? t('info.data.fixed', { url: mcpTemplate.target })
+                  : t('info.data.own')}
           </dd>
           {app !== undefined && <><dt>{t('info.tested')}</dt><dd>{app.tested}</dd></>}
           {installedMcp.map(server => (

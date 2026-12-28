@@ -24,14 +24,11 @@ import {
   decodeWecomKfMessage, directoryDigest, parseTimestampMs, readChatWebhook,
 } from './messaging-protocol.ts'
 import {
-  buildQqBotMessagePayload, probeLocalOneBotUrl, QqBotGatewaySupervisor, QqBotTokenCache, recallQqBotMessage,
-  sendQqBotMedia, verifyQqBotEd25519Webhook,
+  buildQqBotMessagePayload, probeLocalOneBotUrl, qqBotRoute, QqBotGatewaySupervisor, QqBotTokenCache, QqReplySequence,
+  recallQqBotMessage, sendQqBotMedia,
 } from './qqbot-v2.ts'
 import { watchPosition } from './watch-position.ts'
-import {
-  inspectDesktopWechat, normalizeWechatMoments, resolveWechatTargetDisplayName, runWechatAutoBridge,
-  splitWechatBubbles, WechatSendPolicyGuard, type WechatNamedContact,
-} from './wechat-automation.ts'
+import { WechatSendLimit } from './send-limit.ts'
 
 const id = z.string().min(1)
 const target = z.string().regex(/^[\w:@.+=-]{1,256}$/u)
@@ -224,24 +221,21 @@ function multiChatPoll(options: {
   }
 }
 
-/* -------------------------------------------------------------------------- */
-/*  1. WeChat — Local DB + Desktop wxauto/OCR + WeChat Hook + Official Acct   */
-/* -------------------------------------------------------------------------- */
-
-/** Effect-scoped runtime services shared by the WeChat and QQ integration adapters. */
+/** Effect-scoped services of the QQ and WeChat apps. */
 export interface ChatRuntimeServices {
   readonly qqTokenCache?: QqBotTokenCache
   readonly qqGateway?: QqBotGatewaySupervisor
-  readonly wechatGuard?: WechatSendPolicyGuard
+  readonly wechatSendLimit?: WechatSendLimit
 }
 
-type WechatMode = 'local-db' | 'wxauto' | 'hook' | 'token'
+/* -------------------------------------------------------------------------- */
+/*  1. WeChat — Local DB (SQLCipher/WCDB4) + WeChat Hook PC + Official Acct   */
+/* -------------------------------------------------------------------------- */
+
+type WechatMode = 'local-db' | 'hook' | 'token'
 
 function detectWechatMode(context: AppContext): WechatMode {
   if (context.secret('token')) return 'token'
-  if (context.secret('cliPath') !== undefined || context.secret('wxautoMode') === '1' || context.connection.baseUrl.includes(':19088')) {
-    return 'wxauto'
-  }
   if (context.secret('hookToken') !== undefined || context.secret('hookAccount') !== undefined || context.secret('watch') !== undefined) {
     return 'hook'
   }
@@ -303,7 +297,7 @@ function extractHookList(raw: unknown): readonly Record<string, unknown>[] {
   return []
 }
 
-function buildWechatApp(hostOf: LocalMessageHostResolver, wechatGuard: WechatSendPolicyGuard): AppDefinition {
+function buildWechatApp(hostOf: LocalMessageHostResolver, sendLimit: WechatSendLimit): AppDefinition {
   async function localWechatContacts(
     context: AppContext, kind: 'friend' | 'group', search: string | undefined, row: (contact: LocalWechatContact) => JsonValue,
   ): Promise<OperationResult> {
@@ -316,89 +310,23 @@ function buildWechatApp(hostOf: LocalMessageHostResolver, wechatGuard: WechatSen
     return { data: page.items.slice(0, context.maxItems).map(row), more: page.nextCursor !== null }
   }
 
-  async function collectWechatContactNames(context: AppContext): Promise<readonly WechatNamedContact[]> {
-    const mode = detectWechatMode(context)
-    if (mode === 'local-db') {
-      try {
-        const { runtime, account } = await resolveLocalWechatAccount(hostOf(), wechatAccount(context), context.signal)
-        const [friends, groups] = await Promise.all([
-          runtime.wechatContacts(account.accountId, { kind: 'friend', limit: 200 }),
-          runtime.wechatContacts(account.accountId, { kind: 'group', limit: 200 }),
-        ])
-        return [
-          ...friends.items.map(f => ({
-            id: f.contactId,
-            name: f.name,
-            ...(f.nickname ? { nickname: f.nickname } : {}),
-            ...(f.remark ? { remark: f.remark } : {}),
-          })),
-          ...groups.items.map(g => ({ id: g.conversationId, name: g.name })),
-        ]
-      } catch (_err: unknown) {
-        return []
-      }
-    }
-    if (mode === 'wxauto') {
-      try {
-        const raw = await runWechatAutoBridge(context, {
-          method: 'GET',
-          path: 'sessions',
-          cliArgs: ['sessions', '--limit', '200', '--json'],
-        })
-        return extractHookList(raw).map(row => ({
-          id: asStr(row['id'] ?? row['wxid'] ?? row['talker'] ?? row['name']),
-          name: asStr(row['remark'] ?? row['name'] ?? row['nickName'] ?? row['nickname']),
-          ...(asStr(row['nickname'] ?? row['nickName']) ? { nickname: asStr(row['nickname'] ?? row['nickName']) } : {}),
-          ...(asStr(row['remark']) ? { remark: asStr(row['remark']) } : {}),
-        })).filter(item => item.id !== '' && item.name !== '')
-      } catch (_err: unknown) {
-        return []
-      }
-    }
-    return []
-  }
-
   const localDbAuth: AuthMethod = {
     id: 'local-db',
-    label: { en: 'Local WeChat (One-Click)', zh: '本机微信一键连接（推荐）' },
+    label: { en: 'WeChat on this Mac (read only)', zh: '读取本机微信（仅 macOS 桌面版）' },
     kind: 'fields',
     fields: [
-      field('localAccount', 'Local WeChat account ID', '本地微信账号 ID', { required: false, placeholder: 'wxid_...' }),
+      field('localAccount', 'Local WeChat account ID (optional — auto-detect)', '本地微信账号 ID（留空自动发现）', { required: false, placeholder: 'wxid_... (optional)' }),
     ],
     help: {
       en: [
-        '1. Keep desktop WeChat signed in on this computer.',
-        '2. Orsus automatically reads your local WeChat database in real time — full message history (text, image, voice, video, file), group names, group members, and friend names with zero manual setup.',
-        '3. Switch to "Desktop UI Automation (wxauto)" or "WeChat Hook PC Bridge" to enable proactive desktop sending and Moments reading.',
+        '1. Sign in to WeChat on this Mac.',
+        '2. In the Orsus desktop app, choose the account Orsus finds. Orsus then reads its messages, groups, and friends on this computer. It cannot send.',
+        '3. Windows and Linux cannot read the local WeChat yet. Sending needs a WeChat bridge of another author.',
       ].join('\n'),
       zh: [
-        '1. 在本机保持桌面版微信登录。',
-        '2. Orsus 自动实时读取本地微信数据库中的全部消息（文字、图片、语音、视频、文件）、群聊名称、群成员与好友备注/昵称，无需手工填写参数。',
-        '3. 如需自动发送消息或读取朋友圈，可切换到「桌面自动化 (wxauto)」或「WeChat Hook 本地桥接」。',
-      ].join('\n'),
-    },
-    authorize: request => request,
-  }
-
-  const wxautoAuth: AuthMethod = {
-    id: 'wxauto',
-    label: { en: 'Desktop Automation (wxauto / OCR)', zh: '桌面自动化 (wxauto / OCR)' },
-    kind: 'fields',
-    fields: [
-      field('cliPath', 'wechatauto CLI path (optional — leave empty for HTTP bridge)', 'wechatauto 命令路径（可选，留空默认使用本地 HTTP 桥接）', { required: false }),
-    ],
-    help: {
-      en: [
-        'Supports wechatauto-replica (CLI/HTTP JSON) and wxauto-ocr-xiaoli desktop UI/OCR automation:',
-        '1. Open desktop WeChat (keep the main window visible and at least 540 px wide).',
-        '2. Start your local wxauto HTTP bridge (default http://127.0.0.1:19088) or leave empty if using the wechatauto CLI.',
-        '3. Orsus resolves raw wxid/chatroom IDs to contact remarks before sending, supports multi-bubble replies, Moments reading, and built-in anti-ban rate protection.',
-      ].join('\n'),
-      zh: [
-        '兼容 wechatauto-replica（CLI/HTTP JSON）与 wxauto-ocr-xiaoli 桌面界面/OCR 自动化：',
-        '1. 保持电脑版微信主窗口可见（建议宽度不小于 540 像素）。',
-        '2. 启动本地 wxauto HTTP 桥接（默认 http://127.0.0.1:19088），或填写本地 wechatauto 可执行文件路径。',
-        '3. Orsus 发送前自动将 wxid 映射为好友备注/群名称，支持分条气泡回复、朋友圈读取与防封频控保护。',
+        '1. 在这台 Mac 上登录微信。',
+        '2. 在 Orsus 桌面版中选择找到的账号，Orsus 就能在本机读取它的消息、群聊和好友，但不能发送。',
+        '3. Windows 和 Linux 暂时不能读取本机微信。要发送消息，需要第三方开发的微信桥接。',
       ].join('\n'),
     },
     authorize: request => request,
@@ -457,26 +385,6 @@ function buildWechatApp(hostOf: LocalMessageHostResolver, wechatGuard: WechatSen
     if (mode === 'local-db') {
       const { account } = await resolveLocalWechatAccount(hostOf(), wechatAccount(context), context.signal)
       return account.accountId
-    }
-    if (mode === 'wxauto') {
-      const raw = await runWechatAutoBridge(context, {
-        method: 'GET',
-        path: 'doctor',
-        cliArgs: ['doctor', '--json'],
-      })
-      const rec = asRecord(raw)
-      if (rec?.['ok'] === false) {
-        throw new IntegrationError('WeChat desktop automation doctor reported an unready desktop state.', 'INTEGRATION_FAILED', {
-          problem: 'unreachable',
-          local: {
-            en: 'Desktop WeChat automation is not ready yet. Make sure WeChat is open, logged in, and not minimized.',
-            zh: '微信桌面自动化尚未就绪，请确保电脑版微信已打开、登录且未被最小化。',
-          },
-        })
-      }
-      const data = asRecord(rec?.['data']) ?? rec
-      const account = asStr(data?.['account'] ?? data?.['nickName'] ?? data?.['nickname'] ?? data?.['user'])
-      return account || 'WeChat Desktop Automation'
     }
     const raw = await hookRequest(context, [
       { method: 'POST', path: 'GetSelfProfile', json: {} },
@@ -578,23 +486,6 @@ function buildWechatApp(hostOf: LocalMessageHostResolver, wechatGuard: WechatSen
           }
         })
         return { data: rows.slice(0, context.maxItems), more: page.nextCursor !== null }
-      }
-      if (mode === 'wxauto') {
-        const raw = await runWechatAutoBridge(context, {
-          method: 'GET',
-          path: 'sessions',
-          cliArgs: ['sessions', '--limit', String(Math.min(context.maxItems, 200)), '--json'],
-        })
-        const rows = extractHookList(raw).slice(0, context.maxItems).map((row) => {
-          const cid = asStr(row['id'] ?? row['wxid'] ?? row['talker'] ?? row['name'])
-          const name = asStr(row['remark'] ?? row['name'] ?? row['nickName'] ?? row['nickname']) || cid
-          const preview = asStr(row['lastMessage'] ?? row['preview'] ?? row['content'])
-          const at = row['timestamp'] !== undefined || row['at'] !== undefined
-            ? new Date(parseTimestampMs(row['timestamp'] ?? row['at'])).toISOString()
-            : ''
-          return { id: cid, name, kind: cid.endsWith('@chatroom') || row['isGroup'] === true ? 'group' : 'friend', preview, at }
-        }).filter(row => row.id !== '')
-        return { data: rows }
       }
       if (mode === 'hook') {
         const sessionRaw = await hookRequest(context, [
@@ -742,25 +633,6 @@ function buildWechatApp(hostOf: LocalMessageHostResolver, wechatGuard: WechatSen
         })
         return { data: rows.slice(0, context.maxItems), more: page.nextCursor !== null }
       }
-      if (mode === 'wxauto') {
-        const raw = await runWechatAutoBridge(context, {
-          method: 'GET',
-          path: 'messages',
-          cliArgs: ['messages', chat, '--limit', String(Math.min(context.maxItems, 100)), '--json'],
-        })
-        const rows = extractHookList(raw).slice(0, context.maxItems).map((row) => {
-          const decoded = decodeWechatHookMessage(row)
-          const mid = asStr(row['id'] ?? row['msgId']) || String(parseTimestampMs(row['timestamp'] ?? row['at']))
-          return {
-            id: mid,
-            author: asStr(row['author'] ?? row['senderName'] ?? row['sender']) || chat,
-            text: clip(decoded.text, 2000),
-            messageType: decoded.messageType,
-            at: new Date(parseTimestampMs(row['timestamp'] ?? row['at'])).toISOString(),
-          }
-        })
-        return { data: rows }
-      }
       if (mode === 'hook') {
         const raw = await hookRequest(context, [
           { method: 'POST', path: 'GetHistoryMsg', json: { talker: chat, wxid: chat, roomid: chat, limit: Math.min(context.maxItems, 100) } },
@@ -784,75 +656,19 @@ function buildWechatApp(hostOf: LocalMessageHostResolver, wechatGuard: WechatSen
     },
   })
 
-  const doctorOp = operation({
-    id: 'health.doctor',
-    title: { en: 'WeChat environment doctor', zh: '微信环境自检' },
-    description: 'Inspect desktop WeChat installation, running state, window/DPI readiness, and local automation bridges.',
-    effect: 'read',
-    input: z.strictObject({}),
-    async run() {
-      const report = await inspectDesktopWechat()
-      return {
-        data: [{
-          name: report.appInstalled ? 'Desktop WeChat' : 'WeChat not installed',
-          platform: report.platform,
-          running: report.processRunning,
-          windowOk: report.windowOk,
-          hookBridge: report.hookBridgeReachable,
-          wxautoBridge: report.wxautoBridgeReachable,
-          summary: report.summary.zh,
-          issues: report.issues.join(', '),
-        }],
-      }
-    },
-  })
-
-  const momentsOp = operation({
-    id: 'moments.list',
-    title: { en: 'WeChat Moments', zh: '微信朋友圈动态' },
-    description: 'Read recent WeChat Moments posts via desktop wxauto automation or WeChat Hook bridge.',
-    effect: 'read',
-    input: z.strictObject({ limit: z.number().int().min(1).max(50).default(20) }),
-    async run(context, { limit }) {
-      const mode = detectWechatMode(context)
-      if (mode === 'wxauto') {
-        const raw = await runWechatAutoBridge(context, {
-          method: 'GET',
-          path: 'moments',
-          cliArgs: ['moments', '--limit', String(Math.min(limit, context.maxItems)), '--json'],
-        })
-        return { data: normalizeWechatMoments(raw).slice(0, Math.min(limit, context.maxItems)) }
-      }
-      if (mode === 'hook') {
-        const raw = await hookRequest(context, [
-          { method: 'POST', path: 'GetMoments', json: { limit: Math.min(limit, context.maxItems) } },
-          { method: 'GET', path: 'api/moments' },
-        ])
-        return { data: normalizeWechatMoments(raw).slice(0, Math.min(limit, context.maxItems)) }
-      }
-      throw new IntegrationError('Reading WeChat Moments requires desktop wxauto or WeChat Hook bridge.', 'INTEGRATION_NOT_ALLOWED', {
-        local: {
-          en: 'Reading Moments requires the Desktop Automation (wxauto) or WeChat Hook bridge.',
-          zh: '读取朋友圈需要通过「桌面自动化 (wxauto)」或「WeChat Hook 本地桥接」连接。',
-        },
-      })
-    },
-  })
-
   const sendMessageOp = operation({
     id: 'messages.send',
     title: { en: 'Send WeChat message', zh: '发送微信消息' },
-    description: 'Send a WeChat text message via desktop wxauto automation, WeChat Hook, or Official Account API with anti-ban rate protection.',
+    description: 'Send a WeChat text message via WeChat Hook (friends or groups, with optional @mention/quote) or Official Account customer service API.',
     effect: 'send',
     input: z.strictObject({
-      chat: z.string().min(1).max(256).describe('WeChat contact remark/nickname, wxid, @chatroom ID, or Official Account openid'),
+      chat: target.describe('WeChat wxid, @chatroom ID, or Official Account openid'),
       text: z.string().min(1).max(2048).regex(/\S/u),
       atUser: target.optional().describe('Optional wxid to @mention in a group chat'),
       replyTo: id.max(128).optional().describe('Optional message ID to quote-reply'),
-      splitBubbles: z.boolean().optional().describe('Split multi-paragraph text into natural sequential bubbles'),
     }),
     preview: ({ chat, text, atUser }) => `WeChat · ${chat}${atUser ? ` (@${atUser})` : ''}\n\n${text}`,
-    async run(context, { chat, text, atUser, replyTo, splitBubbles }) {
+    async run(context, { chat, text, atUser, replyTo }) {
       const mode = detectWechatMode(context)
       if (mode === 'token') {
         const token = required(context, 'token')
@@ -864,65 +680,40 @@ function buildWechatApp(hostOf: LocalMessageHostResolver, wechatGuard: WechatSen
         })
         return { data: { chat, receipt: 'accepted' } }
       }
-      const isGroup = chat.endsWith('@chatroom')
-      wechatGuard.checkAndRecord(context.connection.id, chat, isGroup)
-      const bubbles = splitBubbles === true ? splitWechatBubbles(text) : [text]
-
-      if (mode === 'wxauto') {
-        const contacts = await collectWechatContactNames(context)
-        const displayName = resolveWechatTargetDisplayName(chat, contacts)
-        let lastReceipt = 'sent'
-        for (const segment of bubbles) {
-          const raw = await runWechatAutoBridge(context, {
-            method: 'POST',
-            path: 'send',
-            json: { target: displayName, text: segment, verify: true },
-            cliArgs: ['send', displayName, segment, '--verify', '--json'],
-          })
-          const rec = asRecord(raw)
-          if (rec?.['ok'] === false) {
-            throw new IntegrationError('WeChat desktop automation failed to verify outbound message delivery.', 'INTEGRATION_FAILED')
-          }
-          lastReceipt = asStr(rec?.['msgId'] ?? rec?.['id']) || 'verified'
-        }
-        return { data: { chat: displayName, bubbles: bubbles.length, receipt: lastReceipt } }
-      }
       if (mode === 'local-db') {
         throw new IntegrationError(
-          'Local WeChat DB mode is read-only. Connect WeChat with Desktop Automation (wxauto) or WeChat Hook PC Bridge to send messages automatically.',
+          'Local WeChat DB mode is read-only. Connect WeChat with the WeChat Hook PC Bridge tab (http://127.0.0.1:30001) to send messages automatically.',
           'INTEGRATION_NOT_ALLOWED',
           {
             local: {
-              en: 'Local WeChat DB mode is read-only. To send WeChat messages automatically, switch to Desktop Automation (wxauto) or WeChat Hook PC Bridge.',
-              zh: '本地微信数据库模式为只读实时同步。如需自动发送微信消息，请切换到「桌面自动化 (wxauto)」或「WeChat Hook 本地桥接」。',
+              en: 'Local WeChat DB mode is read-only. To send WeChat messages automatically, connect via the WeChat Hook PC Bridge tab (http://127.0.0.1:30001).',
+              zh: '本地微信数据库模式为只读实时同步。如需自动发送微信消息，请切换到「WeChat Hook 本地桥接」（http://127.0.0.1:30001）方式连接。',
             },
           },
         )
       }
-      let lastReceipt = 'sent'
-      for (const segment of bubbles) {
-        const raw = await hookRequest(context, [
-          {
-            method: 'POST',
-            path: 'SendTextMsg',
-            json: {
-              wxid: chat,
-              toWxid: chat,
-              ...(isGroup ? { roomid: chat } : {}),
-              msg: segment,
-              content: segment,
-              ...(atUser === undefined ? {} : { atWxid: atUser, atList: [atUser] }),
-              ...(replyTo === undefined ? {} : { replyMsgId: replyTo }),
-            },
+      sendLimit.take(context.connection.id, chat, 'text')
+      const raw = await hookRequest(context, [
+        {
+          method: 'POST',
+          path: 'SendTextMsg',
+          json: {
+            wxid: chat,
+            toWxid: chat,
+            ...(chat.endsWith('@chatroom') ? { roomid: chat } : {}),
+            msg: text,
+            content: text,
+            ...(atUser === undefined ? {} : { atWxid: atUser, atList: [atUser] }),
+            ...(replyTo === undefined ? {} : { replyMsgId: replyTo }),
           },
-        ])
-        const obj = asRecord(raw)
-        if (obj?.['ok'] === false || (typeof obj?.['code'] === 'number' && obj['code'] !== 0 && obj['code'] !== 200)) {
-          throw new IntegrationError('WeChat Hook rejected SendTextMsg', 'INTEGRATION_FAILED')
-        }
-        lastReceipt = asStr(obj?.['msgId'] ?? asRecord(obj?.['data'])?.['msgId'] ?? obj?.['id']) || 'sent'
+        },
+      ])
+      const obj = asRecord(raw)
+      if (obj?.['ok'] === false || (typeof obj?.['code'] === 'number' && obj['code'] !== 0 && obj['code'] !== 200)) {
+        throw new IntegrationError('WeChat Hook rejected SendTextMsg', 'INTEGRATION_FAILED')
       }
-      return { data: { chat, receipt: lastReceipt } }
+      const receipt = asStr(obj?.['msgId'] ?? asRecord(obj?.['data'])?.['msgId'] ?? obj?.['id']) || 'sent'
+      return { data: { chat, receipt } }
     },
   })
 
@@ -942,6 +733,7 @@ function buildWechatApp(hostOf: LocalMessageHostResolver, wechatGuard: WechatSen
       if (mode !== 'hook') {
         throw new IntegrationError('Sending WeChat images, files, or voice requires WeChat Hook PC Bridge.', 'INTEGRATION_NOT_ALLOWED')
       }
+      sendLimit.take(context.connection.id, chat, 'other')
       const endpoint = mediaType === 'image' ? 'SendImgMsg' : mediaType === 'voice' ? 'SendVoiceMsg' : 'SendFileMsg'
       const raw = await hookRequest(context, [
         { method: 'POST', path: endpoint, json: { wxid: chat, toWxid: chat, path: pathOrUrl, filePath: pathOrUrl, url: pathOrUrl } },
@@ -967,6 +759,7 @@ function buildWechatApp(hostOf: LocalMessageHostResolver, wechatGuard: WechatSen
       if (mode !== 'hook') {
         throw new IntegrationError('WeChat pat requires WeChat Hook PC Bridge.', 'INTEGRATION_NOT_ALLOWED')
       }
+      sendLimit.take(context.connection.id, chat, 'other')
       await hookRequest(context, [
         { method: 'POST', path: 'SendPatMsg', json: { chatroomId: chat, roomid: chat, wxid: user, pattedUser: user } },
       ])
@@ -1138,11 +931,8 @@ function buildWechatApp(hostOf: LocalMessageHostResolver, wechatGuard: WechatSen
       zh: '实时读取本地微信数据库与 WeChat Hook 桥接：全类型消息、群聊与好友名单及自动回复',
     },
     server: { kind: 'fixed', url: 'https://local.wechat.orsus', editable: true },
-    auth: [localDbAuth, wxautoAuth, hookAuth, officialTokenAuth],
-    operations: [
-      accountOp, chatsOp, groupsOp, contactsOp, groupMembersOp, messagesOp, doctorOp, momentsOp,
-      sendMessageOp, sendMediaOp, patOp,
-    ],
+    auth: [localDbAuth, hookAuth, officialTokenAuth],
+    operations: [accountOp, chatsOp, groupsOp, contactsOp, groupMembersOp, messagesOp, sendMessageOp, sendMediaOp, patOp],
     events,
     presentation: {
       accent: '#07c160',
@@ -1158,8 +948,6 @@ function buildWechatApp(hostOf: LocalMessageHostResolver, wechatGuard: WechatSen
         'contacts.list': { kind: 'items', title: 'name', details: ['id', 'remark', 'nickname'] },
         'groups.read': { kind: 'items', title: 'name', details: ['id', 'remark', 'nickname'] },
         'messages.list': { kind: 'messages', author: 'author', text: 'text', at: 'at' },
-        'health.doctor': { kind: 'items', title: 'name', details: ['platform', 'summary', 'issues'] },
-        'moments.list': { kind: 'messages', author: 'author', text: 'text', at: 'at' },
       },
       drafts: {
         'messages.send': { kind: 'message', to: ['chat'], text: 'text' },
@@ -1224,10 +1012,12 @@ function buildQqApp(
   qqGateway: QqBotGatewaySupervisor,
 ): AppDefinition {
   const qqBotHeaders = (context: AppContext) => qqTokenCache.getHeaders(context)
+  const replies = new QqReplySequence()
+  const reply = (messageId: string) => ({ messageId, seq: replies.next(messageId) })
 
   const officialBotAuth: AuthMethod = {
     id: 'bot',
-    label: { en: 'QQ Official Bot v2 (Recommended)', zh: 'QQ 官方机器人 v2（推荐）' },
+    label: { en: 'QQ Official Bot (Recommended)', zh: 'QQ 官方机器人（推荐）' },
     kind: 'fields',
     fields: [
       field('appId', 'AppID', 'AppID'),
@@ -1235,14 +1025,14 @@ function buildQqApp(
     ],
     help: {
       en: [
-        'Official Tencent QQ Bot v2 (openclaw-qqbot / qqbot-nodejs / nanobot protocol):',
-        '1. Open q.qq.com -> Bot -> Development Settings -> copy AppID and AppSecret.',
-        '2. Orsus automatically refreshes access tokens, maintains a persistent auto-reconnecting WebSocket Gateway (no public webhook server needed), and supports C2C/Group Markdown, rich media, quoted context, and 2-minute message recall.',
+        '1. Open q.qq.com, pick your bot, and copy its AppID and AppSecret from the development settings.',
+        '2. Turn on "Watch for changes" on the app page to receive messages. Orsus keeps a connection to QQ open while it runs; no public address is needed.',
+        '3. QQ limits how often a bot may write and reply, and recall works for two minutes.',
       ].join('\n'),
       zh: [
-        '兼容腾讯官方 QQ 机器人 v2 协议（参考 openclaw-qqbot / qqbot-nodejs / nanobot）：',
-        '1. 登录 QQ 开放平台（q.qq.com）-> 机器人 -> 开发设置，复制 AppID 与 AppSecret。',
-        '2. Orsus 自动换取并提前刷新访问令牌，自动维护断线重连的 WebSocket 长连接（无需配置公网 Webhook），支持私聊/群聊文本与 Markdown、图片语音视频文件发送、引用上下文解析及 2 分钟内撤回。',
+        '1. 打开 QQ 开放平台（q.qq.com），在机器人的开发设置里复制 AppID 和 AppSecret。',
+        '2. 在应用页面打开「关注新消息」才能收到消息。Orsus 运行时保持与 QQ 的连接，不需要公网地址。',
+        '3. QQ 限制机器人发送和回复的次数，撤回只在两分钟内有效。',
       ].join('\n'),
     },
     authorize: request => request,
@@ -1250,14 +1040,14 @@ function buildQqApp(
 
   const localQqAuth: AuthMethod = {
     id: 'local-qq',
-    label: { en: 'Local QQ (QR One-Click)', zh: '本机 QQ 扫码连接' },
+    label: { en: 'QQ on this computer (read only)', zh: '读取本机 QQ（只读）' },
     kind: 'fields',
     fields: [
       field('localQqAccount', 'QQ number filter (optional)', 'QQ 号筛选（留空读取全部）', { required: false, placeholder: '123456789' }),
     ],
     help: {
-      en: 'Reads real-time QQ group chats, friend chats, and complete message history directly through Orsus\'s built-in local QQ runtime bridge with one-click QR sign-in.',
-      zh: '通过 Orsus 内置本地 QQ 运行时一键扫码登录，实时同步全部群聊、好友与完整历史消息。',
+      en: 'Reads the group chats, friend chats, and history that the local QQ bridge of Orsus collects. It cannot send. The ready-made bridge with QR sign-in exists only in the desktop app on Apple silicon Macs; other systems need the bridge set up in the settings.',
+      zh: '读取 Orsus 本地 QQ 桥接收集到的群聊、好友和历史消息，不能发送。现成的扫码桥接只在 Apple 芯片 Mac 的桌面版里提供，其他系统需要先在设置中配置。',
     },
     authorize: request => request,
   }
@@ -1272,16 +1062,14 @@ function buildQqApp(
     ],
     help: {
       en: [
-        'Works with NapCatQQ, LLOneBot and Lagrange.OneBot (auto-probes loopback ports 3000/3001/5700/30000):',
-        '1. Run NapCatQQ, LLOneBot, or Lagrange.OneBot alongside desktop QQ with OneBot v11 HTTP enabled.',
-        '2. Leave Access Token empty unless configured in your OneBot bridge.',
-        '3. Supports full group/friend lists, complete history, every message type, proactive send, and message recall.',
+        '1. Run NapCatQQ, LLOneBot, or Lagrange.OneBot next to desktop QQ and turn on its OneBot v11 HTTP server.',
+        '2. Enter its access token if you set one.',
+        'These programs are made by others; Orsus neither ships nor checks them. QQ may restrict accounts that use them.',
       ].join('\n'),
       zh: [
-        '兼容 NapCatQQ、LLOneBot 与 Lagrange.OneBot（自动探测本机 3000/3001/5700/30000 端口）：',
-        '1. 在本机运行 NapCatQQ、LLOneBot 或 Lagrange.OneBot 并开启 OneBot v11 HTTP 服务。',
-        '2. 未设置鉴权时 Access Token 留空即可直接连接。',
-        '3. 支持完整群聊与好友名单、全部历史消息、全类型消息解析、主动发送及消息撤回。',
+        '1. 在本机运行 NapCatQQ、LLOneBot 或 Lagrange.OneBot，并开启它的 OneBot v11 HTTP 服务。',
+        '2. 如果设置了访问密钥，填在下面。',
+        '这些程序由第三方开发，Orsus 不提供也未检验。QQ 可能限制使用它们的账号。',
       ].join('\n'),
     },
     authorize(request, values) {
@@ -1450,9 +1238,10 @@ function buildQqApp(
             memberCount: g.member_count ?? 0,
           })),
         }
-      } catch (_noGuildScope: unknown) {
-        // C2C/Group-only QQ bots may not hold Guild list permission; return an empty list instead of failing the page.
-        return { data: [] }
+      } catch (error: unknown) {
+        // A bot without the guild permission still works in groups and private chats.
+        if (error instanceof IntegrationError && (error.problem === 'forbidden' || error.problem === 'rejected')) return { data: [] }
+        throw error
       }
     },
   })
@@ -1518,6 +1307,14 @@ function buildQqApp(
         const rows = await listLocalQqMessages(hostOf(), chat, context.secret('localQqAccount'), context.maxItems)
         return { data: rows.slice(0, context.maxItems) }
       }
+      if (qqGateway.status(context.connection.id) === undefined) {
+        throw new IntegrationError('A QQ bot only sees messages that arrive while it is watched.', 'INTEGRATION_NOT_ALLOWED', {
+          local: {
+            en: 'A QQ bot keeps no history. Turn on "Watch for changes"; messages arriving from then on appear here.',
+            zh: 'QQ 机器人读不到历史消息。请打开「关注新消息」，之后收到的消息会显示在这里。',
+          },
+        })
+      }
       const recent = qqGateway.listRecentMessages(context.connection.id, chat, context.maxItems)
       return {
         data: recent.map(row => ({
@@ -1551,19 +1348,18 @@ function buildQqApp(
         throw new IntegrationError('Local QQ capture mode is read-only. Switch to QQ Official Bot v2 or OneBot v11 Bridge to send QQ messages.', 'INTEGRATION_NOT_ALLOWED')
       }
       if (mode === 'bot') {
-        const isGroup = chat.startsWith('group:')
-        const cleanChat = chat.replace(/^group:/u, '')
+        const route = qqBotRoute(chat)
         const receipt = await context.http.json(z.object({ id }), {
           headers: await qqBotHeaders(context),
           method: 'POST',
-          path: isGroup ? 'v2/groups/{chat}/messages' : 'v2/users/{chat}/messages',
-          params: { chat: cleanChat },
-          json: buildQqBotMessagePayload({
+          path: route.path,
+          params: { chat: route.id },
+          json: buildQqBotMessagePayload(route, {
             text,
             ...(markdown === undefined ? {} : { markdown }),
-            ...(messageId === undefined ? {} : { messageId }),
+            ...(messageId === undefined ? {} : { reply: reply(messageId) }),
             ...(referenceMessageId === undefined ? {} : { referenceMessageId }),
-          }) as JsonValue,
+          }),
         })
         return { data: { chat, receipt: receipt.id } }
       }
@@ -1587,7 +1383,7 @@ function buildQqApp(
     input: z.strictObject({
       chat: target.describe('group:<id>, private:<id>, or Official Bot openid'),
       mediaType: z.enum(['image', 'video', 'voice', 'file']),
-      url: z.string().min(1).max(2048).describe('Public HTTPS media URL (Bot v2) or path/URL (OneBot v11)'),
+      url: z.url({ protocol: /^https?$/u }).max(2048).describe('Web address of the file'),
       caption: z.string().max(1000).optional(),
       messageId: id.max(512).regex(/^\S+$/u).optional(),
     }),
@@ -1601,17 +1397,20 @@ function buildQqApp(
       if (mode === 'bot') {
         const receipt = await sendQqBotMedia(context, await qqBotHeaders(context), {
           chat,
-          isGroup,
           mediaType,
           url,
           ...(caption === undefined ? {} : { caption }),
-          ...(messageId === undefined ? {} : { messageId }),
+          ...(messageId === undefined ? {} : { reply: reply(messageId) }),
         })
         return { data: { chat, mediaType, receipt } }
       }
       const numericId = parseNumericQqId(chat)
       const cqKind = mediaType === 'voice' ? 'record' : mediaType
-      const body = `[CQ:${cqKind},file=${url}]${caption ? ` ${caption}` : ''}`
+      // Message segments, unlike CQ text, cannot be extended by the content of the address or the caption.
+      const body: JsonValue[] = [
+        { type: cqKind, data: { file: url } },
+        ...(caption === undefined ? [] : [{ type: 'text', data: { text: caption } }]),
+      ]
       const data = asRecord(await onebotCall(
         context,
         isGroup ? 'send_group_msg' : 'send_private_msg',
@@ -1639,7 +1438,6 @@ function buildQqApp(
       if (mode === 'bot') {
         await recallQqBotMessage(context, await qqBotHeaders(context), {
           chat,
-          isGroup: chat.startsWith('group:'),
           messageId,
         })
         return { data: { chat, messageId, recalled: true } }
@@ -1675,35 +1473,33 @@ function buildQqApp(
           method: 'POST',
           path: group ? 'v2/groups/{chat}/messages' : 'v2/users/{chat}/messages',
           params: { chat },
-          json: buildQqBotMessagePayload({ text, messageId }) as JsonValue,
+          json: buildQqBotMessagePayload(qqBotRoute(`${group ? 'group' : 'private'}:${chat}`), { text, reply: reply(messageId) }),
         })
         return { data: { chat, receipt: receipt.id } }
       },
     })
   }
 
-  const baseQqWebhook = readChatWebhook('QQ', {
-    en: 'Point QQ Official Bot v2 Ed25519 webhook or OneBot v11 HTTP POST (NapCat/LLOneBot/Lagrange) to Orsus Webhook URL.',
-    zh: '将 QQ 官方机器人 v2（支持 Ed25519 签名）或 OneBot v11（NapCat/LLOneBot/Lagrange）推送回调指向 Orsus 推送地址。',
-  })
-
   const events: EventSource = {
     triggers: [
       { id: 'message.received', title: { en: 'New QQ message', zh: '收到 QQ 新消息' }, fields: messageTriggerFields },
       { id: 'directory.updated', title: { en: 'QQ groups or friends updated', zh: 'QQ 群聊或好友名单更新' }, fields: directoryTriggerFields },
     ],
-    webhook: {
-      setup: baseQqWebhook.setup,
-      verify(delivery, secret) {
-        return verifyQqBotEd25519Webhook(delivery, secret) || baseQqWebhook.verify(delivery, secret)
-      },
-      read: delivery => baseQqWebhook.read(delivery),
-    },
+    webhook: readChatWebhook('QQ', {
+      en: 'Point OneBot v11 HTTP POST (NapCat/LLOneBot/Lagrange, x-signature: sha1=...) or QQ Official Bot webhook to Orsus Webhook URL.',
+      zh: '将 OneBot v11（NapCat/LLOneBot/Lagrange，支持 x-signature: sha1=...）或 QQ 官方机器人回调指向 Orsus 推送地址。',
+    }),
     async poll(context, cursor) {
       const mode = detectQqMode(context)
       if (mode === 'bot') {
-        const headers = await qqBotHeaders(context)
-        await qqGateway.ensureStarted(context, headers)
+        await qqGateway.ensureStarted(context, () => qqBotHeaders(context))
+        const failed = qqGateway.failure(context.connection.id)
+        if (failed !== undefined) {
+          // A fresh token and gateway are tried at the next poll.
+          if (failed.problem === 'signed-out') qqTokenCache.clear(context.connection.id)
+          if (failed.problem !== 'unreachable') qqGateway.stop(context.connection.id)
+          throw failed
+        }
         const eventsFromGw = qqGateway.drainEvents(context.connection.id)
         const gwState = qqGateway.status(context.connection.id)
         return { events: eventsFromGw, cursor: gwState?.seq === null || gwState?.seq === undefined ? (cursor ?? '') : String(gwState.seq) }
@@ -1847,7 +1643,7 @@ function buildQqApp(
       { en: 'Read the latest 30 messages in QQ group 123456', zh: '读取 QQ 群 123456 最近 30 条完整历史消息' },
       { en: 'Send an update to QQ group group:123456', zh: '向 QQ 群 group:123456 发送项目进展通知' },
     ],
-    tested: 'QQ Official Bot v2 Gateway & REST fixtures, OneBot v11 HTTP fixtures & local QQ bridge',
+    tested: 'QQ Official Bot, OneBot v11, and local QQ bridge fixtures; not tried with a real account',
     async check(context) {
       return { account: await checkQq(context) }
     },
@@ -3191,10 +2987,10 @@ export function createChatApps(
 ): readonly AppDefinition[] {
   const qqTokenCache = runtime.qqTokenCache ?? new QqBotTokenCache()
   const qqGateway = runtime.qqGateway ?? new QqBotGatewaySupervisor()
-  const wechatGuard = runtime.wechatGuard ?? new WechatSendPolicyGuard()
+  const wechatSendLimit = runtime.wechatSendLimit ?? new WechatSendLimit()
   return [
     buildQqApp(host, qqTokenCache, qqGateway),
-    buildWechatApp(host, wechatGuard),
+    buildWechatApp(host, wechatSendLimit),
     buildWecomApp(),
     buildSlackApp(),
     buildTelegramApp(),

@@ -100,7 +100,7 @@ kind: "package-reference"
 
 服务器连接断开时——例如本地服务器进程崩溃——插件会以从 500 ms 起逐次翻倍、上限 30 s 的延迟自动重连，并刷新工具集；重连进度在日志中可见。中断期间最后已知的工具仍会列出，但对它们的调用会失败，直到服务器恢复。连续失败十次后，该服务器的工具会被移除，重连停止，直到你重载配置或重启 harness；服务器持续连接一段时间后，该计数会重置。设置 `reconnect.enabled: false` 可禁用自动重连——此时工具在断开后仍会列出，但调用失败，直到你重载。编辑配置项会在原地重载服务器连接，未变的名称保持不变。
 
-对于本地 `uv` / `uvx` stdio 服务器（包括固定提交的官方 Google Colab MCP 服务器 `git+https://github.com/googlecolab/colab-mcp@b9ab3899e0f1fa493390b1fd6d54aa2e464ecdf1`），传输层会在 Windows（含带空格路径）、macOS 与 Linux 的常用用户目录中自动定位 `uv`/`uvx`，透传当前 HTTP/HTTPS/SOCKS 代理变量，在需要时补齐 `--python 3.13` 与 `--with socksio`，并拒绝无关的 PyPI `colab-mcp` 包。
+对于本地 `uv` / `uvx` stdio 服务器，传输层会在 Windows（含带空格路径）、macOS 与 Linux 的常用用户目录中自动定位 `uv`/`uvx`，只有 `uv` 时改用 `uv tool run`，并透传当前 HTTP/HTTPS/SOCKS 代理变量。
 
 ### 环境内的服务器
 

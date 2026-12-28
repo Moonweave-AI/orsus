@@ -6,8 +6,8 @@
  * - Point B: dedicated MCP tab (`#/plugins/mcp`), offline banner, localized fiberPhase, and zero raw socket/stack dumps.
  * - Point C: honest connection states — never green on a stored token alone; separate verified connected (with timestamp),
  *   signed in but not reachable (with Retry + plain reason), sign-in expired, and not connected.
- * - Point D: Google Colab sharp vector SVG logo, zero-field one-click "Connect Colab" in Apps and MCP, pinned official
- *   colab-mcp commit, and all 10 failure cases rendered as one plain sentence in Chinese and English.
+ * - Point D: Google Colab sharp vector SVG logo, "Connect Colab" with the code of Google's page, and each failure case
+ *   rendered as one plain sentence in Chinese and English.
  * - Point E: WeChat & QQ retired from Plugins with deep-link redirect to `#/plugins/wechat`, QQ OneBot webhook + local
  *   QQ QR onboarding live inside Apps.
  */
@@ -24,7 +24,7 @@ import { BrandAppMark, resolveBrandMark } from '../src/client/BrandAppMark.tsx'
 import { Customize } from '../src/client/Customize.tsx'
 import { AppPage } from '../src/client/directory/AppPage.tsx'
 import { AppsTab } from '../src/client/directory/AppsTab.tsx'
-import { COLAB_PUBLIC_OAUTH_CLIENT_ID, ConnectDialog } from '../src/client/directory/ConnectDialog.tsx'
+import { ConnectDialog } from '../src/client/directory/ConnectDialog.tsx'
 import { failureText, plainErrorSentence } from '../src/client/directory/failure.ts'
 import { appRows, effectiveRowState, NO_FILTER } from '../src/client/directory/model.ts'
 import type { AppsCommands, AppsModel } from '../src/client/directory/source.ts'
@@ -225,7 +225,7 @@ describe('Point A — Lone section card geometry, CSS guardrails, and label coex
 })
 
 describe('Point B — Dedicated MCP tab, offline banner, and plain localized errors', () => {
-  it('renders the dedicated MCP tab with configured servers and Google Colab template, and shows an offline banner when offline', async () => {
+  it('renders the dedicated MCP tab with configured servers and the ready-made templates, and shows an offline banner when offline', async () => {
     const cmds = customizeCommands()
     const colabServer: PluginEntity = {
       id: EntityId('mcp:linear'),
@@ -259,7 +259,7 @@ describe('Point B — Dedicated MCP tab, offline banner, and plain localized err
     fireEvent.click(screen.getByRole('tab', { name: en['dir.tab.mcp'] }))
     expect(window.location.hash).toBe('#/plugins/mcp')
     expect(screen.getByRole('button', { name: 'Linear' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Google Colab' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'GitHub' })).toBeTruthy()
     expect(screen.getByText(en['connState.unreachable'])).toBeTruthy()
 
     // Opening Linear MCP server shows plain localized proxy sentence, never raw UND_ERR_SOCKET.
@@ -318,8 +318,26 @@ describe('Point C — One truth about a connection (never green on stored token 
   })
 })
 
-describe('Point D — Google Colab ready-made zero-field connection, sharp SVG logo, and all 10 failure cases', () => {
-  it('draws a self-contained sharp Google Colab vector SVG logo and pins official colab-mcp commit', () => {
+describe('Point D — Google Colab connection, sharp SVG logo, and failure cases', () => {
+  const colabApp = (): AppView => baseApp({
+    id: 'colab',
+    name: 'Google Colab',
+    family: 'ai',
+    mark: 'colab',
+    auth: [{
+      id: 'google', label: txt('Google account', 'Google 账号'), kind: 'fields',
+      fields: [
+        { key: 'flow', label: txt('Sign-in'), kind: 'secret', required: false },
+        { key: 'code', label: txt('Code'), kind: 'secret', required: false },
+      ],
+    }],
+  })
+  const PAGE = 'https://accounts.google.com/o/oauth2/auth?state=s'
+  const asks = {
+    ok: false as const, reason: 'signed-out', message: `[ORSUS_COLAB_SIGN_IN] flow=flow-1 url=${PAGE}`,
+  }
+
+  it('draws a self-contained sharp Google Colab vector SVG logo', () => {
     expect(resolveBrandMark('colab')).toBe('colab')
     expect(resolveBrandMark('Google Colab')).toBe('colab')
     const { container } = render(<BrandAppMark name="Google Colab" mark="colab" />)
@@ -327,51 +345,43 @@ describe('Point D — Google Colab ready-made zero-field connection, sharp SVG l
     expect(svg).not.toBeNull()
     expect(svg?.getAttribute('viewBox')).toBe('0 0 24 24')
     expect(svg?.querySelector('text, script, image, foreignObject')).toBeNull()
-
-    const colabTpl = MCP_CONNECTOR_TEMPLATES.find(tpl => tpl.slug === 'colab')
-    expect(colabTpl).toBeDefined()
-    expect(colabTpl?.target).toContain('git+https://github.com/googlecolab/colab-mcp@b9ab3899e0f1fa493390b1fd6d54aa2e464ecdf1')
-    expect(colabTpl?.target).not.toMatch(/uvx\s+colab-mcp(?:\s|$)/)
+    expect(MCP_CONNECTOR_TEMPLATES.some(tpl => tpl.id === 'mcp:colab')).toBe(false)
   })
 
-  it('presents zero input fields and one "Connect Colab" button that initiates OAuth with the public client ID', async () => {
-    const colabApp = baseApp({
-      id: 'colab',
-      name: 'Google Colab',
-      family: 'ai',
-      cost: 'metered',
-      mark: 'colab',
-      auth: [{ id: 'oauth2', label: txt('Google sign-in', 'Google 登录'), kind: 'oauth2', fields: [{ key: 'clientId', label: txt('Client ID'), kind: 'text' }] }],
-    })
-    const signInBegin = vi.fn(async () => ({
-      ok: true as const,
-      value: { kind: 'redirect' as const, flow: 'flow-colab-1', url: 'https://accounts.google.com/o/oauth2/v2/auth' },
-    }))
-    const colabTpl = MCP_CONNECTOR_TEMPLATES.find(tpl => tpl.slug === 'colab')
-    render(
-      <ConnectDialog
-        t={tEn}
-        app={colabApp}
-        mcpTemplate={colabTpl}
-        commands={appsCommands({ signInBegin })}
-        mcpCommands={customizeCommands() as never}
-        onClose={vi.fn()}
-      />,
-    )
+  it('gives Google\'s page after "Connect Colab" and finishes with the code the person pastes', async () => {
+    const connect = vi.fn()
+      .mockResolvedValueOnce(asks)
+      .mockResolvedValueOnce({ ok: true as const, value: { account: 'Google Colab' } })
+    render(<ConnectDialog t={tEn} app={colabApp()} commands={appsCommands({ connect })} onClose={vi.fn()} />)
     const dialog = screen.getByRole('dialog')
-    // Zero text or password fields to fill in — no path, no variable name, no clientId field.
     expect(within(dialog).queryAllByRole('textbox')).toHaveLength(0)
-    const connectBtn = within(dialog).getByRole('button', { name: en['connect.colabAction'] }) as HTMLButtonElement
-    expect(connectBtn.disabled).toBe(false)
-    await act(async () => { fireEvent.click(connectBtn) })
-    expect(signInBegin).toHaveBeenCalledWith(expect.objectContaining({
-      app: 'colab',
-      method: 'oauth2',
-      values: { clientId: COLAB_PUBLIC_OAUTH_CLIENT_ID },
-    }))
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: en['connect.colabAction'] })) })
+    expect(connect).toHaveBeenLastCalledWith({ app: 'colab', method: 'google', values: {}, access: 'member' })
+    expect(within(dialog).getByRole('link', { name: en['connect.colabPage'] }).getAttribute('href')).toBe(PAGE)
+    const finish = within(dialog).getByRole('button', { name: en['connect.colabFinish'] }) as HTMLButtonElement
+    expect(finish.disabled).toBe(true)
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: ' 4/abc ' } })
+    await act(async () => { fireEvent.click(finish) })
+    const values = { flow: 'flow-1', code: '4/abc' }
+    expect(connect).toHaveBeenLastCalledWith({ app: 'colab', method: 'google', values, access: 'member' })
+    expect(within(dialog).getByRole('status').textContent).toContain('Google Colab')
   })
 
-  it('maps all 10 Colab / runtime failure cases to one plain sentence in English and Chinese without raw codes', () => {
+  it('says a refused code in one sentence and starts again', async () => {
+    const connect = vi.fn()
+      .mockResolvedValueOnce(asks)
+      .mockResolvedValueOnce({ ok: false as const, reason: 'signed-out', message: '[ORSUS_COLAB_BAD_CODE] Google did not accept the code.' })
+    render(<ConnectDialog t={tEn} app={colabApp()} commands={appsCommands({ connect })} onClose={vi.fn()} />)
+    const dialog = screen.getByRole('dialog')
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: en['connect.colabAction'] })) })
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'wrong' } })
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: en['connect.colabFinish'] })) })
+    expect(within(dialog).getByText(en['fail.colab-bad-code'])).toBeTruthy()
+    expect(within(dialog).queryByRole('textbox')).toBeNull()
+    expect(within(dialog).getByRole('button', { name: en['connect.colabAction'] })).toBeTruthy()
+  })
+
+  it('maps the Colab and local runtime failure cases to one plain sentence in English and Chinese without raw codes', () => {
     const cases: readonly (readonly [string, keyof typeof en])[] = [
       ['[ORSUS_MCP_NO_PYTHON] python3 not found', 'fail.no-python'],
       ['[ORSUS_MCP_NO_UV] uvx not found', 'fail.no-uv'],
@@ -380,9 +390,19 @@ describe('Point D — Google Colab ready-made zero-field connection, sharp SVG l
       ['browser closed during sign-in', 'fail.cancelled'],
       ['access_denied: sign-in refused by user', 'fail.signin-refused'],
       ['invalid_grant: token expired', 'fail.signed-out'],
-      ['[ORSUS_COLAB_DRIVE_NOT_GRANTED] Drive permission not ticked', 'fail.colab-drive-missing'],
-      ['[ORSUS_COLAB_NO_CCU] No compute units left', 'fail.colab-no-ccu'],
-      ['[ORSUS_COLAB_RUNTIME_RECLAIMED] Runtime taken away by Colab', 'fail.colab-reclaimed'],
+      ['[ORSUS_COLAB_UNSUPPORTED] Failed', 'fail.colab-unsupported'],
+      ['[ORSUS_COLAB_DOWNLOAD] Failed', 'fail.colab-download'],
+      ['[ORSUS_COLAB_NO_PYTHON] Failed', 'fail.colab-no-python'],
+      ['[ORSUS_COLAB_NETWORK] Failed', 'fail.colab-network'],
+      ['[ORSUS_COLAB_SIGNED_OUT] Failed', 'fail.colab-signed-out'],
+      ['[ORSUS_COLAB_BAD_CODE] Failed', 'fail.colab-bad-code'],
+      ['[ORSUS_COLAB_DENIED] Failed', 'fail.colab-denied'],
+      ['[ORSUS_COLAB_NO_CCU] Failed', 'fail.colab-no-ccu'],
+      ['[ORSUS_COLAB_ACCELERATOR] Failed', 'fail.colab-accelerator'],
+      ['[ORSUS_COLAB_CAPACITY] Failed', 'fail.colab-capacity'],
+      ['[ORSUS_COLAB_GONE] Failed', 'fail.colab-gone'],
+      ['[ORSUS_COLAB_STILL_RUNNING] Failed', 'fail.colab-still-running'],
+      ['[ORSUS_COLAB_UNREADABLE] Failed', 'fail.colab-unreadable'],
     ]
     for (const [raw, expectedKey] of cases) {
       const enOut = plainErrorSentence(tEn, raw)
@@ -396,9 +416,9 @@ describe('Point D — Google Colab ready-made zero-field connection, sharp SVG l
   })
 })
 
-describe('Point E — WeChat & QQ folded into Apps and cleaned out of Plugins', () => {
-  it('hides retired messaging plugins from Plugins and redirects deep-links to #/plugins/wechat', async () => {
-    window.history.replaceState(null, '', '#/plugins/plugins/@moonweaveai/orsus-experimental-messages-profile')
+describe('WeChat and QQ under Apps', () => {
+  it('leaves the message settings out of the Plugins list and reaches them from the WeChat page', async () => {
+    window.history.replaceState(null, '', '#/plugins/wechat')
     const wechatApp = baseApp({ id: 'wechat', name: 'WeChat', family: 'messages', mark: 'wechat' })
     const appsMod: AppsModel = {
       status: 'ready',
@@ -419,15 +439,45 @@ describe('Point E — WeChat & QQ folded into Apps and cleaned out of Plugins', 
         apps={appsCommands()}
       />,
     )
-    await waitFor(() => { expect(window.location.hash).toBe('#/plugins/wechat') })
-    expect(screen.getByRole('heading', { name: 'WeChat' })).toBeTruthy()
+    await waitFor(() => { expect(screen.getByRole('heading', { name: 'WeChat' })).toBeTruthy() })
     fireEvent.click(screen.getByRole('button', { name: en.backToCustomize }))
     fireEvent.click(screen.getByRole('tab', { name: en['dir.tab.plugins'] }))
     expect(screen.getByRole('button', { name: 'Web search' })).toBeTruthy()
     expect(screen.queryByText('Messages')).toBeNull()
+    cleanup()
+
+    window.history.replaceState(null, '', '#/plugins/wechat')
+    const commands = customizeCommands() as never
+    const useModel = <T,>(sel: (m: typeof model) => T): T => sel(model)
+    render(<Customize t={tEn} useModel={useModel} useIntegrations={sel => sel(appsMod)} commands={commands} apps={appsCommands()} />)
+    fireEvent.click(await screen.findByRole('button', { name: en['app.localMessagesOpen'] }))
+    expect(window.location.hash).toContain('orsus-experimental-messages-profile')
+    expect(screen.getByRole('heading', { name: 'Messages' })).toBeTruthy()
   })
 
-  it('hosts OneBot v11 Webhook settings on QQ AppPage and inline local QQ bridge QR inside ConnectDialog', async () => {
+  it('does not offer to connect WeChat while this computer cannot be read, and offers one way out', async () => {
+    const wechatApp = baseApp({
+      id: 'wechat', name: 'WeChat', family: 'messages', mark: 'wechat',
+      auth: [
+        { id: 'local-db', label: txt('This Mac', '本机'), kind: 'fields', fields: [] },
+        { id: 'hook', label: txt('Bridge', '桥接'), kind: 'fields', fields: [] },
+        { id: 'token', label: txt('Official account', '公众号'), kind: 'fields', fields: [] },
+      ],
+    })
+    const localWechat = {
+      discover: vi.fn(async () => ({ status: 'unavailable' as const, reason: 'native-runtime-missing' })),
+      connect: vi.fn(async () => ({ status: 'unavailable' as const, reason: 'native-runtime-missing' })),
+    }
+    render(<ConnectDialog t={tEn} app={wechatApp} commands={appsCommands()} localWechat={localWechat} onClose={vi.fn()} />)
+    expect(await screen.findByText(en['connect.wechatUnavailable.native-runtime-missing'])).toBeTruthy()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: en.connect }).disabled).toBe(true)
+    expect(screen.getByText(en['connect.otherWays'])).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en['connect.wechatSwitchHook'] }))
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: /^Bridge/ }).checked).toBe(true)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: en.connect }).disabled).toBe(false)
+  })
+
+  it('hosts the OneBot webhook settings on the QQ page and says what local QQ reading needs', async () => {
     const qqApp = baseApp({
       id: 'qq',
       name: 'QQ',
@@ -456,24 +506,11 @@ describe('Point E — WeChat & QQ folded into Apps and cleaned out of Plugins', 
     expect(screen.getByText(/\/api\/automations\/onebot/)).toBeTruthy()
     cleanup()
 
-    const qrBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
-    const localWechat = {
-      discover: vi.fn(async () => ({ status: 'unavailable' as const, reason: 'none' })),
-      connect: vi.fn(async () => ({ status: 'unavailable' as const, reason: 'none' })),
-      qqStatus: vi.fn(async () => ({ state: 'waiting-login', online: false, qrPngBase64: qrBase64 })),
-      qqAction: vi.fn(async () => ({ state: 'waiting-login', online: false, qrPngBase64: qrBase64 })),
-    }
-    render(
-      <ConnectDialog
-        t={tEn}
-        app={qqApp}
-        commands={appsCommands()}
-        localWechat={localWechat}
-        onClose={vi.fn()}
-      />,
-    )
-    const img = await screen.findByAltText(en['connect.qqQrAlt'])
-    expect(img.getAttribute('src')).toBe(`data:image/png;base64,${qrBase64}`)
+    const onMessageSettings = vi.fn()
+    render(<ConnectDialog t={tEn} app={qqApp} commands={appsCommands()} onMessageSettings={onMessageSettings} onClose={vi.fn()} />)
+    expect(screen.getByText(en['connect.qqLocalNeeds'])).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en['connect.messageSettings'] }))
+    expect(onMessageSettings).toHaveBeenCalledOnce()
   })
 
   it('keeps WeChat local-db free of raw codes or wxid inputs and hides fixed Tencent URL on QQ Bot v2', async () => {

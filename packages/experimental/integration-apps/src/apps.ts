@@ -5,6 +5,8 @@ import { accountCommunicationsApps } from './apps/account-communications.ts'
 import { aiApps } from './apps/ai-services.ts'
 import { bookstack } from './apps/bookstack.ts'
 import { calendar } from './apps/calendar.ts'
+import { createColabApp } from './apps/colab.ts'
+import { ColabTool } from './apps/colab-tool.ts'
 import { createChatApps, type ChatRuntimeServices } from './apps/chat-services.ts'
 import type { LocalMessageHostResolver } from './apps/local-message-bridge.ts'
 import { computeApps } from './apps/compute-services.ts'
@@ -178,6 +180,7 @@ const APP_MARKS: Readonly<Record<string, string>> = {
   zulip: 'zulip',
   // Specific semantic line icons for protocol/standard/regional apps without a simple-icons brand glyph
   calendar: 'generic:calendar',
+  colab: 'colab',
   contacts: 'generic:contacts',
   mail: 'generic:mail',
   jmap: 'jmap',
@@ -286,9 +289,13 @@ function withResolvedMark(app: AppDefinition): AppDefinition {
  * Build every shipped app definition, optionally wired to the Host's local WeChat/QQ runtime bridge.
  * @param host - optional lazy resolver for the Host's local message runtime and onboarding services.
  * @param chatRuntime - optional effect-scoped runtime services for QQ Bot v2 gateway and WeChat rate limiting.
+ * @param colab - Google's Colab tool bound to the Host's subprocess service; without it Colab cannot connect.
  * @returns all shipped app definitions with resolved brand marks.
  */
-export function createApps(host?: LocalMessageHostResolver, chatRuntime?: ChatRuntimeServices): readonly AppDefinition[] {
+export function createApps(
+  host?: LocalMessageHostResolver, chatRuntime?: ChatRuntimeServices,
+  colab: ColabTool = new ColabTool({ subprocess: () => undefined }),
+): readonly AppDefinition[] {
   const rawApps: readonly AppDefinition[] = [
     forgejo, gitea, github, gitlab,
     openproject, plane, vikunja,
@@ -311,6 +318,7 @@ export function createApps(host?: LocalMessageHostResolver, chatRuntime?: ChatRu
     ...createChatApps(host, chatRuntime),
     ...aiApps,
     obsidian,
+    createColabApp(colab),
     ...networkApps,
     ...mediaSearchApps,
     ...moreMessagingApps,

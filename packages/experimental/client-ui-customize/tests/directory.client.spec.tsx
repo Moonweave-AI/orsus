@@ -149,8 +149,8 @@ describe('Apps with several connection methods', () => {
     expect(window.location.hash).toBe('#/plugins/github')
     press(en.connect)
     const dialog = screen.getByRole('dialog', { name: t('connect.title', { name: 'GitHub' }) })
-    expect(within(dialog).getByRole('tab', { name: 'Access token' }).getAttribute('aria-selected')).toBe('true')
-    expect(within(dialog).getByRole('tab', { name: en['connect.mcpWay'] })).toBeTruthy()
+    expect(within(dialog).getByRole<HTMLInputElement>('radio', { name: 'Access token' }).checked).toBe(true)
+    expect(within(dialog).getByRole('radio', { name: en['connect.mcpWay'] })).toBeTruthy()
   })
 
   it('keeps each server and account addressable and counts the product once across filters', () => {

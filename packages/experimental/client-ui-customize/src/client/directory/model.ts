@@ -290,7 +290,7 @@ export function lastSuccessAtOf(row: Pick<AppRow, 'connections'>): number | unde
   let latest: number | undefined
   for (const connection of row.connections) {
     if (!isConnectionVerified(connection)) continue
-    const at = connection.lastUsedAt ?? connection.checkedAt
+    const at = connection.checkedAt ?? connection.lastUsedAt
     if (at !== undefined && (latest === undefined || at > latest)) latest = at
   }
   return latest

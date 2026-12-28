@@ -370,7 +370,7 @@ export type LocalQqMessage = {
 }
 
 /**
- * Query local QQ conversations captured by Codex's `qqBridge` / `qqProvider` inside `messageRuntime`.
+ * Query local QQ conversations captured by the message runtime's local QQ reader or provider.
  * @param host - Host local message bridge.
  * @param requestedAccount - optional QQ number filter.
  * @param limit - maximum rows to request.
@@ -384,13 +384,13 @@ export async function listLocalQqConversations(
   const { runtime } = host
   if (runtime === undefined) {
     throw new IntegrationError(
-      'Local QQ database bridge is not active. Enable local QQ capture in Messages or switch to the OneBot v11 bridge tab (http://127.0.0.1:3000).',
+      'Local QQ reading is not turned on. Turn it on in the local message settings, or connect through OneBot.',
       'INTEGRATION_FAILED',
       {
         problem: 'unreachable',
         local: {
-          en: 'Local QQ database bridge is not active. Enable local QQ capture in Messages or switch to the OneBot v11 bridge tab (http://127.0.0.1:3000).',
-          zh: '本地 QQ 数据库桥接未启用。请在「消息」设置中启用本地 QQ 采集，或切换到「OneBot v11 桥接」标签（http://127.0.0.1:3000）。',
+          en: 'Local QQ reading is not turned on. Turn it on in the local message settings, or connect through OneBot.',
+          zh: '本机 QQ 读取还没开启。请在本机消息设置中开启，或改用 OneBot 连接。',
         },
       },
     )

@@ -66,14 +66,11 @@ type MenuItems = Parameters<typeof Menu>[0]['items']
 
 const isDedicatedFeedItem = (item: PluginEntity): boolean => item.id === 'feeds'
 
-const RETIRED_MESSAGING_PLUGIN_IDS: ReadonlySet<string> = new Set([
-  '@moonweaveai/orsus-experimental-messages-profile',
-  '@moonweaveai/orsus-experimental-messages',
-  '@moonweaveai/orsus-experimental-client-ui-messages',
-])
+/** The local message settings are reached from the WeChat and QQ apps, so the Plugins list leaves them out. */
+const MESSAGES_BUNDLE_ID = '@moonweaveai/orsus-experimental-messages-profile'
 
-const isRetiredMessagingPlugin = (item: { readonly id: string; readonly pkg?: string | undefined }): boolean =>
-  RETIRED_MESSAGING_PLUGIN_IDS.has(item.id) || (item.pkg !== undefined && RETIRED_MESSAGING_PLUGIN_IDS.has(item.pkg))
+const isListedInApps = (item: { readonly id: string; readonly pkg?: string | undefined }): boolean =>
+  item.id === MESSAGES_BUNDLE_ID || item.pkg === MESSAGES_BUNDLE_ID
 
 function connectorTestNotice(outcome: Outcome, t: CustomizeT): OutcomeNotice {
   if (!outcome.ok) return { text: t(outcome.key), tone: 'danger' }
@@ -347,18 +344,9 @@ export function Customize(props: CustomizeProps): ReactNode {
   useEffect(() => { void apps?.reload() }, [apps])
 
   useEffect(() => {
-    if (route.tab === 'plugins' && route.id !== undefined && RETIRED_MESSAGING_PLUGIN_IDS.has(route.id)) {
-      navigate({ tab: 'apps', id: 'wechat' })
-    }
-  }, [navigate, route.id, route.tab])
-
-  useEffect(() => {
     if (nav.seq === 0 || CONSUMED.get(commands) === nav.seq) return
     CONSUMED.set(commands, nav.seq)
-    if (nav.bundle !== undefined) {
-      if (RETIRED_MESSAGING_PLUGIN_IDS.has(nav.bundle)) navigate({ tab: 'apps', id: 'wechat' })
-      else navigate({ tab: 'plugins', id: nav.bundle })
-    }
+    if (nav.bundle !== undefined) navigate({ tab: 'plugins', id: nav.bundle })
     else if (nav.tab === 'channels') navigate({ tab: 'plugins', id: 'feeds' })
     else if (nav.tab === 'connectors') navigate({ tab: 'apps' })
     else if (nav.tab === 'skills') navigate({ tab: 'skills' })
@@ -483,17 +471,17 @@ export function Customize(props: CustomizeProps): ReactNode {
     return inFilter(domain) && matchesWithTaxonomy(q, [copy.name, copy.desc, item.name, item.desc, item.pkg], domain, item.tags, t)
   }
   const sourceMatches = (official: boolean): boolean => filter.source === 'all' || (filter.source === 'official') === official
-  const listed = model.plugins.filter(item => item.group !== 'runtime' && !isDedicatedFeedItem(item) && !isRetiredMessagingPlugin(item))
+  const listed = model.plugins.filter(item => item.group !== 'runtime' && !isDedicatedFeedItem(item) && !isListedInApps(item))
   const isBuiltIn = (item: PluginEntity): boolean => item.tier === 'core' || item.readOnly === true
   const installed = listed.filter(item => item.installed && !isBuiltIn(item) && (!filter.enabled || item.on)
     && sourceMatches(item.tier !== 'workspace') && pluginMatches(item))
   const builtIn = listed.filter(item => item.installed && isBuiltIn(item) && filter.source !== 'community' && pluginMatches(item))
   const bundles = filter.enabled ? [] : model.plugins.filter(item => item.group === 'bundle' && !item.installed
-    && !isRetiredMessagingPlugin(item) && sourceMatches(item.tier !== 'workspace') && pluginMatches(item))
+    && !isListedInApps(item) && sourceMatches(item.tier !== 'workspace') && pluginMatches(item))
   const knownBundleIds = new Set(model.plugins.filter(item => item.group === 'bundle')
     .flatMap(item => item.pkg !== undefined && item.pkg !== '' ? [item.id as string, item.pkg] : [item.id as string]))
   const marketRows = marketEntries.filter((entry) => {
-    if (filter.enabled || knownBundleIds.has(entry.id) || isRetiredMessagingPlugin(entry) || (filter.hideInstalled && entry.installed)
+    if (filter.enabled || knownBundleIds.has(entry.id) || isListedInApps(entry) || (filter.hideInstalled && entry.installed)
       || !sourceMatches(entry.official) || (filter.kind !== 'all' && (entry.kind ?? 'plugin') !== filter.kind)) return false
     const copy = marketCopy(entry, t)
     const domain = domainOfMarketEntry(entry)
@@ -527,6 +515,10 @@ export function Customize(props: CustomizeProps): ReactNode {
     reauth: id => run(commands.reauth(id), t('connected')),
     setAccess: (agent, plugin, level) => run(commands.setAccess(agent, plugin, level), t('updated')),
   }), [commands, run, setNotice, t])
+
+  const messageSettings = model.plugins.some(item => item.id === MESSAGES_BUNDLE_ID)
+    ? () => { setDialog(null); open({ tab: 'plugins', id: MESSAGES_BUNDLE_ID }) }
+    : undefined
 
   // The entry an address names.
   const isAppLikeTab = tab === 'apps' || tab === 'mcp'
@@ -915,7 +907,7 @@ export function Customize(props: CustomizeProps): ReactNode {
           freeOnly={data?.settings.freeOnly ?? true}
           commands={apps}
           mcpCommands={mcpAppCommands}
-          localWechat={props.localWechat}
+          onMessageSettings={messageSettings}
           onHookSecret={renew => commands.createWebhookSecret(renew)}
           onTry={(text) => { props.openSession?.(resolvedName, text) }}
           onAutomate={(connection, trigger) => { props.openAutomationEditor?.(connection, trigger) }}
@@ -988,7 +980,6 @@ export function Customize(props: CustomizeProps): ReactNode {
           void install(id)
         }}
         onRemove={(item) => { setDialog({ kind: 'remove', item }) }}
-        onHookSecret={renew => commands.createWebhookSecret(renew)}
         onReauth={reauth}
         onTestConnector={testConnector}
         renderSlot={renderSlot}
@@ -1022,6 +1013,7 @@ export function Customize(props: CustomizeProps): ReactNode {
             commands={apps}
             mcpCommands={mcpAppCommands}
             localWechat={props.localWechat}
+            onMessageSettings={messageSettings}
             existing={dialog.existing}
             onClose={() => { setDialog(null) }}
           />

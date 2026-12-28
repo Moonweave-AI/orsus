@@ -66,12 +66,12 @@ kind: "package-reference"
 | MLflow（`mlflow`） | 搜索与读取实验、运行记录、模型与模型版本；创建实验与运行；记录指标与参数 | 无需登录（`none`）、访问令牌（`token`）或密码（`user`、`password`） | `experiments.create`（write）、`runs.create`（write）、`runs.log-metric`（write）、`runs.log-parameter`（write） | 轮询：`model-version.created` | 有：实验、注册模型、模型版本 |
 | Ollama（`ollama`） | 列出已安装与运行中的模型；查看模型信息；执行对话与向量嵌入；拉取或删除模型 | 无需登录（`none`）或访问令牌（`token`） | `models.pull`（write）、`models.delete`（delete） | 无 | 有：已安装模型、运行中 |
 | OpenAI 兼容服务器（`openai-compatible`） | 在本地服务器上列出与查看模型；执行对话补全、文本补全与向量嵌入 | 无需登录（`none`）或访问令牌（`token`） | 无（只读） | 无 | 有：可用模型 |
-| Google Colab（`colab`） | 实时读取 Colab 计算单元余额与每小时 CCU 消耗、列出运行中实例、检查 Drive 权限、经逐次审批启动指定 GPU/TPU 运行时并自动停止空闲实例 | Google OAuth2 PKCE（`oauth`，保存在受保护凭据库） | `runtimes.start`（write，须逐次批准并标明 GPU 型号）、`runtimes.stop`（delete） | 无 | 有：计算单元、运行中实例 |
+| Google Colab（`colab`） | 通过 Google 官方的 `google-colab-cli` 读取计算单元余额、列出实例、启动 CPU、GPU 或 TPU 实例、在上面运行代码并停止实例 | 用户在 Google 页面登录，再粘贴页面显示的验证码 | `runtimes.start`（write，每次都询问并标明硬件型号）、`runtimes.run`（write）、`runtimes.stop`（write） | 无 | 有：运行中的实例、计算单元 |
 | FreshRSS（`freshrss`） | 列出订阅源、未读计数与文章；更改文章状态；标记流为已读；添加或移除订阅源 | 用户名与 API 密码（`user`、`apiPassword`） | `entries.set-state`（write）、`stream.mark-read`（write）、`subscriptions.add`（write）、`subscriptions.remove`（delete） | 轮询：`entry.published` | 有：未读（行操作 `entries.set-state`）、已收藏、订阅源 |
 | Miniflux（`miniflux`） | 列出订阅源、分类与文章；阅读文章；设置状态；切换收藏；添加、刷新或删除订阅源 | 访问令牌（`token`）或密码（`user`、`password`） | `entries.set-status`（write）、`entries.toggle-bookmark`（write）、`feeds.create`（write）、`feeds.refresh`（write）、`feeds.delete`（delete） | 轮询 + webhook：`entry.created`、`entry.saved`（仅 webhook） | 有：未读、收藏、订阅源（范围：订阅源） |
 | Matrix（`matrix`） | 列出与查看房间；读取最近与历史消息；发送或撤回消息；创建、加入或离开房间 | 访问令牌（`token`） | `messages.send`（send）、`messages.redact`（delete）、`rooms.create`（write）、`rooms.join`（write）、`rooms.leave`（write） | 轮询：`message.received` | 有：最近消息、房间（范围：房间） |
-| QQ（`qq`） | 实时读取频道/群聊名单、好友名单、群成员与全类型历史消息；自动维护 QQ 官方机器人 v2 断线重连 WebSocket 长连接；支持文本/Markdown/媒体发送与 2 分钟内撤回 | QQ 官方机器人 v2（`bot`：AppID、AppSecret）、本机 QQ 扫码连接（`local-qq`）或 OneBot v11（`onebot`，自动探测 3000/3001/5700/30000 端口） | `messages.send`、`messages.media`、`messages.reply`、`messages.group`（send）、`messages.recall`（delete） | 轮询/长连接 + webhook（Ed25519 / HMAC）：`message.received`、`directory.updated` | 有：QQ 群聊、QQ 好友、已连接账号 |
-| 微信（`wechat`） | 实时读取本地微信数据库、wxauto/OCR 桌面自动化或 WeChat Hook 全部会话、群聊、好友、群成员、朋友圈与环境自检；支持 wxid 安全名称映射、分条气泡回复、防封频控与媒体/拍一拍发送 | 本机微信一键连接（`local-db`）、桌面自动化（`wxauto`）、WeChat Hook 本地桥接（`hook`：`127.0.0.1:30001`）或公众号令牌（`token`） | `messages.send`、`messages.media`、`messages.pat`（send） | 轮询 + webhook：`message.received`、`directory.updated` | 有：最近会话、群聊名单、好友名单 |
+| QQ（`qq`） | 列出频道、好友、群成员和历史消息；官方机器人只在开启关注时接收消息，读不到更早的历史；发送文字、Markdown 和文件；两分钟内撤回 | QQ 官方机器人（`bot`：AppID、AppSecret）、本地 QQ 采集（`local-qq`）或 OneBot v11 桥接（`onebot`，NapCat/LLOneBot/Lagrange） | `messages.send`、`messages.media`、`messages.reply`、`messages.group`（send）、`messages.recall`（delete） | 轮询（机器人网关）+ webhook（HMAC，OneBot）：`message.received`、`directory.updated` | 有：QQ 群聊、QQ 好友、当前账号 |
+| 微信（`wechat`） | 实时读取本地微信数据库或 WeChat Hook 全部会话、群聊名单、好友名单、群成员及全类型消息；支持 Hook 自动发送文字/图片/文件/语音/拍一拍或公众号客服；发送上限为每个连接每天 200 次（自 Orsus 启动起计数），同一群每 3 秒一条文字 | 本地微信数据库（`local-db`）、WeChat Hook 本地桥接（`hook`：`127.0.0.1:30001`）或公众号令牌（`token`） | `messages.send`、`messages.media`、`messages.pat`（send） | 轮询 + webhook：`message.received`、`directory.updated` | 有：最近会话、群聊名单、好友名单 |
 | 企业微信（`wecom`） | 读取企业通讯录成员、微信客服会话、群聊详情及全类型客服消息；支持成员单发、群聊发送或群机器人推送 | CorpID + Secret + AgentId（`app`）、群机器人（`webhook-bot`）或直接令牌（`token`） | `messages.send`、`messages.group`（send） | 轮询 + webhook：`message.received`、`directory.updated` | 有：企业成员、客服与入口、已连接账号 |
 | Telegram（`telegram`） | 发现活跃会话与群组、读取群管理员、通过 `getUpdates` 实时接收全类型消息并发送回复 | BotFather 令牌（`token`） | `messages.send`（send） | 轮询 + webhook：`message.received` | 有：活跃会话、已连接账号 |
 | 钉钉（`dingtalk`） | 接收全类型机器人回调并支持单聊、群聊与自定义群机器人自动发送 | 内部应用 AppKey、AppSecret 与 RobotCode（`robot`）或群机器人（`webhook-bot`） | `messages.send`、`messages.group`（send） | webhook：`message.received` | 有：已连接账号 |
@@ -119,6 +119,10 @@ kind: "package-reference"
 **[GDELT](https://blog.gdeltproject.org/gdelt-doc-2-0-api-debuts/)。** `articles.search` 和 `coverage.timeline` 使用英文主题，可通过 `sourceLanguage` 和 `sourceCountry` 筛选，例如 Spanish 和 Mexico。趋势默认显示总体报道占比，把 `groupBy` 设为 `language` 或 `country` 可按报道语种或媒体所在国分组。
 
 **[changedetection.io](https://changedetection.io/docs/api_v1/index.html)。** 调用 `watches.list` 时单独传入已有监控的 `watchId`。无快照返回 `empty`，仅一次快照标为基线 `baseline`，两次及以上返回最近两次的时间戳和最多 320 个字符的文本差异。不会触发重新检查。以上两个服务遇到 HTTP 429 均停止请求。
+
+### Google Colab
+
+Orsus 运行 Google 官方命令行工具 `google-colab-cli` 0.8.1，因此 Google 看到的是该工具及其自身的登录身份。首次连接时，会把固定版本的 `uv`、Python 3.12 以及按哈希锁定依赖的该工具下载到 Orsus 数据目录的 `colab` 文件夹。随后对话框给出 Google 登录页面；用户登录后复制页面显示的验证码，并在 10 分钟内粘贴回来。登录文件保存在只有用户本人账户可读的文件夹中，移除账号会停止由 Orsus 启动的实例并删除该文件夹。启动实例每次都会询问并标明硬件型号。由于该工具无法得知实例上是否有代码在运行，Orsus 不会自行停止实例；重启后仍会列出实例、显示运行时长并提供停止按钮。Google 称该工具只支持 Linux 和 macOS；在 Windows 上，Orsus 以 UTF-8 模式启动它。
 
 ### 地址、机密、限制与付费使用
 

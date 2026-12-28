@@ -23,7 +23,7 @@ import { AutomationsIcon, CustomizeIcon } from './CustomizeIcon.tsx'
 import { CustomizeController } from './controller.ts'
 import { AppsSettings } from './directory/AppsSettings.tsx'
 import { connectApps } from './directory/connect-apps.ts'
-import type { LocalQqBridgeStatus, LocalWechatClient, LocalWechatSetupState } from './directory/ConnectDialog.tsx'
+import type { LocalWechatClient, LocalWechatSetupState } from './directory/ConnectDialog.tsx'
 import { SharedDirectory } from './directory/shared-directory.ts'
 import { en, NS, zh, type CustomizeKey } from './locales.ts'
 import { AgentsSettings, CredentialsSettings, WorkspaceSettings } from './Settings.tsx'
@@ -360,32 +360,6 @@ function unwrapSetupState(raw: unknown): LocalWechatSetupState {
 interface RemoteMessagesLike {
   readonly wechatDiscover?: (signal: AbortSignal) => Promise<unknown>
   readonly wechatConnect?: (candidate: string, signal: AbortSignal) => Promise<unknown>
-  readonly follow?: (signal: AbortSignal) => AsyncIterable<unknown>
-  readonly qq?: (account: string, epoch: unknown, action: 'prepare' | 'start' | 'stop' | 'login') => Promise<{ readonly ok: boolean; readonly value?: unknown }>
-}
-
-function readQqSnapshot(raw: unknown): { readonly epoch?: unknown; readonly qq?: LocalQqBridgeStatus } {
-  if (typeof raw !== 'object' || raw === null) return {}
-  const record = raw as Readonly<Record<string, unknown>>
-  const epoch = record['epoch']
-  const qqRaw = record['qq']
-  if (typeof qqRaw === 'object' && qqRaw !== null) {
-    const q = qqRaw as Readonly<Record<string, unknown>>
-    const state = typeof q['state'] === 'string' ? q['state'] : 'idle'
-    const online = q['online'] === true
-    const qrPngBase64 = typeof q['qrPngBase64'] === 'string' && q['qrPngBase64'] !== '' ? q['qrPngBase64'] : undefined
-    const authorization = typeof q['authorization'] === 'string' ? q['authorization'] : undefined
-    return {
-      epoch,
-      qq: {
-        state,
-        online,
-        ...(qrPngBase64 === undefined ? {} : { qrPngBase64 }),
-        ...(authorization === undefined ? {} : { authorization }),
-      },
-    }
-  }
-  return { epoch }
 }
 
 function createLocalWechatClient(ctx: Context): LocalWechatClient {
@@ -403,24 +377,6 @@ function createLocalWechatClient(ctx: Context): LocalWechatClient {
     }
     return undefined
   }
-  const peekSnapshot = async (signal: AbortSignal): Promise<{ readonly epoch?: unknown; readonly qq?: LocalQqBridgeStatus }> => {
-    const remote = resolveMessagesRemote()
-    if (typeof remote?.follow !== 'function') return {}
-    const probe = new AbortController()
-    const onAbort = (): void => { probe.abort() }
-    signal.addEventListener('abort', onAbort, { once: true })
-    try {
-      for await (const item of remote.follow(probe.signal)) {
-        probe.abort()
-        return readQqSnapshot(item)
-      }
-    } catch (_error) {
-      // One-shot health peek aborts immediately after the first snapshot or when offline.
-    } finally {
-      signal.removeEventListener('abort', onAbort)
-    }
-    return {}
-  }
   return {
     async discover(signal: AbortSignal): Promise<LocalWechatSetupState> {
       const remote = resolveMessagesRemote()
@@ -431,20 +387,6 @@ function createLocalWechatClient(ctx: Context): LocalWechatClient {
       const remote = resolveMessagesRemote()
       if (typeof remote?.wechatConnect !== 'function') return { status: 'unavailable', reason: 'provider-disabled' }
       return unwrapSetupState(await remote.wechatConnect(candidateId, signal))
-    },
-    async qqStatus(signal: AbortSignal): Promise<LocalQqBridgeStatus | undefined> {
-      const snap = await peekSnapshot(signal)
-      return snap.qq
-    },
-    async qqAction(action: 'prepare' | 'start' | 'stop' | 'login', signal: AbortSignal): Promise<LocalQqBridgeStatus | undefined> {
-      const remote = resolveMessagesRemote()
-      if (typeof remote?.qq !== 'function') return undefined
-      const before = await peekSnapshot(signal)
-      if (before.epoch === undefined) return before.qq
-      const res = await remote.qq('default', before.epoch, action)
-      if (!res.ok) return undefined
-      const after = await peekSnapshot(signal)
-      return after.qq ?? before.qq
     },
   }
 }

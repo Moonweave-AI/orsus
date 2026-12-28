@@ -1,6 +1,6 @@
 /**
  * Dedicated MCP tab: configured MCP servers with honest live status and one-click curated templates (including Google
- * Colab) plus a custom server action.
+ * GitHub) plus a custom server action.
  */
 
 import { useMemo, type ReactNode } from 'react'
@@ -17,7 +17,7 @@ export interface McpTabProps {
   readonly t: CustomizeT
   /** Configured MCP server entities from the workspace model. */
   readonly connectors: readonly PluginEntity[]
-  /** Curated MCP server templates (Google Colab, GitHub, Linear, etc.). */
+  /** Curated MCP server templates (GitHub, Linear, etc.). */
   readonly templates: readonly McpConnectorTemplate[]
   readonly query: string
   readonly stateFilter?: 'connected' | 'none' | 'attention' | undefined
@@ -146,7 +146,7 @@ export function McpTab(props: McpTabProps): ReactNode {
                     {st === 'unreachable' && <Tag tone="warning"><Status tone="warn" />{t('connState.unreachable')}</Tag>}
                     {st === 'off' && <Tag tone="neutral">{t('dir.off')}</Tag>}
                     {item.transport !== undefined && (
-                      <Tag tone="neutral">{item.transport === 'stdio' ? t('connectorTransportStdio') : t('connectorTransportHttp')}</Tag>
+                      <Tag tone="neutral">{t(item.transport === 'stdio' ? 'dir.runsLocal' : 'dir.online')}</Tag>
                     )}
                     {toolCount > 0 && <Tag tone="quiet">{t('connectorToolsCount', { n: toolCount })}</Tag>}
                   </>
@@ -166,17 +166,12 @@ export function McpTab(props: McpTabProps): ReactNode {
               name={tpl.name}
               summary={t(tpl.descKey)}
               mark={connectorMark(tpl.slug)}
-              tags={(
-                <>
-                  <Tag tone="neutral">{tpl.transport === 'stdio' ? t('connectorTransportStdio') : t('connectorTransportHttp')}</Tag>
-                  <Tag tone="quiet">{t('dir.mcp')}</Tag>
-                </>
-              )}
+              tags={<Tag tone="neutral">{t(tpl.transport === 'stdio' ? 'dir.runsLocal' : 'dir.online')}</Tag>}
               onOpen={() => { props.onOpenTemplate(tpl) }}
               end={(
                 <IconButton
                   icon={Plus}
-                  label={tpl.slug === 'colab' ? t('connect.colabAction') : t('dir.connectName', { name: tpl.name })}
+                  label={t('dir.connectName', { name: tpl.name })}
                   disabled={viewOnly !== undefined}
                   onClick={() => { props.onConnectTemplate(tpl) }}
                 />

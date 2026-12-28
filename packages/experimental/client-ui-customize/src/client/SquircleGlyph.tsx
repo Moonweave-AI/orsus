@@ -15,7 +15,6 @@ import css from './Customize.module.css'
 const { I } = kit
 
 const BRAND_SLUG: Readonly<Partial<Record<ConnectorBrand, string>>> = {
-  colab: 'colab',
   github: 'github',
   linear: 'linear',
   notion: 'notion',

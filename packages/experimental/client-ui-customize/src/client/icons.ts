@@ -45,7 +45,6 @@ const BY_ID: Readonly<Record<string, LucideIcon>> = {
 }
 
 const BY_CONNECTOR_BRAND: Readonly<Record<ConnectorBrand, LucideIcon>> = {
-  colab: Cpu,
   github: GitBranch,
   linear: ListChecks,
   notion: FileText,

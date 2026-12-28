@@ -1,6 +1,6 @@
 /**
  * Unified connect dialog for every app, regardless of how it connects (local desktop database, WeChat Hook / OneBot
- * bridge, local QQ bridge with inline QR sign-in, access token, bot credentials, OAuth 2.0, zero-field Google Colab,
+ * bridge, local QQ bridge with inline QR sign-in, access token, bot credentials, OAuth 2.0, Google Colab,
  * remote MCP server, or local MCP program).
  * Multiple connection ways appear inside one scrollable SegmentedControl, with the recommended way first.
  */
@@ -15,6 +15,7 @@ import { safeWebUrl } from '../app-views/fields.ts'
 import type { InstallPluginOptions, Outcome, PluginAccessLevel } from '../controller.ts'
 import { splitCommandTokens } from '../InternetInstallDialog.tsx'
 import type { CustomizeT } from '../locales.ts'
+import type { DirectoryKey } from './locales.ts'
 import type { McpConnectorTemplate } from '../mcp-templates.ts'
 import { failureField, failureText, plainErrorSentence } from './failure.ts'
 import { local } from './model.ts'
@@ -24,10 +25,8 @@ import css from './directory.module.css'
 /** Time between two questions about a sign-in in the browser. */
 export const SIGN_IN_POLL_MS = 2000
 
-/** Public PKCE OAuth2 client ID used for one-click Google Colab sign-in without manual setup fields. */
-export const COLAB_PUBLIC_OAUTH_CLIENT_ID = '764086051850-6qr4p6gpi6hn506pt8ejuq83di341hur.apps.googleusercontent.com'
-
-const COLAB_PINNED_SPEC = 'git+https://github.com/googlecolab/colab-mcp@b9ab3899e0f1fa493390b1fd6d54aa2e464ecdf1'
+/** The Host's answer that carries Google's sign-in page of the official Colab tool. */
+const COLAB_SIGN_IN = /^\[ORSUS_COLAB_SIGN_IN\] flow=(\S+) url=(https:\/\/accounts\.google\.com\/\S+)$/
 
 /** One discovered local desktop WeChat account returned by `remote.messages.wechatDiscover`. */
 export interface LocalWechatCandidate {
@@ -40,22 +39,10 @@ export type LocalWechatSetupState =
   | { readonly status: 'ready'; readonly candidates: readonly LocalWechatCandidate[]; readonly connected?: string }
   | { readonly status: 'unavailable'; readonly reason: string }
 
-/** Health and ephemeral login QR snapshot of the local QQ bridge migrated from Plugins. */
-export interface LocalQqBridgeStatus {
-  readonly state: string
-  readonly online: boolean
-  readonly qrPngBase64?: string | undefined
-  readonly authorization?: string | undefined
-}
-
-/** Client bridge to `remote.messages` WeChat local database discovery and local QQ bridge lifecycle. */
+/** Client bridge to `remote.messages` WeChat local database discovery. */
 export interface LocalWechatClient {
   discover(signal: AbortSignal): Promise<LocalWechatSetupState>
   connect(candidateId: string, signal: AbortSignal): Promise<LocalWechatSetupState>
-  /** Optional local QQ bridge health probe (returns ephemeral login QR when awaiting scan). */
-  qqStatus?(signal: AbortSignal): Promise<LocalQqBridgeStatus | undefined>
-  /** Optional local QQ bridge lifecycle action (`prepare`, `start`, `stop`, `login`). */
-  qqAction?(action: 'prepare' | 'start' | 'stop' | 'login', signal: AbortSignal): Promise<LocalQqBridgeStatus | undefined>
 }
 
 /** Commands for connecting, testing, and managing MCP routes inside the unified app page and dialog. */
@@ -82,7 +69,9 @@ export interface ConnectDialogProps {
   readonly mark?: string | undefined
   readonly commands?: AppsCommands | undefined
   readonly mcpCommands?: McpAppCommands | undefined
-  /** Optional local WeChat & QQ messaging bridge client (`remote.messages`). */
+  /** Open the local message settings (reading and export of WeChat and QQ); absent where they are not installed. */
+  readonly onMessageSettings?: (() => void) | undefined
+  /** Optional local WeChat client (`remote.messages`). */
   readonly localWechat?: LocalWechatClient | undefined
   /** Connection that signs in again; absent for a new account. */
   readonly existing?: ConnectionView | undefined
@@ -105,19 +94,22 @@ type DiscoveryState =
   | { readonly phase: 'ready'; readonly candidates: readonly LocalWechatCandidate[]; readonly connected?: string }
   | { readonly phase: 'unavailable'; readonly reason: string }
 
-type QqBridgeUiState =
-  | { readonly phase: 'idle' }
-  | { readonly phase: 'working' }
-  | { readonly phase: 'ready'; readonly info: LocalQqBridgeStatus }
-  | { readonly phase: 'unavailable' }
+const LOCAL_DB_METHODS = new Set(['local-db', 'local-qq'])
 
-const LOCAL_DB_METHODS = new Set(['local-db', 'local-qq', 'desktop-ui'])
+/** One plain line under a WeChat or QQ way of signing in, keyed by app and way. */
+const WAY_HINTS: Readonly<Record<string, DirectoryKey>> = {
+  'wechat:native:local-db': 'connect.way.wechatLocal',
+  'wechat:native:hook': 'connect.way.wechatHook',
+  'wechat:native:token': 'connect.way.wechatOfficial',
+  'qq:native:bot': 'connect.way.qqBot',
+  'qq:native:local-qq': 'connect.way.qqLocal',
+  'qq:native:onebot': 'connect.way.qqOnebot',
+}
 
 function defaultAddressForMethod(app: AppView | undefined, methodId: string | undefined): string {
   if (app === undefined) return ''
   if (app.id === 'wechat') {
     if (methodId === 'local-db') return 'https://local.wechat.orsus'
-    if (methodId === 'wxauto' || methodId === 'desktop-ui') return 'http://127.0.0.1:19088'
     if (methodId === 'hook') return 'http://127.0.0.1:30001'
     if (methodId === 'token') return 'https://api.weixin.qq.com/cgi-bin'
   }
@@ -137,7 +129,8 @@ function wechatUnavailableText(t: CustomizeT, reason: string): string {
   if (reason === 'no-local-account') return t('connect.wechatUnavailable.no-local-account')
   if (reason === 'permission-required') return t('connect.wechatUnavailable.permission-required')
   if (reason === 'needs-supported-authorization') return t('connect.wechatUnavailable.needs-supported-authorization')
-  if (reason === 'provider-disabled' || reason === 'setup-failed') return t('connect.wechatUnavailable.provider-disabled')
+  if (reason === 'provider-disabled') return t('connect.wechatUnavailable.provider-disabled')
+  if (reason === 'unsupported-host') return t('connect.wechatUnavailable.native-runtime-missing')
   return t('connect.wechatUnavailable.generic')
 }
 
@@ -153,11 +146,11 @@ function helpAddress(base: string, path: string): string | undefined {
  * @returns the dialog.
  */
 export function ConnectDialog({
-  t, app, mcpTemplate, fallbackName, fallbackMcpId, mark, commands, mcpCommands, localWechat, existing, onClose,
+  t, app, mcpTemplate, fallbackName, fallbackMcpId, mark, commands, mcpCommands, localWechat, onMessageSettings, existing, onClose,
 }: ConnectDialogProps): ReactNode {
   const zh = t('locale.code') === 'zh'
   const productName = app?.name ?? mcpTemplate?.name ?? fallbackName ?? 'App'
-  const isColab = app?.id === 'colab' || mcpTemplate?.slug === 'colab'
+  const isColab = app?.id === 'colab'
 
   const ways = useMemo<readonly ConnectionWay[]>(() => {
     const list: ConnectionWay[] = []
@@ -203,9 +196,6 @@ export function ConnectDialog({
   const [selectedCandidateId, setSelectedCandidateId] = useState<string>('')
   const [discoverSeq, setDiscoverSeq] = useState(0)
 
-  // Local QQ bridge QR sign-in state migrated from Plugins (`remote.messages.qq`).
-  const [qqBridge, setQqBridge] = useState<QqBridgeUiState>({ phase: 'idle' })
-
   // MCP connection fields (used when a `kind: 'mcp'` way is selected).
   const [mcpTarget, setMcpTarget] = useState(mcpTemplate?.target ?? '')
   const [mcpToken, setMcpToken] = useState('')
@@ -214,6 +204,9 @@ export function ConnectDialog({
   const [testingMcp, setTestingMcp] = useState(false)
 
   const [state, setState] = useState<State>({ status: 'edit' })
+  // A Colab sign-in that waits for the code Google's page shows.
+  const [colabPage, setColabPage] = useState<{ readonly flow: string; readonly url: string } | undefined>(undefined)
+  const [colabCode, setColabCode] = useState('')
   const flow = useRef<string | undefined>(undefined)
   const alive = useRef(true)
 
@@ -253,49 +246,6 @@ export function ConnectDialog({
     return () => { controller.abort() }
   }, [discoverSeq, existing, isWechatLocalDb, localWechat])
 
-  useEffect(() => {
-    if (!isQqLocalBridge || localWechat?.qqStatus === undefined || existing !== undefined) return
-    const controller = new AbortController()
-    setQqBridge({ phase: 'working' })
-    void localWechat.qqStatus(controller.signal).then((info) => {
-      if (controller.signal.aborted || !alive.current) return
-      setQqBridge(info === undefined ? { phase: 'unavailable' } : { phase: 'ready', info })
-    }, () => {
-      if (controller.signal.aborted || !alive.current) return
-      setQqBridge({ phase: 'unavailable' })
-    })
-    return () => { controller.abort() }
-  }, [existing, isQqLocalBridge, localWechat])
-
-  const triggerQqBridgeAction = async (action: 'prepare' | 'start' | 'stop' | 'login'): Promise<void> => {
-    if (localWechat?.qqAction === undefined) {
-      setQqBridge({ phase: 'unavailable' })
-      return
-    }
-    setQqBridge({ phase: 'working' })
-    const controller = new AbortController()
-    try {
-      const info = await localWechat.qqAction(action, controller.signal)
-      if (!alive.current) return
-      setQqBridge(info === undefined ? { phase: 'unavailable' } : { phase: 'ready', info })
-    } catch (_error) {
-      // Unreachable local QQ bridge surfaces an inline fallback option to OneBot v11.
-      if (!alive.current) return
-      setQqBridge({ phase: 'unavailable' })
-    }
-  }
-
-  const installColabMcpIfAvailable = async (): Promise<Outcome | undefined> => {
-    if (mcpCommands === undefined) return undefined
-    return mcpCommands.install('mcp:colab', {
-      auth: 'local',
-      transport: 'stdio',
-      target: 'uvx',
-      args: ['--python', '3.13', COLAB_PINNED_SPEC],
-      category: 'research',
-    })
-  }
-
   const finish = (accountName: string): void => {
     flow.current = undefined
     setValues({})
@@ -313,7 +263,6 @@ export function ConnectDialog({
       if (stopped) return
       if (!answer.ok) { flow.current = undefined; setState({ status: 'edit', failure: answer }); return }
       if (answer.value.status === 'connected') {
-        if (isColab) void installColabMcpIfAvailable()
         finish(answer.value.connection.account)
         return
       }
@@ -326,7 +275,7 @@ export function ConnectDialog({
     }
     timer = setTimeout(() => { void ask() }, SIGN_IN_POLL_MS)
     return () => { stopped = true; clearTimeout(timer) }
-  }, [state, commands, isColab])
+  }, [state, commands])
 
   const typedAddress = way?.kind === 'native' && app !== undefined
     && (app.server.kind === 'typed' || app.server.kind === 'editable')
@@ -399,9 +348,11 @@ export function ConnectDialog({
     }
   }
 
+  // A local WeChat connection needs an account that was actually found on this computer.
+  const noLocalAccount = isWechatLocalDb && existing === undefined && discovery.phase !== 'ready'
   const missing = isColab
-    ? false
-    : way === undefined
+    ? commands === undefined || (colabPage !== undefined && colabCode.trim() === '')
+    : way === undefined || noLocalAccount
       ? true
       : way.kind === 'native'
         ? (way.method.fields.some(field => field.required !== false && (values[field.key] ?? '').trim() === '')
@@ -441,36 +392,23 @@ export function ConnectDialog({
   const submit = async (): Promise<void> => {
     if (busy) return
     if (isColab) {
+      if (commands === undefined || missing) return
       setState({ status: 'working' })
-      if (app?.id === 'colab' && commands !== undefined) {
-        const oauthMethod = app.auth.find(method => method.kind === 'oauth2') ?? app.auth[0]
-        const started = await commands.signInBegin({
-          app: app.id,
-          method: oauthMethod?.id ?? 'oauth2',
-          values: { clientId: COLAB_PUBLIC_OAUTH_CLIENT_ID },
-          access,
-        })
-        if (!alive.current) {
-          if (started.ok) void commands.signInCancel(started.value.flow)
-          return
-        }
-        if (!started.ok) { setState({ status: 'edit', failure: started }); return }
-        flow.current = started.value.flow
-        setState({
-          status: 'waiting', flow: started.value.flow, url: started.value.url,
-          ...(started.value.kind === 'device' ? { code: started.value.code } : {}),
-        })
+      const submitted: AuthValues = colabPage === undefined ? {} : { flow: colabPage.flow, code: colabCode.trim() }
+      const answer = existing === undefined
+        ? await commands.connect({ app: app.id, method: app.auth[0]?.id ?? 'google', values: submitted, access })
+        : await commands.check(existing.id, submitted)
+      if (!alive.current) return
+      setColabCode('')
+      if (answer.ok) { finish(answer.value.account); return }
+      const [, signInFlow, url] = COLAB_SIGN_IN.exec(answer.message) ?? []
+      if (signInFlow !== undefined && url !== undefined) {
+        setColabPage({ flow: signInFlow, url })
+        setState({ status: 'edit' })
         return
       }
-      const outcome = await installColabMcpIfAvailable()
-      if (!alive.current) return
-      if (outcome === undefined) {
-        setState({ status: 'edit', customError: t('fail.unreachable') })
-      } else if (outcome.ok) {
-        finish(productName)
-      } else {
-        setState({ status: 'edit', customError: plainErrorSentence(t, t(outcome.key)) })
-      }
+      setColabPage(undefined)
+      setState({ status: 'edit', failure: answer })
       return
     }
     if (way === undefined || missing) return
@@ -584,10 +522,39 @@ export function ConnectDialog({
   const helpUrl = nativeMethod?.helpPath === undefined ? undefined : helpAddress(baseUrl, nativeMethod.helpPath)
   const title = existing === undefined ? t('connect.title', { name: productName }) : t('connect.again', { name: productName })
   const hasWechatHookFallback = app?.id === 'wechat' && ways.some(w => w.id === 'native:hook')
-  const hasQqOnebotFallback = app?.id === 'qq' && ways.some(w => w.id === 'native:onebot')
+  const settingsButton = onMessageSettings === undefined ? null : (
+    <Button size="xs" variant="secondary" onClick={onMessageSettings}>{t('connect.messageSettings')}</Button>
+  )
+  const rescanButton = (
+    <Button size="xs" variant="ghost" icon={<RefreshCw size={12} />} disabled={busy} onClick={() => { setDiscoverSeq(n => n + 1) }}>
+      {t('connect.wechatRecheck')}
+    </Button>
+  )
+  // The one action offered when this computer's WeChat cannot be read, chosen by the reason.
+  const unavailableAction = (reason: string): ReactNode => {
+    if (reason === 'no-local-account' || reason === 'permission-required') return rescanButton
+    if (reason !== 'native-runtime-missing' && reason !== 'unsupported-host') return settingsButton
+    return hasWechatHookFallback
+      ? <Button size="xs" variant="secondary" onClick={() => { selectWay('native:hook') }}>{t('connect.wechatSwitchHook')}</Button>
+      : null
+  }
+  // The choices: the recommended way first; WeChat and QQ group their other ways under one heading.
+  const wayChoices = (group: typeof ways): ReactNode => group.map((item) => {
+    const hint = app === undefined ? undefined : WAY_HINTS[`${app.id}:${item.id}`]
+    return (
+      <label key={item.id} className={css.candidateRow} data-selected={way?.id === item.id ? 'true' : undefined}>
+        <input type="radio" name="connect-method" checked={way?.id === item.id} disabled={busy} onChange={() => { selectWay(item.id) }} />
+        <span className={css.lineText}>
+          <span className={css.lineName}>{item.label}</span>
+          {hint !== undefined && <span className={css.help}>{t(hint)}</span>}
+        </span>
+      </label>
+    )
+  })
+  const grouped = (app?.id === 'wechat' || app?.id === 'qq') && ways.length > 2
   const primaryLabel = state.status === 'working'
     ? t('connect.checking')
-    : isColab ? t('connect.colabAction') : t('connect')
+    : isColab ? t(colabPage === undefined ? 'connect.colabAction' : 'connect.colabFinish') : t('connect')
 
   return (
     <Dialog
@@ -642,7 +609,23 @@ export function ConnectDialog({
                 <p>{t('connect.colabIntro')}</p>
                 <p className={css.help}>{t('connect.colabPrivacy')}</p>
               </div>
-              {existing === undefined && app?.id === 'colab' && (
+              {state.status === 'working' && <span className={css.help} role="status">{t('connect.colabPreparing')}</span>}
+              {colabPage !== undefined && (
+                <div className={css.field}>
+                  <a className={css.link} href={safeWebUrl(colabPage.url)} target="_blank" rel="noopener noreferrer">{t('connect.colabPage')}</a>
+                  <label className={css.label} htmlFor="connect-colab-code">{t('connect.colabCode')}</label>
+                  <Input
+                    id="connect-colab-code"
+                    autoComplete="off"
+                    spellCheck={false}
+                    disabled={busy}
+                    value={colabCode}
+                    onChange={(event) => { setColabCode(event.target.value) }}
+                  />
+                  <span className={css.help}>{t('connect.colabCodeHelp')}</span>
+                </div>
+              )}
+              {existing === undefined && (
                 <div className={css.field}>
                   <span className={css.label}>{t('connect.who')}</span>
                   <SegmentedControl
@@ -658,17 +641,15 @@ export function ConnectDialog({
           ) : (
             <>
               {ways.length > 1 && existing === undefined && (
-                <div className={css.field}>
+                <div className={css.field} role="radiogroup" aria-label={t('connect.method')}>
                   <span className={css.label}>{t('connect.method')}</span>
-                  <div className={css.methodScroll}>
-                    <SegmentedControl
-                      id="connect-method"
-                      label={t('connect.method')}
-                      value={way?.id ?? ''}
-                      onChange={selectWay}
-                      options={ways.map(item => ({ value: item.id, label: item.label }))}
-                    />
-                  </div>
+                  <div className={css.candidateList}>{wayChoices(grouped ? ways.slice(0, 1) : ways)}</div>
+                  {grouped && (
+                    <>
+                      <span className={css.help}>{t('connect.otherWays')}</span>
+                      <div className={css.candidateList}>{wayChoices(ways.slice(1))}</div>
+                    </>
+                  )}
                 </div>
               )}
 
@@ -678,15 +659,7 @@ export function ConnectDialog({
                     <div className={css.field}>
                       <div className={css.candidateHead}>
                         <span className={css.label}>{t('connect.wechatCandidates')}</span>
-                        <Button
-                          size="xs"
-                          variant="ghost"
-                          icon={<RefreshCw size={12} />}
-                          disabled={busy || discovery.phase === 'loading'}
-                          onClick={() => { setDiscoverSeq(n => n + 1) }}
-                        >
-                          {t('connect.wechatRecheck')}
-                        </Button>
+                        {discovery.phase === 'ready' && rescanButton}
                       </div>
                       {discovery.phase === 'loading' && (
                         <span className={css.help} role="status">{t('connect.wechatDiscovering')}</span>
@@ -717,65 +690,16 @@ export function ConnectDialog({
                       {discovery.phase === 'unavailable' && (
                         <div className={css.notice} role="status">
                           <span className={css.lineText}>{wechatUnavailableText(t, discovery.reason)}</span>
-                          {hasWechatHookFallback && (
-                            <Button size="xs" variant="secondary" onClick={() => { selectWay('native:hook') }}>
-                              {t('connect.wechatSwitchHook')}
-                            </Button>
-                          )}
+                          {unavailableAction(discovery.reason)}
                         </div>
                       )}
                     </div>
                   )}
 
                   {isQqLocalBridge && existing === undefined && (
-                    <div className={css.qrBox}>
-                      <span className={css.help}>{t('connect.qqBridgeIntro')}</span>
-                      {qqBridge.phase === 'ready' && qqBridge.info.online && (
-                        <Tag tone="success">{t('connect.qqOnline')}</Tag>
-                      )}
-                      {qqBridge.phase === 'ready' && qqBridge.info.qrPngBase64 !== undefined && (
-                        <>
-                          <span className={css.help} role="status">{t('connect.qqWaitingScan')}</span>
-                          <img
-                            className={css.qrImg}
-                            src={`data:image/png;base64,${qqBridge.info.qrPngBase64}`}
-                            alt={t('connect.qqQrAlt')}
-                            width={180}
-                            height={180}
-                          />
-                        </>
-                      )}
-                      {qqBridge.phase === 'unavailable' && (
-                        <div className={css.notice} role="status">
-                          <span className={css.lineText}>{t('connect.qqBridgeUnavailable')}</span>
-                          {hasQqOnebotFallback && (
-                            <Button size="xs" variant="secondary" onClick={() => { selectWay('native:onebot') }}>
-                              {t('connect.qqSwitchOnebot')}
-                            </Button>
-                          )}
-                        </div>
-                      )}
-                      {localWechat?.qqAction !== undefined && (
-                        <div className={css.actions}>
-                          <Button
-                            size="xs"
-                            variant="secondary"
-                            loading={qqBridge.phase === 'working'}
-                            disabled={busy || qqBridge.phase === 'working'}
-                            onClick={() => { void triggerQqBridgeAction('start') }}
-                          >
-                            {t('connect.qqStartBridge')}
-                          </Button>
-                          <Button
-                            size="xs"
-                            variant="ghost"
-                            disabled={busy || qqBridge.phase === 'working'}
-                            onClick={() => { void triggerQqBridgeAction('login') }}
-                          >
-                            {t('connect.qqRefreshQr')}
-                          </Button>
-                        </div>
-                      )}
+                    <div className={css.notice} role="status">
+                      <span className={css.lineText}>{t('connect.qqLocalNeeds')}</span>
+                      {settingsButton}
                     </div>
                   )}
 

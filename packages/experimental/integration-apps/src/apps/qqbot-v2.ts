@@ -1,14 +1,12 @@
 /**
- * Official Tencent QQ Bot v2 runtime (`openclaw-qqbot`, `qqbot-nodejs`, `nanobot`) and zero-effort OneBot auto-probe:
- * single-flight access-token caching with 5-minute early refresh, effect-scoped auto-reconnecting WebSocket Gateway
- * supervisor (`Hello`/`Identify`/`Heartbeat`/`Resume`/`msg.id` dedup), quoted message context, rich media upload,
- * 2-minute message recall, and Ed25519 webhook verification.
+ * Tencent QQ Bot v2: access tokens, the WebSocket gateway that receives messages, reply paths, media and recall.
+ * Field names and close codes follow https://bot.q.qq.com/wiki/develop/api-v2/.
  * @module @moonweaveai/orsus-experimental-integration-apps/qqbot-v2
  */
 
-import { createPrivateKey, createPublicKey, sign as cryptoSign, verify as cryptoVerify } from 'node:crypto'
 import { IntegrationError } from '@moonweaveai/orsus-experimental-integrations/errors'
-import type { AppContext, AppEvent, WebhookDelivery } from '@moonweaveai/orsus-experimental-integrations/types'
+import type { AppContext, AppEvent } from '@moonweaveai/orsus-experimental-integrations/types'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { z } from 'zod'
 import { buildInboundEvent, parseTimestampMs } from './messaging-protocol.ts'
 
@@ -18,14 +16,33 @@ export const QQ_BOT_TOKEN_URL = 'https://bots.qq.com/app/getAppAccessToken'
 /** Official Tencent QQ Bot v2 REST & Gateway API origin (`api.sgroup.qq.com`). */
 export const QQ_BOT_API_ORIGIN = 'https://api.sgroup.qq.com'
 
-/** Official QQ Bot v2 Gateway intents covering C2C, Group @, Guild @, Direct Messages, and Guild metadata. */
-export const QQ_BOT_INTENTS = (1 << 30) | (1 << 12) | (1 << 25) | (1 << 0) | (1 << 1)
+const INTENT_DIRECT_MESSAGE = 1 << 12
+const INTENT_GROUP_AND_C2C = 1 << 25
+const INTENT_PUBLIC_GUILD_MESSAGES = 1 << 30
 
-/** Refresh QQ Bot access tokens 5 minutes before expiry to avoid mid-request 401s. */
-const TOKEN_REFRESH_LEAD_MS = 300_000
+/**
+ * Gateway intents, widest first. Guild direct messages need a permission that many bots lack; the gateway then closes
+ * with 4014 and the supervisor asks again without them.
+ */
+export const QQ_BOT_INTENT_SETS = [
+  INTENT_GROUP_AND_C2C | INTENT_PUBLIC_GUILD_MESSAGES | INTENT_DIRECT_MESSAGE,
+  INTENT_GROUP_AND_C2C | INTENT_PUBLIC_GUILD_MESSAGES,
+] as const
 
-/** Default fallback token TTL (7200s) when the server omits `expires_in`. */
+/** Tencent hands out a new token only in the last 60 seconds of the old one. */
+const TOKEN_REFRESH_LEAD_MS = 60_000
+
+/** Token lifetime Tencent documents, used when an answer omits `expires_in`. */
 const DEFAULT_TOKEN_TTL_SECONDS = 7_200
+
+/** Longest wait for the official token endpoint. */
+const TOKEN_REQUEST_TIMEOUT_MS = 15_000
+
+/** Shortest time without a poll after which a gateway is closed; three poll gaps apply when they are longer. */
+const MIN_IDLE_STOP_MS = 900_000
+
+/** Failed reconnects after which the connection is reported as unreachable. */
+const UNREACHABLE_AFTER_ATTEMPTS = 3
 
 /** Common loopback HTTP ports used by NapCatQQ, LLOneBot, and Lagrange.OneBot. */
 export const COMMON_ONEBOT_PORTS = [3000, 3001, 5700, 30000] as const
@@ -69,6 +86,8 @@ export interface QqGatewayStatus {
   readonly seq: number | null
   readonly reconnectAttempts: number
   readonly bufferedCount: number
+  /** Set when Tencent refuses the connection and retrying cannot help. */
+  readonly refused?: 'signed-out' | 'not-permitted'
 }
 
 /** Options configuring {@link QqBotGatewaySupervisor}. */
@@ -78,12 +97,34 @@ export interface QqBotGatewaySupervisorOptions {
   readonly maxBackoffMs?: number
   readonly maxDedupSize?: number
   readonly maxHistoryPerChat?: number
+  readonly minIdleStopMs?: number
 }
 
+// Tencent reports a refused token request with HTTP 200 and a `code`, so both answers have one schema.
 const tokenResponseSchema = z.object({
-  access_token: z.string().min(1),
+  access_token: z.string().min(1).optional(),
   expires_in: z.union([z.number(), z.string()]).optional(),
+  code: z.number().optional(),
 })
+
+function tokenRefused(code: number | undefined): IntegrationError {
+  if (code === 100001) {
+    return new IntegrationError('QQ Bot token requests are rate limited.', 'INTEGRATION_FAILED', {
+      problem: 'rate-limited',
+      local: {
+        en: 'QQ asked Orsus to slow down. Try again in a minute.',
+        zh: 'QQ 要求放慢请求，请一分钟后再试。',
+      },
+    })
+  }
+  return new IntegrationError(`QQ Bot token exchange was refused${code === undefined ? '' : ` (code ${code})`}.`, 'INTEGRATION_FAILED', {
+    problem: 'signed-out',
+    local: {
+      en: 'QQ did not accept the AppID or AppSecret. Copy both again from q.qq.com.',
+      zh: 'QQ 没有接受 AppID 或 AppSecret，请在 QQ 开放平台（q.qq.com）重新复制。',
+    },
+  })
+}
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -178,20 +219,14 @@ export class QqBotTokenCache {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ appId, clientSecret: appSecret }),
-        signal: context.signal,
+        signal: AbortSignal.any([context.signal, AbortSignal.timeout(TOKEN_REQUEST_TIMEOUT_MS)]),
       })
+      if (response.status === 401 || response.status === 403) throw tokenRefused(undefined)
       if (!response.ok) {
-        throw new IntegrationError(
-          `QQ Bot token exchange failed with HTTP ${response.status}`,
-          'INTEGRATION_FAILED',
-          {
-            problem: response.status === 401 || response.status === 403 ? 'signed-out' : 'unreachable',
-            local: {
-              en: 'QQ Bot AppID or AppSecret was not accepted. Check both credentials on q.qq.com and try again.',
-              zh: 'QQ 官方机器人 AppID 或 AppSecret 未通过校验，请在 QQ 开放平台核对后重试。',
-            },
-          },
-        )
+        throw new IntegrationError(`QQ Bot token exchange failed with HTTP ${response.status}`, 'INTEGRATION_FAILED', {
+          problem: 'unreachable',
+          local: { en: 'QQ cannot be reached right now. Try again later.', zh: '暂时连不上 QQ，请稍后再试。' },
+        })
       }
       parsed = tokenResponseSchema.parse(await response.json())
     } else {
@@ -201,6 +236,7 @@ export class QqBotTokenCache {
         json: { appId, clientSecret: appSecret },
       })
     }
+    if (parsed.access_token === undefined) throw tokenRefused(parsed.code)
     const ttlRaw = typeof parsed.expires_in === 'string' ? Number(parsed.expires_in) : parsed.expires_in
     const ttlSec = typeof ttlRaw === 'number' && Number.isFinite(ttlRaw) && ttlRaw > 0 ? ttlRaw : DEFAULT_TOKEN_TTL_SECONDS
     return { token: parsed.access_token, expiresAtMs: nowMs + ttlSec * 1000 }
@@ -208,66 +244,8 @@ export class QqBotTokenCache {
 }
 
 /**
- * Derive a 32-byte Ed25519 seed from a QQ Bot AppSecret per Tencent QQ Bot v2 webhook specification.
- * @param secret - QQ Bot AppSecret string.
- * @returns 32-byte seed Buffer.
- */
-function qqEd25519Seed(secret: string): Buffer {
-  let repeated = secret
-  while (Buffer.byteLength(repeated, 'utf8') < 32) {
-    repeated += secret
-  }
-  return Buffer.from(repeated, 'utf8').subarray(0, 32)
-}
-
-/** PKCS#8 ASN.1 prefix for a 32-byte raw Ed25519 private key seed. */
-const ED25519_PKCS8_PREFIX = Buffer.from('302e020100300506032b657004220420', 'hex')
-
-/**
- * Sign a QQ Bot v2 `op: 13` webhook URL validation challenge (`event_ts + plain_token`) with Ed25519.
- * @param plainToken - `d.plain_token` from the webhook validation payload.
- * @param eventTs - `d.event_ts` from the webhook validation payload.
- * @param appSecret - QQ Bot AppSecret.
- * @returns lowercase hex-encoded 64-byte Ed25519 signature.
- */
-export function signQqBotWebhookChallenge(plainToken: string, eventTs: string, appSecret: string): string {
-  const key = createPrivateKey({
-    key: Buffer.concat([ED25519_PKCS8_PREFIX, qqEd25519Seed(appSecret)]),
-    format: 'der',
-    type: 'pkcs8',
-  })
-  return cryptoSign(null, Buffer.from(`${eventTs}${plainToken}`, 'utf8'), key).toString('hex')
-}
-
-/**
- * Verify an inbound Tencent QQ Bot v2 Ed25519 webhook signature (`x-signature-ed25519` + `x-signature-timestamp`).
- * @param delivery - inbound HTTP webhook delivery.
- * @param appSecret - QQ Bot AppSecret used to derive the Ed25519 public key.
- * @returns true when the signature is valid.
- */
-export function verifyQqBotEd25519Webhook(delivery: WebhookDelivery, appSecret: string): boolean {
-  const signatureHex = delivery.headers['x-signature-ed25519']?.trim()
-  const timestamp = delivery.headers['x-signature-timestamp']?.trim()
-  if (!signatureHex || !timestamp || !/^[0-9a-f]{128}$/iu.test(signatureHex) || appSecret.trim() === '') {
-    return false
-  }
-  try {
-    const priv = createPrivateKey({
-      key: Buffer.concat([ED25519_PKCS8_PREFIX, qqEd25519Seed(appSecret)]),
-      format: 'der',
-      type: 'pkcs8',
-    })
-    const pub = createPublicKey(priv)
-    const message = Buffer.concat([Buffer.from(timestamp, 'utf8'), Buffer.from(delivery.body)])
-    return cryptoVerify(null, message, pub, Buffer.from(signatureHex, 'hex'))
-  } catch (_cryptoErr: unknown) {
-    return false
-  }
-}
-
-/**
- * Normalize one QQ Bot v2 Gateway or Webhook dispatch (`t`, `d`) into a {@link QqBotBufferedMessage},
- * preserving quoted `message_reference` context and attachment labels (`openclaw-qqbot` / `nanobot`).
+ * Normalize one QQ Bot v2 gateway dispatch (`t`, `d`) into a {@link QqBotBufferedMessage},
+ * preserving quoted `message_reference` context and attachment labels.
  * @param eventType - QQ Bot v2 event name (`C2C_MESSAGE_CREATE`, `GROUP_AT_MESSAGE_CREATE`, `AT_MESSAGE_CREATE`, `DIRECT_MESSAGE_CREATE`).
  * @param data - dispatch `d` object.
  * @returns normalized message, or `undefined` when the event is not an inbound user message.
@@ -281,7 +259,6 @@ export function normalizeQqBotDispatch(
     && eventType !== 'GROUP_AT_MESSAGE_CREATE'
     && eventType !== 'AT_MESSAGE_CREATE'
     && eventType !== 'DIRECT_MESSAGE_CREATE'
-    && eventType !== 'MESSAGE_CREATE'
   ) {
     return undefined
   }
@@ -291,8 +268,11 @@ export function normalizeQqBotDispatch(
   const isGroup = eventType === 'GROUP_AT_MESSAGE_CREATE' || typeof data['group_openid'] === 'string'
   const groupOpenId = asStr(data['group_openid'])
   const channelId = asStr(data['channel_id'])
+  // A guild direct message is answered through its own temporary guild, not through the channel.
+  const dmGuild = eventType === 'DIRECT_MESSAGE_CREATE' ? asStr(data['guild_id']) : ''
   const chat = isGroup && groupOpenId !== '' ? `group:${groupOpenId}`
-    : channelId !== '' ? `channel:${channelId}` : authorId
+    : dmGuild !== '' ? `dm:${dmGuild}`
+      : channelId !== '' ? `channel:${channelId}` : authorId
   const msgId = asStr(data['id'])
   if (msgId === '') return undefined
 
@@ -338,12 +318,18 @@ export function normalizeQqBotDispatch(
 
 interface ManagedGatewaySession {
   readonly connectionId: string
-  gatewayUrl: string
-  token: string
+  readonly gatewayUrl: string
+  /** Current `QQBot <token>` value; reconnects ask for it again because tokens expire after two hours. */
+  token: () => Promise<string>
   socket?: QqGatewaySocket | undefined
   heartbeatTimer?: ReturnType<typeof setInterval> | undefined
   reconnectTimer?: ReturnType<typeof setTimeout> | undefined
+  idleTimer?: ReturnType<typeof setTimeout> | undefined
+  askedAt: number
+  awaitingAck: boolean
+  intentSet: number
   sessionId?: string | undefined
+  refused?: 'signed-out' | 'not-permitted' | undefined
   seq: number | null
   connected: boolean
   disposed: boolean
@@ -354,10 +340,19 @@ interface ManagedGatewaySession {
   readonly chatHistory: Map<string, QqBotBufferedMessage[]>
 }
 
+/** A `CloseEvent` carries `code` on its prototype; a test double carries it as a field. */
+function closeCodeOf(event: unknown): number {
+  return typeof event === 'object' && event !== null && 'code' in event && typeof event.code === 'number' ? event.code : 0
+}
+
+/** Close codes after which the old session cannot be resumed. */
+function startsNewSession(code: number): boolean {
+  return code === 4006 || code === 4007 || (code >= 4900 && code <= 4913)
+}
+
 /**
- * Effect-scoped supervisor managing persistent auto-reconnecting Tencent QQ Bot v2 WebSocket Gateways
- * (`op: 10 Hello`, `op: 2 Identify`, `op: 1/11 Heartbeat`, `op: 6 Resume`, `op: 7 Reconnect`, `op: 9 Invalid Session`,
- * and sliding-window `msg.id` deduplication).
+ * Keeps one gateway connection per watched QQ bot: identify, heartbeat, resume, close codes, and `msg.id`
+ * deduplication. A connection that is no longer polled is closed, so removing or unwatching it ends the socket.
  */
 export class QqBotGatewaySupervisor {
   private readonly sessions = new Map<string, ManagedGatewaySession>()
@@ -366,13 +361,15 @@ export class QqBotGatewaySupervisor {
   private readonly maxBackoffMs: number
   private readonly maxDedupSize: number
   private readonly maxHistoryPerChat: number
+  private readonly minIdleStopMs: number
 
   /**
-   * Create a new QQ Bot v2 Gateway supervisor.
-   * @param options - optional WebSocket factory, backoff timings, and buffer bounds.
+   * Create a new QQ Bot v2 gateway supervisor.
+   * @param options - optional WebSocket factory, backoff timings, idle stop, and buffer bounds.
    */
   constructor(options: QqBotGatewaySupervisorOptions = {}) {
     this.socketFactory = options.socketFactory ?? ((url: string) => {
+      // PROXY: at merge, open this socket with `proxiedSocket(url, signal)` from @moonweaveai/orsus-http-proxy.
       const ws = new WebSocket(url)
       return {
         get readyState() { return ws.readyState },
@@ -387,70 +384,74 @@ export class QqBotGatewaySupervisor {
     this.maxBackoffMs = Math.max(this.initialBackoffMs, options.maxBackoffMs ?? 30_000)
     this.maxDedupSize = Math.max(10, options.maxDedupSize ?? 1_000)
     this.maxHistoryPerChat = Math.max(10, options.maxHistoryPerChat ?? 100)
+    this.minIdleStopMs = options.minIdleStopMs ?? MIN_IDLE_STOP_MS
   }
 
   /**
-   * Ensure a persistent WebSocket Gateway session is active for `context.connection.id`, obtaining the gateway URL
-   * from `GET /gateway` when not yet started.
+   * Make sure the gateway of `context.connection.id` is running, and keep it running until polls stop coming.
    * @param context - integration call context.
-   * @param headers - authorized `QQBot <token>` headers.
-   * @returns current gateway status snapshot.
+   * @param headers - obtains current authorized headers; called again on every reconnect.
+   * @returns current gateway status.
    */
-  async ensureStarted(context: AppContext, headers: QqBotAuthHeaders): Promise<QqGatewayStatus> {
+  async ensureStarted(context: AppContext, headers: () => Promise<QqBotAuthHeaders>): Promise<QqGatewayStatus> {
     const connId = context.connection.id
-    const existing = this.sessions.get(connId)
-    if (existing !== undefined && !existing.disposed) {
-      existing.token = headers.authorization
-      return this.statusOf(existing)
+    const token = async (): Promise<string> => (await headers()).authorization
+    let session = this.sessions.get(connId)
+    if (session === undefined) {
+      const gateway = await context.http.json(z.object({ url: z.string().min(1) }), { path: 'gateway', headers: await headers() })
+      session = {
+        connectionId: connId,
+        gatewayUrl: gateway.url,
+        token,
+        askedAt: Date.now(),
+        awaitingAck: false,
+        intentSet: 0,
+        seq: null,
+        connected: false,
+        disposed: false,
+        reconnectAttempts: 0,
+        dedupOrder: [],
+        dedupSet: new Set(),
+        pendingEvents: [],
+        chatHistory: new Map(),
+      }
+      this.sessions.set(connId, session)
+      this.renewLease(session)
+      this.openSocket(session)
+    } else {
+      session.token = token
+      this.renewLease(session)
     }
-    const gw = await context.http.json(z.object({ url: z.string().min(1) }), { path: 'gateway', headers })
-    const session: ManagedGatewaySession = {
-      connectionId: connId,
-      gatewayUrl: gw.url,
-      token: headers.authorization,
-      seq: null,
-      connected: false,
-      disposed: false,
-      reconnectAttempts: 0,
-      dedupOrder: [],
-      dedupSet: new Set(),
-      pendingEvents: [],
-      chatHistory: new Map(),
-    }
-    this.sessions.set(connId, session)
-    this.openSocket(session)
     return this.statusOf(session)
   }
 
   /**
-   * Drain newly received inbound QQ Bot v2 `AppEvent` entries for one connection.
+   * Take the messages received since the last call.
    * @param connectionId - owning Orsus connection id.
-   * @returns drained events in arrival order.
+   * @returns events in arrival order.
    */
   drainEvents(connectionId: string): readonly AppEvent[] {
     const session = this.sessions.get(connectionId)
-    if (session === undefined || session.pendingEvents.length === 0) return []
-    return session.pendingEvents.splice(0, session.pendingEvents.length)
+    return session === undefined ? [] : session.pendingEvents.splice(0, session.pendingEvents.length)
   }
 
   /**
-   * Read recent buffered messages observed on the gateway for one chat (or across all chats if `chat` is empty).
+   * Read the messages received for one chat since the gateway started.
    * @param connectionId - owning Orsus connection id.
-   * @param chat - target `group:<openid>`, `channel:<id>`, or user openid.
-   * @param limit - maximum rows to return.
-   * @returns messages newest-first.
+   * @param chat - `group:<openid>`, `channel:<id>`, `dm:<id>`, or a user openid.
+   * @param limit - maximum rows.
+   * @returns messages newest first.
    */
   listRecentMessages(connectionId: string, chat: string, limit: number): readonly QqBotBufferedMessage[] {
-    const session = this.sessions.get(connectionId)
-    if (session === undefined) return []
-    const items = session.chatHistory.get(chat) ?? session.chatHistory.get(chat.replace(/^group:/u, '')) ?? []
+    const history = this.sessions.get(connectionId)?.chatHistory
+    const items = history?.get(chat) ?? history?.get(chat.replace(/^private:/u, '')) ?? []
     return [...items].reverse().slice(0, Math.max(1, limit))
   }
 
   /**
    * Inspect gateway state for one connection.
    * @param connectionId - owning Orsus connection id.
-   * @returns gateway snapshot, or `undefined` when not started.
+   * @returns gateway status, or `undefined` when not running.
    */
   status(connectionId: string): QqGatewayStatus | undefined {
     const session = this.sessions.get(connectionId)
@@ -458,7 +459,35 @@ export class QqBotGatewaySupervisor {
   }
 
   /**
-   * Stop and dispose one connection's gateway session.
+   * Say why the gateway of a connection is not receiving.
+   * @param connectionId - owning Orsus connection id.
+   * @returns the failure to report, or `undefined` while it works or is still connecting.
+   */
+  failure(connectionId: string): IntegrationError | undefined {
+    const status = this.status(connectionId)
+    if (status === undefined || status.connected) return undefined
+    if (status.refused === 'signed-out') return tokenRefused(undefined)
+    if (status.refused === 'not-permitted') {
+      return new IntegrationError('QQ refused the gateway connection of this bot.', 'INTEGRATION_FAILED', {
+        problem: 'rejected',
+        local: {
+          en: 'QQ does not let this bot receive messages. Check its status and permissions on q.qq.com.',
+          zh: 'QQ 不允许这个机器人接收消息，请在 QQ 开放平台检查机器人状态和权限。',
+        },
+      })
+    }
+    if (status.reconnectAttempts < UNREACHABLE_AFTER_ATTEMPTS) return undefined
+    return new IntegrationError('The QQ gateway cannot be reached.', 'INTEGRATION_FAILED', {
+      problem: 'unreachable',
+      local: {
+        en: 'Orsus cannot reach QQ right now and keeps trying.',
+        zh: '暂时连不上 QQ，Orsus 会继续重试。',
+      },
+    })
+  }
+
+  /**
+   * Stop one connection's gateway.
    * @param connectionId - owning Orsus connection id.
    */
   stop(connectionId: string): void {
@@ -466,23 +495,30 @@ export class QqBotGatewaySupervisor {
     if (session === undefined) return
     session.disposed = true
     this.clearTimers(session)
-    try { session.socket?.close(1000, 'orsus-stop') } catch (_closeErr: unknown) {
-      // Socket may already be closed.
-    }
+    if (session.idleTimer !== undefined) clearTimeout(session.idleTimer)
+    this.closeSocket(session, 1000, 'orsus-stop')
     this.sessions.delete(connectionId)
   }
 
-  /** Dispose every managed gateway socket and timer (called on Cordis plugin unload). */
+  /** Stop every gateway; called when the plugin unloads. */
   disposeAll(): void {
-    for (const connId of [...this.sessions.keys()]) {
-      this.stop(connId)
-    }
+    for (const connId of [...this.sessions.keys()]) this.stop(connId)
+  }
+
+  private renewLease(session: ManagedGatewaySession): void {
+    const now = Date.now()
+    const gap = now - session.askedAt
+    session.askedAt = now
+    if (session.idleTimer !== undefined) clearTimeout(session.idleTimer)
+    session.idleTimer = setTimeout(() => { this.stop(session.connectionId) }, Math.max(this.minIdleStopMs, 3 * gap))
+    session.idleTimer.unref()
   }
 
   private statusOf(session: ManagedGatewaySession): QqGatewayStatus {
     return {
       connected: session.connected,
       ...(session.sessionId === undefined ? {} : { sessionId: session.sessionId }),
+      ...(session.refused === undefined ? {} : { refused: session.refused }),
       seq: session.seq,
       reconnectAttempts: session.reconnectAttempts,
       bufferedCount: session.pendingEvents.length,
@@ -490,53 +526,70 @@ export class QqBotGatewaySupervisor {
   }
 
   private clearTimers(session: ManagedGatewaySession): void {
-    if (session.heartbeatTimer !== undefined) {
-      clearInterval(session.heartbeatTimer)
-      session.heartbeatTimer = undefined
-    }
-    if (session.reconnectTimer !== undefined) {
-      clearTimeout(session.reconnectTimer)
-      session.reconnectTimer = undefined
+    if (session.heartbeatTimer !== undefined) clearInterval(session.heartbeatTimer)
+    if (session.reconnectTimer !== undefined) clearTimeout(session.reconnectTimer)
+    session.heartbeatTimer = undefined
+    session.reconnectTimer = undefined
+  }
+
+  private closeSocket(session: ManagedGatewaySession, code: number, reason: string): void {
+    try {
+      session.socket?.close(code, reason)
+    } catch (_alreadyClosed: unknown) {
+      // The socket is closed already, which is what was asked.
     }
   }
 
   private openSocket(session: ManagedGatewaySession): void {
     if (session.disposed) return
     this.clearTimers(session)
-    const socket = this.socketFactory(session.gatewayUrl)
+    session.awaitingAck = false
+    let socket: QqGatewaySocket
+    try {
+      socket = this.socketFactory(session.gatewayUrl)
+    } catch (_refusedUrl: unknown) {
+      // An unusable address or a runtime refusal counts as one failed attempt.
+      this.scheduleReconnect(session)
+      return
+    }
     session.socket = socket
 
     socket.addEventListener('message', (rawEvent: unknown) => {
       if (session.disposed || session.socket !== socket) return
-      const payloadText = typeof rawEvent === 'string'
-        ? rawEvent
-        : typeof asRecord(rawEvent)?.['data'] === 'string'
-          ? String(asRecord(rawEvent)?.['data'])
-          : ''
-      if (payloadText === '') return
+      const data = typeof rawEvent === 'string' ? rawEvent : asRecord(rawEvent)?.['data']
+      if (typeof data !== 'string') return
       let frame: Record<string, unknown> | undefined
       try {
-        frame = asRecord(JSON.parse(payloadText))
+        frame = asRecord(JSON.parse(data))
       } catch (_badJson: unknown) {
         return
       }
-      if (frame === undefined) return
-      this.handleFrame(session, socket, frame)
+      if (frame !== undefined) this.handleFrame(session, socket, frame)
     })
-
-    socket.addEventListener('close', () => {
+    socket.addEventListener('close', (event: unknown) => {
       if (session.disposed || session.socket !== socket) return
-      session.connected = false
-      if (session.heartbeatTimer !== undefined) {
-        clearInterval(session.heartbeatTimer)
-        session.heartbeatTimer = undefined
-      }
-      this.scheduleReconnect(session)
+      this.handleClose(session, closeCodeOf(event))
     })
-
     socket.addEventListener('error', () => {
-      // Close event handles reconnect scheduling.
+      // The close event that follows schedules the reconnect.
     })
+  }
+
+  private handleClose(session: ManagedGatewaySession, code: number): void {
+    session.connected = false
+    this.clearTimers(session)
+    if (code === 4004) session.refused = 'signed-out'
+    if (code === 4914 || code === 4915 || (code >= 4010 && code <= 4013)) session.refused = 'not-permitted'
+    if (code === 4014) {
+      if (session.intentSet + 1 < QQ_BOT_INTENT_SETS.length) session.intentSet += 1
+      else session.refused = 'not-permitted'
+    }
+    if (session.refused !== undefined) return
+    if (startsNewSession(code) || code === 4014 || code === 4001 || code === 4002) {
+      session.sessionId = undefined
+      session.seq = null
+    }
+    this.scheduleReconnect(session)
   }
 
   private handleFrame(session: ManagedGatewaySession, socket: QqGatewaySocket, frame: Readonly<Record<string, unknown>>): void {
@@ -544,94 +597,98 @@ export class QqBotGatewaySupervisor {
     if (typeof frame['s'] === 'number') session.seq = frame['s']
 
     if (op === 10) {
-      const d = asRecord(frame['d'])
-      const interval = typeof d?.['heartbeat_interval'] === 'number' && d['heartbeat_interval'] >= 50
-        ? d['heartbeat_interval']
-        : 30_000
-      if (session.heartbeatTimer !== undefined) clearInterval(session.heartbeatTimer)
-      session.heartbeatTimer = setInterval(() => {
-        if (!session.disposed && session.socket === socket && socket.readyState === 1) {
-          socket.send(JSON.stringify({ op: 1, d: session.seq }))
-        }
-      }, interval)
+      const hello = asRecord(frame['d'])?.['heartbeat_interval']
+      const interval = typeof hello === 'number' && hello >= 50 ? hello : 30_000
+      this.clearTimers(session)
+      session.heartbeatTimer = setInterval(() => { this.beat(session, socket) }, interval)
       session.heartbeatTimer.unref()
+      void this.signIn(session, socket)
+      return
+    }
+    if (op === 1) {
+      socket.send(JSON.stringify({ op: 1, d: session.seq }))
+      return
+    }
+    if (op === 11) {
+      session.awaitingAck = false
+      return
+    }
+    if (op === 7 || op === 9) {
+      if (op === 9) {
+        session.sessionId = undefined
+        session.seq = null
+      }
+      this.closeSocket(session, 4000, 'reconnect')
+      return
+    }
+    if (op !== 0) return
+    const eventType = asStr(frame['t'])
+    const d = asRecord(frame['d']) ?? {}
+    if (eventType === 'READY' || eventType === 'RESUMED') {
+      session.connected = true
+      session.reconnectAttempts = 0
+      const sid = asStr(d['session_id'])
+      if (sid !== '') session.sessionId = sid
+      return
+    }
+    this.accept(session, normalizeQqBotDispatch(eventType, d))
+  }
 
-      if (session.sessionId !== undefined && session.seq !== null) {
-        socket.send(JSON.stringify({
-          op: 6,
-          d: { token: session.token, session_id: session.sessionId, seq: session.seq },
-        }))
-      } else {
-        socket.send(JSON.stringify({
-          op: 2,
-          d: { token: session.token, intents: QQ_BOT_INTENTS, shard: [0, 1] },
-        }))
+  /** Send a heartbeat; a missing acknowledgement of the previous one means the line is dead. */
+  private beat(session: ManagedGatewaySession, socket: QqGatewaySocket): void {
+    if (session.disposed || session.socket !== socket || socket.readyState !== 1) return
+    if (session.awaitingAck) {
+      // A dead line may never emit `close`, so the next socket is opened from here.
+      this.closeSocket(session, 4000, 'heartbeat-lost')
+      if (session.socket === socket && session.reconnectTimer === undefined) {
+        session.socket = undefined
+        this.handleClose(session, 0)
       }
       return
     }
+    session.awaitingAck = true
+    socket.send(JSON.stringify({ op: 1, d: session.seq }))
+  }
 
-    if (op === 7) {
-      try { socket.close(4000, 'reconnect-requested') } catch (_err: unknown) {
-        // Reconnect scheduled by close listener.
-      }
+  private async signIn(session: ManagedGatewaySession, socket: QqGatewaySocket): Promise<void> {
+    let token: string
+    try {
+      token = await session.token()
+    } catch (_tokenFailed: unknown) {
+      // Without a token this socket is useless; the reconnect asks again.
+      if (session.socket === socket) this.closeSocket(session, 4000, 'no-token')
       return
     }
+    if (session.disposed || session.socket !== socket || socket.readyState !== 1) return
+    socket.send(JSON.stringify(session.sessionId !== undefined && session.seq !== null
+      ? { op: 6, d: { token, session_id: session.sessionId, seq: session.seq } }
+      : { op: 2, d: { token, intents: QQ_BOT_INTENT_SETS[session.intentSet], shard: [0, 1] } }))
+  }
 
-    if (op === 9) {
-      session.sessionId = undefined
-      session.seq = null
-      if (socket.readyState === 1) {
-        socket.send(JSON.stringify({
-          op: 2,
-          d: { token: session.token, intents: QQ_BOT_INTENTS, shard: [0, 1] },
-        }))
-      }
-      return
+  private accept(session: ManagedGatewaySession, msg: QqBotBufferedMessage | undefined): void {
+    if (msg === undefined || session.dedupSet.has(msg.id)) return
+    session.dedupSet.add(msg.id)
+    session.dedupOrder.push(msg.id)
+    if (session.dedupOrder.length > this.maxDedupSize) {
+      const oldest = session.dedupOrder.shift()
+      if (oldest !== undefined) session.dedupSet.delete(oldest)
     }
-
-    if (op === 0) {
-      const eventType = asStr(frame['t'])
-      const d = asRecord(frame['d']) ?? {}
-      if (eventType === 'READY') {
-        session.connected = true
-        session.reconnectAttempts = 0
-        const sid = asStr(d['session_id'])
-        if (sid !== '') session.sessionId = sid
-        return
-      }
-      if (eventType === 'RESUMED') {
-        session.connected = true
-        session.reconnectAttempts = 0
-        return
-      }
-      const msg = normalizeQqBotDispatch(eventType, d)
-      if (msg === undefined) return
-      if (session.dedupSet.has(msg.id)) return
-      session.dedupSet.add(msg.id)
-      session.dedupOrder.push(msg.id)
-      if (session.dedupOrder.length > this.maxDedupSize) {
-        const oldest = session.dedupOrder.shift()
-        if (oldest !== undefined) session.dedupSet.delete(oldest)
-      }
-
-      const history = session.chatHistory.get(msg.chat) ?? []
-      history.push(msg)
-      if (history.length > this.maxHistoryPerChat) history.shift()
-      session.chatHistory.set(msg.chat, history)
-
-      session.pendingEvents.push(...buildInboundEvent({
-        id: `qqbot:${msg.id}`,
-        chat: msg.chat,
-        ...(msg.chatName === undefined ? {} : { chatName: msg.chatName }),
-        author: msg.author,
-        ...(msg.authorName === undefined ? {} : { authorName: msg.authorName }),
-        text: msg.text,
-        messageType: msg.messageType,
-        at: msg.at,
-        messageId: msg.id,
-        group: msg.group,
-      }))
-    }
+    const history = session.chatHistory.get(msg.chat) ?? []
+    history.push(msg)
+    if (history.length > this.maxHistoryPerChat) history.shift()
+    session.chatHistory.set(msg.chat, history)
+    session.pendingEvents.push(...buildInboundEvent({
+      id: `qqbot:${msg.id}`,
+      chat: msg.chat,
+      ...(msg.chatName === undefined ? {} : { chatName: msg.chatName }),
+      author: msg.author,
+      ...(msg.authorName === undefined ? {} : { authorName: msg.authorName }),
+      text: msg.text,
+      messageType: msg.messageType,
+      at: msg.at,
+      messageId: msg.id,
+      group: msg.group,
+    }))
   }
 
   private scheduleReconnect(session: ManagedGatewaySession): void {
@@ -646,106 +703,142 @@ export class QqBotGatewaySupervisor {
   }
 }
 
-/** Counter generating monotonic `msg_seq` per passive `msg_id` (Tencent QQ Bot v2 rejects duplicate `msg_seq`). */
-const passiveSeqByMsgId = new Map<string, number>()
+/** `msg_seq` per replied message: Tencent rejects a repeated `msg_id` + `msg_seq` pair. */
+export class QqReplySequence {
+  private readonly counts = new Map<string, number>()
 
-function nextMsgSeq(messageId: string): number {
-  const next = (passiveSeqByMsgId.get(messageId) ?? 0) + 1
-  if (passiveSeqByMsgId.size > 500) {
-    const firstKey = passiveSeqByMsgId.keys().next().value
-    if (firstKey !== undefined) passiveSeqByMsgId.delete(firstKey)
+  /**
+   * Take the next number for a reply.
+   * @param messageId - message being replied to.
+   * @returns 1 for the first reply, then 2 and so on.
+   */
+  next(messageId: string): number {
+    const next = (this.counts.get(messageId) ?? 0) + 1
+    const oldest = this.counts.keys().next().value
+    if (this.counts.size > 500 && oldest !== undefined) this.counts.delete(oldest)
+    this.counts.set(messageId, next)
+    return next
   }
-  passiveSeqByMsgId.set(messageId, next)
-  return next
+}
+
+/** Where one chat's messages are posted. */
+export interface QqBotRoute {
+  readonly kind: 'group' | 'user' | 'channel' | 'dm'
+  readonly path: string
+  readonly id: string
 }
 
 /**
- * Build a QQ Bot v2 C2C or Group message request body supporting plain text, Markdown, passive `msg_id` + monotonic
- * `msg_seq`, and quoted `message_reference`.
- * @param params - outbound message options.
- * @returns JSON body for `POST /v2/users/{openid}/messages` or `/v2/groups/{group_openid}/messages`.
+ * Resolve a chat id as this app reports it to Tencent's message path.
+ * @param chat - `group:<openid>`, `channel:<id>`, `dm:<guild>`, `private:<openid>`, or a user openid.
+ * @returns route with a `{chat}` placeholder path.
  */
-export function buildQqBotMessagePayload(params: {
+export function qqBotRoute(chat: string): QqBotRoute {
+  const match = /^(?:qq:)?(?:(group|private|channel|dm):)?(.*)$/u.exec(chat)
+  const id = match?.[2] ?? chat
+  switch (match?.[1]) {
+    case 'group': return { kind: 'group', path: 'v2/groups/{chat}/messages', id }
+    case 'channel': return { kind: 'channel', path: 'channels/{chat}/messages', id }
+    case 'dm': return { kind: 'dm', path: 'dms/{chat}/messages', id }
+    default: return { kind: 'user', path: 'v2/users/{chat}/messages', id }
+  }
+}
+
+/**
+ * Build the body of one outbound text message.
+ * @param route - target chat.
+ * @param params - text, Markdown flag, replied message with its `msg_seq`, and quoted message.
+ * @returns JSON body.
+ */
+export function buildQqBotMessagePayload(route: QqBotRoute, params: {
   readonly text: string
   readonly markdown?: boolean
-  readonly messageId?: string
+  readonly reply?: { readonly messageId: string; readonly seq: number }
   readonly referenceMessageId?: string
-}): Record<string, unknown> {
-  const payload: Record<string, unknown> = params.markdown === true
-    ? { msg_type: 2, markdown: { content: params.text } }
-    : { msg_type: 0, content: params.text }
-  if (params.messageId !== undefined && params.messageId.trim() !== '') {
-    payload['msg_id'] = params.messageId.trim()
-    payload['msg_seq'] = nextMsgSeq(params.messageId.trim())
+}): Record<string, JsonValue> {
+  const guild = route.kind === 'channel' || route.kind === 'dm'
+  const payload: Record<string, JsonValue> = params.markdown === true
+    ? { markdown: { content: params.text } }
+    : { content: params.text }
+  if (!guild) payload['msg_type'] = params.markdown === true ? 2 : 0
+  if (params.reply !== undefined) {
+    payload['msg_id'] = params.reply.messageId
+    if (!guild) payload['msg_seq'] = params.reply.seq
   }
-  if (params.referenceMessageId !== undefined && params.referenceMessageId.trim() !== '') {
-    payload['message_reference'] = { message_id: params.referenceMessageId.trim() }
-  }
+  if (params.referenceMessageId !== undefined) payload['message_reference'] = { message_id: params.referenceMessageId }
   return payload
 }
 
+function fileRoute(chat: string): QqBotRoute {
+  const route = qqBotRoute(chat)
+  if (route.kind === 'group' || route.kind === 'user') return route
+  throw new IntegrationError('QQ guild chats accept text only through this operation.', 'INTEGRATION_INVALID_INPUT', {
+    local: {
+      en: 'Files and recall work in QQ groups and private chats, not in guild channels.',
+      zh: '文件发送和撤回只适用于 QQ 群和单聊，不适用于频道。',
+    },
+  })
+}
+
 /**
- * Upload and deliver an image, video, voice, or file media message through Tencent QQ Bot v2
- * (`POST /v2/(users|groups)/{chat}/files` followed by `msg_type: 7` media dispatch).
+ * Upload a file by URL and send it (`POST …/files`, then `msg_type: 7`).
  * @param context - integration call context.
- * @param headers - authorized QQ Bot v2 headers.
- * @param input - target chat, media kind, public URL, optional caption, and optional passive `messageId`.
- * @returns sent message receipt ID.
+ * @param headers - authorized headers.
+ * @param input - chat, media kind, public URL, optional caption, and replied message with its `msg_seq`.
+ * @returns sent message id.
  */
 export async function sendQqBotMedia(
   context: AppContext,
   headers: QqBotAuthHeaders,
   input: {
     readonly chat: string
-    readonly isGroup: boolean
     readonly mediaType: 'image' | 'video' | 'voice' | 'file'
     readonly url: string
     readonly caption?: string
-    readonly messageId?: string
+    readonly reply?: { readonly messageId: string; readonly seq: number }
   },
 ): Promise<string> {
+  const route = fileRoute(input.chat)
   const fileType = input.mediaType === 'image' ? 1 : input.mediaType === 'video' ? 2 : input.mediaType === 'voice' ? 3 : 4
-  const cleanChat = input.chat.replace(/^(?:qq:)?(?:group|private):/u, '')
   const uploaded = await context.http.json(z.object({ file_info: z.string().min(1) }), {
     method: 'POST',
     headers,
-    path: input.isGroup ? 'v2/groups/{chat}/files' : 'v2/users/{chat}/files',
-    params: { chat: cleanChat },
+    path: route.kind === 'group' ? 'v2/groups/{chat}/files' : 'v2/users/{chat}/files',
+    params: { chat: route.id },
     json: { file_type: fileType, url: input.url, srv_send_msg: false },
   })
   const sent = await context.http.json(z.object({ id: z.string().min(1) }), {
     method: 'POST',
     headers,
-    path: input.isGroup ? 'v2/groups/{chat}/messages' : 'v2/users/{chat}/messages',
-    params: { chat: cleanChat },
+    path: route.path,
+    params: { chat: route.id },
     json: {
       msg_type: 7,
       content: input.caption ?? ' ',
       media: { file_info: uploaded.file_info },
-      ...(input.messageId ? { msg_id: input.messageId, msg_seq: nextMsgSeq(input.messageId) } : {}),
+      ...(input.reply === undefined ? {} : { msg_id: input.reply.messageId, msg_seq: input.reply.seq }),
     },
   })
   return sent.id
 }
 
 /**
- * Recall a recently sent QQ Bot v2 message within Tencent's 2-minute recall window
- * (`DELETE /v2/(users|groups)/{chat}/messages/{messageId}`).
+ * Recall the bot's own message; Tencent allows this for two minutes.
  * @param context - integration call context.
- * @param headers - authorized QQ Bot v2 headers.
- * @param input - target chat, group flag, and message ID to recall.
+ * @param headers - authorized headers.
+ * @param input - chat and message id.
  */
 export async function recallQqBotMessage(
   context: AppContext,
   headers: QqBotAuthHeaders,
-  input: { readonly chat: string; readonly isGroup: boolean; readonly messageId: string },
+  input: { readonly chat: string; readonly messageId: string },
 ): Promise<void> {
-  const cleanChat = input.chat.replace(/^(?:qq:)?(?:group|private):/u, '')
+  const route = fileRoute(input.chat)
   await context.http.send({
     method: 'DELETE',
     headers,
-    path: input.isGroup ? 'v2/groups/{chat}/messages/{messageId}' : 'v2/users/{chat}/messages/{messageId}',
-    params: { chat: cleanChat, messageId: input.messageId },
+    path: `${route.path}/{messageId}`,
+    params: { chat: route.id, messageId: input.messageId },
   })
 }
 

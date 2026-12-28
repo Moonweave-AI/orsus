@@ -437,21 +437,21 @@ describe('Outcome notices', () => {
 describe('Plugin page of a removed plugin', () => {
   it('shows the not-found state with a way back', () => {
     const onBack = vi.fn()
-    render(<PluginPage onHookSecret={vi.fn()} t={t} model={model()} item={undefined} backLabel={en.backToCustomize} onBack={onBack} onEnable={vi.fn()} onInstall={vi.fn()} onRemove={vi.fn()} />)
+    render(<PluginPage t={t} model={model()} item={undefined} backLabel={en.backToCustomize} onBack={onBack} onEnable={vi.fn()} onInstall={vi.fn()} onRemove={vi.fn()} />)
     expect(screen.getByText(en.pluginNotFound)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en.backToCustomize }))
     expect(onBack).toHaveBeenCalled()
   })
   it('handles an uninstalled connector with unknown or missing agents', () => {
     const onInstall = vi.fn()
-    render(<PluginPage onHookSecret={vi.fn()} t={t} model={model()} item={plugin({ id: 'mcp:new', kind: 'connector', installed: false, on: false, agents: ['ghost-agent'] })} backLabel={en.backToCustomize} onBack={vi.fn()} onEnable={vi.fn()} onInstall={onInstall} onRemove={vi.fn()} />)
+    render(<PluginPage t={t} model={model()} item={plugin({ id: 'mcp:new', kind: 'connector', installed: false, on: false, agents: ['ghost-agent'] })} backLabel={en.backToCustomize} onBack={vi.fn()} onEnable={vi.fn()} onInstall={onInstall} onRemove={vi.fn()} />)
     expect(screen.getByText(en.notConnected)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: hinted(en.connect) }))
     expect(onInstall).toHaveBeenCalledWith('mcp:new')
     fireEvent.click(screen.getByRole('tab', { name: new RegExp(en.agents) }))
     expect(screen.getAllByText('ghost-agent').length).toBeGreaterThan(0)
     cleanup()
-    render(<PluginPage onHookSecret={vi.fn()} t={t} model={model()} item={plugin({ id: 'no-ag', agents: [] })} backLabel={en.backToCustomize} onBack={vi.fn()} onEnable={vi.fn()} onInstall={vi.fn()} onRemove={vi.fn()} />)
+    render(<PluginPage t={t} model={model()} item={plugin({ id: 'no-ag', agents: [] })} backLabel={en.backToCustomize} onBack={vi.fn()} onEnable={vi.fn()} onInstall={vi.fn()} onRemove={vi.fn()} />)
     fireEvent.click(screen.getByRole('tab', { name: new RegExp(en.agents) }))
     expect(screen.getAllByText(en.noAgentUsesItYet).length).toBeGreaterThan(0)
   })
@@ -507,7 +507,7 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
     const renderSlot = vi.fn((slotName: string, { subject }: { readonly subject: { readonly kind: string; readonly row?: { readonly rowId: string } } }) => (
       slotName === 'plugins.detail.section' && subject.row !== undefined ? <p>{`form of ${subject.row.rowId}`}</p> : <p>{`${slotName} ${subject.kind}`}</p>
     ))
-    render(<PluginPage onHookSecret={vi.fn()} t={t} model={model({ plugins: [bundle] })} item={bundle} backLabel={en.backToCustomize}
+    render(<PluginPage t={t} model={model({ plugins: [bundle] })} item={bundle} backLabel={en.backToCustomize}
       onBack={vi.fn()} onEnable={vi.fn()} onInstall={vi.fn()} onRemove={vi.fn()} renderSlot={renderSlot as never} />)
     for (const slot of ['actions', 'badge', 'section']) expect(screen.getByText(`plugins.detail.${slot} bundle`)).toBeTruthy()
     expect(renderSlot).toHaveBeenCalledWith('plugins.detail.actions', { subject: {
@@ -544,7 +544,7 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
       ],
     })
     render(
-      <PluginPage onHookSecret={vi.fn()}
+      <PluginPage
         t={t}
         model={model({ plugins: [bundle] })}
         item={bundle}
@@ -1464,11 +1464,11 @@ describe('Installing from the marketplace', () => {
     fireEvent.click(screen.getByRole('button', { name: hinted(en.connect) }))
     const dialog = screen.getByRole('dialog', { name: t('connect.title', { name: 'Linear' }) })
     expect(within(dialog).getByLabelText<HTMLInputElement>(en.connectorUrl).value).toBe('https://mcp.linear.app/mcp')
-    const methods = within(dialog).getByRole('tablist', { name: en['connect.method'] })
-    expect(within(methods).getByRole('tab', { name: en.connectorOauth }).getAttribute('aria-selected')).toBe('true')
-    fireEvent.click(within(methods).getByRole('tab', { name: en.connectorApiKey }))
-    expect(within(methods).getByRole('tab', { name: en.connectorApiKey }).getAttribute('aria-selected')).toBe('true')
-    expect(within(dialog).getByLabelText(en.connectorApiKey)).toBeTruthy()
+    const methods = within(dialog).getByRole('radiogroup', { name: en['connect.method'] })
+    expect(within(methods).getByRole<HTMLInputElement>('radio', { name: en.connectorOauth }).checked).toBe(true)
+    fireEvent.click(within(methods).getByRole('radio', { name: en.connectorApiKey }))
+    expect(within(methods).getByRole<HTMLInputElement>('radio', { name: en.connectorApiKey }).checked).toBe(true)
+    expect(within(dialog).getByLabelText(en.connectorApiKey, { selector: '#connect-mcp-token' })).toBeTruthy()
   })
 
   it('narrows the marketplace to one kind', async () => {
@@ -1509,7 +1509,7 @@ describe('Installing from the marketplace', () => {
 describe('Plugin and connector page actions', () => {
   const page = (item: PluginEntity, extra: Partial<Parameters<typeof PluginPage>[0]> = {}) => {
     const actions = { onEnable: vi.fn(), onReauth: vi.fn() }
-    render(<PluginPage onHookSecret={vi.fn()} t={t} model={model()} item={item} backLabel={en.backToCustomize} onBack={vi.fn()} onInstall={vi.fn()} onRemove={vi.fn()} {...actions} {...extra} />)
+    render(<PluginPage t={t} model={model()} item={item} backLabel={en.backToCustomize} onBack={vi.fn()} onInstall={vi.fn()} onRemove={vi.fn()} {...actions} {...extra} />)
     return actions
   }
 
@@ -1607,7 +1607,7 @@ describe('Connector test results and missing plugin details', () => {
   })
 
   it('shows only the error code when the plugin error carries no detail', () => {
-    render(<PluginPage onHookSecret={vi.fn()} t={t} model={model()} item={plugin({ error: 'operation-error' })} backLabel={en.backToCustomize} onBack={vi.fn()} onEnable={vi.fn()} onInstall={vi.fn()} onRemove={vi.fn()} />)
+    render(<PluginPage t={t} model={model()} item={plugin({ error: 'operation-error' })} backLabel={en.backToCustomize} onBack={vi.fn()} onEnable={vi.fn()} onInstall={vi.fn()} onRemove={vi.fn()} />)
     const alert = screen.getByRole('alert')
     expect(within(alert).getByText(t('pluginErrorCode', { code: 'operation-error' })).textContent).toBe('Code: operation-error')
     expect(alert.querySelectorAll('svg')).toHaveLength(2)

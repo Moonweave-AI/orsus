@@ -16,7 +16,7 @@ import { AppExamples } from './directory/AppPage.tsx'
 import { plainErrorSentence } from './directory/failure.ts'
 import { connectorMark, familyKey, type AppRow } from './directory/model.ts'
 import dir from './directory/directory.module.css'
-import type { AgentRef, CustomizeModel, Outcome, PluginAccessLevel } from './controller.ts'
+import type { AgentRef, CustomizeModel, PluginAccessLevel } from './controller.ts'
 import { DetailBackRow } from './DetailBackRow.tsx'
 import { DetailMetaAside } from './DetailMetaAside.tsx'
 import { connectorBrandOf, iconToneOf, pluginIcon } from './icons.ts'
@@ -317,8 +317,6 @@ export interface PluginPageProps {
   readonly onEnable: (id: string, on: boolean) => void
   readonly onInstall: (id: string) => void
   readonly onRemove: (item: PluginEntity) => void
-  /** Retained as optional prop for compatibility; QQ OneBot webhook settings live on the QQ app page. */
-  readonly onHookSecret?: ((renew: boolean) => Promise<Outcome>) | undefined
   /** Optional reauthorization handler for connectors needing attention. */
   readonly onReauth?: ((id: string) => void) | undefined
   /** Optional connection probe handler for connected MCP connectors. */

@@ -9,7 +9,6 @@ import type { ExtensionDomainCategory, PluginEntity } from './types.ts'
 
 /** Known brand slug for a curated MCP connector template. */
 export type ConnectorBrand =
-  | 'colab'
   | 'github'
   | 'linear'
   | 'notion'
@@ -40,18 +39,6 @@ export interface McpConnectorTemplate {
 
 /** Curated MCP connectors ready to configure with real transports and endpoints. */
 export const MCP_CONNECTOR_TEMPLATES: readonly McpConnectorTemplate[] = [
-  {
-    slug: 'colab',
-    id: 'mcp:colab',
-    name: 'Google Colab',
-    descKey: 'tpl.colab.desc',
-    category: 'research',
-    tags: ['ai', 'gpu', 'python', 'notebook', 'colab', 'mcp'],
-    auth: 'local',
-    transport: 'stdio',
-    target: 'uvx --python 3.13 git+https://github.com/googlecolab/colab-mcp@b9ab3899e0f1fa493390b1fd6d54aa2e464ecdf1',
-    promptKeys: ['tpl.colab.p1', 'tpl.colab.p2', 'tpl.colab.p3'],
-  },
   {
     slug: 'github',
     id: 'mcp:github',
@@ -196,9 +183,6 @@ const ALIAS_MAP: Readonly<Record<string, ConnectorBrand>> = {
   gdrive: 'google-drive',
   'google-drive': 'google-drive',
   googledrive: 'google-drive',
-  colab: 'colab',
-  'google-colab': 'colab',
-  googlecolab: 'colab',
 }
 
 /**

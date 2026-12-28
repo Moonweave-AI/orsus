@@ -100,7 +100,7 @@ The server's tools appear before the harness starts its first turn. When the ser
 
 When a server connection drops — for example a local server process crashes — the plugin reconnects automatically with delays that double from 500 ms up to 30 s and then refreshes the tool set; reconnect progress is visible in the logs. During an outage the last known tools stay listed but calls to them fail until the server recovers. After ten consecutive failed attempts the server's tools are removed and reconnection stops until you reload the configuration or restart the harness; a server that stays connected for a while resets that counter. Set `reconnect.enabled: false` to disable automatic reconnection — tools then stay listed but fail until you reload. Editing the configuration entry reloads the server connection in place, and unchanged names stay unchanged.
 
-For local `uv` / `uvx` stdio servers (including the pinned official Google Colab MCP server `git+https://github.com/googlecolab/colab-mcp@b9ab3899e0f1fa493390b1fd6d54aa2e464ecdf1`), the transport resolves `uv`/`uvx` across user install paths on Windows (including spaced paths), macOS, and Linux, forwards active HTTP/HTTPS/SOCKS proxy variables, injects `--python 3.13` and `--with socksio` when needed, and rejects the unrelated PyPI package `colab-mcp`.
+For local `uv` / `uvx` stdio servers, the transport resolves `uv`/`uvx` across user install paths on Windows (including spaced paths), macOS, and Linux, runs `uv tool run` when only `uv` exists, and forwards active HTTP/HTTPS/SOCKS proxy variables.
 
 ### Servers inside an environment
 
