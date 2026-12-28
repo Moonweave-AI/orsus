@@ -102,13 +102,13 @@ macOS 安装会创建 `/usr/local/bin/orsus`；目录权限需要时，系统会
 
 ## 关闭窗口与退出
 
-关闭主窗口（macOS 的关闭按钮和 ⌘W；Windows 的 ×、Alt+F4 和任务栏"关闭窗口"）会隐藏窗口；Windows 首次隐藏前需要确认。页面和 Host 继续运行，任务不受影响，下次显示时仍是原来的文档，会话、草稿和滚动位置都保留；macOS 全屏窗口先退出全屏再隐藏。macOS 通过 Dock 图标、再次启动或 `orsus://open` 找回窗口，Windows 通过托盘找回。最小化行为不变。进入工作区前关闭欢迎窗口，Windows 上走退出流程，macOS 上应用留在 Dock 中且没有窗口。
+关闭主窗口（macOS 的关闭按钮和 ⌘W；Windows 的 ×、Alt+F4 和任务栏"关闭窗口"）会隐藏窗口；Windows 首次隐藏前需要确认。页面和 Host 继续运行，任务不受影响，下次显示时仍是原来的文档，会话、草稿和滚动位置都保留；macOS 全屏窗口先退出全屏再隐藏。macOS 通过 Dock 图标、再次启动或 `orsus://open` 找回窗口，Windows 通过托盘找回。如果窗口所在的显示器已断开，窗口会回到仍连接的显示器中央。最小化行为不变。进入工作区前关闭欢迎窗口，Windows 上走退出流程，macOS 上应用留在 Dock 中且没有窗口。
 
 macOS 在程序运行期间保留 Orsus 的 Dock 图标和菜单栏模板图标。两者均可重新打开主窗口。
 
-Windows 在整个运行期间常驻托盘图标。悬停提示为产品名，单击显示并聚焦窗口，右键菜单提供壳语言下的"打开 Orsus"和"退出 Orsus"。首次隐藏前复用更新弹窗，显示“正在运行的任务不会中断，可在系统托盘中重新打开窗口”和“确认”按钮。确认后隐藏窗口，并在 Electron userData 下写入 `background-close-confirmed`；Esc、关闭弹窗或加载失败均保持主窗口可见，不记录确认。重复关闭请求会聚焦已有壳弹窗。覆盖更新保留标记，卸载删除标记。旧的 `background-notice-shown` 标记不会跳过此确认。关闭窗口不发送系统通知。托盘位图是 `resources/tray-windows.ico`，由 `pnpm run render:tray-icon` 从 `resources/icon-windows.svg` 按 16、20、24、32、40、48、64 像素分别渲染，打包为 `resources/tray.ico`。macOS 不提供菜单栏图标。
+Windows 在整个运行期间常驻托盘图标。悬停提示为产品名，在运行期间随时单击都会显示并聚焦窗口，右键菜单提供壳语言下的"打开 Orsus"和"退出 Orsus"。首次隐藏前复用更新弹窗，显示“正在运行的任务不会中断，可在系统托盘中重新打开窗口”和“确认”按钮。确认后隐藏窗口，并在 Electron userData 下写入 `background-close-confirmed`；Esc、关闭弹窗或加载失败均保持主窗口可见，不记录确认。重复关闭请求会聚焦已有壳弹窗。覆盖更新保留标记，卸载删除标记。旧的 `background-notice-shown` 标记不会跳过此确认。关闭窗口不发送系统通知。托盘位图是 `resources/tray-windows.ico`，由 `pnpm run render:tray-icon` 从 `resources/icon-windows.svg` 按 16、20、24、32、40、48、64 像素分别渲染，打包为 `resources/tray.ico`。macOS 不提供菜单栏图标。
 
-每次常规退出都向 Host 检查运行中的智能体、排队消息、活动后台任务及已加载会话中的定时提醒。macOS 或 Windows 工作区可见时，壳确认框显示在当前页面上。确认框会在数据可用时显示运行中的智能体和本地保存的未发送会话草稿数量，并提供取消、退出和保留在后台运行的操作。Windows 通过托盘找回窗口，macOS 通过 Dock 找回。勾选“不再询问”并确认退出会在 Electron userData 中保存偏好。应用关闭时删除 `skip-quit-confirmation` 即可恢复确认。工作区隐藏或被强制更新阻塞时，使用系统确认框。没有就绪的 Host 或可中断的任务时直接退出。Host 检查失败或超出两秒时，会询问后再退出。重复请求共用同一个确认框。取消后 Host 继续运行，由关闭欢迎窗口发起的退出还会重新显示欢迎窗口。
+每次常规退出都向 Host 检查运行中的智能体、排队消息、活动后台任务及已加载会话中的定时提醒。macOS 或 Windows 工作区可见时，壳确认框显示在当前页面上。确认框会在数据可用时显示运行中的智能体和本地保存的未发送会话草稿数量，并提供取消、退出和保留在后台运行的操作。Windows 通过托盘找回窗口，macOS 通过 Dock 找回。勾选“不再询问”并确认退出会在 Electron userData 中保存偏好。应用关闭时删除 `skip-quit-confirmation` 即可恢复确认。工作区隐藏或被强制更新阻塞时，使用系统确认框。没有就绪的 Host 或可中断的任务时直接退出。Host 检查失败或超出两秒时，会询问后再退出。重复请求共用同一个确认框。取消后 Host 继续运行，由关闭欢迎窗口发起的退出还会重新显示欢迎窗口。退出时最多用 30 秒完成清理，期间再次启动应用会在退出后重新打开 Orsus。
 
 强制更新的安装确认在 Windows 上额外显示等待提示，macOS 只显示简短的重启说明。
 
@@ -136,7 +136,7 @@ macOS PNG 使用带留白的圆角底板，供传统 ICNS 打包使用，包含�
 
 electron-builder 只把清单中的 `dependencies` 复制进 `app.asar/node_modules`，因此 Electron 主进程 bundle `lib/main.js` 内联其工作区 devDependencies，裸导入只剩 `electron`、Node 内置模块与这些 `dependencies`；沙箱 preload 只能留下 `electron`、`events`、`timers` 与 `url`，即其 `require` polyfill 能解析的模块。主进程 bundle 从被内联包的 `lib/` 产物解析它们，所以根 `build:lib:host` 在并发的工作区 tsdown 阶段之后才为 `apps/desktop` 打 bundle，并由 [`desktop-bundle-imports`](scripts/desktop-bundle-imports.mjs) 让任何静态、动态或 `require()` 导入无法在打包应用内解析的 Desktop bundle 直接失败。没有这项检查时，rolldown 无法解析的导入会作为外部说明符进入产物，并在启动时以 `ERR_MODULE_NOT_FOUND` 失败。[已归档的bundle 顺序决策](../../.agents/notes/archived/process/2026-09-22-desktop-main-bundle-after-workspace-tsdown.md)记录了备选方案。
 
-桌面归档包含 Feedsmith 发布在 `dist/node_modules` 下的 ESM 模块。发布冒烟检查从归档解析 RSS 测试样本并启动信息流工作线程。
+桌面归档包含 Feedsmith 发布在 `dist/node_modules` 下的 ESM 模块。发布冒烟检查从归档解析 RSS 测试样本并启动信息流工作线程。在 Windows 上，`smoke-packaged-window.mjs` 还会用全新配置启动打包应用，确认系统显示了它的窗口，并确认再次启动后窗口仍在。
 
 Windows 签名打包按 PE 文件内容扫描第一方运行时和应用生产依赖，包括没有常规扩展名的文件。最终扫描覆盖整个解包应用。目录链接、格式错误的 `MZ` 文件以及非 PE 的 `.exe`、`.dll` 或 `.pyd` 文件会使打包停止；以 `MZ` 开头的数据文件也会被拒绝，除非包含有效 PE 头。它保留有效的上游签名，并在记录运行时哈希或执行冒烟检查前为未签名代码补签。公钥验签每个进程处理最多 32 个文件，同时最多运行四个进程；硬件令牌签名仍串行执行，每个新签名必须匹配配置的证书且带时间戳。硬件签名或验签失败会停止本轮执行；独立的时间戳请求遵循[有界重试规则](windows-signing/README.zh.md#windows-ev-signing)。electron-builder 只有在验签和逐字节比对通过后，才保留复制后运行时可执行文件的签名。写入发布完成记录前，必须通过最终 PE 签名检查，以及使用全新缓存的 ASAR 载荷和 Host 冒烟检查。开发、仅准备和未签名构建不使用硬件令牌，可能被 Windows 代码完整性策略阻止；任何构建模式都不会关闭该策略。冒烟检查通过不代表兼容所有企业策略。
 
@@ -256,7 +256,7 @@ Web 侧的对应命令是 `pnpm run dev:web` 与 `pnpm run start:web`，见[开�
 
 API Key 输入框初始为空，并通过 `autocomplete="new-password"` 请求 Chromium 不要自动填入已保存的登录密码。
 
-重复启动和 `orsus://open` 会保持工作区隐藏，直到启动凭据检查或欢迎页操作允许进入。启动超过两秒时，主窗口会带着启动页显示出来，说明 Orsus 正在加载；此后再次启动应用会聚焦该窗口；需要引导时由欢迎窗口取代它。从 Welcome 进入时，键盘焦点落在文档上，不选中侧边栏控件；Tab 导航仍可使用。
+启动凭据检查通过或欢迎页操作允许进入后，工作区才会打开。在此之前主窗口显示启动页，说明 Orsus 正在加载：启动超过两秒时自动出现，单击托盘、再次启动应用或打开 `orsus://open` 时立即出现。需要引导时由欢迎窗口取代它。在 Windows 上，启动过程中的失败消息会显示在该窗口之上。从 Welcome 进入时，键盘焦点落在文档上，不选中侧边栏控件；Tab 导航仍可使用。
 
 Desktop 在 Host 启动后、打开工作区前检查已配置的模型密钥引用。欢迎窗口可使用填写的密钥测试选中的服务商，列出该服务商返回的模型，测试过程不保存密钥。“保存并继续”写入当前凭据存储，在已选择模型时将其设为默认模型，然后打开工作区。“稍后配置”直接打开工作区，不写入密钥或完成设置。
 

@@ -821,6 +821,17 @@ jobs:
           node apps/desktop/scripts/cua-release-smoke.mjs --target-dir "$env:TARGET_DIR"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Check that the packaged app shows its window (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 12
+        env:
+          TARGET_DIR: ${{ matrix.target_dir }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node apps/desktop/scripts/smoke-packaged-window.mjs --target-dir "$env:TARGET_DIR"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Normalize release artifacts (POSIX)
         if: runner.os != 'Windows'
         shell: bash

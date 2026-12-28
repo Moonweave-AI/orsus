@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { app, BrowserWindow, ipcMain, type BrowserWindowConstructorOptions, type IpcMainInvokeEvent } from 'electron'
 import type { DesktopLocale } from './locale.ts'
+import { revealWindow } from './reveal-window.ts'
 import { WELCOME_IPC, type WelcomeOperations } from './welcome-api.ts'
 
 /**
@@ -232,7 +233,7 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
   }
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- Another window can replace ownership during loadFile.
   if (active && !window.isDestroyed()) {
-    window.show()
+    revealWindow(window)
     void operations.analytics?.('auth_page_view', {})
   }
   return window

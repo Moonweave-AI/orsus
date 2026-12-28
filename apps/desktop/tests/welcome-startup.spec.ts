@@ -30,6 +30,8 @@ const state = vi.hoisted(() => ({
   moveTopWorkspace: vi.fn(),
   openDevTools: vi.fn(),
   closeWelcome: vi.fn(),
+  /** `closed` callbacks of the open welcome window, run by a case that closes it. */
+  welcomeClosed: [] as (() => void)[],
   welcomeLocale: undefined as DesktopLocale | undefined,
   preference: 'zh',
   hasApiKey: false,
@@ -70,6 +72,7 @@ vi.mock('electron', () => ({
     exit: vi.fn(),
   },
   powerMonitor: { on: vi.fn(), off: vi.fn() },
+  screen: { getDisplayMatching: () => ({ workArea: { x: 0, y: 0, width: 1920, height: 1040 } }) },
   BrowserWindow: class {
     constructor(options: BrowserWindowConstructorOptions) { state.windowOptions = options }
     private ready: (() => void) | undefined
@@ -80,6 +83,8 @@ vi.mock('electron', () => ({
     on() { return this }
     isDestroyed() { return false }
     isMinimized() { return false }
+    isVisible() { return true }
+    getBounds() { return { x: 0, y: 0, width: 1280, height: 820 } }
     restore = vi.fn()
     focus = state.focusWorkspace
     moveTop = state.moveTopWorkspace
@@ -184,7 +189,8 @@ vi.mock('../src/welcome-window.ts', () => ({
     state.welcomeLocale = locale
     state.operations = operations
     await state.beforeWelcome()
-    return { once: vi.fn(), close: state.closeWelcome, isDestroyed: () => false, isMinimized: () => false, restore: vi.fn(),
+    return { once: (_name: 'closed', closed: () => void) => { state.welcomeClosed.push(closed) }, close: state.closeWelcome, isDestroyed: () => false, isMinimized: () => false, restore: vi.fn(),
+      isVisible: () => true, getBounds: () => ({ x: 0, y: 0, width: 960, height: 640 }),
       show: vi.fn(), focus: vi.fn(), webContents: { send: vi.fn() } }
   },
 }))
@@ -228,12 +234,14 @@ it.each([false, true])('starts welcome onboarding without carrying update focus 
   await import('../src/main.ts')
   await vi.waitFor(() => { expect(state.beforeRead).toHaveBeenCalledOnce() })
   try {
+    // An activation during the start shows the boot page, which the welcome window then replaces.
     activate()
-    expect(state.showWorkspace).not.toHaveBeenCalled()
+    expect(state.showWorkspace).toHaveBeenCalledTimes(2)
     reading.resolve(undefined)
     await vi.waitFor(() => { expect(state.beforeWelcome).toHaveBeenCalledOnce() })
     activate()
-    expect(state.showWorkspace).not.toHaveBeenCalled()
+    expect(state.showWorkspace).toHaveBeenCalledTimes(4)
+    expect(state.hideWorkspace).not.toHaveBeenCalled()
   } finally {
     reading.resolve(undefined)
     loading.resolve(undefined)
@@ -241,7 +249,9 @@ it.each([false, true])('starts welcome onboarding without carrying update focus 
   await vi.waitFor(() => { expect(state.operations).toBeDefined() })
   expect(state.startHost).toHaveBeenCalledOnce()
   expect(state.loadWorkspace).toHaveBeenCalledExactlyOnceWith('orsus-app://app/')
-  expect(state.showWorkspace).not.toHaveBeenCalled()
+  await vi.waitFor(() => { expect(state.hideWorkspace).toHaveBeenCalledOnce() })
+  state.showWorkspace.mockClear()
+  state.focusWorkspace.mockClear()
   state.loadWorkspace.mockClear()
   expect(state.welcomeLocale).toMatchObject({ id: 'zh-CN' })
   expect(await state.operations!.takeNotice()).toBeUndefined()
@@ -337,12 +347,13 @@ it.each([false, true])('starts welcome onboarding without carrying update focus 
 
 }, 30_000) // The first case pays the cold transform of the main.ts module graph (about 8s on macOS), not a hang.
 
-it('shows the main window during a slow start and lets the welcome page replace it', async () => {
+function prepareWelcomeStart(): void {
   vi.resetModules()
   vi.clearAllMocks()
   state.preference = 'zh'
   state.hasApiKey = false
   state.operations = undefined
+  state.welcomeClosed.length = 0
   state.accountState.mockResolvedValue({ status: 'signed-out', attempt: null, links: { usageUrl: '', topUpUrl: '' } })
   vi.useFakeTimers()
   vi.stubEnv('ORSUS_DESKTOP_SEARXNG', '0')
@@ -356,17 +367,61 @@ it('shows the main window during a slow start and lets the welcome page replace 
   vi.stubEnv('ORSUS_DESKTOP_OPEN_DEVTOOLS', '0')
   vi.stubEnv('ORSUS_DESKTOP_MANDATORY_UPDATE_CONFIG', undefined)
   vi.stubEnv('ORSUS_DESKTOP_UPDATE_JOURNAL_DIR', undefined)
-  const reading = Promise.withResolvers<undefined>()
-  state.beforeRead.mockReturnValueOnce(reading.promise)
+}
+
+it('shows the main window during a slow start and lets the welcome page replace it', async () => {
+  prepareWelcomeStart()
+  const loading = Promise.withResolvers<undefined>()
+  state.beforeWelcome.mockReturnValueOnce(loading.promise)
   await import('../src/main.ts')
-  await vi.waitFor(() => { expect(state.beforeRead).toHaveBeenCalledOnce() })
   try {
+    await vi.waitFor(() => { expect(state.beforeWelcome).toHaveBeenCalledOnce() })
+    // The boot page also covers a welcome page that is slow to load.
     await vi.advanceTimersByTimeAsync(2_000)
     expect(state.showWorkspace).toHaveBeenCalledOnce()
     expect(state.hideWorkspace).not.toHaveBeenCalled()
   } finally {
-    reading.resolve(undefined)
+    loading.resolve(undefined)
   }
-  await vi.waitFor(() => { expect(state.operations).toBeDefined() })
-  expect(state.hideWorkspace).toHaveBeenCalledOnce()
+  await vi.waitFor(() => { expect(state.hideWorkspace).toHaveBeenCalledOnce() })
+}, 30_000)
+
+it('brings the welcome page back when the quit that closed it stays open or fails', async () => {
+  prepareWelcomeStart()
+  vi.stubGlobal('process', { ...process, platform: 'win32' })
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  await import('../src/main.ts')
+  await vi.waitFor(() => { expect(state.hideWorkspace).toHaveBeenCalledOnce() })
+  const closeWelcomePage = () => { for (const closed of state.welcomeClosed.splice(0)) closed() }
+  closeWelcomePage()
+  expect(state.quit).toHaveBeenCalledOnce()
+  state.appListeners.get('second-instance')!()
+  await vi.waitFor(() => { expect(state.hideWorkspace).toHaveBeenCalledTimes(2) })
+  expect(state.showWorkspace).not.toHaveBeenCalled()
+  closeWelcomePage()
+  // No dialog answers in this suite, so asking the person fails.
+  const event = { preventDefault: vi.fn() }
+  state.appListeners.get('before-quit')!(event)
+  expect(event.preventDefault).toHaveBeenCalledOnce()
+  await vi.waitFor(() => { expect(state.hideWorkspace).toHaveBeenCalledTimes(3) })
+  expect(console.error).toHaveBeenCalledWith('desktop quit: confirmation unavailable', expect.any(Error))
+}, 30_000)
+
+it('keeps the workspace reachable when the welcome page fails after signing out', async () => {
+  prepareWelcomeStart()
+  state.hasApiKey = true
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  await import('../src/main.ts')
+  await vi.waitFor(() => { expect(state.showWorkspace).toHaveBeenCalledOnce() })
+  const account: AccountView = { status: 'signed-out', attempt: null, links: { usageUrl: '', topUpUrl: '' } }
+  state.hasApiKey = false
+  state.beforeWelcome.mockRejectedValueOnce(new Error('welcome page missing'))
+  state.accountListener!({ ...account, status: 'credential-stored' })
+  state.accountListener!(account)
+  await vi.waitFor(() => { expect(console.error).toHaveBeenCalledWith('desktop welcome: could not open after sign-out', expect.any(Error)) })
+  expect(state.hideWorkspace).not.toHaveBeenCalled()
+  state.showWorkspace.mockClear()
+  state.appListeners.get('second-instance')!()
+  expect(state.showWorkspace).toHaveBeenCalledOnce()
+  expect(state.beforeWelcome).toHaveBeenCalledOnce()
 }, 30_000)

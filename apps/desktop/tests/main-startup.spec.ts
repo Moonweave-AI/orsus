@@ -92,6 +92,7 @@ const harness = await vi.hoisted(async () => {
     readonly shown = deferred()
     readonly show = vi.fn(() => { this.shown.resolve() })
     readonly hide = vi.fn()
+    readonly showInactive = vi.fn()
     readonly focus = vi.fn()
     readonly moveTop = vi.fn()
     readonly setAlwaysOnTop = vi.fn()
@@ -194,6 +195,7 @@ const harness = await vi.hoisted(async () => {
   const analytics = vi.fn(async (_event: unknown) => {})
   const nativeTheme = { themeSource: 'system', shouldUseDarkColors: false }
   const trays: FakeTray[] = []
+  const dialogOwners: unknown[] = []
   class FakeTray extends EventEmitter {
     readonly setToolTip = vi.fn()
     readonly setContextMenu = vi.fn()
@@ -228,6 +230,7 @@ const harness = await vi.hoisted(async () => {
     set prepareUpdate(value: () => Promise<boolean>) { prepareUpdate = value },
     get publishUpdate() { return publishUpdate! },
     set publishUpdate(value: (state: DesktopUpdateState) => DesktopUpdateState) { publishUpdate = value },
+    dialogOwners,
     dialog: { showOpenDialog: vi.fn(), showErrorBox: vi.fn(), showMessageBox: vi.fn(), showMessageBoxSync: vi.fn() },
     openExternal: vi.fn(async () => {}),
     protocolHandle: vi.fn<(scheme: string, handler: (request: Request) => Response | Promise<Response>) => void>(),
@@ -253,6 +256,7 @@ const harness = await vi.hoisted(async () => {
       accountListener = undefined
       windows.length = 0; hosts.length = 0; handlers.clear(); app.removeAllListeners()
       trays.length = 0
+      dialogOwners.length = 0
       backgroundNotice.markerPath = undefined
       shellDialog.isOpen = false
       powerMonitor.removeAllListeners()
@@ -290,7 +294,15 @@ vi.mock('../src/policy-test-auth.ts', () => ({ DesktopPolicyTestAuth: class {
 vi.mock('electron', () => ({
   app: harness.app,
   BrowserWindow: harness.FakeWindow,
-  dialog: harness.dialog,
+  dialog: {
+    ...harness.dialog,
+    // The harness records the owner apart, so every case reads the options as the first argument.
+    showMessageBox: (...args: [MessageBoxOptions] | [unknown, MessageBoxOptions]): unknown => {
+      harness.dialogOwners.push(args.length === 2 ? args[0] : undefined)
+      return harness.dialog.showMessageBox(args.length === 2 ? args[1] : args[0])
+    },
+  },
+  screen: { getDisplayMatching: () => ({ workArea: { x: 0, y: 0, width: 1920, height: 1040 } }) },
   shell: { openExternal: harness.openExternal },
   nativeTheme: harness.nativeTheme,
   net: { fetch: vi.fn() },
@@ -1377,12 +1389,30 @@ describe('desktop main startup', () => {
     expect(harness.dialog.showMessageBox).not.toHaveBeenCalled()
     expect(window.hide).toHaveBeenCalledOnce()
     await host.stopping.promise
+    // A launch during the quit starts Orsus again afterwards, once however often it is repeated.
     harness.app.emit('second-instance')
+    harness.app.emit('second-instance')
+    expect(harness.app.relaunch).toHaveBeenCalledOnce()
     expect(window.show).not.toHaveBeenCalled()
     expect(window.focus).not.toHaveBeenCalled()
     host.exited.resolve()
     await harness.quitCompleted.promise
     expect(harness.trays[0]!.destroy).toHaveBeenCalledOnce()
+  })
+
+  it('ends a quit whose cleanup never finishes, so that the next launch is not refused', async () => {
+    const host = await readyWorkspace()
+    const disposal = harness.deferPlatformDispose()
+    onTestFinished(() => { disposal.resolve() })
+    harness.app.quit()
+    await host.stopping.promise
+    host.exited.resolve()
+    await vi.advanceTimersByTimeAsync(29_999)
+    expect(harness.app.quit).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(1)
+    await harness.quitCompleted.promise
+    expect(harness.app.quit).toHaveBeenCalledTimes(2)
+    expect(console.error).toHaveBeenCalledWith('desktop quit: cleanup did not finish in time')
   })
 
   it('routes closing through the tray confirmation and keeps the Host running', async () => {
@@ -1685,7 +1715,8 @@ describe('desktop main startup', () => {
       await vi.advanceTimersByTimeAsync(10_000)
       harness.powerMonitor.emit('resume')
       expect(harness.updateCheck).toHaveBeenCalledTimes(4)
-      expect(vi.getTimerCount()).toBe(0)
+      // Only the limit on the quit's own cleanup is left.
+      expect(vi.getTimerCount()).toBe(1)
     } finally { host.exited.resolve(); await harness.quitCompleted.promise }
   })
 
@@ -2401,6 +2432,32 @@ describe('desktop main startup', () => {
     expect(window.show).toHaveBeenCalledTimes(2)
   })
 
+  it('answers a tray click before the start has finished with the boot page', async () => {
+    await import('../src/main.ts')
+    await harness.preparing.promise
+    const window = harness.windows[0]!
+    expect(window.show).not.toHaveBeenCalled()
+    harness.trays[0]!.emit('click')
+    expect(window.show).toHaveBeenCalledOnce()
+    expect(window.focus).toHaveBeenCalledOnce()
+  })
+
+  it.each([['win32', true], ['darwin', false]] as const)('opens an early failure over the main window on Windows only (%s)', async (platform, owned) => {
+    vi.stubGlobal('process', { ...process, platform })
+    await import('../src/main.ts')
+    await harness.preparing.promise
+    const window = harness.windows[0]!
+    harness.prepared.reject(new Error('runtime resources missing'))
+    await harness.dialogShown.promise
+    expect(harness.dialogOwners).toEqual([owned ? window : undefined])
+    expect(window.show).toHaveBeenCalledTimes(owned ? 1 : 0)
+    // The tray and a second start lead back to the window while the failure waits for an answer.
+    window.show.mockClear()
+    harness.app.emit('second-instance')
+    expect(window.show).toHaveBeenCalledOnce()
+    expect(harness.windows).toHaveLength(1)
+  })
+
   it('starts the Host on the announced search address without waiting for the search service to listen', async () => {
     const stop = vi.fn(async () => {})
     const listening = Promise.withResolvers<{ origin: string; stop: typeof stop }>()
@@ -2562,7 +2619,7 @@ describe('desktop main startup', () => {
     expect(harness.windows[0]!.urls).not.toContain('http://127.0.0.1:3080/?token=test')
     const failureDialog = harness.dialog.showMessageBox.mock.calls[0]![0] as { detail: string }
     expect(failureDialog.detail).toContain('backend exited during startup preferences')
-    expect(harness.windows[0]!.show).not.toHaveBeenCalled()
+    expect(harness.dialogOwners).toEqual([harness.windows[0]])
   })
 
   it('waits for a pending child to exit on quit without late window navigation', async () => {

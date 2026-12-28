@@ -9,6 +9,7 @@ const electron = vi.hoisted(() => ({
   handlers: new Map<string, (event: unknown, value?: unknown, attributes?: unknown) => Promise<unknown>>(),
 }))
 vi.mock('electron', () => ({
+  screen: { getDisplayMatching: () => ({ workArea: { x: 0, y: 0, width: 1920, height: 1040 } }) },
   app: { getAppPath: () => electron.root },
   BrowserWindow: vi.fn(function (options: unknown) { return electron.create(options) }),
   ipcMain: {
@@ -31,6 +32,9 @@ function createWindow() {
     },
     loadFile: vi.fn<(path: string) => Promise<undefined>>().mockResolvedValue(undefined),
     isDestroyed: vi.fn().mockReturnValue(false),
+    isMinimized: () => false,
+    isVisible: () => true,
+    getBounds: () => ({ x: 0, y: 0, width: 960, height: 640 }),
     destroy: vi.fn(),
     show: vi.fn(),
     once: vi.fn<(name: string, callback: () => void) => void>(),

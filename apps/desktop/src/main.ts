@@ -79,6 +79,7 @@ import { DesktopFatalRecovery } from './fatal-recovery.ts'
 import { requestDatabaseRestore } from './database-restore.ts'
 import { pruneCrashReports, RendererConsoleTail, writeCrashReport, type CrashReportSource } from './crash-report.ts'
 import { openWelcomeWindow } from './welcome-window.ts'
+import { revealWindow } from './reveal-window.ts'
 import { WELCOME_IPC, needsWelcome, type WelcomeNotice } from './welcome-api.ts'
 import { connectDesktopWelcome, type DesktopWelcomeBackend } from './welcome-backend.ts'
 import { DesktopUpdateJournal } from './update-journal.ts'
@@ -114,6 +115,10 @@ import { DesktopScreenShell } from './screen-shell.ts'
 
 let focusPrimaryWindow = (): void => {}
 let handleDeepLink = (_url: string): void => {}
+/** Window that owns a fatal dialog on Windows; absent before the first window exists. */
+let primaryWindow = (): BrowserWindow | undefined => undefined
+/** Schedules a new process when a launch arrives during the quit; reports whether it took the launch over. */
+let startAgainAfterQuit = (): boolean => false
 let queuedDeepLink: string | undefined
 let stopForRecovery = async (): Promise<void> => {}
 let shuttingDown = false
@@ -151,7 +156,13 @@ function quitWithoutConfirmation(): void {
 }
 const recovery = new DesktopFatalRecovery({
   messages: () => currentDesktopLocale().messages,
-  show: options => dialog.showMessageBox(options),
+  show: (options) => {
+    // An unowned Windows dialog can open behind other applications, where neither the tray nor a second start reaches it.
+    const owner = process.platform === 'win32' ? primaryWindow() : undefined
+    if (owner === undefined || owner.isDestroyed()) return dialog.showMessageBox(options)
+    revealWindow(owner)
+    return dialog.showMessageBox(owner, options)
+  },
   stop: () => { shuttingDown = true; return stopForRecovery() },
   disablePlugins: async () => {
     const manager = new DesktopProjectManager(resolveDesktopPaths(), runtimeResources())
@@ -335,6 +346,9 @@ function platformLoginUrl(authorizeUrl: string, platformOrigin?: string): string
 /** A start longer than this shows the main window, whose boot page says that Orsus is still loading. */
 const STARTUP_WINDOW_DELAY_MS = 2_000
 
+/** Cleanup beyond this ends the process anyway, because it holds the instance lock without a window or a tray icon. */
+const QUIT_CLEANUP_LIMIT_MS = 30_000
+
 function createWindow(preload: string, show = false, primary = false): BrowserWindow {
   const window = new BrowserWindow({
     width: 1280,
@@ -517,8 +531,6 @@ async function main(): Promise<void> {
   let mainWindow: BrowserWindow | undefined
   let welcomeWindow: BrowserWindow | undefined
   let enteredWorkspace = false
-  let shownWhileStarting = false
-  let startupReveal: ReturnType<typeof setTimeout> | undefined = undefined
   // NSIS passes --updated when it launches the application after installation.
   let raiseAfterUpdate = process.platform === 'win32' && process.argv.includes('--updated')
   let shellInstallerOwnsQuit = false
@@ -711,8 +723,7 @@ async function main(): Promise<void> {
         const bringAppWindowToFront = (): void => {
           const win = welcomeWindow ?? mainWindow
           if (win && !win.isDestroyed()) {
-            if (win.isMinimized()) win.restore()
-            win.show()
+            revealWindow(win)
             win.focus()
           }
           if (process.platform === 'darwin') app.focus({ steal: true })
@@ -750,11 +761,16 @@ async function main(): Promise<void> {
               if (needsWelcome(value) && !isQuitting()) {
                 pendingWelcomeNotice ??= 'signed-out'
                 enteredWorkspace = false
-                await showWelcome()
+                try { await showWelcome() }
+                catch (error) {
+                  // The workspace is still open and offers sign-in in place.
+                  enteredWorkspace = true
+                  throw error
+                }
                 if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.webContents.send(WELCOME_IPC.state, state)
               }
               return undefined
-            }).catch(() => undefined)
+            }).catch((error: unknown) => { console.error('desktop welcome: could not open after sign-out', error) })
           }
           previousAccountStatus = state.status
           hadActiveSignInAttempt = attemptActive
@@ -1683,8 +1699,7 @@ async function main(): Promise<void> {
     const window = mainWindow ?? createMainWindow()
     await navigateMain(applicationUrl)
     if (isQuitting() || recovery.active || window.isDestroyed()) return
-    if (activate) window.show()
-    else window.showInactive()
+    revealWindow(window, { activate })
     enteredWorkspace = true
     if (welcomeWindow !== undefined) {
       welcomeWindow.close()
@@ -1705,7 +1720,7 @@ async function main(): Promise<void> {
     if (isQuitting()) return Promise.resolve()
     if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) {
       if (!welcomeWindow.isVisible()) void track('auth_page_view', {})
-      welcomeWindow.show()
+      revealWindow(welcomeWindow)
       welcomeWindow.focus()
       return Promise.resolve()
     }
@@ -1832,7 +1847,6 @@ async function main(): Promise<void> {
     if (isQuitting() || recovery.active) return
     const state = await readWelcomeState()
     if (isQuitting() || backend.state.phase !== 'ready') return
-    clearTimeout(startupReveal)
     locale = resolveDesktopStartupLocale(state.localePreference, systemLanguages)
     screenShell?.setLocale(locale.id)
     windowsLanguage = locale.id
@@ -1841,7 +1855,6 @@ async function main(): Promise<void> {
       // A later login must retain its own activation policy instead of replaying startup focus.
       raiseAfterUpdate = false
       // The welcome window hides a main window shown during the start once it has opened.
-      shownWhileStarting = false
       await showWelcome()
     } else {
       await enterWorkspace()
@@ -1859,11 +1872,22 @@ async function main(): Promise<void> {
       void (backend.state.phase === 'ready' ? openInitialWindow() : navigateMain(applicationUrl)).catch((error: unknown) => { reportFatal(error, 'main') })
       return
     }
-    // Startup and sign-out select the visible window before activation may reveal the workspace.
-    if (window === mainWindow && !enteredWorkspace && !shownWhileStarting) return
-    if (window.isMinimized()) window.restore()
-    window.show()
+    if (window === mainWindow && !enteredWorkspace && !recovery.active && backend.state.phase === 'ready'
+      && startup === undefined && openingWelcome === undefined) {
+      // The start is over and neither window is open, as after a welcome window closed by an unfinished quit.
+      void openInitialWindow().catch((error: unknown) => { reportFatal(error, 'main') })
+      return
+    }
+    // During the start this is the boot page, which says that Orsus is loading.
+    revealWindow(window)
     window.focus()
+  }
+  primaryWindow = () => welcomeWindow ?? mainWindow
+  let startsAgain = false
+  startAgainAfterQuit = () => {
+    if (!isQuitting() || sessionEnding) return false
+    if (!startsAgain) { startsAgain = true; app.relaunch() }
+    return true
   }
 
   handleDeepLink = (rawUrl: string): void => {
@@ -1925,15 +1949,19 @@ async function main(): Promise<void> {
     updateSchedule.dispose()
     updateDialog.dispose()
     mandatoryUI?.dispose()
-    void Promise.allSettled([
+    let limit: ReturnType<typeof setTimeout> | undefined
+    const expired = new Promise<void>((resolve) => {
+      limit = setTimeout(() => { console.error('desktop quit: cleanup did not finish in time'); resolve() }, QUIT_CLEANUP_LIMIT_MS)
+    })
+    void Promise.race([expired, Promise.allSettled([
       feedBrowser.dispose(),
       doubanAuth.dispose(),
       Promise.resolve(mandatoryPolicy?.dispose()).then(() => policyAuth?.dispose()),
       stopSearxng?.() ?? Promise.resolve(),
       backend.close(),
       platformView.dispose(),
-    ].map(cleanup => cleanup.catch((error: unknown) => { console.error(error) })))
-      .finally(() => { quitPhase = 'ready'; app.quit() })
+    ].map(cleanup => cleanup.catch((error: unknown) => { console.error(error) })))])
+      .finally(() => { clearTimeout(limit); quitPhase = 'ready'; app.quit() })
   }
   app.on('before-quit', (event) => {
     if (shellInstallerOwnsQuit) {
@@ -1958,12 +1986,15 @@ async function main(): Promise<void> {
     }
     event.preventDefault()
     if (skipQuitConfirmation || sessionEnding) { finishQuit(); return }
-    void quitConfirmation.confirm().then((approved) => {
+    void quitConfirmation.confirm().catch((error: unknown) => {
+      console.error('desktop quit: confirmation unavailable', error)
+      return false
+    }).then((approved) => {
       if (isQuitting() || shellInstallerOwnsQuit) return
       if (approved) { finishQuit(); return }
-      // A quit that started from closing the welcome window destroyed it; a cancelled quit needs it back.
+      // A quit that started from closing the welcome window destroyed it; a cancelled or failed quit needs it back.
       if (!enteredWorkspace && !recovery.active) void showWelcome().catch((error: unknown) => { reportFatal(error, 'main') })
-    }).catch((error: unknown) => { console.error('desktop quit: confirmation unavailable', error) })
+    })
   })
 
   const desktopTimingsEnabled = process.env.ORSUS_DESKTOP_TIMINGS === '1'
@@ -2117,15 +2148,17 @@ async function main(): Promise<void> {
     }).catch((error: unknown) => { console.error(error) })
   }
   automaticCheck()
-  startupReveal = setTimeout(() => {
+  const revealWhileStarting = (): void => {
     const window = mainWindow
     if (isQuitting() || recovery.active || enteredWorkspace || welcomeWindow !== undefined
       || window === undefined || window.isDestroyed()) return
-    shownWhileStarting = true
-    window.show()
-  }, STARTUP_WINDOW_DELAY_MS)
+    revealWindow(window)
+  }
+  const startupReveal = setTimeout(revealWhileStarting, STARTUP_WINDOW_DELAY_MS)
   await reconcileBackend().catch(() => undefined)
   clearTimeout(startupReveal)
+  // A start that opened neither the welcome nor the workspace still leaves a window to act on.
+  revealWhileStarting()
   // Window lifecycle callbacks run while backend startup is pending.
   if (isQuitting()) return
   const window = currentMainWindow()
@@ -2136,6 +2169,7 @@ async function main(): Promise<void> {
 }
 
 const ownsDesktopInstance = claimDesktopSingleInstance(app, (argv) => {
+  if (startAgainAfterQuit()) return
   const deepLink = extractDeepLinkUrl(argv)
   if (deepLink !== undefined) handleDeepLink(deepLink)
   else focusPrimaryWindow()
