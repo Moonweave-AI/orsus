@@ -22,7 +22,7 @@ import {
   type HarnessRegistryConfig,
 } from '../src/index.ts'
 
-const STAND_IN_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../../claude-probs-20261226/tools/stand-in-cli')
+const STAND_IN_DIR = resolve(dirname(fileURLToPath(import.meta.url)), './fixtures/stand-in-cli')
 
 const tempHome = (): string => {
   const home = mkdtempSync(join(tmpdir(), 'orsus-matrix-'))

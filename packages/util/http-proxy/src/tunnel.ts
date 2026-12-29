@@ -26,8 +26,9 @@ async function httpConnect(proxy: URL, authority: string, signal: AbortSignal): 
       port: Number(proxy.port || (proxy.protocol === 'https:' ? 443 : 80)), path: authority, headers: { host: authority, ...sign }, signal,
     })
     request.once('error', reject)
-    request.once('connect', (response, socket: Socket) => {
+    request.once('connect', (response, socket: Socket, head: Buffer) => {
       if (response.statusCode === 200) {
+        if (head.length > 0) socket.unshift(head)
         resolve(socket)
         return
       }

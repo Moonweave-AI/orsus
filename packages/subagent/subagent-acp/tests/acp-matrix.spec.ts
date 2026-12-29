@@ -17,7 +17,7 @@ import { startAcpRun } from '../src/run.ts'
 
 const STAND_IN_ACP = resolve(
   dirname(fileURLToPath(import.meta.url)),
-  '../../../../../claude-probs-20261226/tools/stand-in-cli/acp.mjs',
+  './fixtures/stand-in-acp.mjs',
 )
 
 const ACP_MODE_SCRIPT = `

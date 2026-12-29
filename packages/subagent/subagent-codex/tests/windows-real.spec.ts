@@ -81,7 +81,7 @@ describe.skipIf(!windows)('a .cmd command-line agent on real Windows (skipped: n
     expect(found?.toLowerCase()).toBe(join(bin, 'codex.cmd').toLowerCase())
     const server = await run(codexAppServerArgv(env))
     expect(server.outcome.exitCode, server.output).toBe(0)
-    expect(JSON.parse(server.stdout)).toEqual(['app-server', '--stdio'])
+    expect(JSON.parse(server.stdout)).toEqual(['app-server'])
 
     const hostile = ['a "quoted" word', '100%', '%PATH%', 'x & y', 'a&b|c<d>e^f', '中文 参数', 'ends with \\', '"', '']
     const echoed = await run(hostArgv(found!, hostile, at(bin)))

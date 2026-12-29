@@ -349,7 +349,7 @@ export class SshTransport implements HelperTransport {
     }
     let child: ChildProcessWithoutNullStreams
     let source: Readable
-    let started: Promise<undefined> | undefined
+    let started: Promise<undefined>
     let startFault: () => string | undefined = () => undefined
     // The last output of the client names why a connection ended.
     let diagnostics: Buffer = Buffer.alloc(0)
@@ -406,6 +406,8 @@ export class SshTransport implements HelperTransport {
       const handed = prepared.handOff(helper)
       child = handed.child
       source = handed.output
+      started = handed.started
+      startFault = () => handed.fault()
       child.once('close', () => { diagnostics = handed.diagnostics() })
     }
     this.childProcess = child
@@ -433,7 +435,7 @@ export class SshTransport implements HelperTransport {
     return {
       // A failure the client names itself, such as a refused sign-in, needs no explanation about the helper.
       startupFault: () => classifySshFailure(decodeSshText(diagnostics)) === 'other' ? startFault() : undefined,
-      ...(started === undefined ? {} : { started }),
+      started,
       input: mux.control,
       output: mux.control,
       openStream: (endpoint, streamSignal) => this.track(this.openMuxStream(mux, endpoint, streamSignal)),

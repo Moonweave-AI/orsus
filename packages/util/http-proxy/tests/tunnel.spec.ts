@@ -42,6 +42,21 @@ describe('a socket through the installed proxy', () => {
     expect(await proxiedSocket(new URL('ws://127.0.0.1:1/v1'), AbortSignal.timeout(5000))).toBeUndefined()
   })
 
+  it('preserves tunnel bytes that arrive in the same TCP packet as the 200 CONNECT header', async () => {
+    const proxy = createServer()
+    proxy.on('connect', (_request, client: Socket) => {
+      client.end('HTTP/1.1 200 OK\r\n\r\nhello')
+    })
+    const port = await listen(proxy)
+    cleanup.push(await installProxyFromEnvironment({
+      systemProxy: false, get: name => name === 'HTTP_PROXY' ? { value: `http://127.0.0.1:${String(port)}` } : undefined,
+    }, () => {}))
+    const socket = await proxiedSocket(new URL('ws://speech.invalid/v1'), AbortSignal.timeout(5000))
+    expect(socket).toBeDefined()
+    if (socket === undefined) return
+    expect(await greeting(socket)).toBe('hello')
+  })
+
   it('reports a proxy that refuses', async () => {
     const proxy = createServer()
     proxy.on('connect', (_request, client: Socket) => { client.end('HTTP/1.1 403 Forbidden\r\n\r\n') })

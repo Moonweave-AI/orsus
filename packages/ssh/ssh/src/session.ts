@@ -45,6 +45,13 @@ export interface SshHandedSession {
   readonly child: ChildProcessWithoutNullStreams
   /** Standard output from the first byte of the new command. */
   readonly output: Readable
+  /** Resolves once the shell has printed the hand-off marker (or exited), so stdin writes reach the new command. */
+  readonly started: Promise<undefined>
+  /**
+   * Why the new command's output never began, or `undefined` once the hand-off marker has arrived.
+   * @returns diagnostic text before the marker arrives.
+   */
+  fault(): string | undefined
   /** @returns the last error output of the client. */
   diagnostics(): Buffer
 }
@@ -225,7 +232,19 @@ export class SshSession implements PreparedSshSession {
     this.child.stdin.write(`${this.pending}${started.print} exec ${command}\n`)
     this.output.pipe(started)
     this.ended = true
-    return { child: this.child, output: started, diagnostics: () => this.stderr }
+    const ready = new Promise<undefined>((resolve) => {
+      const done = (): void => { resolve(undefined) }
+      void started.started.then(done)
+      this.child.once('close', done)
+      this.child.once('error', done)
+    })
+    return {
+      child: this.child,
+      output: started,
+      started: ready,
+      fault: () => started.fault(),
+      diagnostics: () => this.stderr,
+    }
   }
 
   /** End the client. */
