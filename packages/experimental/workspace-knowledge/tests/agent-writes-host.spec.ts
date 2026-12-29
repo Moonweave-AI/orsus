@@ -10,12 +10,14 @@ afterEach(async () => { await Promise.all(hosts.splice(0).map(host => host.clean
 
 describe('files an agent writes, and file access', () => {
   it('marks the file from the filesystem write intent until the turn ends, and stops that turn', async () => {
-    const host = await setup()
+    const host = await setup(async (_ctx, { directory }) => {
+      await mkdir(directory, { recursive: true })
+      await writeFile(join(directory, 'a.md'), 'one')
+    })
     hosts.push(host)
     const { ctx, domain, owner, human, directory } = host
-    await mkdir(directory, { recursive: true })
-    await writeFile(join(directory, 'a.md'), 'one')
-    await domain.act('syncFiles', {}, human(owner))
+    // Wait for the plugin's initial startup syncSpace to settle so it cannot overlap the test's rev assertions.
+    await vi.waitFor(() => { expect(domain.query('file', {}, human(owner)).items).toHaveLength(1) })
     const id = String(domain.query('file', {}, human(owner)).items[0]!.id)
     const cancel = vi.fn()
     const session = { id: 'session-1', header: {}, snapshotEvents: () => [] }
@@ -98,11 +100,13 @@ describe('files an agent writes, and file access', () => {
 
 /** A host whose `full` agent writes through the filesystem intents, with `a.md` already listed. */
 async function writing() {
-  const host = await setup()
+  const host = await setup(async (_ctx, { directory }) => {
+    await writeFile(join(directory, 'a.md'), 'one')
+  })
   hosts.push(host)
   const { ctx, domain, owner, human, directory } = host
-  await writeFile(join(directory, 'a.md'), 'one')
-  await domain.act('syncFiles', {}, human(owner))
+  // Wait for the plugin's initial startup syncSpace to settle so it cannot overlap the test's rev assertions.
+  await vi.waitFor(() => { expect(domain.query('file', {}, human(owner)).items).toHaveLength(1) })
   const id = String(domain.query('file', {}, human(owner)).items[0]!.id)
   ctx.provide('residentBindings', { boundResidentId: () => 'full' } as never)
   const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
