@@ -518,6 +518,10 @@ describe.skipIf(!shouldRun)('real live sshd full-lifecycle E2E', () => {
       )
       const termSock = await helper.connectStream(termPrep.streams.terminal)
       let termOutput = ''
+      const termEnded = new Promise<void>((resolve) => {
+        termSock.once('end', () => { resolve() })
+        termSock.once('close', () => { resolve() })
+      })
       termSock.on('data', (chunk: Buffer) => { termOutput += chunk.toString('utf8') })
       termSock.resume()
 
@@ -552,6 +556,15 @@ describe.skipIf(!shouldRun)('real live sshd full-lifecycle E2E', () => {
         undefined,
         true,
       )
+      let endTimer: NodeJS.Timeout | undefined
+      try {
+        await Promise.race([
+          termEnded,
+          new Promise<void>((resolve) => { endTimer = setTimeout(resolve, 5_000) }),
+        ])
+      } finally {
+        clearTimeout(endTimer)
+      }
       termSock.destroy()
       expect(termDone.outcome.exitCode).toBe(0)
       expect(termOutput).toContain('REAL_SSHD_PTY_OK')
