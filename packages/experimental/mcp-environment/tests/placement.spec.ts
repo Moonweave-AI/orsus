@@ -19,10 +19,11 @@ const PROCESS_ID = 'a7b17d9c-5ebf-40d8-9e82-3d1ddae8517b'
 
 interface Helper extends HelperConnection {
   readonly calls: string[]
+  failReady: boolean
 }
 
 /** A helper that accepts one process and keeps it running until it is terminated. */
-function fakeHelper(options: { failAfterReads?: number } = {}): Helper {
+function fakeHelper(): Helper {
   const calls: string[] = []
   const finished = Promise.withResolvers<{ outcome: { exitCode: number; signal: null }; spills: object; collected: object }>()
   void finished.promise.catch(() => {})
@@ -30,10 +31,10 @@ function fakeHelper(options: { failAfterReads?: number } = {}): Helper {
     protocol: SSH_PROTOCOL_VERSION, hash: 'a'.repeat(64), kind: 'executable', platform: 'linux', nodeVersion: 'v22.0.0',
     executable: '/opt/orsus/helper', root: '/run/orsus-helper', workspace: '/workspace',
   })
-  let reads = 0
-  return {
+  const helper: Helper = {
     calls,
-    get ready() { return options.failAfterReads !== undefined && reads++ >= options.failAfterReads ? Promise.reject(new Error('helper refused')) : hello },
+    failReady: false,
+    get ready() { return helper.failReady ? Promise.reject(new Error('helper refused')) : hello },
     ptcLaunch: { kind: 'embedded', executable: '/opt/orsus/helper' },
     request: <T>(method: string, _params: unknown, schema: z.ZodType<T>): Promise<T> => {
       calls.push(method)
@@ -52,6 +53,7 @@ function fakeHelper(options: { failAfterReads?: number } = {}): Helper {
     connectStream: () => Promise.resolve(new PassThrough() as never),
     dispose: () => Promise.resolve(),
   }
+  return helper
 }
 
 /** Builds a test double that implements only the members a test reads. */
@@ -165,8 +167,10 @@ describe('McpEnvironmentPlacement', () => {
   })
 
   it('releases the lease and the connection name when the runtime cannot start', async () => {
-    await mount({ helper: fakeHelper({ failAfterReads: 1 }) })
+    const failing = fakeHelper()
+    await mount({ helper: failing })
     const agent = await bound('s1', 'own')
+    failing.failReady = true
     await expect(ctx.mcpPlacement.open({ owner: agent, serverName: 'files', signal: new AbortController().signal })).rejects.toThrow('helper refused')
     expect(ctx.remoteHelper.listConnections()).toEqual([`environment:${agent.id}`])
     expect(ctx.environments.activeLeaseCount(ctx.environments.list()[0]!.id)).toBe(1)
