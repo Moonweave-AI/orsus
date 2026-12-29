@@ -23,7 +23,7 @@ import { AutomationsIcon, CustomizeIcon } from './CustomizeIcon.tsx'
 import { CustomizeController } from './controller.ts'
 import { AppsSettings } from './directory/AppsSettings.tsx'
 import { connectApps } from './directory/connect-apps.ts'
-import type { LocalWechatClient, LocalWechatSetupState } from './directory/ConnectDialog.tsx'
+import type { LocalQqSilentStatus, LocalWechatClient, LocalWechatSetupState } from './directory/ConnectDialog.tsx'
 import { SharedDirectory } from './directory/shared-directory.ts'
 import { en, NS, zh, type CustomizeKey } from './locales.ts'
 import { AgentsSettings, CredentialsSettings, WorkspaceSettings } from './Settings.tsx'
@@ -360,9 +360,90 @@ function unwrapSetupState(raw: unknown): LocalWechatSetupState {
 interface RemoteMessagesLike {
   readonly wechatDiscover?: (signal: AbortSignal) => Promise<unknown>
   readonly wechatConnect?: (candidate: string, signal: AbortSignal) => Promise<unknown>
+  readonly status?: () => Promise<unknown>
+  readonly follow?: (signal: AbortSignal) => AsyncIterable<unknown>
+  readonly authorizeCredentials?: (home: string, sha256: string) => Promise<{ readonly ok?: boolean }>
+  readonly authorizeSource?: (source: string, epoch: unknown) => Promise<{ readonly ok?: boolean }>
+  readonly qq?: (account: string, epoch: unknown, action: 'prepare' | 'start' | 'stop' | 'login') => Promise<{ readonly ok?: boolean; readonly value?: unknown }>
 }
 
-function createLocalWechatClient(ctx: Context): LocalWechatClient {
+interface MessagesCapturePeek {
+  readonly runtime: 'ready' | 'disabled' | 'unavailable'
+  readonly epoch?: unknown
+  readonly bundledNativeSha256?: string | undefined
+  readonly pausedWechatSources: readonly string[]
+  readonly qq?: LocalQqSilentStatus | undefined
+}
+
+function parseCapturePeek(raw: unknown): MessagesCapturePeek | undefined {
+  if (typeof raw !== 'object' || raw === null) return undefined
+  const env = raw as Readonly<Record<string, unknown>>
+  if ('ok' in env && typeof env['ok'] === 'boolean') {
+    if (!env['ok']) return undefined
+    return parseCapturePeek(env['value'])
+  }
+  const rtRaw = env['runtime']
+  const runtime: 'ready' | 'disabled' | 'unavailable' = rtRaw === 'ready' || rtRaw === 'disabled' ? rtRaw : 'unavailable'
+  const epoch = env['epoch']
+  const bundledNativeSha256 = typeof env['bundledNativeSha256'] === 'string' && env['bundledNativeSha256'] !== ''
+    ? env['bundledNativeSha256'] : undefined
+  const sources = Array.isArray(env['sources']) ? env['sources'] : []
+  const pausedWechatSources: string[] = []
+  let bridgeActive = false
+  for (const item of sources) {
+    if (typeof item !== 'object' || item === null) continue
+    const s = item as Readonly<Record<string, unknown>>
+    const id = typeof s['id'] === 'string' ? s['id'] : ''
+    const state = typeof s['state'] === 'string' ? s['state'] : ''
+    if (id === 'qq-local' && (state === 'scanning' || state === 'waiting')) bridgeActive = true
+    if (id !== '' && id !== 'qq-local' && state === 'paused') pausedWechatSources.push(id)
+  }
+  const qqRaw = env['qq']
+  let providerState: string | undefined
+  let online = false
+  let qrPngBase64: string | undefined
+  if (typeof qqRaw === 'object' && qqRaw !== null) {
+    const q = qqRaw as Readonly<Record<string, unknown>>
+    if (typeof q['state'] === 'string') providerState = q['state']
+    online = q['online'] === true
+    if (typeof q['qrPngBase64'] === 'string' && q['qrPngBase64'] !== '') qrPngBase64 = q['qrPngBase64']
+  }
+  return {
+    runtime,
+    epoch,
+    ...(bundledNativeSha256 === undefined ? {} : { bundledNativeSha256 }),
+    pausedWechatSources,
+    qq: {
+      runtime,
+      online,
+      ...(bridgeActive ? { bridgeActive: true } : {}),
+      ...(providerState === undefined ? {} : { providerState }),
+      ...(qrPngBase64 === undefined ? {} : { qrPngBase64 }),
+    },
+  }
+}
+
+const READY_MARKER_PREFIX = 'orsus-ready:'
+const MESSAGES_BUNDLE_ID = '@moonweaveai/orsus-experimental-messages-profile'
+
+function sleepWithSignal(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve()
+  return new Promise((resolve) => {
+    const done = (): void => {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', done)
+      resolve()
+    }
+    const timer = setTimeout(done, ms)
+    signal.addEventListener('abort', done, { once: true })
+  })
+}
+
+function createLocalWechatClient(ctx: Context, apps: {
+  readonly getModel: () => ReturnType<ReturnType<typeof connectApps>['source']['getSnapshot']>
+  readonly reload: () => Promise<void>
+  readonly isMessagesEnabled: () => boolean
+}): LocalWechatClient {
   const resolveMessagesRemote = (): RemoteMessagesLike | undefined => {
     const direct: unknown = kit.optionalService(ctx, 'remote.messages')
     if (typeof direct === 'object' && direct !== null) {
@@ -377,16 +458,181 @@ function createLocalWechatClient(ctx: Context): LocalWechatClient {
     }
     return undefined
   }
+  const waitForMessagesRemote = async (signal: AbortSignal): Promise<RemoteMessagesLike | undefined> => {
+    const existing = resolveMessagesRemote()
+    if (existing !== undefined) return existing
+    if (!apps.isMessagesEnabled()) return undefined
+    const deadline = Date.now() + 2500
+    while (!signal.aborted && Date.now() < deadline) {
+      await sleepWithSignal(150, signal)
+      const mounted = resolveMessagesRemote()
+      if (mounted !== undefined) return mounted
+    }
+    return resolveMessagesRemote()
+  }
+  const extractReadyAccounts = (appId: 'wechat' | 'qq', methodId: string, fieldKey: string): readonly string[] => {
+    const model = apps.getModel()
+    const placeholder = model.data?.apps
+      .find(item => item.id === appId)?.auth
+      .find(item => item.id === methodId)?.fields
+      .find(item => item.key === fieldKey)?.placeholder
+    if (placeholder === undefined || !placeholder.startsWith(READY_MARKER_PREFIX)) return []
+    const [accountsPart = ''] = placeholder.slice(READY_MARKER_PREFIX.length).split('|')
+    return accountsPart.split(',').map(s => s.trim()).filter(Boolean)
+  }
+  const hostReadyAccounts = async (
+    appId: 'wechat' | 'qq',
+    methodId: string,
+    fieldKey: string,
+    signal: AbortSignal,
+  ): Promise<readonly string[]> => {
+    const cancelled = (): boolean => signal.aborted
+    const direct = extractReadyAccounts(appId, methodId, fieldKey)
+    if (direct.length > 0 || cancelled()) return direct
+    await apps.reload().catch(() => undefined)
+    if (cancelled()) return []
+    return extractReadyAccounts(appId, methodId, fieldKey)
+  }
+  const peekCapture = async (signal: AbortSignal): Promise<MessagesCapturePeek | undefined> => {
+    const remote = await waitForMessagesRemote(signal)
+    if (remote === undefined) return undefined
+    if (typeof remote.status === 'function') {
+      try {
+        const snap = parseCapturePeek(await remote.status())
+        if (snap !== undefined) return snap
+      } catch (_err) {
+        // Fall through to follow stream if status is unavailable.
+      }
+    }
+    if (typeof remote.follow !== 'function') return undefined
+    const probe = new AbortController()
+    const onAbort = (): void => { probe.abort() }
+    signal.addEventListener('abort', onAbort, { once: true })
+    try {
+      for await (const item of remote.follow(probe.signal)) {
+        probe.abort()
+        return parseCapturePeek(item)
+      }
+    } catch (_err) {
+      // Aborted after reading the first snapshot or while disconnected.
+    } finally {
+      signal.removeEventListener('abort', onAbort)
+    }
+    return undefined
+  }
+  const readMessagesConfig = (): {
+    readonly home: string
+    readonly sha256: string
+    readonly qqAccount: string
+  } => {
+    const raw = ctx.get('configForms')?.get<Record<string, unknown>>('messages').getSnapshot().value
+    const home = typeof raw?.['home'] === 'string' ? raw['home'].trim() : ''
+    const native = typeof raw?.['native'] === 'object' && raw['native'] !== null
+      ? raw['native'] as Readonly<Record<string, unknown>> : undefined
+    const sha256 = typeof native?.['sha256'] === 'string' ? native['sha256'].trim() : ''
+    const qqProv = typeof raw?.['qqProvider'] === 'object' && raw['qqProvider'] !== null
+      ? raw['qqProvider'] as Readonly<Record<string, unknown>> : undefined
+    const qqBridge = typeof raw?.['qqBridge'] === 'object' && raw['qqBridge'] !== null
+      ? raw['qqBridge'] as Readonly<Record<string, unknown>> : undefined
+    const qqAccount = typeof qqProv?.['account'] === 'string' && qqProv['account'] !== ''
+      ? qqProv['account']
+      : typeof qqBridge?.['account'] === 'string' ? qqBridge['account'] : ''
+    return { home, sha256, qqAccount }
+  }
   return {
     async discover(signal: AbortSignal): Promise<LocalWechatSetupState> {
-      const remote = resolveMessagesRemote()
-      if (typeof remote?.wechatDiscover !== 'function') return { status: 'unavailable', reason: 'provider-disabled' }
-      return unwrapSetupState(await remote.wechatDiscover(signal))
+      const remote = await waitForMessagesRemote(signal)
+      const state: LocalWechatSetupState = typeof remote?.wechatDiscover === 'function'
+        ? unwrapSetupState(await remote.wechatDiscover(signal))
+        : { status: 'unavailable', reason: 'provider-disabled' }
+      if (state.status === 'ready') return state
+      if (state.reason === 'native-runtime-missing' || state.reason === 'provider-disabled') {
+        const hostAccounts = await hostReadyAccounts('wechat', 'local-db', 'localAccount', signal)
+        if (hostAccounts.length > 0) {
+          return {
+            status: 'ready',
+            candidates: hostAccounts.map(id => ({ id, label: id })),
+            ...(hostAccounts[0] === undefined ? {} : { connected: hostAccounts[0] }),
+          }
+        }
+      }
+      return state
     },
     async connect(candidateId: string, signal: AbortSignal): Promise<LocalWechatSetupState> {
-      const remote = resolveMessagesRemote()
-      if (typeof remote?.wechatConnect !== 'function') return { status: 'unavailable', reason: 'provider-disabled' }
-      return unwrapSetupState(await remote.wechatConnect(candidateId, signal))
+      const remote = await waitForMessagesRemote(signal)
+      const state: LocalWechatSetupState = typeof remote?.wechatConnect === 'function'
+        ? unwrapSetupState(await remote.wechatConnect(candidateId, signal))
+        : { status: 'unavailable', reason: 'provider-disabled' }
+      if (state.status === 'ready') return state
+      if (state.reason === 'native-runtime-missing' || state.reason === 'provider-disabled') {
+        const hostAccounts = await hostReadyAccounts('wechat', 'local-db', 'localAccount', signal)
+        if (hostAccounts.includes(candidateId)) {
+          return {
+            status: 'ready',
+            candidates: hostAccounts.map(id => ({ id, label: id })),
+            connected: candidateId,
+          }
+        }
+      }
+      return state
+    },
+    async authorizeStorage(signal: AbortSignal): Promise<boolean> {
+      const remote = await waitForMessagesRemote(signal)
+      if (remote === undefined) return false
+      const peek = await peekCapture(signal)
+      const cfg = readMessagesConfig()
+      const digest = cfg.sha256 || peek?.bundledNativeSha256 || ''
+      let ok = false
+      if (typeof remote.authorizeCredentials === 'function' && cfg.home !== '' && digest !== '') {
+        try {
+          const res = await remote.authorizeCredentials(cfg.home, digest)
+          if (res.ok !== false) ok = true
+        } catch (_err) {
+          // Storage authorization failed or was cancelled by the OS prompt.
+        }
+      }
+      if (typeof remote.authorizeSource === 'function' && peek?.epoch !== undefined) {
+        for (const sourceId of peek.pausedWechatSources) {
+          try {
+            const res = await remote.authorizeSource(sourceId, peek.epoch)
+            if (res.ok !== false) ok = true
+          } catch (_err) {
+            // Source authorization failure surfaces on subsequent discovery.
+          }
+        }
+      }
+      return ok
+    },
+    async qqStatus(signal: AbortSignal): Promise<LocalQqSilentStatus | undefined> {
+      const peek = await peekCapture(signal)
+      const cfg = readMessagesConfig()
+      if (peek?.qq !== undefined && (peek.qq.online || peek.qq.bridgeActive === true || peek.qq.qrPngBase64 !== undefined)) {
+        return cfg.qqAccount === '' ? peek.qq : { ...peek.qq, account: cfg.qqAccount }
+      }
+      const hostQq = await hostReadyAccounts('qq', 'local-qq', 'localQqAccount', signal)
+      if (hostQq.length > 0) {
+        return {
+          runtime: 'ready',
+          online: true,
+          bridgeActive: true,
+          ...(hostQq[0] === undefined ? {} : { account: hostQq[0] }),
+        }
+      }
+      if (peek?.qq === undefined) return undefined
+      return cfg.qqAccount === '' ? peek.qq : { ...peek.qq, account: cfg.qqAccount }
+    },
+    async qqAction(action: 'prepare' | 'start' | 'stop' | 'login', signal: AbortSignal): Promise<LocalQqSilentStatus | undefined> {
+      const remote = await waitForMessagesRemote(signal)
+      if (typeof remote?.qq !== 'function') return undefined
+      const before = await peekCapture(signal)
+      if (before?.epoch === undefined) return before?.qq
+      const account = readMessagesConfig().qqAccount
+      if (account === '') return before.qq
+      const res = await remote.qq(account, before.epoch, action)
+      if (res.ok === false) return before.qq
+      const after = await peekCapture(signal)
+      const base = after?.qq ?? before.qq
+      return base === undefined ? undefined : { ...base, account }
     },
   }
 }
@@ -408,13 +654,20 @@ export function apply(ctx: Context): void {
     activationKeys: readSlotKeys(ctx, 'plugins.bundle.activation'),
   })
   const market = createMarketClient(ctx)
-  const localWechat = createLocalWechatClient(ctx)
   const getConfigForm = (namespace: string) => ctx.get('configForms')?.get<Record<string, unknown>>(namespace)
   const loadModels = (): Promise<readonly ModelOption[]> => fetchModelOptions(ctx)
   const directory = new SharedDirectory()
   // Registered before any reader's own reset listener, so their reads after a reconnect join one new request.
   ctx.on('connection/reset', () => { directory.invalidate() })
   const connected = connectApps(ctx, directory)
+  const localWechat = createLocalWechatClient(ctx, {
+    getModel: () => connected.source.getSnapshot(),
+    reload: () => {
+      directory.invalidate()
+      return connected.commands.reload()
+    },
+    isMessagesEnabled: () => customize.source.getSnapshot().plugins.some(item => item.id === MESSAGES_BUNDLE_ID && item.on),
+  })
   void ctx.plugin(connectorToolView, { directory })
   registerAgentWindow(ctx, {
     controller: customize,

@@ -516,9 +516,31 @@ export function Customize(props: CustomizeProps): ReactNode {
     setAccess: (agent, plugin, level) => run(commands.setAccess(agent, plugin, level), t('updated')),
   }), [commands, run, setNotice, t])
 
-  const messageSettings = model.plugins.some(item => item.id === MESSAGES_BUNDLE_ID)
-    ? () => { setDialog(null); open({ tab: 'plugins', id: MESSAGES_BUNDLE_ID }) }
-    : undefined
+  const messagesBundle = model.plugins.find(item => item.id === MESSAGES_BUNDLE_ID)
+  const messageSettings = messagesBundle === undefined
+    ? undefined
+    : () => { setDialog(null); open({ tab: 'plugins', id: MESSAGES_BUNDLE_ID }) }
+  const enableLocalMessages = useMemo<(() => Promise<boolean>) | undefined>(() => {
+    if (messagesBundle === undefined && getConfigForm?.('messages') === undefined) return undefined
+    return async () => {
+      if (messagesBundle !== undefined) {
+        if (!messagesBundle.installed) {
+          const inst = await commands.install(messagesBundle.id)
+          if (!inst.ok) return false
+        }
+        if (!messagesBundle.on) {
+          const enabledOut = await commands.setEnabled(messagesBundle.id, true)
+          if (!enabledOut.ok) return false
+        }
+      }
+      const formRef = getConfigForm?.('messages')
+      const snap = formRef?.getSnapshot()
+      if (formRef !== undefined && snap?.status === 'ready' && snap.writable && snap.value?.['runtimeEnabled'] === false) {
+        await formRef.set('runtimeEnabled', true)
+      }
+      return true
+    }
+  }, [commands, getConfigForm, messagesBundle])
 
   // The entry an address names.
   const isAppLikeTab = tab === 'apps' || tab === 'mcp'
@@ -1014,6 +1036,7 @@ export function Customize(props: CustomizeProps): ReactNode {
             mcpCommands={mcpAppCommands}
             localWechat={props.localWechat}
             onMessageSettings={messageSettings}
+            onEnableLocalMessages={enableLocalMessages}
             existing={dialog.existing}
             onClose={() => { setDialog(null) }}
           />

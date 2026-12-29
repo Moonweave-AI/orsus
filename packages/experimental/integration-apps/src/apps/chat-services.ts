@@ -16,7 +16,7 @@ import type { AppPresentation, LiveView } from '@moonweaveai/orsus-experimental-
 import { z } from 'zod'
 import {
   formatLocalWechatMessage, listLocalQqConversations, listLocalQqMessages, resolveLocalWechatAccount,
-  type LocalMessageHostResolver, type LocalWechatContact,
+  type LocalMessageHostResolver, type LocalWechatContact, type QqLiveSyncDiagnosis, type WechatLiveSyncDiagnosis,
 } from './local-message-bridge.ts'
 import {
   buildDirectoryUpdatedEvent, buildInboundEvent, decodeDingTalkMessage, decodeDiscordMessage, decodeFeishuMessage,
@@ -24,8 +24,8 @@ import {
   decodeWecomKfMessage, directoryDigest, parseTimestampMs, readChatWebhook,
 } from './messaging-protocol.ts'
 import {
-  buildQqBotMessagePayload, probeLocalOneBotUrl, qqBotRoute, QqBotGatewaySupervisor, QqBotTokenCache, QqReplySequence,
-  recallQqBotMessage, sendQqBotMedia,
+  asRecord, asStr, buildQqBotMessagePayload, callDiscoveredLoopbackOneBot, probeActiveLocalOneBot, qqBotRoute,
+  QqBotGatewaySupervisor, QqBotTokenCache, QqReplySequence, recallQqBotMessage, sendQqBotMedia, type LocalOneBotEndpoint,
 } from './qqbot-v2.ts'
 import { watchPosition } from './watch-position.ts'
 import { WechatSendLimit } from './send-limit.ts'
@@ -33,6 +33,28 @@ import { WechatSendLimit } from './send-limit.ts'
 const id = z.string().min(1)
 const target = z.string().regex(/^[\w:@.+=-]{1,256}$/u)
 const nameSearch = z.strictObject({ search: z.string().max(120).optional() })
+
+function wechatDiagJson(diag: WechatLiveSyncDiagnosis | undefined): Record<string, JsonValue> {
+  if (diag === undefined) return {}
+  return {
+    liveSync: diag.liveSync,
+    ...(diag.platform === undefined ? {} : { platform: diag.platform }),
+    hostAppName: diag.hostAppName,
+    ...(diag.hostAppPath === undefined ? {} : { hostAppPath: diag.hostAppPath }),
+    ...(diag.latestMessageAt === undefined ? {} : { latestMessageAt: diag.latestMessageAt }),
+  }
+}
+
+function qqDiagJson(diag: QqLiveSyncDiagnosis | undefined): Record<string, JsonValue> {
+  if (diag === undefined) return {}
+  return {
+    liveSync: diag.liveSync,
+    ...(diag.platform === undefined ? {} : { platform: diag.platform }),
+    stockQqRunning: diag.stockQqRunning,
+    ...(diag.bridgeAppPath === undefined ? {} : { bridgeAppPath: diag.bridgeAppPath }),
+    ...(diag.latestMessageAt === undefined ? {} : { latestMessageAt: diag.latestMessageAt }),
+  }
+}
 const accountTitle: LocalText = { en: 'Connected account', zh: '已连接账号' }
 const accountView: LiveView = { id: 'account', title: accountTitle, operation: 'account.get', input: {}, empty: { en: 'No account', zh: '暂无账号' } }
 /** How the shared read operations of chat services are shown. */
@@ -79,18 +101,6 @@ type History = (context: AppContext, chat: string) => Promise<Message[]>
 type Send = (context: AppContext, chat: string, text: string) => Promise<string>
 type ChatRow = { readonly id: string; readonly name: string }
 type ContactRow = { readonly id: string; readonly name: string; readonly detail?: string }
-
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : undefined
-}
-
-function asStr(value: unknown): string {
-  if (typeof value === 'string') return value.trim()
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value)
-  return ''
-}
 
 function field(key: string, en: string, zh: string = en, opts?: { readonly required?: boolean; readonly placeholder?: string; readonly kind?: 'text' | 'secret' }): AuthField {
   return {
@@ -312,21 +322,33 @@ function buildWechatApp(hostOf: LocalMessageHostResolver, sendLimit: WechatSendL
 
   const localDbAuth: AuthMethod = {
     id: 'local-db',
-    label: { en: 'WeChat on this Mac (read only)', zh: '读取本机微信（仅 macOS 桌面版）' },
+    label: { en: 'Local WeChat on this computer (Silent, Recommended)', zh: '一键连接本机微信（静默模式，推荐）' },
     kind: 'fields',
-    fields: [
-      field('localAccount', 'Local WeChat account ID (optional — auto-detect)', '本地微信账号 ID（留空自动发现）', { required: false, placeholder: 'wxid_... (optional)' }),
-    ],
+    get fields(): readonly AuthField[] {
+      const info = hostOf().discovered?.()
+      const ready = info?.wechatAccounts ?? []
+      const meta = [
+        ...(info?.wechatLiveSync === undefined ? [] : [`liveSync=${info.wechatLiveSync}`]),
+        ...(info?.wechatHostApp === undefined ? [] : [`hostApp=${info.wechatHostApp}`]),
+      ]
+      const suffix = meta.length > 0 ? `|${meta.join('|')}` : ''
+      return [
+        field('localAccount', 'Local WeChat account ID (optional — auto-detect)', '本地微信账号 ID（留空自动发现）', {
+          required: false,
+          placeholder: ready.length > 0 ? `orsus-ready:${ready.join(',')}${suffix}` : 'wxid_... (optional)',
+        }),
+      ]
+    },
     help: {
       en: [
-        '1. Sign in to WeChat on this Mac.',
-        '2. In the Orsus desktop app, choose the account Orsus finds. Orsus then reads its messages, groups, and friends on this computer. It cannot send.',
-        '3. Windows and Linux cannot read the local WeChat yet. Sending needs a WeChat bridge of another author.',
+        '1. Sign in to desktop WeChat on this computer (Windows, macOS, or Linux).',
+        '2. Orsus silently reads your local WCDB4 database in the background using your OS credential store (Windows Credential Manager, macOS Keychain, or Linux Secret Service) — no keys or screen OCR needed.',
+        '3. This built-in mode is read-only; to send messages automatically, connect via the WeChat Hook bridge tab.',
       ].join('\n'),
       zh: [
-        '1. 在这台 Mac 上登录微信。',
-        '2. 在 Orsus 桌面版中选择找到的账号，Orsus 就能在本机读取它的消息、群聊和好友，但不能发送。',
-        '3. Windows 和 Linux 暂时不能读取本机微信。要发送消息，需要第三方开发的微信桥接。',
+        '1. 在这台电脑（Windows、macOS 或 Linux）上登录电脑版微信。',
+        '2. Orsus 通过系统安全凭据库（Windows 凭据管理器 / macOS 钥匙串 / Linux Secret Service）在后台静默直读本地 WCDB4 数据库，无需填写密钥、无需屏幕 OCR。',
+        '3. 内置直读模式为只读实时同步；如需自动发送微信消息，请改用「WeChat Hook 本地桥接」。',
       ].join('\n'),
     },
     authorize: request => request,
@@ -460,7 +482,28 @@ function buildWechatApp(hostOf: LocalMessageHostResolver, sendLimit: WechatSendL
     effect: 'read',
     input: z.strictObject({}),
     async run(context) {
-      return { data: [{ account: await checkWechat(context), mode: detectWechatMode(context) }] }
+      const mode = detectWechatMode(context)
+      const account = await checkWechat(context)
+      if (mode === 'local-db') {
+        const diag = await hostOf().diagnoseWechatLive?.(wechatAccount(context) ?? account)
+        return { data: [{ account, mode, ...wechatDiagJson(diag) }] }
+      }
+      return { data: [{ account, mode }] }
+    },
+  })
+
+  const wechatLiveSyncOp = operation({
+    id: 'live.sync',
+    title: { en: 'Activate live WeChat sync', zh: '开启微信实时同步' },
+    description: 'Open macOS Full Disk Access settings, reveal the host application in Finder, or rescan live WeChat 4.2 databases.',
+    effect: 'write',
+    input: z.strictObject({
+      action: z.enum(['open-fda', 'reveal-host-app', 'resync']),
+    }),
+    preview: ({ action }) => `WeChat live sync · ${action}`,
+    async run(context, { action }) {
+      const diag = await hostOf().runWechatLiveAction?.(action, wechatAccount(context))
+      return { data: diag === undefined ? { liveSync: 'reader-missing', hostAppName: 'Orsus' } : wechatDiagJson(diag) }
     },
   })
 
@@ -932,7 +975,7 @@ function buildWechatApp(hostOf: LocalMessageHostResolver, sendLimit: WechatSendL
     },
     server: { kind: 'fixed', url: 'https://local.wechat.orsus', editable: true },
     auth: [localDbAuth, hookAuth, officialTokenAuth],
-    operations: [accountOp, chatsOp, groupsOp, contactsOp, groupMembersOp, messagesOp, sendMessageOp, sendMediaOp, patOp],
+    operations: [accountOp, wechatLiveSyncOp, chatsOp, groupsOp, contactsOp, groupMembersOp, messagesOp, sendMessageOp, sendMediaOp, patOp],
     events,
     presentation: {
       accent: '#07c160',
@@ -985,16 +1028,71 @@ const onebotEnvelope = z.object({
   data: z.unknown().optional(),
 })
 
-async function onebotCall(context: AppContext, action: string, params?: Readonly<Record<string, JsonValue>>): Promise<unknown> {
-  const raw = await context.http.json(onebotEnvelope, {
-    method: params === undefined ? 'GET' : 'POST',
-    path: action,
-    ...(params === undefined ? {} : { json: params }),
-  })
+const LOOPBACK_URL = /^http:\/\/(?:127\.0\.0\.1|localhost):\d+\/?$/u
+
+function unwrapOnebotResult(action: string, raw: z.infer<typeof onebotEnvelope>): unknown {
   if (raw.status === 'failed' || (raw.retcode !== undefined && raw.retcode !== 0)) {
     throw new IntegrationError(`OneBot action ${action} failed (retcode ${String(raw.retcode ?? 'unknown')})`, 'INTEGRATION_FAILED')
   }
   return raw.data ?? raw
+}
+
+function createOnebotCaller() {
+  const discoveredByConnection = new Map<string, LocalOneBotEndpoint>()
+  return async function onebotCall(
+    context: AppContext,
+    action: string,
+    params?: Readonly<Record<string, JsonValue>>,
+  ): Promise<unknown> {
+    const explicitToken = context.secret('onebotToken')?.trim() || undefined
+    const cached = discoveredByConnection.get(context.connection.id)
+    if (cached !== undefined && LOOPBACK_URL.test(context.connection.baseUrl)) {
+      try {
+        const raw = onebotEnvelope.parse(
+          await callDiscoveredLoopbackOneBot(cached.baseUrl, action, params, explicitToken ?? cached.token, context.signal),
+        )
+        return unwrapOnebotResult(action, raw)
+      } catch (err: unknown) {
+        if (err instanceof IntegrationError && err.problem === 'unreachable') {
+          discoveredByConnection.delete(context.connection.id)
+        } else {
+          throw err
+        }
+      }
+    }
+    try {
+      const raw = await context.http.json(onebotEnvelope, {
+        method: params === undefined ? 'GET' : 'POST',
+        path: action,
+        ...(params === undefined ? {} : { json: params }),
+      })
+      return unwrapOnebotResult(action, raw)
+    } catch (error: unknown) {
+      if (
+        error instanceof IntegrationError
+        && (error.problem === 'unreachable' || (error.problem === 'signed-out' && explicitToken === undefined))
+        && LOOPBACK_URL.test(context.connection.baseUrl)
+      ) {
+        const discovered = await probeActiveLocalOneBot({
+          preferredUrl: context.connection.baseUrl,
+          explicitToken,
+          signal: context.signal,
+        })
+        if (discovered !== undefined) {
+          const raw = onebotEnvelope.parse(
+            await callDiscoveredLoopbackOneBot(discovered.baseUrl, action, params, explicitToken ?? discovered.token, context.signal),
+          )
+          if (discoveredByConnection.size >= 64) {
+            const oldest = discoveredByConnection.keys().next().value
+            if (oldest !== undefined) discoveredByConnection.delete(oldest)
+          }
+          discoveredByConnection.set(context.connection.id, discovered)
+          return unwrapOnebotResult(action, raw)
+        }
+      }
+      throw error
+    }
+  }
 }
 
 function parseNumericQqId(raw: string): number {
@@ -1012,12 +1110,31 @@ function buildQqApp(
   qqGateway: QqBotGatewaySupervisor,
 ): AppDefinition {
   const qqBotHeaders = (context: AppContext) => qqTokenCache.getHeaders(context)
+  const onebotCall = createOnebotCaller()
   const replies = new QqReplySequence()
   const reply = (messageId: string) => ({ messageId, seq: replies.next(messageId) })
+  type ProbedLocalOneBot = LocalOneBotEndpoint & { readonly userId?: string; readonly nickname?: string }
+  let autoOnebotCache: { readonly checkedAt: number; readonly endpoint: ProbedLocalOneBot | undefined } | undefined
+  const findAutoLocalOneBot = async (signal: AbortSignal): Promise<ProbedLocalOneBot | undefined> => {
+    const now = Date.now()
+    if (autoOnebotCache !== undefined && now - autoOnebotCache.checkedAt < 5000) return autoOnebotCache.endpoint
+    const endpoint = await probeActiveLocalOneBot({ signal })
+    autoOnebotCache = { checkedAt: Date.now(), endpoint }
+    return endpoint
+  }
+  const autoOnebotAction = async (
+    ep: LocalOneBotEndpoint,
+    action: string,
+    params: Readonly<Record<string, JsonValue>> | undefined,
+    signal: AbortSignal,
+  ): Promise<unknown> => {
+    const raw = onebotEnvelope.parse(await callDiscoveredLoopbackOneBot(ep.baseUrl, action, params, ep.token, signal))
+    return unwrapOnebotResult(action, raw)
+  }
 
   const officialBotAuth: AuthMethod = {
     id: 'bot',
-    label: { en: 'QQ Official Bot (Recommended)', zh: 'QQ 官方机器人（推荐）' },
+    label: { en: 'QQ Official Bot v2', zh: 'QQ 官方机器人 v2' },
     kind: 'fields',
     fields: [
       field('appId', 'AppID', 'AppID'),
@@ -1040,21 +1157,29 @@ function buildQqApp(
 
   const localQqAuth: AuthMethod = {
     id: 'local-qq',
-    label: { en: 'QQ on this computer (read only)', zh: '读取本机 QQ（只读）' },
+    label: { en: 'Local QQ on this computer (Silent, Recommended)', zh: '一键连接本机 QQ（静默模式，推荐）' },
     kind: 'fields',
-    fields: [
-      field('localQqAccount', 'QQ number filter (optional)', 'QQ 号筛选（留空读取全部）', { required: false, placeholder: '123456789' }),
-    ],
+    get fields(): readonly AuthField[] {
+      const info = hostOf().discovered?.()
+      const ready = info?.qqAccounts ?? []
+      const suffix = info?.qqLiveSync === undefined ? '' : `|liveSync=${info.qqLiveSync}`
+      return [
+        field('localQqAccount', 'QQ number filter (optional)', 'QQ 号筛选（留空读取全部）', {
+          required: false,
+          placeholder: ready.length > 0 ? `orsus-ready:${ready[0]}${suffix}` : '123456789',
+        }),
+      ]
+    },
     help: {
-      en: 'Reads the group chats, friend chats, and history that the local QQ bridge of Orsus collects. It cannot send. The ready-made bridge with QR sign-in exists only in the desktop app on Apple silicon Macs; other systems need the bridge set up in the settings.',
-      zh: '读取 Orsus 本地 QQ 桥接收集到的群聊、好友和历史消息，不能发送。现成的扫码桥接只在 Apple 芯片 Mac 的桌面版里提供，其他系统需要先在设置中配置。',
+      en: 'Automatically connects to local NapCat / LLOneBot (reading local port & token automatically) or Orsus\'s built-in silent NTQQ bridge on this computer. No access keys or URLs required.',
+      zh: '自动连接本机已运行的 NapCat / LLOneBot（自动识别端口与本地密钥）或 Orsus 内置本机 NTQQ 静默采集通道，无需填写任何密钥或地址。',
     },
     authorize: request => request,
   }
 
   const onebotAuth: AuthMethod = {
     id: 'onebot',
-    label: { en: 'OneBot v11 Bridge', zh: 'OneBot v11 本地桥接' },
+    label: { en: 'NapCat / OneBot Bridge (Custom Address)', zh: 'NapCat / OneBot 桥接（自定义地址）' },
     kind: 'fields',
     fields: [
       field('onebotToken', 'Access Token (optional)', 'Access Token（可选，未设鉴权留空）', { kind: 'secret', required: false }),
@@ -1062,14 +1187,14 @@ function buildQqApp(
     ],
     help: {
       en: [
-        '1. Run NapCatQQ, LLOneBot, or Lagrange.OneBot next to desktop QQ and turn on its OneBot v11 HTTP server.',
-        '2. Enter its access token if you set one.',
-        'These programs are made by others; Orsus neither ships nor checks them. QQ may restrict accounts that use them.',
+        '1. Run headless NapCatQQ, LLOneBot (PMHQ), or Lagrange.OneBot silently in the background with OneBot v11 HTTP enabled (default 127.0.0.1:3000; Orsus automatically probes 3000, 3001, 3002, 5700, 5701, and 30000).',
+        '2. Leave the access token empty if local loopback auth is not set.',
+        'These bridges are third-party software; Orsus neither ships nor checks them. QQ may restrict accounts that use them.',
       ].join('\n'),
       zh: [
-        '1. 在本机运行 NapCatQQ、LLOneBot 或 Lagrange.OneBot，并开启它的 OneBot v11 HTTP 服务。',
-        '2. 如果设置了访问密钥，填在下面。',
-        '这些程序由第三方开发，Orsus 不提供也未检验。QQ 可能限制使用它们的账号。',
+        '1. 在后台静默运行 NapCatQQ、LLOneBot（PMHQ）或 Lagrange.OneBot 并开启 OneBot v11 HTTP 服务（默认 127.0.0.1:3000；Orsus 自动探测 3000 / 3001 / 3002 / 5700 / 5701 / 30000 端口）。',
+        '2. 未设置访问密钥时留空直接点击连接即可，支持实时接收消息、完整历史、群聊好友名单及静默自动发送。',
+        '这类桥接程序由第三方开发，Orsus 不提供也未检验；QQ 可能限制使用它们的账号。',
       ].join('\n'),
     },
     authorize(request, values) {
@@ -1086,45 +1211,42 @@ function buildQqApp(
       return required(context, 'appId')
     }
     if (mode === 'local-qq') {
-      const convs = await listLocalQqConversations(hostOf(), context.secret('localQqAccount'), 10)
-      const acct = context.secret('localQqAccount')?.trim()
-      return acct ? `QQ ${acct}` : `Local QQ (${convs.length} chats)`
-    }
-    try {
-      const data = asRecord(await onebotCall(context, 'get_login_info'))
-      const uid = asStr(data?.['user_id'])
-      const nick = asStr(data?.['nickname'])
-      if (uid === '' && nick === '') throw new IntegrationError('Invalid OneBot get_login_info answer', 'INTEGRATION_BAD_ANSWER')
-      return nick !== '' && uid !== '' ? `${nick} (${uid})` : (uid || nick)
-    } catch (error: unknown) {
-      if (context.connection.baseUrl.startsWith('http://127.0.0.1:')) {
-        const discovered = await probeLocalOneBotUrl(context.connection.baseUrl, context.signal)
-        if (discovered !== undefined && discovered !== context.connection.baseUrl.replace(/\/+$/u, '')) {
-          throw new IntegrationError(
-            `OneBot was not reachable at ${context.connection.baseUrl}, but a bridge responded at ${discovered}.`,
-            'INTEGRATION_FAILED',
-            {
-              problem: 'unreachable',
-              cause: error,
-              local: {
-                en: `No OneBot server answered at ${context.connection.baseUrl}, but one was detected at ${discovered}. Update the server address to ${discovered} and retry.`,
-                zh: `在 ${context.connection.baseUrl} 未连接到 OneBot，但在 ${discovered} 检测到正在运行的本地桥接，请将地址改为 ${discovered} 后重试。`,
-              },
-            },
-          )
-        }
+      const ep = await findAutoLocalOneBot(context.signal)
+      if (ep !== undefined) {
+        const uid = ep.userId ?? ''
+        const nick = ep.nickname ?? ''
+        if (nick !== '' && uid !== '') return `${nick} (${uid})`
+        if (uid !== '' || nick !== '') return uid || nick
       }
-      throw error
+      const acct = context.secret('localQqAccount')?.trim() || hostOf().discovered?.().qqAccounts[0] || ''
+      const liveDiag = await hostOf().diagnoseQqLive?.(acct || undefined)
+      if (liveDiag?.liveSync === 'bridge-ready-to-start') {
+        void hostOf().runQqLiveAction?.('start-qq-bridge', acct || undefined).catch(() => undefined)
+      }
+      const bridgeAvailable = liveDiag !== undefined && liveDiag.liveSync !== 'history-only'
+      let convCount = 0
+      try {
+        const convs = await listLocalQqConversations(hostOf(), context.secret('localQqAccount'), 10)
+        convCount = convs.length
+      } catch (err: unknown) {
+        if (!bridgeAvailable) throw err
+      }
+      const resolvedAcct = acct || hostOf().discovered?.().qqAccounts[0] || ''
+      return resolvedAcct ? `QQ ${resolvedAcct}` : `Local QQ (${convCount} chats)`
     }
+    const data = asRecord(await onebotCall(context, 'get_login_info'))
+    const uid = asStr(data?.['user_id'])
+    const nick = asStr(data?.['nickname'])
+    if (uid === '' && nick === '') throw new IntegrationError('Invalid OneBot get_login_info answer', 'INTEGRATION_BAD_ANSWER')
+    return nick !== '' && uid !== '' ? `${nick} (${uid})` : (uid || nick)
   }
 
-  async function listOnebotGroups(context: AppContext): Promise<{
+  function mapOnebotGroups(data: unknown): {
     readonly id: string
     readonly groupId: string
     readonly name: string
     readonly memberCount: number
-  }[]> {
-    const data = await onebotCall(context, 'get_group_list')
+  }[] {
     const arr = Array.isArray(data) ? data : []
     return arr.flatMap((raw) => {
       const row = asRecord(raw)
@@ -1139,14 +1261,13 @@ function buildQqApp(
     })
   }
 
-  async function listOnebotFriends(context: AppContext): Promise<{
+  function mapOnebotFriends(data: unknown): {
     readonly id: string
     readonly userId: string
     readonly name: string
     readonly nickname: string
     readonly remark: string
-  }[]> {
-    const data = await onebotCall(context, 'get_friend_list')
+  }[] {
     const arr = Array.isArray(data) ? data : []
     return arr.flatMap((raw) => {
       const row = asRecord(raw)
@@ -1154,26 +1275,11 @@ function buildQqApp(
       if (uid === '') return []
       const nickname = asStr(row?.['nickname'])
       const remark = asStr(row?.['remark'])
-      return [{
-        id: `private:${uid}`,
-        userId: uid,
-        name: remark || nickname || uid,
-        nickname,
-        remark,
-      }]
+      return [{ id: `private:${uid}`, userId: uid, name: remark || nickname || uid, nickname, remark }]
     })
   }
 
-  async function readOnebotHistory(context: AppContext, chat: string): Promise<Message[]> {
-    const isGroup = chat.startsWith('group:') || chat.startsWith('qq:group:')
-    const numericId = parseNumericQqId(chat)
-    const data = await onebotCall(
-      context,
-      isGroup ? 'get_group_msg_history' : 'get_friend_msg_history',
-      isGroup
-        ? { group_id: numericId, count: Math.min(context.maxItems, 50) }
-        : { user_id: numericId, count: Math.min(context.maxItems, 50) },
-    )
+  function mapOnebotMessages(data: unknown): Message[] {
     const rec = asRecord(data)
     const list = Array.isArray(data) ? data : Array.isArray(rec?.['messages']) ? rec['messages'] : []
     return list.flatMap((raw) => {
@@ -1196,6 +1302,27 @@ function buildQqApp(
     })
   }
 
+  async function listOnebotGroups(context: AppContext) {
+    return mapOnebotGroups(await onebotCall(context, 'get_group_list'))
+  }
+
+  async function listOnebotFriends(context: AppContext) {
+    return mapOnebotFriends(await onebotCall(context, 'get_friend_list'))
+  }
+
+  async function readOnebotHistory(context: AppContext, chat: string): Promise<Message[]> {
+    const isGroup = chat.startsWith('group:') || chat.startsWith('qq:group:')
+    const numericId = parseNumericQqId(chat)
+    const data = await onebotCall(
+      context,
+      isGroup ? 'get_group_msg_history' : 'get_friend_msg_history',
+      isGroup
+        ? { group_id: numericId, count: Math.min(context.maxItems, 50) }
+        : { user_id: numericId, count: Math.min(context.maxItems, 50) },
+    )
+    return mapOnebotMessages(data)
+  }
+
   const accountOp = operation({
     id: 'account.get',
     title: accountTitle,
@@ -1203,7 +1330,34 @@ function buildQqApp(
     effect: 'read',
     input: z.strictObject({}),
     async run(context) {
-      return { data: [{ account: await checkQq(context), mode: detectQqMode(context) }] }
+      const mode = detectQqMode(context)
+      const account = await checkQq(context)
+      if (mode === 'local-qq') {
+        const ep = await findAutoLocalOneBot(context.signal)
+        if (ep !== undefined) {
+          return { data: [{ account, mode, liveSync: 'active-onebot', stockQqRunning: false }] }
+        }
+        const acct = context.secret('localQqAccount')?.trim() || hostOf().discovered?.().qqAccounts[0] || undefined
+        const diag = await hostOf().diagnoseQqLive?.(acct)
+        return { data: [{ account, mode, ...qqDiagJson(diag) }] }
+      }
+      return { data: [{ account, mode }] }
+    },
+  })
+
+  const qqLiveSyncOp = operation({
+    id: 'live.sync',
+    title: { en: 'Activate live silent QQ sync', zh: '开启 QQ 实时静默同步' },
+    description: 'Automatically switch from stock desktop QQ to the silent NTQQ bridge copy, launch the bridge, focus login, or rescan.',
+    effect: 'write',
+    input: z.strictObject({
+      action: z.enum(['switch-qq-bridge', 'start-qq-bridge', 'focus-qq-login', 'resync']),
+    }),
+    preview: ({ action }) => `QQ live sync · ${action}`,
+    async run(context, { action }) {
+      const acct = context.secret('localQqAccount')?.trim() || hostOf().discovered?.().qqAccounts[0] || undefined
+      const diag = await hostOf().runQqLiveAction?.(action, acct)
+      return { data: diag === undefined ? { liveSync: 'history-only', stockQqRunning: false } : qqDiagJson(diag) }
     },
   })
 
@@ -1220,7 +1374,12 @@ function buildQqApp(
         return { data: rows.slice(0, context.maxItems), more: rows.length > context.maxItems }
       }
       if (mode === 'local-qq') {
-        const convs = await listLocalQqConversations(hostOf(), context.secret('localQqAccount'), context.maxItems)
+        const ep = await findAutoLocalOneBot(context.signal)
+        if (ep !== undefined) {
+          const rows = mapOnebotGroups(await autoOnebotAction(ep, 'get_group_list', undefined, context.signal))
+          return { data: rows.slice(0, context.maxItems), more: rows.length > context.maxItems }
+        }
+        const convs = await listLocalQqConversations(hostOf(), context.secret('localQqAccount'), Math.max(context.maxItems, 200))
         const groups = convs.filter(c => c.kind === 'group').map(c => ({ id: c.id, groupId: c.id.replace(/^qq:group:/u, ''), name: c.name, memberCount: 0 }))
         return { data: groups.slice(0, context.maxItems) }
       }
@@ -1259,7 +1418,12 @@ function buildQqApp(
         return { data: rows.slice(0, context.maxItems), more: rows.length > context.maxItems }
       }
       if (mode === 'local-qq') {
-        const convs = await listLocalQqConversations(hostOf(), context.secret('localQqAccount'), context.maxItems)
+        const ep = await findAutoLocalOneBot(context.signal)
+        if (ep !== undefined) {
+          const rows = mapOnebotFriends(await autoOnebotAction(ep, 'get_friend_list', undefined, context.signal))
+          return { data: rows.slice(0, context.maxItems), more: rows.length > context.maxItems }
+        }
+        const convs = await listLocalQqConversations(hostOf(), context.secret('localQqAccount'), Math.max(context.maxItems, 200))
         const friends = convs.filter(c => c.kind === 'friend').map(c => ({ id: c.id, userId: c.id.replace(/^qq:private:/u, ''), name: c.name, nickname: c.name, remark: '' }))
         return { data: friends.slice(0, context.maxItems) }
       }
@@ -1304,6 +1468,19 @@ function buildQqApp(
         return { data: rows.slice(0, context.maxItems), more: rows.length >= Math.min(context.maxItems, 50) }
       }
       if (mode === 'local-qq') {
+        const ep = await findAutoLocalOneBot(context.signal)
+        if (ep !== undefined) {
+          const isGroup = chat.startsWith('group:') || chat.startsWith('qq:group:')
+          const numericId = parseNumericQqId(chat)
+          const count = Math.min(context.maxItems, 50)
+          const data = await autoOnebotAction(
+            ep,
+            isGroup ? 'get_group_msg_history' : 'get_friend_msg_history',
+            isGroup ? { group_id: numericId, count } : { user_id: numericId, count },
+            context.signal,
+          )
+          return { data: mapOnebotMessages(data).slice(0, context.maxItems) }
+        }
         const rows = await listLocalQqMessages(hostOf(), chat, context.secret('localQqAccount'), context.maxItems)
         return { data: rows.slice(0, context.maxItems) }
       }
@@ -1345,7 +1522,20 @@ function buildQqApp(
     async run(context, { chat, text, messageId, referenceMessageId, markdown }) {
       const mode = detectQqMode(context)
       if (mode === 'local-qq') {
-        throw new IntegrationError('Local QQ capture mode is read-only. Switch to QQ Official Bot v2 or OneBot v11 Bridge to send QQ messages.', 'INTEGRATION_NOT_ALLOWED')
+        const ep = await findAutoLocalOneBot(context.signal)
+        if (ep !== undefined) {
+          const isGroup = chat.startsWith('group:') || chat.startsWith('qq:group:')
+          const numericId = parseNumericQqId(chat)
+          const body = messageId ? `[CQ:reply,id=${messageId}]${text}` : text
+          const data = asRecord(await autoOnebotAction(
+            ep,
+            isGroup ? 'send_group_msg' : 'send_private_msg',
+            isGroup ? { group_id: numericId, message: body } : { user_id: numericId, message: body },
+            context.signal,
+          ))
+          return { data: { chat, receipt: asStr(data?.['message_id']) || 'sent' } }
+        }
+        throw new IntegrationError('Local QQ capture mode is read-only. Start local NapCat/LLOneBot or switch to QQ Official Bot v2 to send QQ messages.', 'INTEGRATION_NOT_ALLOWED')
       }
       if (mode === 'bot') {
         const route = qqBotRoute(chat)
@@ -1610,10 +1800,10 @@ function buildQqApp(
       en: 'OneBot v11 (NapCat/LLOneBot/Lagrange), local QQ bridge & Official Bot — live messages, history, groups & friends',
       zh: '支持 OneBot v11（NapCat/LLOneBot/Lagrange）、本地 QQ 桥接与官方机器人：实时消息、完整历史、群聊与好友名单',
     },
-    server: { kind: 'fixed', url: 'https://api.sgroup.qq.com', editable: true },
-    auth: [officialBotAuth, localQqAuth, onebotAuth],
+    server: { kind: 'fixed', url: 'https://local.qq.orsus', editable: true },
+    auth: [localQqAuth, onebotAuth, officialBotAuth],
     operations: [
-      accountOp, groupsOp, contactsOp, groupMembersOp, messagesOp, sendMessageOp, sendMediaOp, recallOp,
+      accountOp, qqLiveSyncOp, groupsOp, contactsOp, groupMembersOp, messagesOp, sendMessageOp, sendMediaOp, recallOp,
       qqReplyOp(false), qqReplyOp(true),
     ],
     events,

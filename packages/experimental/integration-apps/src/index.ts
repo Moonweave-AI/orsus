@@ -8,7 +8,7 @@ import type {} from '@moonweaveai/orsus-experimental-integrations'
 import { createApps } from './apps.ts'
 import { stopColabRuntimes } from './apps/colab.ts'
 import { ColabTool, type ColabSubprocess } from './apps/colab-tool.ts'
-import { resolveLocalMessageHost } from './apps/local-message-bridge.ts'
+import { createAutoLocalMessageBridge, resolveLocalMessageHost } from './apps/local-message-bridge.ts'
 import { QqBotGatewaySupervisor, QqBotTokenCache } from './apps/qqbot-v2.ts'
 import { WechatSendLimit } from './apps/send-limit.ts'
 
@@ -41,6 +41,16 @@ export function apply(ctx: Context): void {
   const qqTokenCache = new QqBotTokenCache()
   const qqGateway = new QqBotGatewaySupervisor()
   const wechatSendLimit = new WechatSendLimit()
+  let disposed = false
+  const localApps: { readonly app: ReturnType<typeof createApps>[number]; dispose: () => void }[] = []
+  const refreshLocalApps = (): void => {
+    if (disposed || localApps.length === 0) return
+    for (const entry of [...localApps]) {
+      entry.dispose()
+      entry.dispose = ctx.integrations.registerApp(entry.app)
+    }
+  }
+  const localBridge = createAutoLocalMessageBridge({ onStateChange: refreshLocalApps })
   const colab = new ColabTool({
     subprocess: () => {
       const service: unknown = ctx.get('subprocess')
@@ -48,9 +58,11 @@ export function apply(ctx: Context): void {
     },
   })
   ctx.effect(() => () => {
+    disposed = true
     qqGateway.disposeAll()
     qqTokenCache.clear()
     wechatSendLimit.reset()
+    localBridge.dispose()
     colab.dispose()
   }, 'integration-apps: automation and runtime supervisors')
   const integrations = ctx.integrations
@@ -71,8 +83,26 @@ export function apply(ctx: Context): void {
       })
     }), 'integration-apps: Colab sign-out')
   }
-  const bound = createApps(() => resolveLocalMessageHost(ctx), { qqTokenCache, qqGateway, wechatSendLimit }, colab)
+  const bound = createApps(() => resolveLocalMessageHost(ctx, localBridge), { qqTokenCache, qqGateway, wechatSendLimit }, colab)
   for (const app of bound) {
-    ctx.effect(() => ctx.integrations.registerApp(app), `integration app ${app.id}`)
+    if (app.id === 'wechat' || app.id === 'qq') {
+      ctx.effect(() => {
+        const entry = { app, dispose: ctx.integrations.registerApp(app) }
+        localApps.push(entry)
+        return () => {
+          const idx = localApps.indexOf(entry)
+          if (idx >= 0) localApps.splice(idx, 1)
+          entry.dispose()
+        }
+      }, `integration app ${app.id}`)
+    } else {
+      ctx.effect(() => ctx.integrations.registerApp(app), `integration app ${app.id}`)
+    }
   }
+  void localBridge.warmup().then(() => {
+    if (disposed) return
+    const { wechatAccounts, qqAccounts } = localBridge.discovered()
+    if (wechatAccounts.length === 0 && qqAccounts.length === 0) return
+    refreshLocalApps()
+  })
 }

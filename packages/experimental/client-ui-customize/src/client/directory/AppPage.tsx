@@ -24,6 +24,7 @@ import type { McpConnectorTemplate } from '../mcp-templates.ts'
 import type { PluginEntity, PluginToolEntry } from '../types.ts'
 import { HookSecret } from '../automations/HookSecret.tsx'
 import type { McpAppCommands } from './ConnectDialog.tsx'
+import { LiveSyncGuide } from './LiveSyncGuide.tsx'
 import { failureText, plainErrorSentence } from './failure.ts'
 import { ScopeRow } from './ScopeRow.tsx'
 import { isConnectionSignedOut, isConnectionUnreachable, isConnectionVerified, local } from './model.ts'
@@ -153,6 +154,7 @@ export function AppPage(props: AppPageProps): ReactNode {
   const [removing, setRemoving] = useState<ConnectionView | null>(null)
   const [removingMcp, setRemovingMcp] = useState<PluginEntity | null>(null)
   const [renaming, setRenaming] = useState<ConnectionView | null>(null)
+  const [liveSyncRevision, setLiveSyncRevision] = useState(0)
 
   const installedMcp = useMemo(() => mcpConnectors.filter(c => c.installed), [mcpConnectors])
   const connectedMcp = useMemo(() => installedMcp.filter(c => c.on && c.conn === 'ok'), [installedMcp])
@@ -388,7 +390,24 @@ export function AppPage(props: AppPageProps): ReactNode {
               <p className={css.meta}>{t('app.liveLater', { name: productName })}</p>
             </div>
           ) : (
-            <LiveViews key={current.id} app={app} connection={current} remote={commands.live} end={accountPickerMenu(true)} />
+            <>
+              {(app.id === 'wechat' || app.id === 'qq') && (
+                <LiveSyncGuide
+                  t={t}
+                  appId={app.id}
+                  connection={current}
+                  commands={commands}
+                  onSynced={() => { setLiveSyncRevision(v => v + 1) }}
+                />
+              )}
+              <LiveViews
+                key={`${current.id}:${String(liveSyncRevision)}`}
+                app={app}
+                connection={current}
+                remote={commands.live}
+                end={accountPickerMenu(true)}
+              />
+            </>
           )}
         </section>
       )}

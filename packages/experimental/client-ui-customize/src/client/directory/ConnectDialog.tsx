@@ -39,10 +39,26 @@ export type LocalWechatSetupState =
   | { readonly status: 'ready'; readonly candidates: readonly LocalWechatCandidate[]; readonly connected?: string }
   | { readonly status: 'unavailable'; readonly reason: string }
 
-/** Client bridge to `remote.messages` WeChat local database discovery. */
+/** Status of Orsus's built-in silent background NTQQ capture / managed provider. */
+export interface LocalQqSilentStatus {
+  readonly runtime: 'ready' | 'disabled' | 'unavailable'
+  readonly online: boolean
+  readonly bridgeActive?: boolean | undefined
+  readonly providerState?: string | undefined
+  readonly account?: string | undefined
+  readonly qrPngBase64?: string | undefined
+}
+
+/** Client bridge to `remote.messages` silent WeChat WCDB4 discovery, storage authorization, and silent local NTQQ. */
 export interface LocalWechatClient {
   discover(signal: AbortSignal): Promise<LocalWechatSetupState>
   connect(candidateId: string, signal: AbortSignal): Promise<LocalWechatSetupState>
+  /** Request OS Keychain / storage authorization for local WCDB4 reading without leaving the dialog. */
+  authorizeStorage?(signal: AbortSignal): Promise<boolean>
+  /** Inspect the built-in silent local NTQQ bridge / managed provider without triggering UI OCR. */
+  qqStatus?(signal: AbortSignal): Promise<LocalQqSilentStatus | undefined>
+  /** Start, prepare, stop, or refresh QR for the built-in silent NTQQ provider. */
+  qqAction?(action: 'prepare' | 'start' | 'stop' | 'login', signal: AbortSignal): Promise<LocalQqSilentStatus | undefined>
 }
 
 /** Commands for connecting, testing, and managing MCP routes inside the unified app page and dialog. */
@@ -71,7 +87,9 @@ export interface ConnectDialogProps {
   readonly mcpCommands?: McpAppCommands | undefined
   /** Open the local message settings (reading and export of WeChat and QQ); absent where they are not installed. */
   readonly onMessageSettings?: (() => void) | undefined
-  /** Optional local WeChat client (`remote.messages`). */
+  /** Automatically enable the local messages plugin/runtime when disabled; absent when unavailable in the profile. */
+  readonly onEnableLocalMessages?: (() => Promise<boolean>) | undefined
+  /** Optional local WeChat & NTQQ client (`remote.messages`). */
   readonly localWechat?: LocalWechatClient | undefined
   /** Connection that signs in again; absent for a new account. */
   readonly existing?: ConnectionView | undefined
@@ -91,8 +109,34 @@ type ConnectionWay =
 type DiscoveryState =
   | { readonly phase: 'idle' }
   | { readonly phase: 'loading' }
+  | { readonly phase: 'activating' }
   | { readonly phase: 'ready'; readonly candidates: readonly LocalWechatCandidate[]; readonly connected?: string }
   | { readonly phase: 'unavailable'; readonly reason: string }
+
+const AUTO_POLL_WECHAT_REASONS = new Set([
+  'provider-disabled',
+  'permission-required',
+  'no-local-account',
+  'needs-supported-authorization',
+  'configured-not-connected',
+])
+
+const WECHAT_DISCOVER_POLL_MS = 2500
+
+const MACOS_FDA_SETTINGS_URL = 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles'
+
+const READY_MARKER_PREFIX = 'orsus-ready:'
+
+function parseReadyPlaceholderMeta(placeholder: string | undefined): Readonly<Record<string, string>> {
+  if (placeholder === undefined || !placeholder.startsWith(READY_MARKER_PREFIX)) return {}
+  const parts = placeholder.slice(READY_MARKER_PREFIX.length).split('|').slice(1)
+  const out: Record<string, string> = {}
+  for (const part of parts) {
+    const eq = part.indexOf('=')
+    if (eq > 0) out[part.slice(0, eq)] = part.slice(eq + 1)
+  }
+  return out
+}
 
 const LOCAL_DB_METHODS = new Set(['local-db', 'local-qq'])
 
@@ -114,8 +158,8 @@ function defaultAddressForMethod(app: AppView | undefined, methodId: string | un
     if (methodId === 'token') return 'https://api.weixin.qq.com/cgi-bin'
   }
   if (app.id === 'qq') {
+    if (methodId === undefined || methodId === 'local-qq') return 'https://local.qq.orsus'
     if (methodId === 'onebot') return 'http://127.0.0.1:3000'
-    if (methodId === 'local-qq') return 'https://local.qq.orsus'
     if (methodId === 'bot') return 'https://api.sgroup.qq.com'
   }
   if (app.id === 'dingtalk' && methodId === 'webhook-bot') {
@@ -146,7 +190,8 @@ function helpAddress(base: string, path: string): string | undefined {
  * @returns the dialog.
  */
 export function ConnectDialog({
-  t, app, mcpTemplate, fallbackName, fallbackMcpId, mark, commands, mcpCommands, localWechat, onMessageSettings, existing, onClose,
+  t, app, mcpTemplate, fallbackName, fallbackMcpId, mark, commands, mcpCommands, localWechat, onMessageSettings,
+  onEnableLocalMessages, existing, onClose,
 }: ConnectDialogProps): ReactNode {
   const zh = t('locale.code') === 'zh'
   const productName = app?.name ?? mcpTemplate?.name ?? fallbackName ?? 'App'
@@ -195,6 +240,14 @@ export function ConnectDialog({
   const [discovery, setDiscovery] = useState<DiscoveryState>({ phase: 'idle' })
   const [selectedCandidateId, setSelectedCandidateId] = useState<string>('')
   const [discoverSeq, setDiscoverSeq] = useState(0)
+  const [authorizingLocal, setAuthorizingLocal] = useState(false)
+  const autoEnableTried = useRef(false)
+  // Built-in silent NTQQ status (`remote.messages.status` / `qq`).
+  const [qqSilent, setQqSilent] = useState<LocalQqSilentStatus | undefined>(undefined)
+  const [qqActionBusy, setQqActionBusy] = useState(false)
+  const qqAutoEnableTried = useRef(false)
+  const onEnableLocalMessagesRef = useRef(onEnableLocalMessages)
+  onEnableLocalMessagesRef.current = onEnableLocalMessages
 
   // MCP connection fields (used when a `kind: 'mcp'` way is selected).
   const [mcpTarget, setMcpTarget] = useState(mcpTemplate?.target ?? '')
@@ -222,29 +275,149 @@ export function ConnectDialog({
   const isLocalDbMethod = nativeMethod !== undefined && LOCAL_DB_METHODS.has(nativeMethod.id)
   const isWechatLocalDb = app?.id === 'wechat' && nativeMethod?.id === 'local-db'
   const isQqLocalBridge = app?.id === 'qq' && nativeMethod?.id === 'local-qq'
+  const localReadyMeta = useMemo(
+    () => parseReadyPlaceholderMeta(
+      nativeMethod?.fields.find(f => f.key === (isWechatLocalDb ? 'localAccount' : 'localQqAccount'))?.placeholder,
+    ),
+    [isWechatLocalDb, nativeMethod],
+  )
+
+  const applyWechatReady = (result: Extract<LocalWechatSetupState, { readonly status: 'ready' }>): void => {
+    setDiscovery({ phase: 'ready', candidates: result.candidates, ...(result.connected === undefined ? {} : { connected: result.connected }) })
+    const initial = result.candidates.find(c => c.id === result.connected) ?? result.candidates[0]
+    if (initial !== undefined) {
+      setSelectedCandidateId(initial.id)
+      setValues(current => ({ ...current, localAccount: initial.label }))
+    }
+  }
 
   useEffect(() => {
     if (!isWechatLocalDb || localWechat === undefined || existing !== undefined) return
     const controller = new AbortController()
+    const cancelled = (): boolean => controller.signal.aborted || !alive.current
     setDiscovery({ phase: 'loading' })
-    void localWechat.discover(controller.signal).then((result) => {
-      if (controller.signal.aborted || !alive.current) return
+    void localWechat.discover(controller.signal).then(async (result) => {
+      if (cancelled()) return
       if (result.status === 'ready') {
-        setDiscovery({ phase: 'ready', candidates: result.candidates, ...(result.connected === undefined ? {} : { connected: result.connected }) })
-        const initial = result.candidates.find(c => c.id === result.connected) ?? result.candidates[0]
-        if (initial !== undefined) {
-          setSelectedCandidateId(initial.id)
-          setValues(current => ({ ...current, localAccount: initial.label }))
-        }
-      } else {
-        setDiscovery({ phase: 'unavailable', reason: result.reason })
+        applyWechatReady(result)
+        return
       }
+      const enableLocal = onEnableLocalMessagesRef.current
+      if (result.reason === 'provider-disabled' && enableLocal !== undefined && !autoEnableTried.current) {
+        autoEnableTried.current = true
+        setDiscovery({ phase: 'activating' })
+        const enabled = await enableLocal().catch(() => false)
+        if (cancelled()) return
+        if (enabled) {
+          setDiscoverSeq(n => n + 1)
+          return
+        }
+      }
+      setDiscovery({ phase: 'unavailable', reason: result.reason })
     }, () => {
-      if (controller.signal.aborted || !alive.current) return
+      if (cancelled()) return
       setDiscovery({ phase: 'unavailable', reason: 'provider-disabled' })
     })
     return () => { controller.abort() }
   }, [discoverSeq, existing, isWechatLocalDb, localWechat])
+
+  // Silently re-check WeChat 4.2 WCDB4 readiness while waiting for macOS TCC Full Disk Access, login, or Keychain auth.
+  useEffect(() => {
+    if (!isWechatLocalDb || localWechat === undefined || existing !== undefined) return
+    if (discovery.phase !== 'unavailable' || !AUTO_POLL_WECHAT_REASONS.has(discovery.reason)) return
+    let active = true
+    let inFlight = false
+    const controller = new AbortController()
+    const probeSilently = (): void => {
+      if (!active || inFlight) return
+      inFlight = true
+      void localWechat.discover(controller.signal).then((result) => {
+        if (!active || controller.signal.aborted || !alive.current) return
+        if (result.status === 'ready') {
+          applyWechatReady(result)
+        } else if (result.reason !== discovery.reason) {
+          setDiscovery({ phase: 'unavailable', reason: result.reason })
+        }
+      }, () => undefined).finally(() => { inFlight = false })
+    }
+    const timer = setInterval(probeSilently, WECHAT_DISCOVER_POLL_MS)
+    const onFocus = (): void => { probeSilently() }
+    const onVisible = (): void => { if (document.visibilityState === 'visible') probeSilently() }
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      active = false
+      controller.abort()
+      clearInterval(timer)
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [discovery, existing, isWechatLocalDb, localWechat])
+
+  // Inspect built-in silent local NTQQ bridge/provider status and auto-enable local messages when turned off.
+  useEffect(() => {
+    if (!isQqLocalBridge || localWechat === undefined || existing !== undefined) return
+    const controller = new AbortController()
+    const cancelled = (): boolean => controller.signal.aborted || !alive.current
+    const initial = localWechat.qqStatus?.(controller.signal)
+    if (initial === undefined) return
+    void initial.then(async (status) => {
+      if (cancelled()) return
+      const enableLocal = onEnableLocalMessagesRef.current
+      if (status?.runtime === 'disabled' && enableLocal !== undefined && !qqAutoEnableTried.current) {
+        qqAutoEnableTried.current = true
+        const enabled = await enableLocal().catch(() => false)
+        if (cancelled()) return
+        if (enabled) {
+          const refreshed = await (localWechat.qqStatus?.(controller.signal) ?? Promise.resolve(status)).catch(() => status)
+          if (!cancelled()) setQqSilent(refreshed)
+          return
+        }
+      }
+      setQqSilent(status)
+    }, () => {
+      if (!cancelled()) setQqSilent(undefined)
+    })
+    return () => { controller.abort() }
+  }, [existing, isQqLocalBridge, localWechat])
+
+  const triggerEnableLocalMessages = async (): Promise<void> => {
+    if (onEnableLocalMessages === undefined || busy) return
+    setDiscovery({ phase: 'activating' })
+    await onEnableLocalMessages().catch(() => false)
+    if (!alive.current) return
+    setDiscoverSeq(n => n + 1)
+  }
+
+  const triggerAuthorizeStorage = async (): Promise<void> => {
+    if (localWechat?.authorizeStorage === undefined || busy || authorizingLocal) return
+    setAuthorizingLocal(true)
+    const controller = new AbortController()
+    try {
+      await localWechat.authorizeStorage(controller.signal)
+    } catch (_err) {
+      // Errors surface through the subsequent discovery result.
+    } finally {
+      if (alive.current) {
+        setAuthorizingLocal(false)
+        setDiscoverSeq(n => n + 1)
+      }
+    }
+  }
+
+  const triggerQqSilentAction = async (action: 'prepare' | 'start' | 'stop' | 'login'): Promise<void> => {
+    if (localWechat?.qqAction === undefined || qqActionBusy) return
+    setQqActionBusy(true)
+    const controller = new AbortController()
+    try {
+      const next = await localWechat.qqAction(action, controller.signal)
+      if (alive.current && next !== undefined) setQqSilent(next)
+    } catch (_err) {
+      // Unavailable status remains visible without leaking raw errors.
+    } finally {
+      if (alive.current) setQqActionBusy(false)
+    }
+  }
 
   const finish = (accountName: string): void => {
     flow.current = undefined
@@ -510,7 +683,9 @@ export function ConnectDialog({
   const at = failure === undefined ? undefined : failureField(failure)
   const fieldsShown = isColab
     ? []
-    : (nativeMethod?.fields ?? []).filter(field => !(isWechatLocalDb && field.key === 'localAccount'))
+    : (nativeMethod?.fields ?? []).filter(
+      field => !(isWechatLocalDb && field.key === 'localAccount') && !(isQqLocalBridge && field.key === 'localQqAccount'),
+    )
   const secretField = fieldsShown.find(field => field.kind === 'secret')?.key ?? fieldsShown[0]?.key
   const errorUnder = (place: string): ReactNode => {
     if (failure === undefined) return null
@@ -530,13 +705,50 @@ export function ConnectDialog({
       {t('connect.wechatRecheck')}
     </Button>
   )
-  // The one action offered when this computer's WeChat cannot be read, chosen by the reason.
+  // Guided actions when local WeChat WCDB4 reading needs activation, macOS Full Disk Access, or Keychain authorization.
   const unavailableAction = (reason: string): ReactNode => {
-    if (reason === 'no-local-account' || reason === 'permission-required') return rescanButton
-    if (reason !== 'native-runtime-missing' && reason !== 'unsupported-host') return settingsButton
-    return hasWechatHookFallback
-      ? <Button size="xs" variant="secondary" onClick={() => { selectWay('native:hook') }}>{t('connect.wechatSwitchHook')}</Button>
-      : null
+    if (reason === 'provider-disabled') {
+      return (
+        <div className={css.guidedActions}>
+          {onEnableLocalMessages !== undefined && (
+            <Button size="xs" variant="primary" disabled={busy} onClick={() => { void triggerEnableLocalMessages() }}>
+              {t('connect.wechatEnableService')}
+            </Button>
+          )}
+          {settingsButton}
+        </div>
+      )
+    }
+    if (reason === 'permission-required') {
+      return (
+        <div className={css.guidedActions}>
+          <a className={css.link} href={MACOS_FDA_SETTINGS_URL}>{t('connect.wechatOpenFda')}</a>
+          {rescanButton}
+        </div>
+      )
+    }
+    if (reason === 'needs-supported-authorization' || reason === 'configured-not-connected') {
+      return (
+        <div className={css.guidedActions}>
+          {localWechat?.authorizeStorage !== undefined && (
+            <Button size="xs" variant="primary" loading={authorizingLocal} disabled={busy || authorizingLocal} onClick={() => { void triggerAuthorizeStorage() }}>
+              {t('connect.wechatAuthorizeKeychain')}
+            </Button>
+          )}
+          {settingsButton}
+          {rescanButton}
+        </div>
+      )
+    }
+    if (reason === 'no-local-account') return rescanButton
+    return (
+      <div className={css.guidedActions}>
+        {hasWechatHookFallback && (
+          <Button size="xs" variant="secondary" onClick={() => { selectWay('native:hook') }}>{t('connect.wechatSwitchHook')}</Button>
+        )}
+        {settingsButton}
+      </div>
+    )
   }
   // The choices: the recommended way first; WeChat and QQ group their other ways under one heading.
   const wayChoices = (group: typeof ways): ReactNode => group.map((item) => {
@@ -661,46 +873,120 @@ export function ConnectDialog({
                         <span className={css.label}>{t('connect.wechatCandidates')}</span>
                         {discovery.phase === 'ready' && rescanButton}
                       </div>
-                      {discovery.phase === 'loading' && (
-                        <span className={css.help} role="status">{t('connect.wechatDiscovering')}</span>
+                      {(discovery.phase === 'loading' || discovery.phase === 'activating') && (
+                        <span className={css.help} role="status">
+                          {discovery.phase === 'activating' ? t('connect.wechatActivating') : t('connect.wechatDiscovering')}
+                        </span>
                       )}
                       {discovery.phase === 'ready' && discovery.candidates.length > 0 && (
-                        <div className={css.candidateList} role="radiogroup" aria-label={t('connect.wechatCandidates')}>
-                          {discovery.candidates.map((cand) => {
-                            const checked = selectedCandidateId === cand.id
-                            return (
-                              <label key={cand.id} className={css.candidateRow} data-selected={checked ? 'true' : undefined}>
-                                <input
-                                  type="radio"
-                                  name="wechat-local-candidate"
-                                  checked={checked}
-                                  disabled={busy}
-                                  onChange={() => {
-                                    setSelectedCandidateId(cand.id)
-                                    setValues(current => ({ ...current, localAccount: cand.label }))
-                                  }}
-                                />
-                                <span className={css.lineText}>{cand.label}</span>
-                                {discovery.connected === cand.id && <Tag tone="success">{t('connect.wechatConnectedBadge')}</Tag>}
-                              </label>
-                            )
-                          })}
-                        </div>
+                        <>
+                          <div className={css.candidateList} role="radiogroup" aria-label={t('connect.wechatCandidates')}>
+                            {discovery.candidates.map((cand) => {
+                              const checked = selectedCandidateId === cand.id
+                              return (
+                                <label key={cand.id} className={css.candidateRow} data-selected={checked ? 'true' : undefined}>
+                                  <input
+                                    type="radio"
+                                    name="wechat-local-candidate"
+                                    checked={checked}
+                                    disabled={busy}
+                                    onChange={() => {
+                                      setSelectedCandidateId(cand.id)
+                                      setValues(current => ({ ...current, localAccount: cand.label }))
+                                    }}
+                                  />
+                                  <span className={css.lineText}>{cand.label}</span>
+                                  {discovery.connected === cand.id && <Tag tone="success">{t('connect.wechatConnectedBadge')}</Tag>}
+                                </label>
+                              )
+                            })}
+                          </div>
+                          {localReadyMeta['liveSync'] === 'fda-needed' && (
+                            <div className={css.guidedBox} role="note">
+                              <span className={css.help}>
+                                {t('connect.wechatFdaInlineHint', { app: localReadyMeta['hostApp'] ?? 'Orsus' })}
+                              </span>
+                              <div className={css.guidedActions}>
+                                <a className={css.link} href={MACOS_FDA_SETTINGS_URL}>{t('connect.wechatOpenFda')}</a>
+                              </div>
+                            </div>
+                          )}
+                        </>
                       )}
                       {discovery.phase === 'unavailable' && (
-                        <div className={css.notice} role="status">
+                        <div className={css.guidedBox} role="status">
                           <span className={css.lineText}>{wechatUnavailableText(t, discovery.reason)}</span>
+                          {discovery.reason === 'permission-required' && (
+                            <span className={css.help}>{t('connect.wechatFdaSteps')}</span>
+                          )}
+                          {(discovery.reason === 'needs-supported-authorization' || discovery.reason === 'configured-not-connected') && (
+                            <span className={css.help}>{t('connect.wechatKeychainSteps')}</span>
+                          )}
                           {unavailableAction(discovery.reason)}
+                          {AUTO_POLL_WECHAT_REASONS.has(discovery.reason) && (
+                            <span className={css.help}>{t('connect.wechatAutoPollingHint')}</span>
+                          )}
                         </div>
                       )}
                     </div>
                   )}
 
-                  {isQqLocalBridge && existing === undefined && (
-                    <div className={css.notice} role="status">
-                      <span className={css.lineText}>{t('connect.qqLocalNeeds')}</span>
-                      {settingsButton}
+                  {app?.id === 'qq' && nativeMethod?.id === 'onebot' && existing === undefined && (
+                    <div className={css.guidedBox} role="note">
+                      <span className={css.lineText}>{t('connect.qqNapcatGuide')}</span>
                     </div>
+                  )}
+
+                  {isQqLocalBridge && existing === undefined && (
+                    (qqSilent !== undefined && (qqSilent.online || qqSilent.bridgeActive || qqSilent.qrPngBase64 !== undefined
+                      || qqSilent.providerState === 'stopped' || qqSilent.providerState === 'exited'))
+                      || localReadyMeta['liveSync'] === 'active-bridge'
+                      || localReadyMeta['liveSync'] === 'bridge-ready-to-start'
+                      || localReadyMeta['liveSync'] === 'stock-qq-conflict'
+                      || localReadyMeta['liveSync'] === 'bridge-waiting-login'
+                      ? (
+                        <div className={css.qrBox} role="status">
+                          {(qqSilent?.online || qqSilent?.bridgeActive || localReadyMeta['liveSync'] !== undefined) && (
+                            <Tag tone="success">{t('connect.qqSilentReady')}</Tag>
+                          )}
+                          {localReadyMeta['liveSync'] === 'stock-qq-conflict' && (
+                            <span className={css.help}>{t('connect.qqConflictInlineHint')}</span>
+                          )}
+                          {qqSilent?.qrPngBase64 !== undefined && (
+                            <img
+                              className={css.qrImg}
+                              src={`data:image/png;base64,${qqSilent.qrPngBase64}`}
+                              alt={t('connect.qqQrAlt')}
+                              width={180}
+                              height={180}
+                            />
+                          )}
+                          <div className={css.guidedActions}>
+                            {(qqSilent?.providerState === 'stopped' || qqSilent?.providerState === 'exited') && localWechat?.qqAction !== undefined && (
+                              <Button size="xs" variant="primary" loading={qqActionBusy} disabled={busy || qqActionBusy} onClick={() => { void triggerQqSilentAction('start') }}>
+                                {t('connect.qqStartSilentProvider')}
+                              </Button>
+                            )}
+                            {qqSilent?.qrPngBase64 !== undefined && localWechat?.qqAction !== undefined && (
+                              <Button size="xs" variant="secondary" loading={qqActionBusy} disabled={busy || qqActionBusy} onClick={() => { void triggerQqSilentAction('login') }}>
+                                {t('connect.qqRefreshQr')}
+                              </Button>
+                            )}
+                            {settingsButton}
+                          </div>
+                        </div>
+                      )
+                      : (
+                        <div className={css.notice} role="status">
+                          <span className={css.lineText}>{t('connect.qqLocalNeeds')}</span>
+                          {onEnableLocalMessages !== undefined && qqSilent?.runtime === 'disabled' && (
+                            <Button size="xs" variant="primary" disabled={busy} onClick={() => { void onEnableLocalMessages() }}>
+                              {t('connect.wechatEnableService')}
+                            </Button>
+                          )}
+                          {settingsButton}
+                        </div>
+                      )
                   )}
 
                   {showAddressField && (

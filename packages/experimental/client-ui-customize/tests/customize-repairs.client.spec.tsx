@@ -25,6 +25,7 @@ import { Customize } from '../src/client/Customize.tsx'
 import { AppPage } from '../src/client/directory/AppPage.tsx'
 import { AppsTab } from '../src/client/directory/AppsTab.tsx'
 import { ConnectDialog } from '../src/client/directory/ConnectDialog.tsx'
+import { LiveSyncGuide } from '../src/client/directory/LiveSyncGuide.tsx'
 import { failureText, plainErrorSentence } from '../src/client/directory/failure.ts'
 import { appRows, effectiveRowState, NO_FILTER } from '../src/client/directory/model.ts'
 import type { AppsCommands, AppsModel } from '../src/client/directory/source.ts'
@@ -564,5 +565,209 @@ describe('WeChat and QQ under Apps', () => {
       baseUrl: 'https://api.sgroup.qq.com',
       values: { appId: '102030405', appSecret: 'sec-qq-bot' },
     }))
+  })
+
+  it('auto-activates WeChat WCDB4 on provider-disabled, guides macOS Full Disk Access with focus auto-rescan, and renders silent NTQQ status & QR', async () => {
+    const wechatApp = baseApp({
+      id: 'wechat',
+      name: 'WeChat',
+      family: 'messages',
+      mark: 'wechat',
+      server: { kind: 'editable', url: 'https://local.wechat.orsus' },
+      auth: [{ id: 'local-db', label: txt('Local WeChat', '本机微信'), kind: 'fields', fields: [] }],
+    })
+
+    let calls = 0
+    const onEnableLocalMessages = vi.fn(async () => true)
+    const autoWechat = {
+      discover: vi.fn(async () => {
+        calls += 1
+        return calls === 1
+          ? { status: 'unavailable' as const, reason: 'provider-disabled' }
+          : { status: 'ready' as const, candidates: [{ id: 'cand-auto', label: 'wxid_silent_owner' }] }
+      }),
+      connect: vi.fn(async () => ({ status: 'ready' as const, candidates: [{ id: 'cand-auto', label: 'wxid_silent_owner' }], connected: 'cand-auto' })),
+    }
+    render(
+      <ConnectDialog
+        t={tZh}
+        app={wechatApp}
+        commands={appsCommands()}
+        localWechat={autoWechat}
+        onEnableLocalMessages={onEnableLocalMessages}
+        onClose={vi.fn()}
+      />,
+    )
+    expect(await screen.findByLabelText('wxid_silent_owner')).toBeTruthy()
+    expect(onEnableLocalMessages).toHaveBeenCalledTimes(1)
+    cleanup()
+
+    let fdaGranted = false
+    const fdaWechat = {
+      discover: vi.fn(async () => (fdaGranted
+        ? { status: 'ready' as const, candidates: [{ id: 'cand-fda', label: 'wxid_after_fda' }] }
+        : { status: 'unavailable' as const, reason: 'permission-required' })),
+      connect: vi.fn(async () => ({ status: 'ready' as const, candidates: [{ id: 'cand-fda', label: 'wxid_after_fda' }], connected: 'cand-fda' })),
+    }
+    render(<ConnectDialog t={tZh} app={wechatApp} commands={appsCommands()} localWechat={fdaWechat} onClose={vi.fn()} />)
+    const fdaLink = await screen.findByRole<HTMLAnchorElement>('link', { name: zh['connect.wechatOpenFda'] })
+    expect(fdaLink.getAttribute('href')).toBe('x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles')
+    fdaGranted = true
+    await act(async () => { window.dispatchEvent(new Event('focus')) })
+    expect(await screen.findByLabelText('wxid_after_fda')).toBeTruthy()
+    cleanup()
+
+    const qrBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+    const qqApp = baseApp({
+      id: 'qq',
+      name: 'QQ',
+      family: 'messages',
+      mark: 'qq',
+      server: { kind: 'editable', url: 'https://local.qq.orsus' },
+      auth: [
+        {
+          id: 'local-qq',
+          label: txt('Local QQ (Silent)', '一键连接本机 QQ（静默模式，推荐）'),
+          kind: 'fields',
+          fields: [{ key: 'localQqAccount', label: txt('QQ filter', 'QQ 号筛选'), kind: 'text', required: false }],
+        },
+        { id: 'onebot', label: txt('NapCat / OneBot Bridge', 'NapCat / OneBot 桥接（自定义地址）'), kind: 'fields', fields: [] },
+      ],
+    })
+    const qqSilentClient = {
+      discover: vi.fn(async () => ({ status: 'unavailable' as const, reason: 'no-local-account' })),
+      connect: vi.fn(async () => ({ status: 'unavailable' as const, reason: 'no-local-account' })),
+      qqStatus: vi.fn(async () => ({ runtime: 'ready' as const, online: false, bridgeActive: true, qrPngBase64: qrBase64 })),
+      qqAction: vi.fn(async () => ({ runtime: 'ready' as const, online: true, bridgeActive: true })),
+    }
+    render(<ConnectDialog t={tZh} app={qqApp} commands={appsCommands()} localWechat={qqSilentClient} onClose={vi.fn()} />)
+    expect(screen.queryAllByRole('textbox')).toHaveLength(0)
+    expect(await screen.findByText(zh['connect.qqSilentReady'])).toBeTruthy()
+    const qrImg = await screen.findByAltText(zh['connect.qqQrAlt'])
+    expect(qrImg.getAttribute('src')).toBe(`data:image/png;base64,${qrBase64}`)
+    fireEvent.click(screen.getByRole('radio', { name: /NapCat \/ OneBot 桥接/ }))
+    expect(screen.getByText(zh['connect.qqNapcatGuide'])).toBeTruthy()
+  })
+
+  it('guides WeChat FDA with exact host app name, offers 1-click QQ bridge switch, and auto-starts silent QQ when idle', async () => {
+    const onSynced = vi.fn()
+    const ran: { readonly operation: string; readonly input: unknown }[] = []
+    const wxRead = vi.fn(async () => ({
+      ok: true as const,
+      value: {
+        data: [{
+          account: 'wxid_demo',
+          mode: 'local-db',
+          liveSync: 'fda-needed',
+          hostAppName: 'Antigravity',
+          hostAppPath: '/Applications/Antigravity.app',
+        }],
+        at: Date.now(),
+        more: false,
+      },
+    }))
+    const wxCmds = appsCommands({
+      read: wxRead,
+      live: {
+        read: vi.fn(),
+        prepare: vi.fn(async () => ({ ok: true as const, value: { preview: 'WeChat live sync', digest: 'dig-1' } })),
+        run: vi.fn(async (req: { readonly operation: string; readonly input: unknown }) => {
+          ran.push({ operation: req.operation, input: req.input })
+          return {
+            ok: true as const,
+            value: { data: { liveSync: 'active', hostAppName: 'Antigravity' }, at: Date.now(), more: false },
+          }
+        }),
+      },
+    })
+    render(<LiveSyncGuide t={tZh} appId="wechat" connection={conn({ app: 'wechat' as ConnectionView['app'] })} commands={wxCmds} onSynced={onSynced} />)
+    expect(await screen.findByText(zh['liveSync.wechatFdaTitle'])).toBeTruthy()
+    expect(screen.getByRole('button', { name: '在访达中定位 Antigravity' })).toBeTruthy()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: zh['liveSync.wechatOpenFda'] }))
+    })
+    expect(ran).toEqual([{ operation: 'live.sync', input: { action: 'open-fda' } }])
+    expect(onSynced).toHaveBeenCalledTimes(1)
+    expect(await screen.findByText(zh['liveSync.nowActive'])).toBeTruthy()
+    cleanup()
+
+    const qqRan: unknown[] = []
+    const qqConflictCmds = appsCommands({
+      read: vi.fn(async () => ({
+        ok: true as const,
+        value: {
+          data: [{ account: 'QQ 10001', mode: 'local-qq', liveSync: 'stock-qq-conflict', stockQqRunning: true }],
+          at: Date.now(),
+          more: false,
+        },
+      })),
+      live: {
+        read: vi.fn(),
+        prepare: vi.fn(async () => ({ ok: true as const, value: { preview: 'QQ live sync', digest: 'dig-qq' } })),
+        run: vi.fn(async (req: { readonly input: unknown }) => {
+          qqRan.push(req.input)
+          return {
+            ok: true as const,
+            value: { data: { liveSync: 'bridge-waiting-login', stockQqRunning: false }, at: Date.now(), more: false },
+          }
+        }),
+      },
+    })
+    render(<LiveSyncGuide t={tZh} appId="qq" connection={conn({ app: 'qq' as ConnectionView['app'] })} commands={qqConflictCmds} onSynced={vi.fn()} />)
+    const switchBtn = await screen.findByRole('button', { name: zh['liveSync.qqSwitchAction'] })
+    await act(async () => { fireEvent.click(switchBtn) })
+    expect(qqRan).toEqual([{ action: 'switch-qq-bridge' }])
+    expect(await screen.findByRole('button', { name: zh['liveSync.qqFocusLogin'] })).toBeTruthy()
+    cleanup()
+
+    const autoStarted: unknown[] = []
+    const autoQqSynced = vi.fn()
+    const qqAutoCmds = appsCommands({
+      read: vi.fn(async () => ({
+        ok: true as const,
+        value: {
+          data: [{ account: 'QQ 10001', mode: 'local-qq', liveSync: 'bridge-ready-to-start', stockQqRunning: false }],
+          at: Date.now(),
+          more: false,
+        },
+      })),
+      live: {
+        read: vi.fn(),
+        prepare: vi.fn(async () => ({ ok: true as const, value: { preview: 'QQ live sync', digest: 'dig-auto' } })),
+        run: vi.fn(async (req: { readonly input: unknown }) => {
+          autoStarted.push(req.input)
+          return {
+            ok: true as const,
+            value: { data: { liveSync: 'active-bridge', stockQqRunning: false }, at: Date.now(), more: false },
+          }
+        }),
+      },
+    })
+    render(<LiveSyncGuide t={tZh} appId="qq" connection={conn({ app: 'qq' as ConnectionView['app'] })} commands={qqAutoCmds} onSynced={autoQqSynced} />)
+    await waitFor(() => { expect(autoStarted).toEqual([{ action: 'start-qq-bridge' }]) })
+    expect(autoQqSynced).toHaveBeenCalledTimes(1)
+    cleanup()
+
+    const winCmds = appsCommands({
+      read: vi.fn(async () => ({
+        ok: true as const,
+        value: { data: [{ account: 'wxid_win', mode: 'local-db', liveSync: 'keychain-needed', platform: 'win32' }], at: Date.now(), more: false },
+      })),
+    })
+    render(<LiveSyncGuide t={tZh} appId="wechat" connection={conn({ app: 'wechat' as ConnectionView['app'] })} commands={winCmds} onSynced={vi.fn()} />)
+    expect(await screen.findByText(zh['liveSync.wechatCredWinTitle'])).toBeTruthy()
+    cleanup()
+
+    const linuxCmds = appsCommands({
+      read: vi.fn(async () => ({
+        ok: true as const,
+        value: { data: [{ account: 'wxid_lx', mode: 'local-db', liveSync: 'keychain-needed', platform: 'linux' }], at: Date.now(), more: false },
+      })),
+    })
+    render(<LiveSyncGuide t={tEn} appId="wechat" connection={conn({ app: 'wechat' as ConnectionView['app'] })} commands={linuxCmds} onSynced={vi.fn()} />)
+    expect(await screen.findByText(en['liveSync.wechatCredLinuxTitle'])).toBeTruthy()
+    expect(zh['connect.qqLocalNeeds']).not.toContain('仅 Apple 芯片 Mac')
+    expect(en['connect.qqLocalNeeds']).not.toContain('Apple silicon Macs only')
+    expect(zh['connect.wechatUnavailable.native-runtime-missing']).not.toContain('Windows、Linux 版暂时不能')
   })
 })

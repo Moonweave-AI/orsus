@@ -4,6 +4,9 @@
  * @module @moonweaveai/orsus-experimental-integration-apps/qqbot-v2
  */
 
+import { readdir, readFile, stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { IntegrationError } from '@moonweaveai/orsus-experimental-integrations/errors'
 import type { AppContext, AppEvent } from '@moonweaveai/orsus-experimental-integrations/types'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
@@ -44,8 +47,23 @@ const MIN_IDLE_STOP_MS = 900_000
 /** Failed reconnects after which the connection is reported as unreachable. */
 const UNREACHABLE_AFTER_ATTEMPTS = 3
 
-/** Common loopback HTTP ports used by NapCatQQ, LLOneBot, and Lagrange.OneBot. */
-export const COMMON_ONEBOT_PORTS = [3000, 3001, 5700, 30000] as const
+/** Common loopback HTTP ports used by silent headless NapCatQQ, LLOneBot (PMHQ), and Lagrange.OneBot. */
+export const COMMON_ONEBOT_PORTS = [3000, 3001, 3002, 5700, 5701, 30000] as const
+
+const LOOPBACK_ONEBOT_ORIGIN = /^http:\/\/127\.0\.0\.1:([1-9]\d{3,4})$/u
+
+/** One auto-discovered local loopback OneBot v11 HTTP endpoint and its optional local access token. */
+export interface LocalOneBotEndpoint {
+  readonly baseUrl: string
+  readonly token?: string
+}
+
+function isAllowedLoopbackOneBotOrigin(origin: string): boolean {
+  const match = LOOPBACK_ONEBOT_ORIGIN.exec(origin)
+  if (match?.[1] === undefined) return false
+  const port = Number(match[1])
+  return Number.isSafeInteger(port) && port >= 1024 && port <= 65535
+}
 
 /** Authorized headers required by QQ Bot v2 REST endpoints. */
 export type QqBotAuthHeaders = {
@@ -126,13 +144,23 @@ function tokenRefused(code: number | undefined): IntegrationError {
   })
 }
 
-function asRecord(value: unknown): Record<string, unknown> | undefined {
+/**
+ * Narrow an unknown value to a plain object record.
+ * @param value - candidate JSON value.
+ * @returns object record when non-null and non-array, otherwise `undefined`.
+ */
+export function asRecord(value: unknown): Record<string, unknown> | undefined {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
     ? value as Record<string, unknown>
     : undefined
 }
 
-function asStr(value: unknown): string {
+/**
+ * Coerce a JSON string or finite number into a trimmed string.
+ * @param value - candidate scalar field.
+ * @returns trimmed string representation, or empty string for unsupported types.
+ */
+export function asStr(value: unknown): string {
   if (typeof value === 'string') return value.trim()
   if (typeof value === 'number' && Number.isFinite(value)) return String(value)
   return ''
@@ -843,8 +871,8 @@ export async function recallQqBotMessage(
 }
 
 /**
- * Probe common local OneBot v11 loopback ports (`3000`, `3001`, `5700`, `30000`) when a OneBot bridge is not found
- * on the configured address, returning the first responsive URL.
+ * Probe common local OneBot v11 loopback ports (`3000`, `3001`, `3002`, `5700`, `5701`, `30000`) when a OneBot bridge
+ * is not found on the configured address, returning the first responsive URL.
  * @param configuredUrl - user or default URL.
  * @param signal - cancellation signal.
  * @param probe - optional probe override for deterministic tests.
@@ -884,4 +912,245 @@ export async function probeLocalOneBotUrl(
     if (await check(candidate, signal)) return candidate
   }
   return undefined
+}
+
+function isLoopbackHost(host: unknown): boolean {
+  if (host === undefined || host === null || host === '') return true
+  if (typeof host !== 'string') return false
+  const lower = host.trim().toLowerCase()
+  return lower === '' || lower === '127.0.0.1' || lower === 'localhost' || lower === '0.0.0.0' || lower === '::1' || lower === '::'
+}
+
+function parsePort(value: unknown): number | undefined {
+  const num = typeof value === 'number' ? value : typeof value === 'string' && /^\d+$/u.test(value.trim()) ? Number(value.trim()) : NaN
+  return Number.isSafeInteger(num) && num >= 1024 && num <= 65535 ? num : undefined
+}
+
+function extractOneBotEndpointsFromConfig(parsed: unknown): LocalOneBotEndpoint[] {
+  const root = asRecord(parsed)
+  if (root === undefined) return []
+  const found: LocalOneBotEndpoint[] = []
+  const push = (portVal: unknown, tokenVal: unknown, hostVal?: unknown, enabledVal?: unknown): void => {
+    if (enabledVal === false || !isLoopbackHost(hostVal)) return
+    const port = parsePort(portVal)
+    if (port === undefined) return
+    const token = typeof tokenVal === 'string' && tokenVal.trim() !== '' ? tokenVal.trim() : undefined
+    found.push({
+      baseUrl: `http://127.0.0.1:${port}`,
+      ...(token === undefined ? {} : { token }),
+    })
+  }
+  const network = asRecord(root['network'])
+  if (network !== undefined && Array.isArray(network['httpServers'])) {
+    for (const item of network['httpServers']) {
+      const srv = asRecord(item)
+      if (srv !== undefined) push(srv['port'], srv['token'], srv['host'], srv['enable'])
+    }
+  }
+  const http = asRecord(root['http'])
+  if (http !== undefined) {
+    push(http['port'], http['token'] ?? root['token'], http['host'], http['enable'])
+  }
+  const ob11 = asRecord(root['ob11'])
+  if (ob11 !== undefined) {
+    push(ob11['httpPort'], ob11['token'] ?? root['token'], ob11['httpHost'], ob11['enableHttp'])
+  }
+  return found
+}
+
+/**
+ * Scan standard local NapCat and LLOneBot config directories to auto-discover loopback HTTP ports and access tokens,
+ * so users never have to hunt for generated local OneBot tokens.
+ * @param osHome - user home directory (defaults to `os.homedir()`).
+ * @param platform - target OS platform (defaults to `process.platform`).
+ * @returns deduplicated local loopback endpoints in discovery order.
+ */
+export async function discoverLocalOneBotEndpoints(
+  osHome: string = homedir(),
+  platform: NodeJS.Platform = process.platform,
+): Promise<readonly LocalOneBotEndpoint[]> {
+  const dirs = platform === 'darwin'
+    ? [
+      join(osHome, 'Library', 'Application Support', 'QQ', 'NapCat', 'config'),
+      join(osHome, 'Library', 'Containers', 'com.tencent.qq', 'Data', 'Library', 'Application Support', 'QQ', 'NapCat', 'config'),
+      join(osHome, 'Library', 'Application Support', 'QQ', 'LLOneBot'),
+    ]
+    : platform === 'win32'
+      ? [
+        join(osHome, 'AppData', 'Roaming', 'QQ', 'NapCat', 'config'),
+        join(osHome, 'AppData', 'Roaming', 'QQ', 'LLOneBot'),
+      ]
+      : [
+        join(osHome, '.config', 'QQ', 'NapCat', 'config'),
+        join(osHome, '.config', 'QQ', 'LLOneBot'),
+      ]
+
+  const byOrigin = new Map<string, LocalOneBotEndpoint>()
+  let inspectedFiles = 0
+  for (const dir of dirs) {
+    let entries: string[]
+    try {
+      entries = await readdir(dir)
+    } catch (_err: unknown) {
+      // Directory absent or inaccessible on this computer.
+      continue
+    }
+    const matching = entries.filter(name => /^(?:onebot11_|config_).+\.json$/iu.test(name) || name === 'onebot11.json' || name === 'config.json').sort()
+    for (const name of matching) {
+      if (inspectedFiles >= 16) break
+      inspectedFiles += 1
+      const fullPath = join(dir, name)
+      try {
+        const info = await stat(fullPath)
+        if (!info.isFile() || info.size > 262_144) continue
+        const raw = await readFile(fullPath, 'utf8')
+        const parsed: unknown = JSON.parse(raw)
+        for (const ep of extractOneBotEndpointsFromConfig(parsed)) {
+          const existing = byOrigin.get(ep.baseUrl)
+          if (existing === undefined || (existing.token === undefined && ep.token !== undefined)) {
+            byOrigin.set(ep.baseUrl, ep)
+          }
+        }
+      } catch (_err: unknown) {
+        // Ignore malformed or unreadable config file and continue scanning.
+      }
+    }
+  }
+  return [...byOrigin.values()]
+}
+
+/**
+ * Probe active local loopback OneBot v11 bridges (auto-discovered NapCat/LLOneBot configs + common ports), returning
+ * the first responsive endpoint together with its login info and auto-discovered token.
+ * @param options - optional preferred URL, explicit token override, cancellation signal, home directory, and fetch double.
+ * @returns active loopback OneBot endpoint or `undefined` when no local bridge is running.
+ */
+export async function probeActiveLocalOneBot(options?: {
+  readonly preferredUrl?: string | undefined
+  readonly explicitToken?: string | undefined
+  readonly signal?: AbortSignal | undefined
+  readonly osHome?: string | undefined
+  readonly platform?: NodeJS.Platform | undefined
+  readonly fetchImpl?: typeof fetch | undefined
+}): Promise<(LocalOneBotEndpoint & { readonly userId?: string; readonly nickname?: string }) | undefined> {
+  const signal = options?.signal
+  const fetchImpl = options?.fetchImpl ?? fetch
+  const explicitToken = options?.explicitToken?.trim() || undefined
+  const discovered = await discoverLocalOneBotEndpoints(options?.osHome, options?.platform)
+  const seen = new Set<string>()
+  const candidates: LocalOneBotEndpoint[] = []
+  const addCandidate = (baseUrl: string, token?: string): void => {
+    const origin = baseUrl.replace(/\/+$/u, '').replace(/^http:\/\/localhost:/u, 'http://127.0.0.1:')
+    if (!isAllowedLoopbackOneBotOrigin(origin) || seen.has(origin)) return
+    seen.add(origin)
+    const effectiveToken = explicitToken ?? token
+    candidates.push({ baseUrl: origin, ...(effectiveToken === undefined ? {} : { token: effectiveToken }) })
+  }
+  for (const ep of discovered) addCandidate(ep.baseUrl, ep.token)
+  if (options?.preferredUrl !== undefined) addCandidate(options.preferredUrl, explicitToken)
+  for (const port of COMMON_ONEBOT_PORTS) addCandidate(`http://127.0.0.1:${port}`, explicitToken)
+
+  for (const candidate of candidates) {
+    if (signal?.aborted === true) return undefined
+    const controller = new AbortController()
+    const onAbort = (): void => { controller.abort() }
+    signal?.addEventListener('abort', onAbort, { once: true })
+    const timer = setTimeout(() => { controller.abort() }, 1200)
+    timer.unref()
+    try {
+      const headers: Record<string, string> = {}
+      if (candidate.token !== undefined) headers['authorization'] = `Bearer ${candidate.token}`
+      const res = await fetchImpl(`${candidate.baseUrl}/get_login_info`, { method: 'GET', headers, signal: controller.signal })
+      if (!res.ok) continue
+      const parsed: unknown = JSON.parse((await res.text()).trim() || '{}')
+      const env = asRecord(parsed)
+      if (env === undefined) continue
+      if (env['status'] === 'ok' || env['retcode'] === 0) {
+        const data = asRecord(env['data'])
+        const rawUid = data?.['user_id']
+        const uid = typeof rawUid === 'string' || typeof rawUid === 'number' ? String(rawUid) : undefined
+        const nick = typeof data?.['nickname'] === 'string' && data['nickname'].trim() !== '' ? data['nickname'].trim() : undefined
+        return {
+          ...candidate,
+          ...(uid === undefined ? {} : { userId: uid }),
+          ...(nick === undefined ? {} : { nickname: nick }),
+        }
+      }
+    } catch (_err: unknown) {
+      // Unreachable port or non-OneBot service; try the next loopback port.
+    } finally {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
+    }
+  }
+  return undefined
+}
+
+/**
+ * Send one OneBot v11 JSON request directly to a discovered loopback bridge port on `127.0.0.1`.
+ * Only `http://127.0.0.1:<port>` (`1024..65535`) origins are accepted so arbitrary hosts can never be reached.
+ * @param discoveredBaseUrl - loopback origin returned by {@link probeLocalOneBotUrl} or {@link probeActiveLocalOneBot}.
+ * @param action - OneBot v11 action path (e.g. `get_login_info`, `get_group_list`).
+ * @param params - optional JSON parameters for POST; omitted for GET.
+ * @param token - optional OneBot Bearer access token.
+ * @param signal - cancellation signal.
+ * @param fetchImpl - optional fetch override for deterministic tests.
+ * @returns parsed JSON response body.
+ */
+export async function callDiscoveredLoopbackOneBot(
+  discoveredBaseUrl: string,
+  action: string,
+  params: Readonly<Record<string, JsonValue>> | undefined,
+  token: string | undefined,
+  signal: AbortSignal,
+  fetchImpl: typeof fetch = fetch,
+): Promise<unknown> {
+  const origin = discoveredBaseUrl.replace(/\/+$/u, '')
+  if (!isAllowedLoopbackOneBotOrigin(origin)) {
+    throw new IntegrationError('Refused non-loopback OneBot discovery target.', 'INTEGRATION_INVALID_INPUT')
+  }
+  const cleanAction = action.replace(/^\/+/u, '')
+  const headers: Record<string, string> = {}
+  if (params !== undefined) headers['content-type'] = 'application/json'
+  if (token !== undefined && token.trim() !== '') headers['authorization'] = `Bearer ${token.trim()}`
+  const controller = new AbortController()
+  const onAbort = (): void => { controller.abort() }
+  signal.addEventListener('abort', onAbort, { once: true })
+  const timer = setTimeout(() => { controller.abort() }, 10_000)
+  timer.unref()
+  try {
+    const res = await fetchImpl(`${origin}/${cleanAction}`, {
+      method: params === undefined ? 'GET' : 'POST',
+      headers,
+      ...(params === undefined ? {} : { body: JSON.stringify(params) }),
+      signal: controller.signal,
+    })
+    if (res.status === 401 || res.status === 403) {
+      throw new IntegrationError(`OneBot action ${cleanAction} rejected credentials (${res.status})`, 'INTEGRATION_FAILED', {
+        problem: 'signed-out',
+      })
+    }
+    if (!res.ok) {
+      throw new IntegrationError(`OneBot action ${cleanAction} returned HTTP ${res.status}`, 'INTEGRATION_FAILED', {
+        problem: res.status >= 500 ? 'server-error' : 'rejected',
+      })
+    }
+    const text = (await res.text()).trim()
+    if (text === '') return {}
+    try {
+      const parsed: unknown = JSON.parse(text)
+      return parsed
+    } catch (cause: unknown) {
+      throw new IntegrationError(`Invalid JSON from local OneBot action ${cleanAction}`, 'INTEGRATION_BAD_ANSWER', { cause })
+    }
+  } catch (error: unknown) {
+    if (error instanceof IntegrationError) throw error
+    throw new IntegrationError(`Could not reach local OneBot bridge at ${origin}`, 'INTEGRATION_FAILED', {
+      problem: 'unreachable',
+      cause: error,
+    })
+  } finally {
+    clearTimeout(timer)
+    signal.removeEventListener('abort', onAbort)
+  }
 }
