@@ -80,6 +80,8 @@
     "@moonweaveai/orsus-client-ui-space": "workspace:*",
     "@moonweaveai/orsus-experimental-client-ui-command-palette": "workspace:*",
     "@moonweaveai/orsus-experimental-integrations": "workspace:*",
+    "@moonweaveai/orsus-agent-default-model": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
     "@moonweaveai/orsus-experimental-memory": "workspace:*",
     "@moonweaveai/orsus-experimental-resident": "workspace:*",
     "@moonweaveai/orsus-experimental-space-peer-auth": "workspace:*",

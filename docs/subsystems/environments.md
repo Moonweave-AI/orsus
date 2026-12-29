@@ -593,6 +593,18 @@ restore( id: EnvironmentId, snapshot: EnvironmentSnapshotId, actor: EnvironmentA
 suspend(id: EnvironmentId, options?: EnvironmentSuspendOptions): Promise<EnvironmentRecord>
 
 /**
+ * Stop and start a running environment while its leases stay: each lease connects again, so a conversation
+ * keeps its computer. Processes on it end. A suspended or stopped environment is left as it is, because its
+ * next lease starts it.
+ * @param id - target environment id.
+ * @param options - cancellation; it no longer applies once the environment has stopped.
+ * @returns the environment record.
+ * @throws EnvironmentError `ENVIRONMENT_INVALID_STATE` for a Host, held, failed, provisioning, or destroyed
+ *   environment.
+ */
+restart(id: EnvironmentId, options?: { readonly signal?: AbortSignal | undefined }): Promise<EnvironmentRecord>
+
+/**
  * Remove the suspension hold of an environment; its next lease resumes it as after an idle suspend.
  * Idempotent when no hold exists.
  * @param id - target environment id.

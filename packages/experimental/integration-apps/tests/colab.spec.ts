@@ -79,6 +79,10 @@ class Stand {
     return this.spawned.filter(item => item.argv[2] === 'colab_cli.cli').map(item => item.argv.slice(3).join(' '))
   }
 
+  private usage(): string {
+    return `Current balance: ${this.balance.toFixed(2)} compute units\nUsage rate: 1.96/hr\nActive assignments: ${this.runtimes.size}\n`
+  }
+
   private async play(
     spec: Parameters<ColabSubprocess['spawn']>[0], stdin: PassThrough, stderr: PassThrough,
     end: (exitCode: number, stdout?: string, errors?: string) => void, fed: string | undefined,
@@ -115,6 +119,10 @@ class Stand {
       this.revoked = false
       await mkdir(join(home, 'data'), { recursive: true })
       await writeFile(join(home, 'data', 'token'), 'secret-refresh-token')
+      if (command === 'usage') {
+        end(0, `Enter the authorization code: ${this.usage()}`)
+        return
+      }
     }
     const flag = (name: string): string | undefined => args.includes(name) ? args[args.indexOf(name) + 1] : undefined
     const session = flag('-s') ?? ''
@@ -123,7 +131,7 @@ class Stand {
       ? JSON.parse(await readFile(records, 'utf8')) as Record<string, unknown>
       : {}
     if (command === 'usage') {
-      end(0, `Current balance: ${this.balance.toFixed(2)} compute units\nUsage rate: 1.96/hr\nActive assignments: ${this.runtimes.size}\n`)
+      end(0, this.usage())
     } else if (command === 'new') {
       const hardware = flag('--gpu') ?? flag('--tpu') ?? 'CPU'
       if (hardware !== 'CPU' && this.balance <= 0) { end(1, '', '[colab] Allocation refused (precondition failed).'); return }

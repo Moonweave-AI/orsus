@@ -9,7 +9,7 @@ import { Folder, FolderUp } from 'lucide-react'
 import { Button, Checkbox, EmptyState, ErrorState, Input, Modal, SegmentedControl, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ExecutionTargetSummary } from '../types.ts'
 import type { EnvironmentViewKey } from './locales.ts'
-import { parseSshCommandString, SshConnectError, SshNameError,
+import { parseSshCommandString, SshConnectError, SshInUseError, SshNameError,
   type SshAuthMethod,
   type SshBrowseDirectoriesResult,
   type SshDraftConnection,
@@ -253,6 +253,8 @@ export function SshProfileModal({
   // The connection being opened, shown with its step until it ends or the person cancels it.
   const [connecting, setConnecting] = useState<Pick<SshProfileItem, 'id' | 'name' | 'setup'>>()
   const attempt = useRef<AbortController>(undefined)
+  // The running connection test, which the person can stop.
+  const testing = useRef<AbortController>(undefined)
   const [probingDraft, setProbingDraft] = useState(false)
   const [browseResult, setBrowseResult] = useState<SshBrowseDirectoriesResult | undefined>(undefined)
   const [browsingDirs, setBrowsingDirs] = useState(false)
@@ -290,7 +292,10 @@ export function SshProfileModal({
     setRemoving(undefined)
     setRenaming(undefined)
     void refresh()
-    return () => { generation.current++ }
+    return () => {
+      generation.current++
+      testing.current?.abort()
+    }
   }, [open, refresh, startAdding])
 
   const startEditing = (draft: DraftForm): void => {
@@ -498,9 +503,12 @@ export function SshProfileModal({
     setProbingDraft(true)
     setFeedback(undefined)
     setFailure(undefined)
+    const controller = new AbortController()
+    testing.current = controller
     try {
-      const outcome = await ('profileId' in subject ? sshProfiles.test(subject.profileId) : sshProfiles.testDraft(subject))
-      if (generation.current !== current) return
+      const outcome = await ('profileId' in subject
+        ? sshProfiles.test(subject.profileId, controller.signal) : sshProfiles.testDraft(subject, controller.signal))
+      if (generation.current !== current || controller.signal.aborted) return
       if (outcome.hostKey !== undefined) {
         setUntrusted({ hostKey: outcome.hostKey,
           subject: 'profileId' in subject ? { profileId: subject.profileId, connect: false } : subject })
@@ -508,7 +516,8 @@ export function SshProfileModal({
         setFeedback(testOkText(t, outcome))
       } else setFailure(sshFailureOf(t, outcome, editing?.authMethod))
     } catch (_probeFailed) {
-      if (generation.current !== current) return
+      // A stopped test ends with a failure nobody needs to read.
+      if (generation.current !== current || controller.signal.aborted) return
       setFeedback(t('ssh.testFailed'))
     } finally {
       setProbingDraft(false)
@@ -553,8 +562,8 @@ export function SshProfileModal({
       setRemoving(undefined)
       await refresh()
       onChanged?.()
-    } catch (_deleteFailed) {
-      setFeedback(t('ssh.deleteFailed'))
+    } catch (deleteFailed) {
+      setFeedback(t(deleteFailed instanceof SshInUseError ? 'ssh.inUse' : 'ssh.deleteFailed'))
     } finally {
       setBusy(false)
     }
@@ -587,9 +596,12 @@ export function SshProfileModal({
   const handleTest = async (id: string, trustFingerprint?: string): Promise<void> => {
     if (sshProfiles === undefined || testingId !== undefined) return
     setTestingId(id)
+    const controller = new AbortController()
+    testing.current = controller
     try {
       const outcome = await (trustFingerprint === undefined
-        ? sshProfiles.test(id) : sshProfiles.test(id, undefined, trustFingerprint))
+        ? sshProfiles.test(id, controller.signal) : sshProfiles.test(id, controller.signal, trustFingerprint))
+      if (controller.signal.aborted) return
       if (outcome.hostKey !== undefined) setUntrusted({ hostKey: outcome.hostKey, subject: { profileId: id, connect: false } })
       setTestResults(prev => ({
         ...prev,
@@ -601,6 +613,7 @@ export function SshProfileModal({
         },
       }))
     } catch (_testFailed) {
+      if (controller.signal.aborted) return
       setTestResults(prev => ({ ...prev, [id]: { ok: false, text: t('ssh.testFailed') } }))
     } finally {
       setTestingId(undefined)
@@ -678,8 +691,13 @@ export function SshProfileModal({
                 onClick={() => { void handleProbeDraft() }}>
                 {t(probingDraft ? 'ssh.testing' : 'ssh.test')}
               </Button>
+              {probingDraft && (
+                <Button size="sm" variant="ghost" data-ssh-stop-test="" onClick={() => { testing.current?.abort() }}>
+                  {t('ssh.stopTest')}
+                </Button>
+              )}
               <span className={css.sshFooterSpace} />
-              <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setEditing(undefined) }}>{t('ssh.cancel')}</Button>
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => { testing.current?.abort(); setEditing(undefined) }}>{t('ssh.cancel')}</Button>
               <Button size="sm" variant={onConnectProfile === undefined ? 'primary' : 'outline'} disabled={busy || probingDraft}
                 onClick={() => { void handleSave(false) }}>
                 {t('ssh.save')}
@@ -933,6 +951,11 @@ export function SshProfileModal({
                     >
                       {t(testingId === profile.id ? 'ssh.testing' : 'ssh.test')}
                     </Button>
+                    {testingId === profile.id && (
+                      <Button size="sm" variant="ghost" data-ssh-stop-test="" onClick={() => { testing.current?.abort() }}>
+                        {t('ssh.stopTest')}
+                      </Button>
+                    )}
                     <Button size="sm" variant="ghost" disabled={busy} onClick={() => { startEditing(toDraft(profile)) }}>
                       {t('ssh.edit')}
                     </Button>

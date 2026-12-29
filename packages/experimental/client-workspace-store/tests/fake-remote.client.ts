@@ -65,6 +65,8 @@ export class FakeRemote implements WorkspaceRemote {
   readonly acts: WorkspaceActRequest[] = []
   readonly undos: WorkspaceUndoRequest[] = []
   readonly generations: Generation[] = []
+  /** Restarts the store asked of its supervised stream. */
+  restarts = 0
   readonly accepted: number[] = []
   readonly options: SupervisedStreamOptions<WorkspaceChange>[] = []
   /** Confirm each subscription immediately unless the spec controls when the Host is ready. */
@@ -127,11 +129,15 @@ export class FakeRemote implements WorkspaceRemote {
     this.options.push(options as SupervisedStreamOptions<WorkspaceChange>)
     const lifetime = new AbortController()
     const accepted = this.accepted
+    let restarted = new AbortController()
     const iterator = (async function* (): AsyncGenerator<{ value: Item; accept(): void }> {
       while (!lifetime.signal.aborted) {
+        const current = restarted = new AbortController()
         try {
-          for await (const value of options.open(lifetime.signal)) yield { value, accept: () => { accepted.push(accepted.length) } }
+          const signal = AbortSignal.any([lifetime.signal, current.signal])
+          for await (const value of options.open(signal)) yield { value, accept: () => { accepted.push(accepted.length) } }
           if (lifetime.signal.aborted) return
+          if (current.signal.aborted) continue
           throw options.ended(true)
         } catch (error) {
           if (lifetime.signal.aborted) return
@@ -142,6 +148,7 @@ export class FakeRemote implements WorkspaceRemote {
     })()
     return {
       [Symbol.asyncIterator]: () => iterator,
+      restart: () => { this.restarts++; restarted.abort() },
       dispose: async () => {
         lifetime.abort()
         await iterator.return(undefined)

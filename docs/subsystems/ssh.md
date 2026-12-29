@@ -361,6 +361,13 @@ getProfile(idOrAlias: string): SshProfile | undefined
 @Remote async deleteProfile(id: string, signal?: AbortSignal): Promise<{ readonly deleted: boolean }>
 
 /**
+ * Whether a host is no longer in the list, so that records left by earlier connections are not shown.
+ * @param alias - SSH alias.
+ * @returns `false` until the saved hosts are loaded.
+ */
+isRemovedHost(alias: string): boolean
+
+/**
  * Whether the deployment configuration names this host.
  * @param alias - SSH alias.
  * @returns whether it is one of the static hosts.

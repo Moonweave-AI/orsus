@@ -43,7 +43,7 @@ import {
   ownerScopedVolumeName,
   volumeMountPathProblem,
 } from './ids.ts'
-import { gateHelperConnection } from './connection-gate.ts'
+import { followHelperConnection, gateHelperConnection } from './connection-gate.ts'
 import { EnvironmentError } from './errors.ts'
 import { waitUnlessAborted } from './single-flight-open.ts'
 import { LifecycleGate } from './lifecycle-gate.ts'
@@ -170,6 +170,8 @@ interface LiveLease {
   active: boolean
   ttlTimer: TimerHandle | undefined
   releasePromise: Promise<void> | undefined
+  /** Use a new provider connection for the same lease. */
+  readonly reconnect: (next: RemoteHelperConnection) => void
 }
 
 /**
@@ -325,6 +327,23 @@ function validatePositiveDays(value: number, field: string): number {
     throw new EnvironmentError(`${field} must be a positive integer.`, 'ENVIRONMENT_INPUT_INVALID')
   }
   return value
+}
+
+/** A connection that forwards to whatever `read` returns now; a Host connection is used as it is. */
+function followConnection(read: () => RemoteHelperConnection): RemoteHelperConnection {
+  const first = read()
+  if (first.kind === 'host') return first
+  return {
+    ...first,
+    connection: followHelperConnection(() => {
+      const now = read()
+      return now.kind === 'host' ? first.connection : now.connection
+    }),
+    close: () => {
+      const now = read()
+      return now.kind === 'host' ? Promise.resolve() : now.close()
+    },
+  }
 }
 
 /**
@@ -1155,10 +1174,12 @@ export class EnvironmentServiceImpl implements EnvironmentService {
         )
       }
     }
+    let provided = connection
     const live: LiveLease = {
       id: leaseId,
       environmentId: id,
-      connection: gateConnection(connection, assertActive),
+      connection: gateConnection(followConnection(() => provided), assertActive),
+      reconnect: (next) => { provided = next },
       active: true,
       ttlTimer: undefined,
       releasePromise: undefined,
@@ -1324,6 +1345,72 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     if (options?.signal?.aborted) throw abortErrorOf(options.signal)
     this.requireRecord(id)
     return this.gate.run(id, () => this.suspendLocked(id, options, false))
+  }
+
+  restart(id: EnvironmentId, options?: { readonly signal?: AbortSignal | undefined }): Promise<EnvironmentRecord> {
+    return this.trackOp(this.runRestart(id, options?.signal))
+  }
+
+  private async runRestart(id: EnvironmentId, signal?: AbortSignal): Promise<EnvironmentRecord> {
+    this.assertOpen()
+    if (signal?.aborted) throw abortErrorOf(signal)
+    this.requireRecord(id)
+    return this.gate.run(id, () => this.restartLocked(id, signal))
+  }
+
+  /**
+   * Under the gate: stop and start a running environment and give every lease a new connection. A suspended or
+   * stopped one starts afresh with its next lease. Once the stop succeeded, the restart is finished even when
+   * `signal` aborts, so that no lease is left without its computer.
+   */
+  private async restartLocked(id: EnvironmentId, signal: AbortSignal | undefined): Promise<EnvironmentRecord> {
+    this.assertOpen()
+    if (signal?.aborted) throw abortErrorOf(signal)
+    const current = this.requireRecord(id)
+    if ((current.state !== 'running' && current.state !== 'suspended' && current.state !== 'stopped')
+      || current.hold !== undefined || current.provider === 'host') {
+      throw new EnvironmentError(
+        `Environment '${id}' cannot be restarted in state '${current.state}'${current.hold === undefined ? '' : ' while it is held'}.`,
+        'ENVIRONMENT_INVALID_STATE',
+        { environmentId: id, state: current.state },
+      )
+    }
+    if (current.state !== 'running') return current
+
+    await this.gui.stop(id, 'requested')
+    this.clearIdleTimer(id)
+    const provider = this.requireProvider(current.provider)
+    const instanceId = this.requireInstanceId(current)
+    await this.meter?.flush(id)
+    try {
+      // A stop, not a pause: a paused computer keeps its processes and temporary files.
+      await provider.stop(instanceId, signal)
+    } catch (error: unknown) {
+      this.meter?.track(id)
+      this.armIdleIfUnleased(id)
+      throw error
+    }
+    this.emitLifecycle(id, { kind: 'suspended', reason: 'requested' })
+    try {
+      await provider.start(instanceId)
+    } catch (error: unknown) {
+      await this.expireEnvironmentLeases(id)
+      if (!this.disposed) await this.markFailed(id, errorSummary(error))
+      this.capacity.release(id)
+      throw error
+    }
+    for (const live of [...this.activeLeases.get(id) ?? []]) {
+      try {
+        live.reconnect(await provider.connect(instanceId))
+      } catch (error: unknown) {
+        this.ctx.logger.warn(`Lease '${live.id}' could not be connected again after the restart of '${id}'.`, error)
+        await this.terminateLease(live, 'expired')
+      }
+    }
+    this.meter?.track(id)
+    this.armIdleIfUnleased(id)
+    this.emitLifecycle(id, { kind: 'resumed', from: 'suspended' })
+    return this.requireRecord(id)
   }
 
   /**

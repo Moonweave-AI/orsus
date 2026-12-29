@@ -17,11 +17,14 @@ import {
   createAskpassSession,
   diagnoseSshRoute,
   execSshCommand,
+  preferredAddressArgs,
   probeHost,
   readHostKey,
   quotePosixShellArg,
   reachSshServer,
   resolveSshRoute,
+  SSH_CONNECT_TIMEOUT_SECONDS,
+  SSH_SIGN_IN_MS,
   sshBinaryForPlatform,
   validateSshConnectionOptions,
   type SshAskpassSession,
@@ -34,7 +37,7 @@ import {
 } from '@moonweaveai/orsus-ssh'
 import { Remote, RemoteError, TypertRemoteService, type RemoteErrorDetailsMap } from '@moonweaveai/orsus-typert-protocol'
 import { z } from 'zod'
-import { SSH_ALIAS_PATTERN, sshImageRef } from './alias.ts'
+import { SSH_ALIAS_PATTERN, sshAliasOfImage, sshImageRef } from './alias.ts'
 import { SshProfileStore, sshProfileSchema } from './profile-store.ts'
 import { keyFaultOf, keyPathOf } from './key-file.ts'
 import { destinationOf, isCodeHost } from './hosts.ts'
@@ -164,6 +167,7 @@ export class SshProfilesService extends TypertRemoteService {
   private readonly reach: typeof reachSshServer
   private checking: Promise<{ readonly checked: number }> | undefined
   private opening: Promise<void> | undefined
+  private loaded = false
   /** Secrets the person did not ask to store, by profile id, with the target each was typed for. */
   private readonly unsavedSecrets = new Map<string, { readonly target: string; readonly secret: string }>()
   private binding: Promise<void> | undefined
@@ -197,6 +201,7 @@ export class SshProfilesService extends TypertRemoteService {
     this.opening ??= (async () => {
       await this.store.open()
       this.syncProfiles(this.store.list())
+      this.loaded = true
     })().catch((error: unknown) => {
       this.opening = undefined
       throw error
@@ -451,6 +456,7 @@ export class SshProfilesService extends TypertRemoteService {
     await this.ensureLoaded()
     const existing = this.store.get(id)
     if (existing === undefined) return { deleted: false }
+    await this.removeEnvironments(existing.alias, signal)
     const deleted = await this.store.delete(id)
     if (deleted) {
       this.unsavedSecrets.delete(id)
@@ -462,6 +468,37 @@ export class SshProfilesService extends TypertRemoteService {
       await this.dropManagedSecret(existing.credentialRef)
     }
     return { deleted }
+  }
+
+  /**
+   * Remove the computer records of a host that leaves the list, so that no list keeps showing it. A host that a
+   * conversation is using is refused before anything changes. A host of the deployment configuration stays.
+   */
+  private async removeEnvironments(alias: string, signal?: AbortSignal): Promise<void> {
+    const environments = this.ctx.get('environments')
+    if (environments === undefined || this.isStaticHost(alias)) return
+    const records = environments.list({ provider: 'ssh' })
+      .filter(record => record.state !== 'destroyed' && sshAliasOfImage(record.image) === alias)
+    const inUse = records.some(record => environments.listLeases(record.id).some(lease =>
+      lease.state === 'active' && (lease.holder.kind === 'session' || lease.holder.kind === 'resident')))
+    if (inUse) {
+      const message = 'A conversation is using this server. Switch it to another computer, then remove the server.'
+      throw new RemoteError('ssh-profiles/in-use', message, { alias })
+    }
+    for (const record of records) {
+      await environments.destroy(record.id, { kind: 'system', id: 'environment-ssh' }, { keepVolumes: false }, signal)
+    }
+  }
+
+  /**
+   * Whether a host is no longer in the list, so that records left by earlier connections are not shown.
+   * @param alias - SSH alias.
+   * @returns `false` until the saved hosts are loaded.
+   */
+  isRemovedHost(alias: string): boolean {
+    if (!this.loaded || this.isStaticHost(alias)) return false
+    const profile = this.store.getByAlias(alias)
+    return profile === undefined || profile.hidden === true
   }
 
   /** The saved secret of a profile whose "Remember" changed without a new one, to move between memory and the vault. */
@@ -544,6 +581,7 @@ export class SshProfilesService extends TypertRemoteService {
     const entry = found ?? await this.entryOf(nameOrId, signal)
     if (entry === undefined) return { removed: false, hidden: false }
     const { credentialRef: ref, ...kept } = entry
+    await this.removeEnvironments(entry.alias, signal)
     await this.store.put({ ...kept, hidden: true, updatedAt: Date.now() })
     this.unsavedSecrets.delete(entry.id)
     this.sessions?.drop(`${entry.id}\n`)
@@ -877,7 +915,7 @@ export class SshProfilesService extends TypertRemoteService {
       )
     }
 
-    let connection: SshConnectionOptions
+    let connection: SshConnectionOptions & { readonly session?: SshHostProbeTarget['session'] }
     if (input.profileId !== undefined && input.profileId.length > 0) {
       const savedProfile = this.requireProfile(input.profileId)
       connection = this.connectionOf(savedProfile)
@@ -906,15 +944,20 @@ export class SshProfilesService extends TypertRemoteService {
       if (connection.resolveSecret !== undefined) {
         askpass = await createAskpassSession(connection.resolveSecret, { platform, connection })
       }
-      const connectTimeoutSeconds = Math.max(1, Math.ceil(timeoutMs / 1000))
+      // A saved host runs in its shared session, which limits the sign-in and then the silence of the command.
+      const { session } = connection
+      const run = session === undefined ? this.executor
+        : session.pool.executor(session.key, this.executor, () => preferredAddressArgs({ ...connection, platform }))
       const args = buildSshArgs({
         ...connection,
         platform,
         useAskpass: askpass !== undefined,
-        connectTimeoutSeconds,
+        connectTimeoutSeconds: SSH_CONNECT_TIMEOUT_SECONDS,
         remoteCommand: buildBrowseDirectoriesCommand(input.path),
       })
-      const output = await this.executor(binary, [...askpass?.args ?? [], ...args], { timeoutMs, signal, ...askpass?.processOptions() })
+      const output = await run(binary, [...askpass?.args ?? [], ...args], {
+        timeoutMs: session === undefined ? SSH_SIGN_IN_MS + timeoutMs : timeoutMs, signal, ...askpass?.processOptions(),
+      })
       const lines = output.stdout.split(/\r?\n/u)
       const startIndex = lines.indexOf(BROWSE_START_MARKER)
       const listIndex = startIndex === -1 ? -1 : lines.indexOf(BROWSE_LIST_MARKER, startIndex + 1)

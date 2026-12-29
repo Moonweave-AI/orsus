@@ -771,7 +771,8 @@ describe('headless stream-json snapshots', () => {
       const agentRequest = server.requests.find(request => !isTitleRequest(request))
       const titleRequest = server.requests.find(isTitleRequest)
       expect(agentRequest).not.toHaveProperty('max_completion_tokens')
-      expect(titleRequest?.max_tokens).toBe(TITLE_MAX_TOKENS)
+      // The fixture's model writes at most 1024 tokens, less than a title may use.
+      expect(titleRequest?.max_tokens).toBe(1024)
       const header = (parseJsonl(result.stdout)
         .map(record => record.event)
         .find((event): event is JsonObject => (

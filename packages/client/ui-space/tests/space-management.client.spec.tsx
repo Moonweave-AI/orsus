@@ -34,13 +34,13 @@ it('stores a rename, checks the exact Space name before deletion, and restores i
     render(<Settings />)
     fireEvent.change(screen.getByRole('textbox', { name: zh['space.name'] }), { target: { value: 'Observation notes' } })
     fireEvent.change(screen.getByRole('textbox', { name: zh['space.purpose'] }), { target: { value: 'Rainfall records' } })
-    fireEvent.click(screen.getByRole('radio', { name: zh['space.accent.teal'] }))
+    expect(screen.queryByRole('radio')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: zh['icon.choose'] }))
     fireEvent.click(await screen.findByRole('button', { name: 'globe' }))
     fireEvent.click(screen.getByRole('button', { name: zh['space.save'] }))
     await screen.findByText(zh['space.saved'])
     expect(host.space.getSpace(id)).toMatchObject({ title: 'Observation notes',
-      settings: { icon: 'icon:lucide:globe:default', accent: 'teal', purpose: 'Rainfall records' } })
+      settings: { icon: 'icon:lucide:globe:default', purpose: 'Rainfall records' } })
     const tab = screen.getByRole('tab', { name: zh['space.general'] })
     fireEvent.keyDown(tab, { key: 'End' })
     fireEvent.click(screen.getByRole('button', { name: zh['space.deleteAction'] }))
@@ -110,7 +110,7 @@ it('permanently deletes a trashed page only after a completed keyboard hold', as
 
 it('keeps the icon library closed until requested and returns the selected icon', async () => {
   const setIcon = vi.fn()
-  render(<SpaceIdentityInputs icon={null} accent="teal" setIcon={setIcon} setAccent={vi.fn()} disabled={false} t={t} />)
+  render(<SpaceIdentityInputs icon={null} setIcon={setIcon} disabled={false} t={t} />)
   expect(screen.queryByRole('button', { name: 'heart' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: t('icon.choose') }))
   fireEvent.click(await screen.findByRole('button', { name: 'heart' }))

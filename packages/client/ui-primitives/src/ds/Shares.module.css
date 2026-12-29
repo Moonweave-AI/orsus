@@ -91,7 +91,7 @@
 .share { color: var(--dsw-text-3); }
 
 .row .share {
-  width: 48px;
+  min-width: 58px;
   text-align: right;
 }
 

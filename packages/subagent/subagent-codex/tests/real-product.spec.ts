@@ -257,7 +257,7 @@ describe('real @openai/codex 0.153.4 product', () => {
     await run.dispose()
 
     expect(harness.spawnSpecs[0]?.argv).toEqual(
-      codexAppServerArgv({ ...process.env, ...harness.env }),
+      codexAppServerArgv({ ...process.env, ...harness.env }, undefined, ['app-server', '--stdio']),
     )
 
     expect(fixture.requests).toHaveLength(1)

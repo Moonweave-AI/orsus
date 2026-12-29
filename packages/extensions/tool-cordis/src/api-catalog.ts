@@ -3771,6 +3771,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the updated environment record.',
       },
       {
+        signature: 'restart(id: EnvironmentId, options?: { readonly signal?: AbortSignal | undefined }): Promise<EnvironmentRecord>',
+        description: 'Stop and start a running environment while its leases stay: each lease connects again, so a conversation keeps its computer. Processes on it end. A suspended or stopped environment is left as it is, because its next lease starts it.',
+        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'options', description: 'cancellation; it no longer applies once the environment has stopped.' }],
+        returns: 'the environment record.',
+        throws: ['EnvironmentError `ENVIRONMENT_INVALID_STATE` for a Host, held, failed, provisioning, or destroyed environment.'],
+      },
+      {
         signature: 'releaseHold(id: EnvironmentId, actor: EnvironmentActor): Promise<EnvironmentRecord>',
         description: 'Remove the suspension hold of an environment; its next lease resumes it as after an idle suspend. Idempotent when no hold exists.',
         parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'actor', description: 'who releases the hold; only a human may.' }],
@@ -15395,6 +15402,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: '`{ deleted: true }` when removed, `{ deleted: false }` when absent.',
       },
       {
+        signature: 'isRemovedHost(alias: string): boolean',
+        description: 'Whether a host is no longer in the list, so that records left by earlier connections are not shown.',
+        parameters: [{ name: 'alias', description: 'SSH alias.' }],
+        returns: '`false` until the saved hosts are loaded.',
+      },
+      {
         signature: 'isStaticHost(alias: string): boolean',
         description: 'Whether the deployment configuration names this host.',
         parameters: [{ name: 'alias', description: 'SSH alias.' }],
@@ -16950,7 +16963,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote({ mode: \'stream\' }) async *watch(signal: AbortSignal): AsyncIterable<WorkspaceChange>',
-        description: 'Stream the Space\'s changes while the call stays open. The first frame has `seq: 0` and confirms that the Host is subscribed. While nothing changes, a `beat` frame follows every `heartbeatMs`, so a Client notices a connection that died without an error. A `put` carries the entity as this caller may read it. A patch for an unreadable entity is left out, unless the change also changed who may read it: then the caller receives a `drop`.',
+        description: 'Stream the Space\'s changes while the call stays open. The first frame has `seq: 0` and confirms that the Host is subscribed. A `beat` frame follows whenever `heartbeatMs` passed without a frame, so a Client notices a connection that died without an error. A `put` carries the entity as this caller may read it. A patch for an unreadable entity is left out, unless the change also changed who may read it: then the caller receives a `drop`.',
         parameters: [{ name: 'signal', description: 'ends the stream.' }],
         returns: 'the subscription confirmation followed by batches in commit order.',
       },

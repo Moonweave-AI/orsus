@@ -1231,6 +1231,7 @@ describe('MemoryExplorer', () => {
     expect(await screen.findByText('Staging owner for Atlas is not recorded in memory.')).toBeTruthy()
     expect(document.querySelector('[data-unresolved-gaps]')).toBeTruthy()
     expect(document.querySelector('[data-verified-evidence]')).toBeTruthy()
+    expect(screen.getByRole('button', { name: en['memory.palette.openLimit'] })).toBeTruthy()
     const sourceEvidence = document.querySelector('[data-source-evidence]')
     expect(sourceEvidence?.textContent).toContain('I measured 12 mm.')
     expect(sourceEvidence?.textContent).toMatch(/e1 · Jan \d(, 2026)? · Rin/)
@@ -1652,6 +1653,58 @@ describe('MemoryExplorer', () => {
     expect(degradedLine.parentElement?.textContent).not.toContain(sampleSnapshot.facts[0]!.statement)
     fireEvent.click(within(degradedLine).getByRole('button', { name: en['memory.page.healthDetails'] }))
     expect(await screen.findByRole('tab', { name: en['memory.settings.tabRuntime'] })).toBeTruthy()
+  })
+
+  it('lets the person close the degraded line until the reported state changes', async () => {
+    localStorage.clear()
+    const portFor = (doctor: Partial<(typeof DEFAULT_STUB_ENGINE_STATUS)['doctor']>) => makePort({
+      getEngineStatus: vi.fn(async () => ({
+        ok: true as const,
+        value: { ...DEFAULT_STUB_ENGINE_STATUS, doctor: { ...DEFAULT_STUB_ENGINE_STATUS.doctor, ...doctor } },
+      })),
+    })
+    const open = async (port: ReturnType<typeof makePort>) => {
+      const view = render(<MemoryExplorer port={port} lease={new AbortController().signal} t={t} />)
+      await screen.findByText(sampleSnapshot.facts[0]!.statement)
+      await waitFor(() => { expect(port.getEngineStatus).toHaveBeenCalled() })
+      await act(async () => { await Promise.resolve() })
+      return view
+    }
+    const line = () => document.querySelector<HTMLElement>('[data-memory-health-line]')
+    const first = await open(portFor({ status: 'degraded' }))
+    await waitFor(() => { expect(line()).not.toBeNull() })
+    fireEvent.click(within(line()!).getByRole('button', { name: en['memory.page.closeNotice'] }))
+    expect(line()).toBeNull()
+    first.unmount()
+
+    const same = await open(portFor({ status: 'degraded', checkedAt: '2030-01-01T00:00:00.000Z' }))
+    expect(line()).toBeNull()
+    same.unmount()
+
+    const changed = await open(portFor({ status: 'degraded', database: { ready: false, detail: 'closed' } }))
+    await waitFor(() => { expect(line()).not.toBeNull() })
+    changed.unmount()
+
+    // Recovery forgets the closed state, so the same problem is reported again.
+    const recovered = await open(portFor({ status: 'ready' }))
+    await waitFor(() => { expect(line()?.getAttribute('data-health-status')).toBe('ready') })
+    expect(within(line()!).queryByRole('button', { name: en['memory.page.closeNotice'] })).toBeNull()
+    recovered.unmount()
+    await open(portFor({ status: 'degraded' }))
+    await waitFor(() => { expect(line()).not.toBeNull() })
+  })
+})
+
+describe('the recall limit in the Ask palette', () => {
+  it('names the setting that holds the limit and opens it', async () => {
+    render(<MemoryExplorer port={makePort()} lease={new AbortController().signal} t={t} />)
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(en['memory.nav.search']) }))
+    fireEvent.click(await screen.findByRole('tab', { name: en['memory.palette.tabAsk'] }))
+    fireEvent.change(screen.getByRole('textbox', { name: en['memory.ask.title'] }), { target: { value: 'Atlas?' } })
+    fireEvent.click(screen.getByRole('button', { name: en['memory.ask.submit'] }))
+    fireEvent.click(await screen.findByRole('button', { name: en['memory.palette.openLimit'] }))
+    expect(await screen.findByRole('tab', { name: en['memory.settings.tabRuntime'], selected: true })).toBeTruthy()
+    expect(screen.queryByRole('textbox', { name: en['memory.ask.title'] })).toBeNull()
   })
 })
 

@@ -283,6 +283,23 @@ describe('SessionAgentSeat', () => {
     reactAct(() => { kit.setAgentActivity(BUILTIN_SESSION_AGENT_ID, 'idle') })
   })
 
+  it('shows what its own Session does, not a decision the agent waits for elsewhere', () => {
+    const storeStub = { act: vi.fn() } as never as WorkspaceStore
+    const selection = createSessionAgentSelectionStore(storeStub)
+    const sessionId = 'busy-session' as SessionId
+    const empty: KindView<SessionEntity> = { status: 'ready', refreshing: false, items: [], byId: new Map() }
+    const session = { sessionId, agentId: BUILTIN_SESSION_AGENT_ID, since: 1 }
+    render(<SessionAssistantIdentity sessionId={sessionId} seq={1} useWorkSessions={select => select(empty)}
+      usePeople={select => select([])} selection={selection} t={t} />)
+    reactAct(() => { kit.setAgentActivity(BUILTIN_SESSION_AGENT_ID, 'approval') })
+    expect(screen.queryByText('Waiting for approval')).toBeNull()
+    reactAct(() => { kit.setLiveWork({ revision: 1, activities: [], sessions: [{ ...session, state: 'tool', tool: 'web_search' }] }) })
+    expect(screen.getByText('Reading')).toBeTruthy()
+    reactAct(() => { kit.setLiveWork({ revision: 2, activities: [], sessions: [{ ...session, state: 'waiting' }] }) })
+    expect(screen.getByText('Waiting for approval')).toBeTruthy()
+    reactAct(() => { kit.setLiveWork(undefined); kit.setAgentActivity(BUILTIN_SESSION_AGENT_ID, 'idle') })
+  })
+
   it('shows the agent of a stopped Session paused, without a status label, until it runs again', () => {
     const storeStub = { act: vi.fn() } as never as WorkspaceStore
     const selection = createSessionAgentSelectionStore(storeStub)

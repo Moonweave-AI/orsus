@@ -317,7 +317,7 @@ describe('unified 3-mode enforcement for ordinary Work Sessions', () => {
     const review = vi.fn(() => Promise.resolve(decision === 'allow'
       ? { decision, risk: 'low' as const }
       : { decision, risk: 'high' as const, reason: 'Nobody asked to install this' }))
-    host.service.registerContextualReviewer({ review })
+    host.service.registerContextualReviewer?.({ review })
 
     setOutcome('rejected')
     const result = await host.run(agent, 'web_fetch', { url: 'https://example.com' })

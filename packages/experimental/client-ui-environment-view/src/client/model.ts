@@ -177,6 +177,9 @@ const PICTURE_TIMEOUT_MS = 20_000
 /** Host code for a full-screen request refused because a person switched full-screen control off. */
 export const FULL_SCREEN_OFF = 'SCREEN_SESSION_DISABLED'
 
+/** Desk failure of a computer that a conversation is using, which the view words itself. */
+export const DESK_IN_USE = 'environmentView/in-use'
+
 /** Observable state of the Environment tab. */
 export interface EnvironmentViewState {
   /** Whether the status read is pending, done, or failed. */
@@ -576,7 +579,7 @@ export class EnvironmentViewModel {
       const result = await this.remote.deskLifecycle(this.sessionId, request, signal)
       if (signal.aborted) return false
       if (!result.ok) {
-        this.patch({ deskBusy: false, deskError: result.error.message })
+        this.patch({ deskBusy: false, deskError: result.error.code === DESK_IN_USE ? DESK_IN_USE : result.error.message })
         return false
       }
       this.thumbnailRequest?.abort()

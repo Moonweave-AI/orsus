@@ -1349,6 +1349,7 @@ export class LlmRuntime extends TypertRemoteService {
       chosen === undefined || limit === undefined ? chosen : Math.min(chosen, limit),
       Math.ceil(route.inputTokens * (known?.inputRatio ?? 1)),
       known?.contextWindow ?? route.contextWindow,
+      known?.inputRatio !== undefined,
     )
     if (fitted === undefined || fitted === request.maxTokens) return request
     const next = { ...request, maxTokens: fitted }
@@ -1457,7 +1458,7 @@ const MIN_CALIBRATION_TOKENS = 4_096
 
 /** Bounded so one odd report cannot make later estimates useless. */
 function inputRatio(counted: number, estimated: number): number {
-  return Math.min(3, Math.max(0.8, counted / Math.max(1, estimated)))
+  return Math.min(3, Math.max(0.25, counted / Math.max(1, estimated)))
 }
 
 /** The message, and the machine code when the failure carries one, of a rejected probe. */

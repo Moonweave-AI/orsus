@@ -1,5 +1,5 @@
 /** The raw error behind a plain sentence, kept where a person can open it. */
-import type { ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import css from './Summary.module.css'
 
 /**
@@ -24,4 +24,24 @@ export function causeText(reason: unknown): string {
  */
 export function Cause({ cause, label }: { readonly cause: string; readonly label: string }): ReactNode {
   return cause === '' ? null : <details className={css.cause}><summary>{label}</summary>{cause}</details>
+}
+
+/** A failed request as a tab reports it. */
+export interface Failure {
+  /** Sentence for the person. */
+  readonly text: string
+  /** The masked error behind it; empty when there is none. */
+  readonly cause: string
+}
+
+/**
+ * Hold the last failure of a tab.
+ * @returns the failure, and a setter that takes the sentence and what was thrown; `null` clears it.
+ */
+export function useFailure(): readonly [Failure | null, (text: string | null, cause?: unknown) => void] {
+  const [failure, setFailure] = useState<Failure | null>(null)
+  const report = useCallback((text: string | null, cause?: unknown): void => {
+    setFailure(text === null ? null : { text, cause: causeText(cause) })
+  }, [])
+  return [failure, report]
 }

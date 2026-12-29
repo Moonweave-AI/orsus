@@ -24,7 +24,13 @@
       "path": "../../../vendor/schemastery"
     },
     {
+      "path": "../../core/agent-default-model"
+    },
+    {
       "path": "../../core/session"
+    },
+    {
+      "path": "../../llm/llm"
     },
     {
       "path": "../../session-query/session-query"

@@ -21,7 +21,7 @@ export function gateHelperConnection(
   close: () => Promise<void>,
 ): HelperConnection {
   return {
-    ready: helper.ready,
+    get ready() { return helper.ready },
     get ptcLaunch() {
       assertOpen()
       return helper.ptcLaunch
@@ -35,5 +35,21 @@ export function gateHelperConnection(
       return helper.connectStream(endpoint, signal)
     },
     dispose: close,
+  }
+}
+
+/**
+ * A helper connection that always uses the one `read` returns now, so that a handle and everything bound to it
+ * keep working after the environment restarts and a new connection replaces the old one.
+ * @param read - the current connection.
+ * @returns a connection forwarding to it.
+ */
+export function followHelperConnection(read: () => HelperConnection): HelperConnection {
+  return {
+    get ready() { return read().ready },
+    get ptcLaunch() { return read().ptcLaunch },
+    request: (method, params, result, signal, wait) => read().request(method, params, result, signal, wait),
+    connectStream: (endpoint, signal) => read().connectStream(endpoint, signal),
+    dispose: () => read().dispose(),
   }
 }

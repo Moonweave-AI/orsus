@@ -23,8 +23,9 @@ afterEach(() => {
   localStorage.clear()
 })
 
+/** A task as the Host serves it: plain JSON. */
 const row = (key: string, patch: Parameters<typeof task>[0] = {}): WorkspaceEntity => (
-  { ...task({ id: id(key), title: `Job ${key}`, ...patch }) }
+  JSON.parse(JSON.stringify(task({ id: id(key), title: `Job ${key}`, ...patch }))) as WorkspaceEntity
 )
 
 const rowsOf = (status: 'todo' | 'progress' | 'done', count: number, prefix: string): WorkspaceEntity[] => (

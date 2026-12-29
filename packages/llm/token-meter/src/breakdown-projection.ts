@@ -13,7 +13,7 @@ import type { SurfaceEvent } from '@moonweaveai/orsus-session'
 import type { ProjectionDefinition } from '@moonweaveai/orsus-session-projection'
 // Type-only: the `compaction/*` SessionEventMap merges (shadow-price events).
 import type {} from '@moonweaveai/orsus-compaction'
-import { attributeMessage, attributeTools } from './context-sources.ts'
+import { attributeMessage, attributeToolResult, attributeTools } from './context-sources.ts'
 import { estimateMessage, estimateToolsTokens } from './estimate.ts'
 // Import for the `contextBreakdown` SessionProjectionStateMap key merge.
 import type {} from './projection.ts'
@@ -37,14 +37,16 @@ const detailSchema = z.object({
   memory: z.array(entrySchema),
   skillsTokens: tokenCount,
   memoryTokens: tokenCount,
+  mcpResults: z.array(entrySchema),
+  mcpResultTokens: tokenCount,
   compactedAt: z.number().nullable(),
   compactAt: z.number().int().positive().nullable(),
 }).strict()
 
-/** One surviving skill or instruction-file message and what it names. */
+/** One surviving skill, memory, instruction-file, or MCP result message and what it names. */
 const sourceNodeSchema = z.object({
   seq: sessionSeq,
-  kind: z.enum(['skills', 'memory']),
+  kind: z.enum(['skills', 'memory', 'mcp']),
   tokens: tokenCount,
   entries: z.array(entrySchema),
 }).strict()
@@ -85,6 +87,8 @@ const contextBreakdownStateSchema = z.object({
   fileTokens: tokenCount,
   claim: claimSchema.optional(),
   sources: z.array(sourceNodeSchema),
+  /** Memory and MCP tool calls that await their result, which names no tool itself. */
+  calls: z.array(z.object({ callId: z.string(), kind: z.enum(['memory', 'mcp']), name: z.string() }).strict()),
   breakdown: breakdownSchema,
 }).strict()
 type ContextBreakdownState = z.infer<typeof contextBreakdownStateSchema>
@@ -104,6 +108,7 @@ interface SurfaceTotals {
  * @param claim - shadow price armed by the immediately preceding event, if any.
  * @param event - the surface event.
  * @param tokens - the event message's heuristic price.
+ * @param attributed - whether a source row holds the message, which keeps it out of the file figure.
  * @returns the system prompts and surface total after the event.
  * @throws when a metered replacement names another range than its claim, or
  *   puts a system message in place of a metered range.
@@ -113,12 +118,13 @@ function placeSurfaceEvent(
   claim: BreakdownClaim | undefined,
   event: SurfaceEvent,
   tokens: number,
+  attributed: boolean,
 ): SurfaceTotals {
   const op = event.surfaceOp
   const node: SystemNode = { seq: event.seq, tokens }
   const isSystem = event.type === 'system/message'
   if (op === 'append') {
-    const isFileRead = event.type === 'tool/result' && event.data.effectKind === 'read'
+    const isFileRead = !attributed && event.type === 'tool/result' && event.data.effectKind === 'read'
     return {
       systems: isSystem ? [...state.systems, node] : state.systems,
       surfaceTokens: state.surfaceTokens + tokens,
@@ -165,7 +171,7 @@ type Detail = z.infer<typeof detailSchema>
 
 const NO_DETAIL: Detail = {
   mcpTools: [], deferredMcpTools: [], deferredSystemTokens: 0, skills: [], memory: [],
-  skillsTokens: 0, memoryTokens: 0, compactedAt: null, compactAt: null,
+  skillsTokens: 0, memoryTokens: 0, mcpResults: [], mcpResultTokens: 0, compactedAt: null, compactAt: null,
 }
 
 /** Replace some detail figures, keeping the other figures. */
@@ -208,11 +214,13 @@ function withSources(state: ContextBreakdownState, sources: SourceNode[]): Conte
   }
   const skills = share('skills')
   const memory = share('memory')
+  const mcp = share('mcp')
   return {
     ...state,
     sources,
     breakdown: withDetail(state.breakdown, {
       skills: skills.entries, skillsTokens: skills.tokens, memory: memory.entries, memoryTokens: memory.tokens,
+      mcpResults: mcp.entries, mcpResultTokens: mcp.tokens,
     }),
   }
 }
@@ -250,13 +258,14 @@ function withoutClaim(state: ContextBreakdownState): ContextBreakdownState {
  */
 export const contextBreakdownProjectionDefinition = {
   key: 'contextBreakdown',
-  stateVersion: 9,
+  stateVersion: 10,
   stateSchema: contextBreakdownStateSchema,
   init: (): ContextBreakdownState => ({
     systems: [],
     surfaceTokens: 0,
     fileTokens: 0,
     sources: [],
+    calls: [],
     breakdown: { systemTokens: 0, toolsTokens: 0, messageTokens: 0, filesTokens: 0 },
   }),
   apply: (state, event) => {
@@ -281,6 +290,11 @@ export const contextBreakdownProjectionDefinition = {
     if (event.type === 'compaction/threshold') {
       return { ...unclaimed, breakdown: withDetail(unclaimed.breakdown, { compactAt: event.data.tokens }) }
     }
+    if (event.type === 'tool/call') {
+      const { callId, name } = event.data
+      const share = attributeToolResult(name)
+      return share === undefined ? unclaimed : { ...unclaimed, calls: [...unclaimed.calls, { callId, ...share }] }
+    }
     if (event.type === 'request/header') {
       const header = canonicalHeader(event.data.header)
       const toolsTokens = estimateToolsTokens(header)
@@ -299,11 +313,30 @@ export const contextBreakdownProjectionDefinition = {
     if (!isSurfaceEvent(event)) return unclaimed
     const message = deriveEventMessage(event)
     const tokens = message === null ? 0 : estimateMessage(message)
-    const placed = withTotals(unclaimed, placeSurfaceEvent(unclaimed, state.claim, event, tokens))
-    const attributed = message === null ? undefined : attributeMessage(message)
+    let calls = unclaimed.calls
+    let attributed: Omit<SourceNode, 'seq'> | undefined
+    if (event.type === 'tool/result') {
+      const callId = event.data.message.toolCallId
+      const call = calls.find(entry => entry.callId === callId)
+      // A rewritten result, such as a shortened one, keeps the share of the result it replaces.
+      const op = event.surfaceOp
+      const replaced = op === 'append' ? undefined : unclaimed.sources.find(source => source.seq === op.startSeq)
+      const share = call ?? (replaced === undefined ? undefined : { kind: replaced.kind, name: replaced.entries[0]?.name })
+      if (share?.name !== undefined) {
+        attributed = { kind: share.kind, tokens, entries: [{ name: share.name, tokens }] }
+      }
+      if (call !== undefined) calls = calls.filter(entry => entry !== call)
+    } else if (message !== null) {
+      const share = attributeMessage(message)
+      if (share !== undefined) attributed = { ...share, tokens: Math.min(tokens, share.tokens ?? tokens) }
+    }
+    const placed = withTotals(
+      calls === unclaimed.calls ? unclaimed : { ...unclaimed, calls },
+      placeSurfaceEvent(unclaimed, state.claim, event, tokens, attributed !== undefined),
+    )
     return withSources(placed, placeSource(
       placed.sources, state.claim, event,
-      attributed === undefined ? undefined : { seq: event.seq, ...attributed, tokens: Math.min(tokens, attributed.tokens ?? tokens) },
+      attributed === undefined ? undefined : { seq: event.seq, ...attributed },
     ))
   },
   wire: {

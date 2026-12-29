@@ -114,6 +114,25 @@ describe('change stream', () => {
     }
   })
 
+  it('beats on time while changes the caller may not read keep arriving', async () => {
+    const { controller, domain, space } = await fixture()
+    // After the fixture, which leaves only the date faked.
+    vi.useFakeTimers()
+    const live: Array<(change: WorkspaceChange) => void> = []
+    vi.spyOn(domain, 'watch').mockImplementation((listener) => { live.push(listener); return () => {} })
+    const stream = controller.watch(new AbortController().signal)[Symbol.asyncIterator]()
+    await stream.next()
+    let beat: WorkspaceChange | undefined
+    void stream.next().then((frame) => { beat = frame.value as WorkspaceChange })
+    // A patch of a kind without an owner is left out, so these changes yield no frame.
+    for (let passed = 0; passed < 10_000; passed += 2_000) {
+      await vi.advanceTimersByTimeAsync(2_000)
+      live[0]!({ spaceId: space.id, epoch: 'e', seq: 1, patches: [{ op: 'put', kind: 'nobody', id: EntityId('x'), rev: 1 }] })
+    }
+    await vi.advanceTimersByTimeAsync(0)
+    expect(beat).toMatchObject({ patches: [], beat: true })
+  })
+
   it('releases its listeners when the call is cancelled after the confirmation, and numbers each subscription from 1', async () => {
     const { controller, domain, owner, human } = await fixture()
     const stops: Array<ReturnType<typeof vi.fn>> = []

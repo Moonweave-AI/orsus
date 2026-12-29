@@ -109,6 +109,15 @@ export class SshConnectError extends Error {
   }
 }
 
+/** A server the Host did not remove because a conversation is using it. */
+export class SshInUseError extends Error {
+  /** @param message - Host diagnostic. */
+  constructor(message: string) {
+    super(message)
+    this.name = 'SshInUseError'
+  }
+}
+
 /** A profile name the Host refused: another profile has it, or it holds characters an alias cannot. */
 export class SshNameError extends Error {
   /**
@@ -535,6 +544,7 @@ function unwrapResult(raw: unknown): unknown {
   if (typeof raw === 'object' && raw !== null && 'ok' in raw) {
     const res = raw as RemoteResult<unknown>
     if (res.ok) return res.value
+    if (res.error.code === 'ssh-profiles/in-use') throw new SshInUseError(res.error.message)
     throw sshConnectErrorOf(res.error) ?? sshNameErrorOf(res.error) ?? new Error(res.error.message)
   }
   return raw

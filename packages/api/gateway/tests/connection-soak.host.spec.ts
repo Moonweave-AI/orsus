@@ -7,7 +7,6 @@
 import { once } from 'node:events'
 import { connect, createServer, type AddressInfo, type Socket } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import WebSocket from 'ws'
 import { Context } from '@moonweaveai/cordis'
 import { apply as applyConnection, inject as connectionInject } from '@moonweaveai/orsus-client-connection'
 import RemoteAccessService from '@moonweaveai/orsus-api-remote-access'
@@ -18,12 +17,6 @@ import TypertGatewayService, {
   type TypertRemoteEventDispatch,
   type TypertRemoteEventOutcome,
 } from '@moonweaveai/orsus-api-gateway'
-import {
-  installConnection, type ConnectionHandle, type ConnectionState,
-} from '../../../client/connection/src/client/index.ts'
-import { apply as applyGatewayClient } from '../src/client/index.ts'
-import { RemoteStream } from '../src/client/remote-stream.ts'
-import { RemoteStreamMuxClient } from '../src/client/stream-client.ts'
 import { browserCookie, provideBrowserCredentials } from './browser-credentials.ts'
 
 const ROUNDS = Number(process.env['ORSUS_SOAK_ROUNDS'] ?? 6)
@@ -157,35 +150,31 @@ async function startHost() {
   return { ctx, log: receiver, received, ask }
 }
 
+/** What the Client half offers; its own types belong to the Client program. */
+interface SoakWindow {
+  readonly states: ReadonlyArray<string | undefined>
+  generation(): number | undefined
+  call(path: string, endpoint: string, payload: unknown): Promise<unknown>
+  answer(event: string, listener: (request: { prompt: string }) => Promise<string>): void
+  follow(endpoint: string, onItem: (item: { seq: number; entry: string }, cursor: number) => void): () => Promise<void>
+  dispose(): Promise<void>
+}
+
+/** A variable path keeps the Client half out of the Host type program. */
+const CLIENT_HALF: string = './connection-soak-window.client.ts'
+
 async function startWindow(host: Awaited<ReturnType<typeof startHost>>) {
-  const proxy = await faultProxy(host.ctx.webServer.port)
-  const cookie = browserCookie(host.ctx)
-  const origin = `http://127.0.0.1:${String(host.ctx.webServer.port)}`
-  const ctx = new Context()
-  cleanups.push(() => ctx.fiber.dispose())
-  await ctx.plugin({
-    apply: (scope: Context) => {
-      installConnection(scope, {
-        interactions: 'answer',
-        transport: {
-          ownsHost: true,
-          fetch: (input, init) => {
-            const headers = new Headers(init.headers)
-            headers.set('cookie', cookie)
-            return fetch(new URL(input, `${origin}/`), { ...init, headers })
-          },
-          streamBaseUrl: proxy.url,
-          createWebSocket: url => new WebSocket(url, { headers: { cookie, host: new URL(origin).host } }),
-        },
-        recovery: { backoffBaseMs: 20, backoffMaxMs: 60 },
-      })
-    },
+  const { port } = host.ctx.webServer
+  if (port === undefined) throw new Error('the Host does not listen')
+  const proxy = await faultProxy(port)
+  const { openSoakWindow } = await import(CLIENT_HALF) as {
+    readonly openSoakWindow: (options: { origin: string; socketUrl: string; cookie: string }) => Promise<SoakWindow>
+  }
+  const client = await openSoakWindow({
+    origin: `http://127.0.0.1:${String(port)}`, socketUrl: proxy.url, cookie: browserCookie(host.ctx),
   })
-  ctx.provide('typert', { contexts: { getClient: () => ({ resolve: () => ctx }) } } as never)
-  await ctx.plugin({ inject: ['typert', 'connection'], apply: applyGatewayClient })
-  const connection = ctx.get('connection') as ConnectionHandle
-  await vi.waitFor(() => { expect(connection.generation.getSnapshot()).toBeDefined() })
-  return { ctx, proxy, connection }
+  cleanups.push(() => client.dispose())
+  return { proxy, client }
 }
 
 describe('a window whose Host connection is cut, slowed, and refused', () => {
@@ -193,38 +182,16 @@ describe('a window whose Host connection is cut, slowed, and refused', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const host = await startHost()
-    const { ctx, proxy, connection } = await startWindow(host)
-    const states: Array<ConnectionState | undefined> = [connection.state.getSnapshot()]
-    connection.state.subscribe(() => { states.push(connection.state.getSnapshot()) })
-
-    const remote = ctx.get('remote') as {
-      $on(event: string, listener: (request: { prompt: string }) => Promise<string>): () => void
-    }
-    remote.$on('fixture/approval', async (request) => {
+    const { proxy, client } = await startWindow(host)
+    client.answer('fixture/approval', async (request) => {
       await new Promise(resolve => setTimeout(resolve, 40))
       return `allow ${request.prompt}`
     })
-
-    const mux = new RemoteStreamMuxClient(path => connection.openWebSocket(path), true)
-    let cursor = 0
     const seen: string[] = []
-    const stream = new RemoteStream(connection, {
-      name: 'soak follow',
-      open: (signal) => {
-        mux.start()
-        return mux.open('soak/follow', { args: { after: cursor } }, signal) as AsyncIterable<{ seq: number; entry: string }>
-      },
-      ended: () => new Error('soak follow ended'),
-    })
-    const following = (async () => {
-      for await (const item of stream) {
-        item.accept()
-        expect(item.value.seq).toBe(cursor + 1)
-        cursor = item.value.seq
-        seen.push(item.value.entry)
-      }
-    })()
-    cleanups.push(async () => { await stream.dispose(); await following; await mux.close() })
+    cleanups.push(client.follow('soak/follow', (item, cursor) => {
+      expect(item.seq).toBe(cursor + 1)
+      seen.push(item.entry)
+    }))
 
     const sent: string[] = []
     const approvals: string[] = []
@@ -242,13 +209,13 @@ describe('a window whose Host connection is cut, slowed, and refused', () => {
       for (let index = 0; index < MESSAGES_PER_ROUND; index++) {
         const id = `message-${String(round)}-${String(index)}`
         sent.push(id)
-        calls.push(connection.rpc.call('/fixture', 'message/send', { id }))
+        calls.push(client.call('/fixture', 'message/send', { id }))
         if (index === 2) faults[round % faults.length]?.()
         await new Promise(resolve => setTimeout(resolve, 15))
       }
       await Promise.all(calls)
       await vi.waitFor(() => { expect(outcomes.map(entry => entry.prompt)).toContain(approval) }, { timeout: 4_000 })
-      await vi.waitFor(() => { expect(connection.generation.getSnapshot()).toBeDefined() }, { timeout: 4_000 })
+      await vi.waitFor(() => { expect(client.generation()).toBeDefined() }, { timeout: 4_000 })
       proxy.delay(0)
     }
 
@@ -257,7 +224,7 @@ describe('a window whose Host connection is cut, slowed, and refused', () => {
     expect([...host.received.values()].every(count => count === 1)).toBe(true)
     expect(host.received.size).toBe(sent.length)
     expect(outcomes).toEqual(approvals.map(prompt => ({ prompt, outcome: { kind: 'result', value: `allow ${prompt}` } })))
-    expect(connection.generation.getSnapshot()?.id).toBeGreaterThan(1)
-    expect(states).toEqual(['connected'])
+    expect(client.generation()).toBeGreaterThan(1)
+    expect(client.states).toEqual(['connected'])
   })
 })

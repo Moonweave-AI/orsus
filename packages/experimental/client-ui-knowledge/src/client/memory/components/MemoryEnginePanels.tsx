@@ -118,10 +118,12 @@ function EngineNotices({ t, engine, page = false }: Pick<MemoryEnginePanelsProps
   )
 }
 
-/** Recorded model use; a figure of zero is left out, and no use at all reads as one sentence. */
-function UsagePanel({ t, usage }: {
+/** Use by finished model calls; a figure of zero is left out, and no finished call reads as one sentence. */
+function UsagePanel({ t, usage, requests }: {
   readonly t: KnowledgeTranslate
   readonly usage: NonNullable<MemoryExplorerEngineStatus['tokenUsage']>
+  /** Calls started in the last hour, unfinished ones included. */
+  readonly requests: number
 }): ReactElement {
   const tokens = usage.totalPromptTokens + usage.totalCompletionTokens
   const callsKey = usage.totalCalls === 1 ? 'memory.settings.usageCallsOne' : 'memory.settings.usageCallsCount'
@@ -136,7 +138,7 @@ function UsagePanel({ t, usage }: {
   return (
     <div className={css.inspSection} data-settings-section="token-usage">
       <span className={css.filterLabel}>{t('memory.settings.usageHeading')}</span>
-      {rows.length === 0 ? <p className={css.inspSub}>{t('memory.settings.usageNone')}</p> : (
+      {rows.length === 0 ? <p className={css.inspSub}>{t(requests === 0 ? 'memory.settings.usageNone' : 'memory.settings.usageUnfinished')}</p> : (
         <dl className={css.propList}>
           {rows.map(([label, value]) => (
             <div key={label} className={css.propRow}>
@@ -334,7 +336,7 @@ function EngineControls({
             </Button>
           </div>
         )}
-        {status.tokenUsage !== undefined && <UsagePanel t={t} usage={status.tokenUsage} />}
+        {status.tokenUsage !== undefined && <UsagePanel t={t} usage={status.tokenUsage} requests={status.modelUse?.requests ?? 0} />}
       </section>
 
       {/* 2. Storage Engine Selector (Embedded SQLite Default vs External PostgreSQL pgvector + BM25) */}
@@ -1012,6 +1014,7 @@ function MemoryUseControls({ t, status, busy, modelRoutes, onUpdate }: {
             if (size !== undefined) void onUpdate({ recallSize: size })
           })}
       </div>
+      {status.recallSize !== undefined && <p className={css.inspSub}>{t('memory.settings.recallSize.autoHint')}</p>}
       {modelUse !== undefined && (
         <p className={css.inspSub}>
           {t('memory.settings.lastHour', { count: modelUse.requests })}

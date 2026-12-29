@@ -360,8 +360,11 @@ class ListHarnessesOutput(TypedDict):
     displayName: str
     protocol: str
     health: str
+    readiness: NotRequired[str]
     installed: bool
     version: NotRequired[str]
+    needsUpdate: NotRequired[bool]
+    updateCommand: NotRequired[str]
     authReady: bool
     activeSlots: float
     maxSlots: float

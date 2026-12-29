@@ -75,7 +75,7 @@ For a Space viewer (`spaceRole` `guest`), which the Host refuses to let change a
 <a id="model-experience"></a>
 ## Model Experience
 
-The pages register no model-facing input. The Host half registers the read-only `work_task_board` kind, so its name appears in the registered entity kinds that the workspace tools' system prompt section lists.
+Indirectly, through the workspace tools' system prompt section, which lists the registered entity kinds and so names the read-only `work_task_board` kind of the Host half.
 
 #### KV Cache effect
 

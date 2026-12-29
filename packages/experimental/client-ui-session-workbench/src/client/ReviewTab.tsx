@@ -29,7 +29,7 @@ import type {
   WorkbenchGitStatusResponse,
 } from '../types.ts'
 import { fetchGitDiff, fetchGitStatus, postGitAction, type WorkbenchFetch } from './api.ts'
-import { Cause, causeText } from './error-cause.tsx'
+import { Cause, useFailure } from './error-cause.tsx'
 import type { NS } from './locales.ts'
 import css from './Workbench.module.css'
 
@@ -118,11 +118,8 @@ export function ReviewTab(props: ReviewTabProps): ReactNode {
   const { sessionId, sendToChat, insertIntoDraft, fetcher, t } = props
   const [status, setStatus] = useState<Extract<WorkbenchGitStatusResponse, { readonly ok: true }> | null>(null)
   const [loading, setLoading] = useState(true)
-  const [failure, setFailure] = useState<{ readonly text: string; readonly cause: string } | null>(null)
+  const [failure, setError] = useFailure()
   const error = failure?.text ?? null
-  const setError = useCallback((text: string | null, cause?: unknown): void => {
-    setFailure(text === null ? null : { text, cause: causeText(cause) })
-  }, [])
   const [selected, setSelected] = useState<SelectedFile | null>(null)
   const [diffMode, setDiffMode] = useState<DiffMode>('unified')
   const [diff, setDiff] = useState<Extract<WorkbenchGitDiffResponse, { readonly ok: true }> | null>(null)

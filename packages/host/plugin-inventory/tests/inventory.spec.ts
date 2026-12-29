@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { lstatSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -146,6 +146,19 @@ describe('PluginInventoryGateway', () => {
     })
     expect(remoteMethods(inventory)).toEqual([
       { method: 'list', invocation: { kind: 'direct' } },
+    ])
+  })
+
+  it('still lists every plugin when the disabled expression of one of them fails', async () => {
+    const { ctx, inventory } = await harness()
+    await ctx.loader.create({ name: 'cordis:active' })
+    const [entry] = [...ctx.loader.entries()]
+    vi.spyOn(entry!, 'disabled', 'get').mockImplementation(() => { throw new SyntaxError('bad expression') })
+    const other = await ctx.loader.create({ name: 'cordis:active' })
+
+    const { entries } = await inventory.list()
+    expect(entries.map(({ entryId, enabled }) => ({ entryId, enabled }))).toEqual([
+      { entryId: entry!.id, enabled: false }, { entryId: other, enabled: true },
     ])
   })
 

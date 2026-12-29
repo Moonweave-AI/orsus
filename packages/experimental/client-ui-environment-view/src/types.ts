@@ -895,6 +895,7 @@ declare module '@moonweaveai/orsus-typert-protocol' {
     'environmentView/unsupported': Record<string, never>
     /** A takeover is already in progress for the Session. */
     'environmentView/takeover-active': Record<string, never>
+    'environmentView/in-use': Record<string, never>
     /** No takeover is in progress for the Session. */
     'environmentView/no-takeover': Record<string, never>
     /** The Host already serves the most view streams it allows. */

@@ -5,7 +5,7 @@ import { ErrorBar, Button, IconFolderOpenOutlineRegular, IconTrashOutlineRegular
 import type { SpaceActions, SpaceScreen } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import { SpaceIconValue } from './SpaceIconPicker.tsx'
-import { SpaceIdentityInputs, type SpaceAccent } from './SpaceIdentityInputs.tsx'
+import { SpaceIdentityInputs } from './SpaceIdentityInputs.tsx'
 import css from './SpacePage.module.css'
 import settingsCss from './SpaceSettings.module.css'
 
@@ -53,7 +53,6 @@ export function SpaceSettings({ space, actions, t, canManage, folders, folderCou
   const [tab, setTab] = useState<Tab>(initialTab)
   const [nameDraft, setNameDraft] = useState<string>()
   const [iconDraft, setIconDraft] = useState<string | null>()
-  const [accentDraft, setAccentDraft] = useState<SpaceAccent>()
   const [purposeDraft, setPurposeDraft] = useState<string>()
   const [intent, setIntent] = useState<Intent>()
   const [typed, setTyped] = useState('')
@@ -72,17 +71,14 @@ export function SpaceSettings({ space, actions, t, canManage, folders, folderCou
   const settings = space.settings
   const name = nameDraft ?? space.title
   const savedIcon = settings.icon ?? null
-  const savedAccent = settings.accent ?? 'indigo'
   const savedPurpose = settings.purpose ?? ''
   const icon = iconDraft === undefined ? savedIcon : iconDraft
-  const accent = accentDraft ?? savedAccent
   const purpose = purposeDraft ?? savedPurpose
   const nameChanged = name.trim() !== space.title
-  const appearanceChanged = icon !== savedIcon || accent !== savedAccent || purpose.trim() !== savedPurpose
+  const appearanceChanged = icon !== savedIcon || purpose.trim() !== savedPurpose
   const clearDraft = (): void => {
     setNameDraft(undefined)
     setIconDraft(undefined)
-    setAccentDraft(undefined)
     setPurposeDraft(undefined)
   }
   const save = async (): Promise<void> => {
@@ -93,7 +89,7 @@ export function SpaceSettings({ space, actions, t, canManage, folders, folderCou
         return
       }
       setNameDraft(undefined)
-      const saved = !appearanceChanged || await actions.saveSettings({ icon, accent, purpose: purpose.trim() })
+      const saved = !appearanceChanged || await actions.saveSettings({ icon, purpose: purpose.trim() })
       setOutcome(saved ? 'saved' : 'failure')
       if (saved) clearDraft()
     } catch {
@@ -157,7 +153,7 @@ export function SpaceSettings({ space, actions, t, canManage, folders, folderCou
             <label htmlFor={`${id}-name`}>{t('space.name')}</label>
             <Input id={`${id}-name`} value={name} maxLength={200} disabled={disabled} required
               onChange={(event) => { setNameDraft(event.target.value) }} />
-            <SpaceIdentityInputs icon={icon} accent={accent} setIcon={setIconDraft} setAccent={setAccentDraft} disabled={disabled} t={t} />
+            <SpaceIdentityInputs icon={icon} setIcon={setIconDraft} disabled={disabled} t={t} />
             <label htmlFor={`${id}-purpose`}>{t('space.purpose')}</label>
             <textarea id={`${id}-purpose`} className={settingsCss.purpose} value={purpose} maxLength={200} rows={3} disabled={disabled}
               onChange={(event) => { setPurposeDraft(event.target.value) }} />

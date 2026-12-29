@@ -399,7 +399,7 @@ describe('contextBreakdown session projection', () => {
       if (current === undefined) throw new Error('registered context breakdown has no state')
       return current
     }
-    expect(Object.keys(state()).sort()).toEqual(['breakdown', 'fileTokens', 'sources', 'surfaceTokens', 'systems'])
+    expect(Object.keys(state()).sort()).toEqual(['breakdown', 'calls', 'fileTokens', 'sources', 'surfaceTokens', 'systems'])
     expect(state().systems).toHaveLength(1)
     appendSummaryMeter(ctx, session, first, last)
     expect(state().claim).toMatchObject({ start: first, end: last, systemSeqs: [] })
@@ -439,7 +439,7 @@ describe('contextBreakdown session projection', () => {
       ctx.sessionProjections.checkpoint(session),
     )) as ReturnType<typeof ctx.sessionProjections.checkpoint>
     const row = checkpoint['contextBreakdown']!
-    expect(row.ver).toBe(9)
+    expect(row.ver).toBe(10)
     expect(ctx.sessionProjections.viewCheckpoint(checkpoint).contextBreakdown).toEqual(projected(ctx, session))
     appendSummaryMeter(ctx, session, first, last)
     const meter = session.snapshotEvents().at(-1)!
@@ -463,7 +463,7 @@ describe('contextBreakdown session projection', () => {
       stale, session.snapshotEvents(), SessionLogOffset(0), session.header, session.inheritedEventCount,
     )
     expect(replayed.snapshot.values.contextBreakdown).toEqual(projected(ctx, session))
-    expect(replayed.checkpoint['contextBreakdown']?.ver).toBe(9)
+    expect(replayed.checkpoint['contextBreakdown']?.ver).toBe(10)
     const invalid = {
       ...checkpoint,
       contextBreakdown: {
@@ -502,7 +502,7 @@ describe('contextBreakdown session projection', () => {
         systemTokens: 8, toolsTokens: staleValue.toolsTokens, messageTokens: 9, filesTokens: 0,
       })
       expect(restored.checkpoint).toEqual(current)
-      expect(restored.checkpoint['contextBreakdown']?.ver).toBe(9)
+      expect(restored.checkpoint['contextBreakdown']?.ver).toBe(10)
     } finally {
       await ctx.fiber.dispose()
     }
@@ -665,6 +665,43 @@ describe('context detail by source', () => {
     const after = projected(ctx, session)
     expect((after.detail?.memoryTokens ?? 0) - (afterRecall.detail?.memoryTokens ?? 0)).toBe(50)
     expect(after.messageTokens).toBeGreaterThan(after.detail?.memoryTokens ?? 0)
+    expect(after.detail?.memory).toEqual([
+      { name: 'memory-recall', tokens: 100 }, { name: 'memory:layered', tokens: 50 },
+    ])
+  })
+
+  it('counts the results of memory and MCP tools in their own shares, and not as files', async () => {
+    const { ctx, session } = await harness()
+    const call = (id: string, name: string, text: string) => {
+      const callId = ToolCallId(id)
+      session.append('tool/call', { turn: 1, step: 1, callId, name, arguments: '{}' })
+      return session.append('tool/result', {
+        turn: 1,
+        step: 1,
+        message: createToolResultMessage({ callId, content: [{ type: 'text', text }], isError: false }),
+        effectKind: 'read',
+      }, { surfaceOp: 'append' })
+    }
+    const recalled = call('c1', 'memory_recall', 'a fact '.repeat(20))
+    call('c2', 'mcp__docs__find', 'a page '.repeat(20))
+    call('c3', 'read', 'a file '.repeat(20))
+    const after = projected(ctx, session)
+    const detail = after.detail
+    expect(detail?.memory.map(entry => entry.name)).toEqual(['memory_recall'])
+    expect(detail?.mcpResults.map(entry => entry.name)).toEqual(['docs · find'])
+    expect(detail?.memoryTokens).toBeGreaterThan(0)
+    expect(detail?.mcpResultTokens).toBeGreaterThan(0)
+    expect(after.filesTokens).toBeGreaterThan(0)
+    expect(after.filesTokens + (detail?.memoryTokens ?? 0) + (detail?.mcpResultTokens ?? 0)).toBe(after.messageTokens)
+
+    // A shortened result keeps the share of the one it replaces.
+    session.append('tool/result', {
+      ...recalled.data,
+      message: { ...recalled.data.message, content: [{ type: 'text', text: 'cut' }] },
+    }, { surfaceOp: { op: 'replace', startSeq: recalled.seq, endSeq: recalled.seq }, sourceEventSeqs: [recalled.seq] })
+    const shortened = projected(ctx, session).detail
+    expect(shortened?.memory.map(entry => entry.name)).toEqual(['memory_recall'])
+    expect(shortened?.memoryTokens).toBeLessThan(detail?.memoryTokens ?? 0)
   })
 
   it('names no skill for a catalog that records no entries', async () => {

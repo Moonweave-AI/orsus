@@ -197,6 +197,7 @@ function remoteOf(error: unknown): unknown {
   switch (error.code) {
     case 'VIEW_NOT_BOUND': return new RemoteError('environmentView/not-bound', error.message, {})
     case 'VIEW_UNSUPPORTED': return new RemoteError('environmentView/unsupported', error.message, {})
+    case 'ENVIRONMENT_IN_USE': return new RemoteError('environmentView/in-use', error.message, {})
     case 'VIEW_TAKEOVER_ACTIVE': return new RemoteError('environmentView/takeover-active', error.message, {})
     case 'ENVIRONMENT_NOT_IN_CHARTER':
     case 'ENVIRONMENT_STILL_IN_CHARTER':
@@ -782,8 +783,10 @@ export default class EnvironmentViewController extends TypertRemoteService {
     }
     const aliases = new Set([...profilesByAlias.keys(), ...await this.sshConfigHosts(signal)])
     for (const [alias, hostRecords] of sshRecords) {
-      const inUse = hostRecords.some(record => record.id === activeEnvId || record.state === 'running')
       const profiles = this.ctx.get('sshProfiles')
+      // A record left running by a removed host does not bring the host back.
+      const removed = typeof profiles?.isRemovedHost === 'function' && profiles.isRemovedHost(alias)
+      const inUse = hostRecords.some(record => record.id === activeEnvId || (record.state === 'running' && !removed))
       if (inUse || typeof profiles?.isStaticHost !== 'function' || profiles.isStaticHost(alias)) aliases.add(alias)
     }
     for (const alias of aliases) {

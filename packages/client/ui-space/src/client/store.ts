@@ -426,10 +426,10 @@ export class SpaceScreenStore {
   /**
    * Save identity fields on the Space that the current wizard created.
    * @param id - durable identity returned by createSpaceRecord.
-   * @param identity - icon, accent, and purpose selected by the creator.
+   * @param identity - icon and purpose selected by the creator.
    * @returns whether the identity is stored.
    */
-  async saveSpaceIdentity(id: string, identity: Pick<Parameters<SpaceApi['updateSettings']>[0], 'icon' | 'accent' | 'purpose'>): Promise<boolean> {
+  async saveSpaceIdentity(id: string, identity: Pick<Parameters<SpaceApi['updateSettings']>[0], 'icon' | 'purpose'>): Promise<boolean> {
     const loaded = await this.api.snapshot({ spaceId: id, actorId: null })
     if (!loaded.ok) {
       this.fail(loaded.error.message)

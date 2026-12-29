@@ -47,7 +47,7 @@ interface Row {
 
 const NO_DETAIL: ContextDetailProjection = {
   mcpTools: [], deferredMcpTools: [], deferredSystemTokens: 0, skills: [], memory: [],
-  skillsTokens: 0, memoryTokens: 0, compactedAt: null, compactAt: null,
+  skillsTokens: 0, memoryTokens: 0, mcpResults: [], mcpResultTokens: 0, compactedAt: null, compactAt: null,
 }
 
 /** The rows that expand into their named entries below the legend. */
@@ -84,6 +84,23 @@ function apportion(estimates: readonly number[], total: number): number[] {
     rest -= 1
   }
   return parts
+}
+
+/** Entry names the meter records for memory, which the panel shows in the person's language. */
+const MEMORY_ENTRY_LABELS = {
+  'memory-recall': 'context.memory.recalled',
+  'memory:layered': 'context.memory.layered',
+} as const
+
+function entryName(name: string, t: ComposerBarProps['t']): string {
+  return name in MEMORY_ENTRY_LABELS ? t(MEMORY_ENTRY_LABELS[name as keyof typeof MEMORY_ENTRY_LABELS]) : name
+}
+
+/** One entry per name, adding the tokens of a name that both lists hold. */
+function mergeEntries(...lists: readonly NonNullable<Row['items']>[]): NonNullable<Row['items']> {
+  const byName = new Map<string, number>()
+  for (const entry of lists.flat()) byName.set(entry.name, (byName.get(entry.name) ?? 0) + entry.tokens)
+  return [...byName].map(([name, tokens]) => ({ name, tokens }))
 }
 
 /** The localized age of the newest compaction. */
@@ -276,12 +293,15 @@ export function ContextMeter({ useProjection, t, side = 'bottom', budget: access
     }
     const mcp = sum(detail?.mcpTools ?? [])
     const instructions = Math.min(breakdown.systemTokens, budget?.serverInstructionTokens ?? 0)
-    const sourced = (detail?.skillsTokens ?? 0) + (detail?.memoryTokens ?? 0)
+    const mcpResults = detail?.mcpResultTokens ?? 0
+    const sourced = (detail?.skillsTokens ?? 0) + (detail?.memoryTokens ?? 0) + mcpResults
     // Files are `read` results among the messages; they keep their own row so the two stay disjoint.
     const files = Math.min(Math.max(0, breakdown.messageTokens - sourced), breakdown.filesTokens)
     add('messages', t('context.messages'), 'sky', breakdown.messageTokens - sourced - files)
     if (files > 0) add('files', t('context.files'), 'emerald', files)
-    if (detail !== undefined) add('mcp', t('context.mcp'), 'orange', mcp, { items: detail.mcpTools })
+    if (detail !== undefined) {
+      add('mcp', t('context.mcp'), 'orange', mcp + mcpResults, { items: mergeEntries(detail.mcpTools, detail.mcpResults) })
+    }
     add('system', t('context.tools'), 'teal', breakdown.toolsTokens - mcp)
     add('prompt', t('context.system'), 'amber', breakdown.systemTokens - instructions)
     if (detail !== undefined) {
@@ -304,11 +324,13 @@ export function ContextMeter({ useProjection, t, side = 'bottom', budget: access
   if (estimated > 0) {
     const shares = apportion(sent.map(row => row.tokens), context.usedTokens)
     const scale = context.usedTokens / estimated
+    // An entry that holds tokens does not round down to nothing.
+    const scaled = (tokens: number): number => Math.max(Math.min(1, tokens), Math.round(tokens * scale))
     for (const [index, row] of sent.entries()) {
       rows[rows.indexOf(row)] = {
         ...row,
         tokens: shares[index] ?? 0,
-        ...row.items === undefined ? {} : { items: row.items.map(entry => ({ ...entry, tokens: Math.round(entry.tokens * scale) })) },
+        ...row.items === undefined ? {} : { items: row.items.map(entry => ({ ...entry, tokens: scaled(entry.tokens) })) },
       }
     }
   }
@@ -392,13 +414,13 @@ export function ContextMeter({ useProjection, t, side = 'bottom', budget: access
                       onClick={() => { toggle(row.id) }}>
                       <IconChevronRightOutlineMedium size={14} />
                       <span className={css.grow}>{row.label}</span>
-                      {row.items?.length}
+                      {formatTokens(row.tokens, t)}
                     </button>
                     {expanded && (
                       <ul>
                         {row.items?.map(entry => (
                           <li key={entry.name}>
-                            <span className={css.entry} title={entry.name}>{entry.name}</span>
+                            <span className={css.entry} title={entryName(entry.name, t)}>{entryName(entry.name, t)}</span>
                             <span>{formatTokens(entry.tokens, t)}</span>
                           </li>
                         ))}

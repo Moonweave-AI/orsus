@@ -95,7 +95,7 @@ const appsCommands = (overrides: Partial<AppsCommands> = {}): AppsCommands => ({
   check: vi.fn(async () => ({ ok: true as const, value: conn({ checkedAt: Date.now() }) })),
   update: vi.fn(async () => ({ ok: true as const, value: conn({ checkedAt: Date.now() }) })),
   disconnect: vi.fn(async () => ({ ok: true as const, value: null })),
-  signInBegin: vi.fn(async () => ({ ok: true as const, value: { kind: 'redirect' as const, flow: 'f-colab', url: 'https://accounts.google.com/o/oauth2/v2/auth?client_id=test' } })),
+  signInBegin: vi.fn(async () => ({ ok: true as const, value: { kind: 'browser' as const, flow: 'f-colab', url: 'https://accounts.google.com/o/oauth2/v2/auth?client_id=test' } })),
   signInState: vi.fn(async () => ({ ok: true as const, value: { status: 'waiting' as const } })),
   signInCancel: vi.fn(async () => undefined),
   receipts: vi.fn(async () => ({ ok: true as const, value: [] })),
@@ -144,7 +144,6 @@ describe('Point A — Lone section card geometry, CSS guardrails, and label coex
       summary: txt('Workload orchestration across regions', '跨区域集群调度器'),
       family: 'monitoring',
       cost: 'metered',
-      mark: undefined,
     })
     const singleDir: DirectoryView = {
       apps: [nomad],
@@ -283,7 +282,7 @@ describe('Point C — One truth about a connection (never green on stored token 
     })[0]!
 
     // 1. Token stored without any verified check or call -> NEVER 'connected'.
-    expect(effectiveRowState(rowOf([conn({ status: 'ready', checkedAt: undefined, lastUsedAt: undefined })]))).toBe('unverified')
+    expect(effectiveRowState(rowOf([conn({ status: 'ready' })]))).toBe('unverified')
     // 2. Signed in, not reachable -> 'unreachable' even if another account was verified earlier.
     expect(effectiveRowState(rowOf([
       conn({ id: 'c1' as ConnectionView['id'], status: 'ready', checkedAt: now - 60_000 }),

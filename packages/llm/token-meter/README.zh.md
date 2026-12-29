@@ -52,7 +52,7 @@ const price = ctx.tokenMeter.estimateMessage(message)
 
 `contextBreakdown` 把 surface 顺序中最后一个非空且存活的 `system/message` 归入 `systemTokens`；休眠的空节点不贡献 token，没有非空系统消息时为零。`messageTokens` 包含其余所有可见节点，包括被取代的提示词。在追加、已计量的压缩与裁剪、系统提示词改写或清空之后，两者之和等于 `measure().nodes[].heuristicTokens`；对非系统范围的未计量替换以零增量折叠，与 `contextPressure` 相同。`toolsTokens` 跟随最新 `request/header`。三个数字都使用固定启发式规则，而非路由图片定价或文件句柄投影；它们是近似构成，不是计费数据或 `projectedTokens`。
 
-在发生归属、压缩或选择之前，`contextBreakdown.detail` 不存在。`mcpTools` 按 `server · tool` 列出生效的 MCP 工具 schema，是 `toolsTokens` 的子集；`deferredMcpTools` 与 `deferredSystemTokens` 为声明为延迟加载、上下文并不持有的工具 schema 计价。`skills` 与 `memory` 按技能列出目录和调用的技能文本、按路径列出指令文件文本，`skillsTokens` 与 `memoryTokens` 为存活消息计价；两者都是 `messageTokens` 的子集。`compactedAt` 是最新 `compaction/summary` 的时间，`compactAt` 是最新 [`compaction/threshold`](../../compaction/compaction-basic/README.zh.md) 事件中会话的阈值。召回的记忆消息与运行时上下文快照中的记忆段落计入 `memoryTokens`。
+在发生归属、压缩或选择之前，`contextBreakdown.detail` 不存在。`mcpTools` 按 `server · tool` 列出生效的 MCP 工具 schema，是 `toolsTokens` 的子集；`deferredMcpTools` 与 `deferredSystemTokens` 为声明为延迟加载、上下文并不持有的工具 schema 计价。`skills` 按技能列出目录和调用的技能文本。`memory` 按路径列出指令文件文本，按段落名列出记忆段落，把召回的记忆列为 `memory-recall`，并按工具列出 `memory_*` 工具的结果。`mcpResults` 按 `server · tool` 列出 MCP 工具调用的结果。`skillsTokens`、`memoryTokens` 与 `mcpResultTokens` 为存活消息计价；它们都是 `messageTokens` 的子集，已归属的工具结果不再计为文件。`compactedAt` 是最新 `compaction/summary` 的时间，`compactAt` 是最新 [`compaction/threshold`](../../compaction/compaction-basic/README.zh.md) 事件中会话的阈值。
 
 `deriveTurnTokenUsage(events)` 为浏览器消费方把一个完整轮次折叠为精确的逐次尝试与整轮用量。生命周期证据缺失、计数不安全或精确总量矛盾时不返回结果；只有每次参与的尝试都报告可选缓存、推理或路由值时，相应汇总才会出现。
 

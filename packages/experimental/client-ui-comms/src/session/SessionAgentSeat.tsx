@@ -627,6 +627,16 @@ function createAgentPicker(params: {
   }
 }
 
+/**
+ * What one Session does now, as the Host reports it for this Session alone.
+ * @param sessionId - Session to look up.
+ * @returns its activity, or undefined when the Host lists no running work for it.
+ */
+function sessionActivity(sessionId: string | undefined): kit.Activity | undefined {
+  const own = kit.getLiveWork()?.sessions.find(session => session.sessionId === sessionId)
+  return own === undefined ? undefined : kit.activityOfWork(own.state, own.tool)
+}
+
 function activityBadgeText(activity: kit.Activity, t: SessionTranslate): string | null {
   switch (activity) {
     case 'thinking': return t('activityThinking')
@@ -852,11 +862,14 @@ export function SessionAssistantIdentity(props: SessionAssistantIdentityProps): 
   const sameTurnPrevious = turn !== undefined ? turnPreviousSeq : previousSeq
   const isActive = isCurrentActiveTurn ?? (turn === undefined)
   const snap = kit.useAgentActivity(isActive ? active.id : '')
+  const ownActivity = useSyncExternalStore(kit.subscribeLiveWork, () => sessionActivity(isActive ? sessionId : undefined))
+  // The agent's state also covers its other Sessions; a decision it waits for there must not show here.
+  const agentActivity = snap.activity === 'approval' ? 'idle' : snap.activity
   if (sameTurnPrevious !== undefined) return null
   // An agent stopped on a decision is waiting on every turn of this Session, not only the latest one.
   const waiting = workSessions.some(work => work.status === 'waiting' && (work.sessionId === sessionId || String(work.id) === sessionId))
   // A stopped Session shows its agent paused on every turn until it runs again.
-  const effectiveActivity: kit.Activity = waiting ? 'approval' : isActive ? snap.activity : sessionStopped === true ? 'paused' : 'idle'
+  const effectiveActivity: kit.Activity = waiting ? 'approval' : isActive ? ownActivity ?? agentActivity : sessionStopped === true ? 'paused' : 'idle'
   const statusLabel = isActive ? activityBadgeText(effectiveActivity, t) : null
   const clockLabel = formatTurnClock(time)
   const sessionSelectedModel = (liveModelSelection?.next ?? liveModelSelection?.lastUsed)?.model

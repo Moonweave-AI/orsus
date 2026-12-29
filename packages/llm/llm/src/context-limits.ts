@@ -21,17 +21,24 @@ const IMAGE_TOKENS = 1_600
 /** Role and block framing of one message or block. */
 const FRAMING_TOKENS = 4
 
-/** Characters from the CJK radicals block upward cost about one token each. */
+/** Tokens of one Chinese, Japanese, or Korean character or full-width mark. */
+const CJK_CHAR_TOKENS = 0.6
+
+/** Characters from the CJK radicals block upward; those outside {@link CJK_CHARS} cost about one token each. */
 const WIDE_CHARS = /[\u2E80-\u{10FFFF}]/gu
+
+/** CJK radicals, punctuation, kana and ideographs, Hangul syllables, compatibility and full-width forms. */
+const CJK_CHARS = /[\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF\u{20000}-\u{3FFFF}]/gu
 
 /**
  * Estimate the tokens of one piece of text.
  * @param text - text as the model receives it.
- * @returns tokens, counting each CJK character or symbol as one.
+ * @returns tokens, counting each CJK character as {@link CJK_CHAR_TOKENS} and each other wide symbol as one.
  */
 export function estimateTextTokens(text: string): number {
   const wide = text.match(WIDE_CHARS)?.length ?? 0
-  return Math.ceil((text.length - wide) / NARROW_CHARS_PER_TOKEN) + wide
+  const cjk = text.match(CJK_CHARS)?.length ?? 0
+  return Math.ceil((text.length - wide) / NARROW_CHARS_PER_TOKEN + cjk * CJK_CHAR_TOKENS) + wide - cjk
 }
 
 function blockTokens(block: ContentBlock): number {
@@ -70,16 +77,21 @@ export function estimateRequestTokens(
  * @param requested - length already chosen; undefined leaves the request without one.
  * @param inputTokens - estimated prompt tokens.
  * @param contextWindow - window of the model; undefined leaves `requested` unchanged.
- * @returns at most `requested`, lowered toward the free room but not below {@link MIN_ANSWER_TOKENS}.
+ * @param counted - whether `inputTokens` is corrected by a prompt size the provider counted.
+ * @returns at most `requested`, lowered toward the free room. A counted estimate lowers it as far as
+ * {@link MIN_ANSWER_TOKENS}; an uncounted one stops at an eighth of the window, at most {@link DEFAULT_ANSWER_TOKENS},
+ * because it can be far too high. A request that is in fact too long is then rejected with exact figures.
  */
 export function fitAnswerTokens(
   requested: number | undefined,
   inputTokens: number,
   contextWindow: number | undefined,
+  counted: boolean,
 ): number | undefined {
   if (requested === undefined || contextWindow === undefined) return requested
   const margin = Math.min(Math.floor(contextWindow / 8), Math.max(MIN_ANSWER_TOKENS, Math.ceil(contextWindow * 0.02)))
-  return Math.min(requested, Math.max(MIN_ANSWER_TOKENS, contextWindow - margin - inputTokens))
+  const usable = Math.min(DEFAULT_ANSWER_TOKENS, Math.max(MIN_ANSWER_TOKENS, Math.floor(contextWindow / 8)))
+  return Math.min(requested, Math.max(counted ? MIN_ANSWER_TOKENS : usable, contextWindow - margin - inputTokens))
 }
 
 /** Figures a provider's rejection names. */

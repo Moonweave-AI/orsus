@@ -39,7 +39,10 @@ const MEMBER_READS = 5
 export interface WorkspaceStoreOptions {
   /** Entity kinds requested automatically whenever a member lease attaches. */
   readonly preloadKinds?: readonly string[]
-  /** Replace the connection to the Host, when its change stream went silent or a call found the Host unreachable. */
+  /**
+   * Replace the connection to the Host, when a call found it unreachable, or its change stream went silent and either
+   * the Host does not answer a read or a restarted stream stays silent too.
+   */
   readonly reconnect?: (() => void) | undefined
   /**
    * How long a lost connection stays unannounced: `link` reads `live` that long, an action waits while no member lease
@@ -160,6 +163,10 @@ export class WorkspaceStore implements Source<WorkspaceState> {
   /** Silence the Host's beats allow; absent for a Host that sends none. */
   private beatLimit: number | undefined
   private silences = 0
+  /** Frames received, to tell whether one arrived while the Host was probed. */
+  private frames = 0
+  /** The stream was restarted for silence and its replacement has sent nothing yet. */
+  private restarted = false
   private reopening: ReturnType<typeof setTimeout> | undefined
   private reopens = 0
 
@@ -517,18 +524,42 @@ export class WorkspaceStore implements Source<WorkspaceState> {
     clearTimeout(this.watchdog)
     this.watchdog = limit === undefined
       ? undefined
-      : setTimeout(() => { this.silent() }, limit * Math.min(SILENCE_GROWTH, 2 ** this.silences))
+      // The replacement of a restarted stream also tests the connection, so its wait does not grow.
+      : setTimeout(() => { this.silent() }, limit * Math.min(SILENCE_GROWTH, 2 ** (this.silences - Number(this.restarted))))
   }
 
   /** A half-open connection reports no error, so silence is the only sign of it. */
   private silent(): void {
     const session = this.session
     if (session === undefined) return
-    this.silences++
     this.setLink('reconnecting')
+    this.background(this.recover(session))
+  }
+
+  /**
+   * Restart only the silent stream. The whole connection is replaced when the Host does not answer a read, or when the
+   * restarted stream stays silent: then the carrier of streams is dead although single calls get through.
+   */
+  private async recover(session: Session): Promise<void> {
+    const frames = this.frames
+    const answered = await this.hostAnswers()
+    if (this.session !== session || this.frames !== frames) return
+    const restart = this.reconnect === undefined
+      || (answered && !this.restarted && session.stream.restart !== undefined)
+    // A restart and the reconnect that follows it count as one silence.
+    if (!this.restarted) this.silences++
+    this.restarted = restart
     this.watchSilence(OPEN_LIMIT_MS)
-    if (this.reconnect === undefined) session.stream.restart?.()
+    if (restart) session.stream.restart?.()
     else this.reconnect()
+  }
+
+  /** Whether the Host answers one read in time. */
+  private async hostAnswers(): Promise<boolean> {
+    const probe = await this.remote.workspace.query(
+      { kind: PERSON_KIND, filter: {} }, AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(PROBE_LIMIT_MS)]),
+    )
+    return probe.ok || (probe.error.code !== 'gateway/internal' && probe.error.code !== 'gateway/cancelled')
   }
 
   /**
@@ -543,10 +574,7 @@ export class WorkspaceStore implements Source<WorkspaceState> {
     }
     if (this.disposed || this.held || this.link === 'reconnecting' || error.code === 'gateway/cancelled') return failed
     if (error.code === 'gateway/internal') {
-      const probe = await this.remote.workspace.query(
-        { kind: PERSON_KIND, filter: {} }, AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(PROBE_LIMIT_MS)]),
-      )
-      if (!probe.ok && (probe.error.code === 'gateway/internal' || probe.error.code === 'gateway/cancelled')) {
+      if (!await this.hostAnswers()) {
         this.reconnect?.()
         return failed
       }
@@ -588,6 +616,7 @@ export class WorkspaceStore implements Source<WorkspaceState> {
     clearTimeout(this.reopening)
     this.beatLimit = undefined
     this.silences = 0
+    this.restarted = false
     this.reopens = 0
     if (!keep) {
       this.kinds = {}
@@ -643,6 +672,8 @@ export class WorkspaceStore implements Source<WorkspaceState> {
   private changed(change: WorkspaceChange, session: Session): void {
     const previous = this.position
     const confirmation = change.seq === 0 && change.beat !== true
+    this.frames++
+    this.restarted = false
     if (confirmation) this.beatLimit = change.heartbeatMs === undefined ? undefined : change.heartbeatMs * MISSED_BEATS
     else {
       this.silences = 0

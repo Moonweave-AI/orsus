@@ -25,8 +25,22 @@ import {
 import { SummarySheet } from './SummarySheet.tsx'
 import css from './Summary.module.css'
 
+/** Commands on one agent that works with the Session. */
+interface AgentCommands {
+  /** Open a CLI worker transcript tab in the right sidebar. */
+  readonly openWorker?: ((runId: string) => void) | undefined
+  /** Request cancellation of a live CLI worker run. */
+  readonly stopWorker?: ((runId: string) => Promise<boolean>) | undefined
+  /** Pin or unpin a CLI worker run in the summary list. */
+  readonly keepWorker?: ((runId: string, kept: boolean) => void) | undefined
+  /** Open an Orsus subagent conversation in the sidebar or main workspace. */
+  readonly openSubagent?: ((parentSessionId: SessionId, childSessionId: SessionId, mode: 'one-shot' | 'continuable' | 'unknown') => void) | undefined
+  /** Request interruption of a running Orsus subagent conversation. */
+  readonly stopSubagent?: ((parentSessionId: SessionId, childSessionId: SessionId, mode: 'one-shot' | 'continuable' | 'unknown') => Promise<boolean>) | undefined
+}
+
 /** Commands and reactive sources injected into {@link OverviewLauncher}. */
-export interface OverviewLauncherInjected {
+export interface OverviewLauncherInjected extends AgentCommands {
   /** Show a page of the sheet, or close it with null. */
   readonly show: (location: SummaryLocation) => void
   /** Open a workspace file in the right sidebar. */
@@ -43,20 +57,10 @@ export interface OverviewLauncherInjected {
   readonly observeJob: (sessionId: SessionId, job: JobView['id']) => () => void
   /** Ask the Host to stop a job; resolves whether it admitted the request. */
   readonly killJob: (sessionId: SessionId, job: JobView['id']) => Promise<boolean>
-  /** Open a CLI worker transcript tab in the right sidebar. */
-  readonly openWorker?: ((runId: string) => void) | undefined
-  /** Request cancellation of a live CLI worker run. */
-  readonly stopWorker?: ((runId: string) => Promise<boolean>) | undefined
-  /** Pin or unpin a CLI worker run in the summary list. */
-  readonly keepWorker?: ((runId: string, kept: boolean) => void) | undefined
   /** Dismiss finished, unpinned CLI worker runs from the summary list. */
   readonly clearFinishedWorkers?: ((runIds: readonly string[]) => void) | undefined
   /** Dismiss the current CLI worker fleet error notice. */
   readonly dismissWorkersError?: (() => void) | undefined
-  /** Open an Orsus subagent conversation in the sidebar or main workspace. */
-  readonly openSubagent?: ((parentSessionId: SessionId, childSessionId: SessionId, mode: 'one-shot' | 'continuable' | 'unknown') => void) | undefined
-  /** Request interruption of a running Orsus subagent conversation. */
-  readonly stopSubagent?: ((parentSessionId: SessionId, childSessionId: SessionId, mode: 'one-shot' | 'continuable' | 'unknown') => Promise<boolean>) | undefined
   /** HTTP carrier for deterministic tests. */
   readonly fetcher?: WorkbenchFetch
   readonly hooks: {
@@ -128,12 +132,7 @@ function buildCollaboratingAgents(options: {
   readonly workers: CliWorkersSnapshot
   readonly subagentFallbackName: string
   readonly show: (location: SummaryLocation) => void
-  readonly openWorker?: ((runId: string) => void) | undefined
-  readonly stopWorker?: ((runId: string) => Promise<boolean>) | undefined
-  readonly keepWorker?: ((runId: string, kept: boolean) => void) | undefined
-  readonly openSubagent?: ((parentSessionId: SessionId, childSessionId: SessionId, mode: 'one-shot' | 'continuable' | 'unknown') => void) | undefined
-  readonly stopSubagent?: ((parentSessionId: SessionId, childSessionId: SessionId, mode: 'one-shot' | 'continuable' | 'unknown') => Promise<boolean>) | undefined
-}): readonly SummaryAgentItem[] {
+} & AgentCommands): readonly SummaryAgentItem[] {
   const {
     sessionId, catalog, children, statuses, workers, subagentFallbackName, show,
     openWorker, stopWorker, keepWorker, openSubagent, stopSubagent,

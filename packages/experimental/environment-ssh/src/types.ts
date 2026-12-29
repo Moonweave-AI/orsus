@@ -248,7 +248,7 @@ export interface SshTestConnectionInput extends SshAdHocOptions {
   readonly keepaliveSeconds?: number | undefined
   /** Ad-hoc pre-installed helper path to check. */
   readonly helperPath?: string | undefined
-  /** Probe timeout in milliseconds. */
+  /** Longest silence of the check in milliseconds; the sign-in has its own limit. */
   readonly timeoutMs?: number | undefined
   /** Fingerprint from `hostKey` that the person accepted; the server's key is stored before the test. */
   readonly trustFingerprint?: string | undefined
@@ -297,7 +297,7 @@ export interface SshBrowseDirectoriesInput extends SshAdHocOptions {
   readonly host?: string | undefined
   /** Remote directory path to inspect; defaults to remote `$HOME`. */
   readonly path?: string | undefined
-  /** Command timeout in milliseconds; defaults to `10_000`. */
+  /** Time for the command after the sign-in in milliseconds; defaults to `10_000`. */
   readonly timeoutMs?: number | undefined
 }
 
@@ -357,6 +357,8 @@ declare module '@moonweaveai/orsus-typert-protocol' {
     'ssh-profiles/binding-unavailable': { readonly message: string }
     /** A saved entry already reaches the same server with the same login. */
     'ssh-profiles/duplicate-host': { readonly name: string }
+    /** A conversation is using the server, so it cannot be removed now. */
+    'ssh-profiles/in-use': { readonly alias: string }
     /** A code hosting service gives no shell. */
     'ssh-profiles/code-host': { readonly host: string }
     /** OpenSSH or the remote helper could not connect; `reason` holds the client's own words. */

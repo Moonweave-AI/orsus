@@ -40,8 +40,12 @@
 
 /* ── Review Layout & Diff Viewer ─────────────────────────────────────────── */
 
-.reviewBody {
+/* The measured element is the tab: a container query never styles its own container. */
+.tabShell[data-workbench-review] {
   container: review / inline-size;
+}
+
+.reviewBody {
   display: flex;
   flex: 1;
   min-height: 0;

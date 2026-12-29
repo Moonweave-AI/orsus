@@ -624,6 +624,9 @@ export class DeskCoordinator {
       const owner = rec.owner.kind === 'resident' ? residentsService?.get(rec.owner.id) : undefined
       const ownerName = owner?.name?.trim() || owner?.charter.name?.trim()
       const alias = sshAliasOfImage(rec.image)
+      const sshProfiles = this.ctx.get('sshProfiles')
+      if (alias !== undefined && binding?.data.environmentId !== rec.id
+        && typeof sshProfiles?.isRemovedHost === 'function' && sshProfiles.isRemovedHost(alias)) continue
       desks.push({
         id: deskId,
         place: 'own',
@@ -844,15 +847,22 @@ export class DeskCoordinator {
       }
       case 'sleep': {
         const envId = brandString<EnvironmentId>(request.environmentId)
+        // Refused before the screen stops, so that the conversation keeps a working computer.
+        if (envService.listLeases(envId).some(lease => lease.state === 'active'
+          && (lease.holder.kind === 'session' || lease.holder.kind === 'resident'))) {
+          throw new EnvironmentViewError(
+            'A conversation is using this computer. Switch it to another computer, then put this one to sleep.',
+            'ENVIRONMENT_IN_USE',
+          )
+        }
         await envService.stopGui(envId).catch(() => undefined)
         await envService.suspend(envId, { signal })
         return await this.listDesks(agent, signal)
       }
       case 'restart': {
         const envId = brandString<EnvironmentId>(request.environmentId)
-        await envService.stopGui(envId).catch(() => undefined)
         // Restarting the computer itself ends a screen process left over from before and clears its locks in /tmp.
-        await envService.suspend(envId, { signal })
+        await envService.restart(envId, { signal })
         await envService.ensureGui(envId, signal)
         return await this.listDesks(agent, signal)
       }

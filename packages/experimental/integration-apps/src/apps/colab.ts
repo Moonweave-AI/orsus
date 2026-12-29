@@ -40,6 +40,7 @@ export const COLAB_SIGN_IN_MARKER = '[ORSUS_COLAB_SIGN_IN]'
 const runtimeId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u)
 
 /**
+ * Name a new runtime.
  * @param now - Unix milliseconds.
  * @returns a runtime name that holds its start time, so it stays known after a restart.
  */

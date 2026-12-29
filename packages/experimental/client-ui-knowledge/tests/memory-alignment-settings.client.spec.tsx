@@ -608,6 +608,22 @@ describe('Memory engine settings responses', () => {
     expect(screen.queryByText(en['memory.settings.usageCost'])).toBeNull()
   })
 
+  it('does not claim that memory used no model when its recent calls failed', async () => {
+    const port = makeStubKnowledgePort({
+      getEngineStatus: vi.fn(async () => ({
+        ok: true as const,
+        value: {
+          ...DEFAULT_STUB_ENGINE_STATUS,
+          tokenUsage: { totalCalls: 0, totalPromptTokens: 0, totalCompletionTokens: 0, estimatedCostUsd: 0 },
+          modelUse: { limit: 1200, requests: 7, tokens: 0, byTask: { extract_window: 7 } },
+        },
+      })),
+    })
+    render(<MemorySettingsSection port={port} lease={new AbortController().signal} t={t} />)
+    expect(await screen.findByText(en['memory.settings.usageUnfinished'])).toBeTruthy()
+    expect(screen.queryByText(en['memory.settings.usageNone'])).toBeNull()
+  })
+
   it('displays active model fallbacks and lets users clear an unlisted role without changing other bindings', async () => {
     const status: MemoryExplorerEngineStatus = {
       ...DEFAULT_STUB_ENGINE_STATUS,
@@ -919,6 +935,7 @@ describe('what memory costs and why a refresh failed', () => {
     })
     expect(use.textContent).toContain(t('memory.settings.lastHour', { count: 7 }))
     expect(use.textContent).toContain(t('memory.settings.use.organise', { count: 4 }))
+    expect(use.textContent).toContain(en['memory.settings.recallSize.autoHint'])
     fireEvent.click(within(use).getByRole('button', { name: en['memory.settings.hourlyLimit'] }))
     fireEvent.click(await screen.findByRole('option', { name: en['memory.settings.noLimit'] }))
     await waitFor(() => {

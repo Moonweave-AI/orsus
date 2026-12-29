@@ -62,6 +62,7 @@ import {
   type WindowsUiaElementInfo,
   type WindowsWindowRecord,
 } from '../src/drivers/windows/index.ts'
+import type { WindowsUiaNode } from '../src/drivers/windows/win32-uia.ts'
 import { HostScreenDriverError, type DisplayChangeEvent } from '../src/types.ts'
 
 interface RecordedPostMessage {
@@ -76,6 +77,8 @@ interface MockWin32BackendState {
   orsusWindows: WindowsWindowRecord[]
   /** Windows as capture sees them, front first; defaults to `orsusWindows` away from every monitor. */
   screenWindows?: WindowsScreenWindow[] | undefined
+  /** Controls of each window, by handle. */
+  windowTrees: ReadonlyMap<string, readonly WindowsUiaNode[]>
   affinities: Map<string, number>
   affinityHistory: Array<{ hwnd: WindowsHwnd; affinity: number }>
   failAffinityForHwnds: Set<string>
@@ -228,6 +231,7 @@ function createMockWin32Backend(overrides: Partial<MockWin32BackendState> = {}):
     uiaInvokeReturns: true,
     uiaSetValueCalls: [],
     uiaSetValueReturns: true,
+    windowTrees: new Map(),
     postMessageCalls: [],
     postMessageReturns: true,
     sendInputBatches: [],
@@ -288,6 +292,10 @@ function createMockWin32Backend(overrides: Partial<MockWin32BackendState> = {}):
     async windowFromPoint(_x, _y, signal) {
       signal?.throwIfAborted()
       return state.pointHwnd
+    },
+    async readWindowTree(hwnd, signal) {
+      signal?.throwIfAborted()
+      return state.windowTrees.get(hwndKey(hwnd)) ?? []
     },
     async getForegroundWindow(signal) {
       signal?.throwIfAborted()
@@ -508,6 +516,28 @@ describe('CU-4 WDA_EXCLUDEFROMCAPTURE, DPI scaling, and zero-recapture cropLastF
     expect(mock.state.affinities.get(hwndKey(0x1003n))).toBe(WDA_NONE)
     // Externally pre-excluded window stays WDA_EXCLUDEFROMCAPTURE.
     expect(mock.state.affinities.get(hwndKey(preExcludedHwnd))).toBe(WDA_EXCLUDEFROMCAPTURE)
+  })
+
+  it('reads the front window that is not its own, in the display points an agent clicks in', async () => {
+    const editor = screenWindow(0x3001n, 9100, { bounds: { x: 30, y: 30, width: 90, height: 60 } })
+    const mock = createMockWin32Backend({
+      foregroundHwnd: 0x1001n,
+      screenWindows: [
+        screenWindow(0x1001n, 5000, { bounds: { x: 0, y: 0, width: 150, height: 120 } }),
+        screenWindow(0x3000n, 9000, { bounds: { x: 0, y: 0, width: 150, height: 120 }, minimized: true }),
+        editor,
+      ],
+      windowTrees: new Map([[hwndKey(0x3001n), [
+        { role: 'button', name: 'Save', pixelBounds: { x: 45, y: 60, width: 30, height: 15 } },
+      ]]]),
+    })
+    const driver = createWindowsHostScreenDriver(resolveConfig({ orsusProcessPids: [5000] }), { backend: mock.backend })
+    onTestFinished(() => driver.dispose())
+    // The monitor runs at 150 %, so 45 physical pixels are 30 points.
+    expect((await driver.readFrontWindow())?.elements).toEqual([{ role: 'button', name: 'Save', x: 30, y: 40, width: 20, height: 10 }])
+
+    mock.state.screenWindows = [screenWindow(0x1001n, 5000)]
+    expect(await driver.readFrontWindow()).toBeUndefined()
   })
 
   /** One Orsus window over the left 100 pixels of the 150x120 monitor, which only its owner can protect. */

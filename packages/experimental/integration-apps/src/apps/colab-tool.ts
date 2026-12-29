@@ -76,6 +76,7 @@ const FAILURES = {
 export type ColabFailure = keyof typeof FAILURES
 
 /**
+ * Build the error for a known Colab failure.
  * @param failure - failure name.
  * @param code - integration error code.
  * @returns the typed error; its message starts with `[ORSUS_COLAB_<name>]` and quotes nothing from a program.
@@ -93,6 +94,9 @@ const NETWORK_TEXT = new RegExp([
 
 /** Text the tool prints when it asks for a new sign-in. */
 const ASKS_SIGN_IN = 'To authorize colab-cli'
+
+/** What the tool writes to standard output, without a line end, before it reads the code. */
+const ASKS_CODE = 'Enter the authorization code: '
 
 /**
  * Name the failure behind the output of a command that did not succeed.
@@ -122,6 +126,7 @@ export interface ColabLayout {
 }
 
 /**
+ * Name the folders and files of the Colab tool under the Orsus data directory.
  * @param home - Orsus data directory.
  * @param platform - operating system whose path rules apply.
  * @returns where the tool lives.
@@ -215,6 +220,7 @@ export class ColabTool {
   }
 
   /**
+   * Check for a stored sign-in without reading it.
    * @param connection - connection id.
    * @returns whether a sign-in is stored for it.
    */
@@ -342,10 +348,11 @@ export class ColabTool {
     await rm(target, { recursive: true, force: true })
     await mkdir((this.platform === 'win32' ? win32 : posix).dirname(target), { recursive: true, mode: 0o700 })
     await rename(folder, target)
-    return run
+    return { ...run, stdout: run.stdout.replace(ASKS_CODE, '') }
   }
 
   /**
+   * List the runtimes that this connection started.
    * @param connection - connection id.
    * @returns names of the runtimes the tool recorded, which survive a restart of Orsus.
    */

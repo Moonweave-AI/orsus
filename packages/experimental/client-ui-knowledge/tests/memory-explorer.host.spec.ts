@@ -926,6 +926,23 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
     }
   })
 
+  it('limits a traceRecall by the context window of the default model, as a conversation does', async () => {
+    const { ctx, controller, memory, asAlice } = await createHostFixture()
+    const recallTokenBudget = vi.fn((contextWindow?: number) => contextWindow === undefined ? 2000 : contextWindow / 100)
+    Object.assign(memory, { recallTokenBudget })
+    const trace = () => asAlice(signal => controller.traceRecall({ query: 'Atlas' }, signal))
+    expect((await trace()).tokenBudgetMax).toBe(2000)
+
+    const resolveModelInfo = vi.fn(async () => ({ context: { contextWindow: 400_000 } }))
+    ctx.provide('agentDefaultModel', { currentSelection: () => ({ provider: 'acme', model: 'large' }) } as never)
+    ctx.provide('llm', { resolveModelInfo } as never)
+    expect((await trace()).tokenBudgetMax).toBe(4000)
+    expect(resolveModelInfo).toHaveBeenCalledWith('acme', 'large', expect.any(AbortSignal))
+
+    resolveModelInfo.mockRejectedValue(new Error('no such model'))
+    expect((await trace()).tokenBudgetMax).toBe(2000)
+  })
+
   it('keeps traceRecall to the one chosen scope, with and without the engine', async () => {
     const { ctx, controller, memory, resident, spaceId, asAlice } = await createHostFixture()
     for (const [scope, statement] of [

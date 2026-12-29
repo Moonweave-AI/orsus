@@ -61,10 +61,39 @@ describe('answer length fitted to the window', () => {
 
   it('lowers a configured length so that a large Chinese prompt still fits', async () => {
     const adapter = new SizedAdapter(1_048_576, () => [stop])
-    await call(adapter, '汉'.repeat(700_000), 393_216)
+    await call(adapter, '汉'.repeat(1_200_000), 393_216)
     const [sent] = adapter.sent
-    expect(sent).toBeLessThan(1_048_576 - 700_000)
+    expect(sent).toBeLessThan(1_048_576 - 720_000)
     expect(sent).toBeGreaterThan(300_000)
+  })
+
+  it('keeps a usable answer while only the estimate says the window is full', async () => {
+    const adapter = new SizedAdapter(1_048_576, () => [stop])
+    await call(adapter, '汉'.repeat(1_800_000), 393_216)
+    expect(adapter.sent).toEqual([32_768])
+  })
+
+  it('takes the exact figures when the usable answer of a long prompt is rejected', async () => {
+    const full = 'This model\'s maximum context length is 1048576 tokens. However, you requested 1048768 tokens '
+      + '(1016000 in the messages, 32768 in the completion).'
+    const adapter = new SizedAdapter(1_048_576, (_options, n) => n === 1 ? [rejected(full)] : [stop])
+    await call(adapter, '汉'.repeat(1_800_000), 393_216)
+    expect(adapter.sent).toEqual([32_768, 1_048_576 - 1_016_000 - 5_243])
+  })
+
+  it('follows a counted prompt far below the estimate', async () => {
+    const usage: StreamChunk = { type: 'usage', usage: { inputTokens: 300_000, outputTokens: 1 } }
+    const adapter = new SizedAdapter(1_048_576, () => [usage, stop])
+    const ctx = new Context()
+    await ctx.plugin(LlmRuntime)
+    ctx.llm.registerAdapter(['p'], adapter)
+    for (let turn = 0; turn < 2; turn++) {
+      for await (const chunk of ctx.llm.stream({
+        provider: 'p', model: 'm', maxTokens: 393_216,
+        messages: [{ role: 'user', content: [{ type: 'text', text: '汉'.repeat(1_800_000) }] }],
+      })) void chunk
+    }
+    expect(adapter.sent).toEqual([32_768, 393_216])
   })
 
   it('answers a too-long rejection with a shorter answer length and shows no failure', async () => {
@@ -120,15 +149,19 @@ describe('provider wordings', () => {
     expect(isContextWindowExceededError(message)).toBe(true)
   })
 
-  it('prices Chinese text near one token per character', () => {
-    expect(estimateTextTokens('汉字汉字')).toBe(4)
+  it('prices CJK text near 0.6 tokens per character and other wide symbols at one', () => {
+    expect(estimateTextTokens('汉字汉字汉字汉字汉字')).toBe(6)
+    expect(estimateTextTokens('かな한글，')).toBe(3)
+    expect(estimateTextTokens('ꀀꀀꀀꀀ')).toBe(4)
     expect(estimateTextTokens('abcdefg')).toBe(2)
   })
 
   it('keeps a length that fits and never raises one', () => {
-    expect(fitAnswerTokens(8, 500, 128)).toBe(8)
-    expect(fitAnswerTokens(4_096, 1_000, 200_000)).toBe(4_096)
-    expect(fitAnswerTokens(undefined, 1_000, 200_000)).toBeUndefined()
+    expect(fitAnswerTokens(8, 500, 128, false)).toBe(8)
+    expect(fitAnswerTokens(4_096, 1_000, 200_000, true)).toBe(4_096)
+    expect(fitAnswerTokens(undefined, 1_000, 200_000, true)).toBeUndefined()
+    expect(fitAnswerTokens(32_768, 199_000, 200_000, true)).toBe(1_024)
+    expect(fitAnswerTokens(32_768, 199_000, 200_000, false)).toBe(25_000)
     expect(retryAnswerTokens({ maxOutputTokens: 9_000 }, 8_000)).toBeUndefined()
   })
 })

@@ -486,8 +486,6 @@
   margin: 0 0 16px;
 }
 
-
-
 .modal, .memberDialog {
   width: min(580px, 100%);
   max-height: 100%;
@@ -730,7 +728,6 @@
   color: var(--dsw-text-1);
 }
 
-
 .agentSettings {
   display: grid;
   gap: 16px;
@@ -793,8 +790,6 @@
   min-height: 100px;
   background: var(--dsw-bg-sunken);
 }
-
-
 
 .settingsSection {
   padding-top: 16px;
@@ -1171,7 +1166,6 @@
 
 .taskBrief span > svg { flex: none; }
 
-
 .weightControl { display: flex; align-items: center; gap: 2px; }
 .weightControl > input { width: 64px; }
 .increaseWeight { transform: rotate(180deg); }
@@ -1285,7 +1279,6 @@
 .homeTaskRuns h4 { margin: 16px 0 8px; font-size: var(--dsw-font-size-13); font-weight: 500; }
 .homeTaskRuns > div { flex-wrap: wrap; }
 
-
 .sessionIdentity { display: inline-flex; align-items: center; gap: 4px; min-width: 0; flex: none; color: var(--dsw-text-2); font-size: var(--dsw-font-size-12); }
 .sessionIdentity > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sessionIdentity .avatar { width: 18px; height: 18px; flex: 0 0 18px; font-size: var(--dsw-font-size-13); }
@@ -1335,13 +1328,6 @@
   text-align: start;
 }
 
-.spaceAccentChoice[data-accent='indigo'] { --space-identity-fill: var(--dsw-preset-indigo); }
-.spaceAccentChoice[data-accent='violet'] { --space-identity-fill: var(--dsw-preset-violet); }
-.spaceAccentChoice[data-accent='teal'] { --space-identity-fill: var(--dsw-preset-teal); }
-.spaceAccentChoice[data-accent='green'] { --space-identity-fill: var(--dsw-preset-green); }
-.spaceAccentChoice[data-accent='amber'] { --space-identity-fill: var(--dsw-preset-amber); }
-.spaceAccentChoice[data-accent='rose'] { --space-identity-fill: var(--dsw-preset-rose); }
-
 .spaceIdentityTile {
   display: inline-flex;
   align-items: center;
@@ -1356,55 +1342,6 @@
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.spaceAccentPicker {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  border: 0;
-  margin: 0;
-  padding: 0;
-}
-
-.spaceAccentPicker > legend {
-  margin-block-end: 8px;
-}
-
-.spaceAccentChoice {
-  position: relative;
-  display: inline-grid;
-  place-items: center;
-  inline-size: 28px;
-  block-size: 28px;
-  flex: none;
-  border-radius: var(--dsw-radius-full);
-  background: var(--space-identity-fill);
-  color: var(--dsw-accent-fg);
-}
-
-.spaceAccentChoice[data-checked] {
-  box-shadow: 0 0 0 2px var(--dsw-bg-sunken), 0 0 0 3px var(--space-identity-fill);
-}
-
-.spaceAccentChoice > input {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.spaceAccentChoice[data-disabled] { opacity: .58; }
-.spaceAccentChoice > input:disabled { cursor: default; }
-
-@media (pointer: coarse) {
-  .spaceAccentChoice { inline-size: 40px; block-size: 40px; }
-}
-
-.spaceAccentChoice:focus-within {
-  outline: 2px solid var(--dsw-focus-ring-color);
-  outline-offset: 4px;
 }
 
 .spacePurpose {

@@ -40,7 +40,7 @@ import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-c
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { fetchEnvironmentList, fetchEnvironmentRead, fetchGitStatus, postWorkbenchFile, type WorkbenchFetch } from './api.ts'
 import type { DraftStore } from './drafts.ts'
-import { Cause, causeText } from './error-cause.tsx'
+import { Cause, causeText, useFailure } from './error-cause.tsx'
 import { applyEditorText, toEditorText } from './editor-text.ts'
 import { useSessionEnvironment } from './environment.ts'
 import type { NS } from './locales.ts'
@@ -269,11 +269,8 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
   const [loadingFile, setLoadingFile] = useState(false)
   const [saving, setSaving] = useState(false)
   const [savedNotice, setSavedNotice] = useState(false)
-  const [failure, setFailure] = useState<{ readonly text: string; readonly cause: string } | null>(null)
+  const [failure, setError] = useFailure()
   const error = failure?.text ?? null
-  const setError = useCallback((text: string | null, cause?: unknown): void => {
-    setFailure(text === null ? null : { text, cause: causeText(cause) })
-  }, [])
   const [dismissedLookupError, setDismissedLookupError] = useState<string | null>(null)
   const [createMode, setCreateMode] = useState<'file' | 'folder' | null>(null)
   const [createPath, setCreatePath] = useState('')

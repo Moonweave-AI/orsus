@@ -205,6 +205,16 @@ function readOnlyRefusal(toolName: string): string {
     + 'Reading and searching still work. Switch the permission to "Approve for me" or "Full access" to allow it.'
 }
 
+/** What an agent is told about a call that was not allowed. */
+function refusalText(toolName: string, outcome: Exclude<ApprovalOutcome, 'allowed-once'>, readOnly: boolean): string {
+  const texts = {
+    rejected: readOnly ? readOnlyRefusal(toolName) : `the user rejected tool "${toolName}"`,
+    cancelled: `approval for tool "${toolName}" was cancelled`,
+    unavailable: `tool "${toolName}" requires approval, but no approval channel is available`,
+  }
+  return texts[outcome]
+}
+
 /** Identity of one call and its parsed arguments. */
 function callOf(exec: ToolExecution, argumentsJson: string): string {
   return JSON.stringify([exec.callId, exec.name, createHash('sha256').update(argumentsJson).digest('hex')])
@@ -930,14 +940,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       }
       if (outcome === 'cancelled' && exec.signal.aborted) return { kind: 'cancel' }
       const policyRejected = outcome === 'rejected' && approval.effectivePolicy(agent.session) === 'never'
-      const refusal = {
-        rejected: policyRejected
-          ? readOnlyRefusal(exec.name)
-          : `the user rejected tool "${exec.name}"`,
-        cancelled: `approval for tool "${exec.name}" was cancelled`,
-        unavailable: `tool "${exec.name}" requires approval, but no approval channel is available`,
-      }
-      return { kind: 'deny', reason: refusal[outcome] }
+      return { kind: 'deny', reason: refusalText(exec.name, outcome, policyRejected) }
     } finally {
       endWait()
       activeWaits.delete(waitKey)
@@ -1116,14 +1119,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       }
       if (outcome === 'cancelled' && exec.signal.aborted) return { kind: 'cancel' }
       const policyRejected = outcome === 'rejected' && !approvalReq.freshApproval && approvalService.effectivePolicy(agent.session) === 'never'
-      const refusal = {
-        rejected: policyRejected
-          ? readOnlyRefusal(exec.name)
-          : `the user rejected tool "${exec.name}"`,
-        cancelled: `approval for tool "${exec.name}" was cancelled`,
-        unavailable: `tool "${exec.name}" requires approval, but no approval channel is available`,
-      }
-      return { kind: 'deny', reason: refusal[outcome] }
+      return { kind: 'deny', reason: refusalText(exec.name, outcome, policyRejected) }
     }
     return { kind: 'ask', reason: promptReason, displayReason }
   }

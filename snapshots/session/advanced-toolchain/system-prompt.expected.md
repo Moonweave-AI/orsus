@@ -528,8 +528,11 @@ interface ToolOutputMap {
     displayName: string;
     protocol: string;
     health: string;
+    readiness?: string;
     installed: boolean;
     version?: string;
+    needsUpdate?: boolean;
+    updateCommand?: string;
     authReady: boolean;
     activeSlots: number;
     maxSlots: number;

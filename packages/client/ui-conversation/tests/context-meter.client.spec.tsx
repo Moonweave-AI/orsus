@@ -205,7 +205,8 @@ describe('ContextMeter sources and compaction threshold', () => {
       detail: {
         mcpTools: [{ name: 'docs · find', tokens: 10_000 }], deferredMcpTools: [{ name: 'docs · read', tokens: 2_000 }],
         deferredSystemTokens: 1_500_000, skills: [{ name: 'review', tokens: 3_000 }], skillsTokens: 3_000,
-        memory: [{ name: 'AGENTS.md', tokens: 700 }], memoryTokens: 700, compactedAt, compactAt,
+        memory: [{ name: 'AGENTS.md', tokens: 700 }], memoryTokens: 700, mcpResults: [], mcpResultTokens: 0,
+        compactedAt, compactAt,
       },
     },
   })
@@ -227,11 +228,36 @@ describe('ContextMeter sources and compaction threshold', () => {
     for (const text of ['MCP 工具10.2K', '系统工具20.4K', '系统提示词7.1K', 'MCP 服务器指令1K', '技能3.1K', '记忆714', '1.5M']) {
       expect(panel.textContent).toContain(text)
     }
-    const list = view.getByRole('button', { name: /^记忆\s*1$/ })
+    const list = view.getByRole('button', { name: /^记忆\s*714$/ })
     fireEvent.click(list)
     expect(panel.textContent).toContain('AGENTS.md')
     fireEvent.click(list)
     expect(panel.textContent).not.toContain('AGENTS.md')
+  })
+
+  it('shows the tokens of MCP results and recalled memory, and names the recalled memory', () => {
+    const base = values(null)
+    const view = render(<ContextMeter t={t} useProjection={projections({
+      ...base,
+      contextBreakdown: {
+        ...base.contextBreakdown,
+        detail: {
+          ...base.contextBreakdown.detail,
+          memory: [{ name: 'memory-recall', tokens: 700 }],
+          mcpResults: [{ name: 'docs · find', tokens: 5_000 }], mcpResultTokens: 5_000,
+        },
+      },
+    })} />)
+    fireEvent.click(view.getByRole('button', { name: /上下文已用/ }))
+    const panel = view.getByRole('dialog')
+    // The memory row reads its tokens, not the number of its entries.
+    const memory = view.getByRole('button', { name: /^记忆/ })
+    expect(memory.textContent).toMatch(/^记忆\d{3}$/)
+    fireEvent.click(memory)
+    expect(panel.textContent).toContain(zh['context.memory.recalled'])
+    // The tool's schema and its results are one entry: (10000 + 5000) scaled to the provider total.
+    fireEvent.click(view.getByRole('button', { name: /^MCP 工具\s*15\.3K$/ }))
+    expect(panel.querySelector('[data-context-list="mcp"] li')?.textContent).toBe('docs · find15.3K')
   })
 
   it('records a chosen threshold and measures against it', async () => {

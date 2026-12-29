@@ -151,7 +151,6 @@ The [space-chat package](../packages/experimental/space-chat/README.md) delivers
 | --- | --- | --- |
 | `agent-tab/signin-state` | `browser-use-electron-tab` (`emit`) | `client-ui-environment-view` |
 | `agent/stream/delta` | - | [`subagent`](../packages/subagent/subagent) |
-| `connection/reset` | `gateway` (`emit`) | - |
 | `cua/activity` | `browser-use-env` (`emit`), `computer-use-env` (`emit`), `computer-use-host-screen` (`emit`), [`cua`](../packages/experimental/cua) (`emit`) | `client-ui-environment-view`, `screen-session`, `ui-screen-bar` |
 | `cua/preview-frame` | `computer-use-host-screen` (`emit`), [`cua`](../packages/experimental/cua) (`emit`) | `client-ui-environment-view` |
 | `cua/step-in` | - | `client-ui-environment-view` |

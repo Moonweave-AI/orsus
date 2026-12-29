@@ -2,7 +2,7 @@
 /** The view model: status, attach, takeover commands, input gating, and VNC byte hand-off. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
-import { base64Of, bytesOf, EnvironmentViewModel } from '../src/client/model.ts'
+import { base64Of, bytesOf, DESK_IN_USE, EnvironmentViewModel } from '../src/client/model.ts'
 import type { ViewInput, ViewSurface } from '../src/types.ts'
 import { BOTH, failure, FakeRemote, ok, SESSION, takeoverOf, VIEW } from './support/client-fakes.client.ts'
 
@@ -31,6 +31,15 @@ describe('EnvironmentViewModel', () => {
     remote.handle.emit({ type: 'ready', surface: 'browser', viewId: VIEW, takeover: null, controlling: false })
     await vi.waitFor(() => { expect(state().connection).toBe('waiting') })
   }
+
+  it('keeps a refusal to put a used computer to sleep for the view to word', async () => {
+    await ready()
+    Object.assign(remote, {
+      deskLifecycle: async () => ({ ok: false, error: { code: 'environmentView/in-use', message: 'raw Host words' } }),
+    })
+    expect(await model.runDeskLifecycle({ action: 'sleep', environmentId: 'env-1' })).toBe(false)
+    expect(state().deskError).toBe(DESK_IN_USE)
+  })
 
   it('encodes and decodes bytes', () => {
     const bytes = new Uint8Array(70_000).map((_, index) => index % 251)

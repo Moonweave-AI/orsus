@@ -90,6 +90,9 @@ function createHostHarness(options: {
     if (rec !== undefined) rec.state = 'suspended'
     return Promise.resolve()
   })
+  const restart = vi.fn().mockResolvedValue(undefined)
+  const leases: { environmentId: string; state: string; holder: { kind: string } }[] = []
+  const listLeases = (id: EnvironmentId) => leases.filter(item => item.environmentId === id)
   const destroy = vi.fn().mockImplementation((id: EnvironmentId) => {
     const rec = records.find(item => item.id === id)
     if (rec !== undefined) rec.state = 'destroyed'
@@ -116,6 +119,8 @@ function createHostHarness(options: {
     provision,
     lease,
     suspend,
+    restart,
+    listLeases,
     destroy,
     ensureGui,
     stopGui,
@@ -250,6 +255,8 @@ function createHostHarness(options: {
     provision,
     lease,
     suspend,
+    restart,
+    leases,
     destroy,
     ensureGui,
     stopGui,
@@ -599,6 +606,9 @@ describe('DK-2 / DK-3 / CU-11 host desk lifecycle and settings coordinators', ()
 
     await coordinator.executeLifecycle(h.agent, { action: 'restart', environmentId: 'env-scout-1' }, signal)
     expect(h.ensureGui).toHaveBeenCalledWith('env-scout-1', signal)
+    // A restart keeps the leases of the computer, so it never suspends it.
+    expect(h.restart).toHaveBeenCalledWith('env-scout-1', { signal })
+    expect(h.suspend).toHaveBeenCalledTimes(1)
 
     await coordinator.executeLifecycle(h.agent, { action: 'reset', environmentId: 'env-scout-1', confirmed: true }, signal)
     expect(h.destroy).toHaveBeenCalledWith('env-scout-1', { kind: 'human', id: 'session-1' }, { keepVolumes: false }, signal)
@@ -616,6 +626,35 @@ describe('DK-2 / DK-3 / CU-11 host desk lifecycle and settings coordinators', ()
     const fullScreen = await coordinator.openFullScreen(h.agent, signal)
     expect(fullScreen).toEqual({ opened: true, screenSessionId: 'screen-1', state: 'ready' })
     expect(h.openScreen).toHaveBeenCalledTimes(1)
+
+    coordinator.dispose()
+    await h.ctx.fiber.dispose()
+  })
+
+  it('refuses to put a computer that a conversation is using to sleep, and leaves its screen running', async () => {
+    const h = createHostHarness()
+    const coordinator = new DeskCoordinator(h.ctx, Config({}), systemClock)
+    h.leases.push({ environmentId: 'env-scout-1', state: 'active', holder: { kind: 'resident' } })
+
+    const sleep = { action: 'sleep', environmentId: 'env-scout-1' } as const
+    await expect(coordinator.executeLifecycle(h.agent, sleep, new AbortController().signal)).rejects.toMatchObject({
+      code: 'ENVIRONMENT_IN_USE',
+    })
+    expect(h.stopGui).not.toHaveBeenCalled()
+    expect(h.suspend).not.toHaveBeenCalled()
+
+    coordinator.dispose()
+    await h.ctx.fiber.dispose()
+  })
+
+  it('does not list a record that a removed SSH host left behind', async () => {
+    const h = createHostHarness()
+    const coordinator = new DeskCoordinator(h.ctx, Config({}), systemClock)
+    h.records.push({ ...h.records[0], id: 'env-gone', provider: 'ssh', image: `ssh/gone@sha256:${'0'.repeat(64)}`, state: 'running', owner: { kind: 'project', id: 'p' } } as never)
+    const listed = async () => (await coordinator.listDesks(h.agent, new AbortController().signal)).desks.map(desk => desk.environmentId)
+    expect(await listed()).toContain('env-gone')
+    h.ctx.provide('sshProfiles' as never, { isRemovedHost: (alias: string) => alias === 'gone' } as never)
+    expect(await listed()).not.toContain('env-gone')
 
     coordinator.dispose()
     await h.ctx.fiber.dispose()

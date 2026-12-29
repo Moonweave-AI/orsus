@@ -40,7 +40,8 @@ describe('workspace store plugin', () => {
     vi.useFakeTimers()
     try {
       access.set({ signal: new AbortController().signal })
-      await vi.advanceTimersByTimeAsync(30_000)
+      // The stream is restarted first; the silent replacement replaces the connection.
+      await vi.advanceTimersByTimeAsync(60_000)
       expect(reconnect).toHaveBeenCalled()
     } finally {
       vi.useRealTimers()

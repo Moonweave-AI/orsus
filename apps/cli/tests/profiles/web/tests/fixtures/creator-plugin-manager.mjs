@@ -16,12 +16,15 @@ export function apply(ctx, config) {
     let answer = 'rejected'
     const approvals = []
     const disposeApproval = ctx.on('approval/request', (request, next) => {
+      if (request.toolName === 'mcp__demo__ping') return Promise.resolve('allowed-once')
       if (request.toolName !== 'plugin_manager') return next()
+      // Orsus answers the sandbox question of an allowed call itself, so a person is asked once.
+      if (request.reason?.startsWith('escalate sandbox to ')) return next()
       approvals.push(answer)
       return Promise.resolve(answer)
     }, { prepend: true })
     const make = async id => {
-      const handle = await ctx.agents.create({ sessionId: id, cwd: process.cwd(),
+      const handle = await ctx.agents.create({ sessionId: id, meta: { cwd: process.cwd() },
         setup: scope => ctx.agentPresets.mount(scope, 'cordis').then(() => undefined) })
       handles.push(handle)
       return handle.agent

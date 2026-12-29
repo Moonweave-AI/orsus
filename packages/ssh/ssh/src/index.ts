@@ -46,7 +46,7 @@ export {
 export { readHostKey } from './host-key.ts'
 export { sshEnvironment } from './transport.ts'
 export { diagnoseSshRoute, preferredAddressArgs, reachSshServer, resolveSshRoute, type SshNetwork, type SshReach, type SshRoute } from './route.ts'
-export { SshSession, SshSessionPool, type PreparedSshSession, type SshHandedSession, type SshSessionSpawn } from './session.ts'
+export { SSH_CONNECT_TIMEOUT_SECONDS, SSH_SIGN_IN_MS, SshSession, SshSessionPool, type PreparedSshSession, type SshHandedSession, type SshSessionSpawn } from './session.ts'
 export {
   buildProbeCommand,
   execSshCommand,

@@ -132,6 +132,45 @@ describe('SSH sign-in form', () => {
   })
 })
 
+describe('stopping and refusing in the host list', () => {
+  const saved: SshProfileItem = { id: 'p1', name: 'box', host: 'box.test', port: 22, username: 'ann', authMethod: 'agent' }
+  const hanging = (_subject: unknown, signal?: AbortSignal) => new Promise<SshProfileTestResult>((_resolve, reject) => {
+    signal?.addEventListener('abort', () => { reject(new Error('stopped')) })
+  })
+  async function list(extra: Partial<SshProfilesRemote> = {}) {
+    const test = vi.fn(hanging)
+    const view = render(<SshProfileModal open onClose={() => {}} t={t} sshProfiles={{
+      list: async () => [saved], save: async () => saved, test, testDraft: hanging, remove: async () => {},
+      importConfig: async () => ({ imported: 0 }), ...extra,
+    }} />)
+    await view.findByRole('button', { name: en['ssh.delete'] })
+    return { view, test }
+  }
+
+  it.each(['row', 'form'] as const)('stops a connection test from the %s and says nothing about it', async (place) => {
+    const { view } = await list()
+    if (place === 'form') fireEvent.click(view.getByRole('button', { name: en['ssh.edit'] }))
+    fireEvent.click(view.getByRole('button', { name: en['ssh.test'] }))
+    fireEvent.click(await view.findByRole('button', { name: en['ssh.stopTest'] }))
+    await waitFor(() => { expect(view.getByRole('button', { name: en['ssh.test'] })).toHaveProperty('disabled', false) })
+    expect(view.queryByRole('button', { name: en['ssh.stopTest'] })).toBeNull()
+    expect(view.queryByText(en['ssh.testFailed'])).toBeNull()
+  })
+
+  it('says why a server in use was not removed', async () => {
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    ctx.provide('remote.sshProfiles' as never, {
+      listProfiles: async () => ({ ok: true, value: [{ ...saved, alias: 'box' }] }),
+      removeHost: async () => ({ ok: false, error: { code: 'ssh-profiles/in-use', message: 'raw Host words' } }),
+    } as never)
+    const view = render(<SshProfileModal open onClose={() => {}} t={t} sshProfiles={resolveSshProfilesRemote(ctx)} />)
+    fireEvent.click(await view.findByRole('button', { name: en['ssh.delete'] }))
+    fireEvent.click(view.getByRole('button', { name: en['ssh.removeYes'] }))
+    expect(await view.findByText(en['ssh.inUse'])).toBeTruthy()
+  })
+})
+
 describe('a saved sign-in in the form', () => {
   const profile: SshProfileItem = {
     id: 'p1', name: 'box', host: 'box.test', port: 22, username: 'ann', authMethod: 'password', hasSecret: true,
@@ -153,7 +192,7 @@ describe('a saved sign-in in the form', () => {
     const { view, test, testDraft } = await edit(profile)
     fireEvent.change(view.getByLabelText(en['ssh.field.workspace'], { selector: 'input' }), { target: { value: '/srv' } })
     fireEvent.click(view.getByRole('button', { name: en['ssh.test'] }))
-    await waitFor(() => { expect(test).toHaveBeenCalledWith('p1') })
+    await waitFor(() => { expect(test).toHaveBeenCalledWith('p1', expect.any(AbortSignal)) })
     expect(testDraft).not.toHaveBeenCalled()
   })
 

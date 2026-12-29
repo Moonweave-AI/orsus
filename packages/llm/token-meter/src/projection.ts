@@ -55,8 +55,9 @@ export interface ContextEntry {
 
 /**
  * The parts of {@link ContextBreakdownProjection} the log attributes to a
- * source. Tool figures price the newest request envelope; skill and memory
- * figures price surviving surface messages and are subsets of `messageTokens`.
+ * source. Tool schema figures price the newest request envelope; skill, memory,
+ * and MCP result figures price surviving surface messages and are subsets of
+ * `messageTokens`.
  */
 export interface ContextDetailProjection {
   /** Active MCP tool schemas; a subset of `toolsTokens`. */
@@ -67,12 +68,16 @@ export interface ContextDetailProjection {
   readonly deferredSystemTokens: number
   /** Catalog lines and invoked instructions per skill. */
   readonly skills: readonly ContextEntry[]
-  /** Instruction-file text per file path. */
+  /** Instruction-file text per file path, memory sections and recalled memory by name, and memory tool results per tool. */
   readonly memory: readonly ContextEntry[]
   /** Price of the surviving skill messages, framing included. */
   readonly skillsTokens: number
-  /** Price of the surviving instruction-file messages, framing included. */
+  /** Price of the surviving instruction-file, memory, and memory result messages, framing included. */
   readonly memoryTokens: number
+  /** Results of MCP tool calls per `server · tool`. */
+  readonly mcpResults: readonly ContextEntry[]
+  /** Price of the surviving MCP result messages, framing included. */
+  readonly mcpResultTokens: number
   /** Time of the newest compaction summary; null before one. */
   readonly compactedAt: number | null
   /** The Session's own automatic compaction threshold in tokens; null follows the backend policy. */

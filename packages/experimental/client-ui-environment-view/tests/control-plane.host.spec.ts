@@ -249,6 +249,25 @@ describe('EnvironmentViewController control plane & virtual cursor streaming', (
     expect(plane.targets.find(item => item.label === 'devbox')).toMatchObject(step)
   })
 
+  it('drops a removed host although its record still says running', async () => {
+    const clock = createFakeClock(new Date('2026-12-07T00:00:00Z'))
+    const fake = agentOf('s-ssh-removed')
+    const envCtx = new Context()
+    ctx = envCtx
+    envCtx.provide('environmentBindings', bindingsOf(new Map<Agent, Place>()))
+    provideRequestContext(envCtx)
+    envCtx.provide('environments', environmentsOf(clock, {
+      list: () => [{ id: eid('env_old'), provider: 'ssh', isolation: 'remote', state: 'running', image: sshImageRef('gone') }],
+      listProviders: () => ['host', 'ssh'],
+    }).service)
+    envCtx.provide('sshProfiles' as never, {
+      listProfiles: async () => [], isStaticHost: () => false, isRemovedHost: (alias: string) => alias === 'gone',
+    } as never)
+    const controller = new EnvironmentViewController(envCtx, Config({}), { clock })
+    const plane = await controller.controlPlane(fake.agent, new AbortController().signal)
+    expect(plane.targets.map(item => item.id)).toEqual(['host'])
+  })
+
   it('connects a host again after a failed connection, also from a list that named its record', async () => {
     const clock = createFakeClock(new Date('2026-12-07T00:00:00Z'))
     const fake = agentOf('s-ssh-retry')

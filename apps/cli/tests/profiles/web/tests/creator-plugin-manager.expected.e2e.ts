@@ -63,10 +63,14 @@ it('configures MCP on a live profile, restores it on restart, and removes its to
       return output.includes('orsus web: http://')
     }, { timeout: 60_000 }).toBe(true)
     return { stop, request: (phase: string): Promise<Observation> => new Promise((resolve, reject) => {
-      child.once('message', (value: { result: Observation; error?: string }) => {
-        if (value.error !== undefined) reject(new Error(value.error))
+      // Orsus sends messages of its own over the same channel.
+      const onMessage = (value: { result?: Observation; error?: string }): void => {
+        if (value.error === undefined && value.result === undefined) return
+        child.off('message', onMessage)
+        if (value.result === undefined) reject(new Error(value.error))
         else resolve(value.result)
-      })
+      }
+      child.on('message', onMessage)
       child.send(phase)
     }) }
   }
@@ -78,7 +82,7 @@ it('configures MCP on a live profile, restores it on restart, and removes its to
   }
   expect(initial.before).not.toContain('mcp__demo__ping')
   expect(initial.denied.isError).toBe(true)
-  expect(JSON.stringify(initial.denied.content)).toContain('the user rejected escalating')
+  expect(JSON.stringify(initial.denied.content)).toContain('the user rejected tool')
   expect(initial.afterDenied).toEqual(initial.before)
   expect(initial.bundlesAfterDenied.map(bundle => bundle.name)).not.toContain('@test/creator-mcp')
   expect(initial.approvals).toEqual(['rejected', 'allowed-once'])

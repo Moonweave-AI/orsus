@@ -10609,6 +10609,9 @@ importers:
       '@moonweaveai/cordis':
         specifier: workspace:~
         version: link:../../../vendor/cordis
+      '@moonweaveai/orsus-agent-default-model':
+        specifier: workspace:*
+        version: link:../../core/agent-default-model
       '@moonweaveai/orsus-api-gateway':
         specifier: workspace:*
         version: link:../../api/gateway
@@ -10657,6 +10660,9 @@ importers:
       '@moonweaveai/orsus-experimental-workspace-domain':
         specifier: workspace:*
         version: link:../workspace-domain
+      '@moonweaveai/orsus-llm':
+        specifier: workspace:*
+        version: link:../../llm/llm
       '@moonweaveai/orsus-session':
         specifier: workspace:*
         version: link:../../core/session

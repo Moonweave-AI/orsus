@@ -291,16 +291,12 @@ describe.skipIf(!builtArtifactsExist)('orsus Web profile best-effort startup', (
       expect(result.signal).toBeUndefined()
       expect(result.exitCode).toBe(1)
       expect(result.stdout).not.toContain('orsus web: http://')
-      expect(result.stderr).toContain('startup failed:')
-      expect(result.stderr).toContain('orsus: startup failed: 2 required plugins did not activate')
-      expect(result.stderr).toContain('Failed plugins (1):')
-      expect(result.stderr).toContain('  webserver (required)\n    Package: @moonweaveai/orsus-host-webserver')
-      expect(result.stderr).toContain('Plugins waiting for services (')
-      expect(result.stderr).toMatch(/web-runtime \(required\) +webServer/u)
-      expect(result.stderr).toContain('at Server.setupListenHandle')
+      const port = String(address.port)
+      expect(result.stderr).toContain(`Orsus did not start: port ${port} on 127.0.0.1 is already in use by another program.`)
+      expect(result.stderr).toContain(`Orsus 未能启动：127.0.0.1 的端口 ${port} 已被另一个程序占用。`)
       const summary = result.stderr.split(/\n\n(?:Full diagnostics:|orsus: warning:)/u)[0]!
-      expect(summary.match(/EADDRINUSE/gu)).toHaveLength(1)
-      expect(summary).not.toMatch(/orsus: warning:|\[cause\]|at boot \(|at runCli \(|Node\.js v/u)
+      expect(summary).toContain('`orsus web --port 0`')
+      expect(summary).not.toMatch(/orsus: warning:|EADDRINUSE|\[cause\]|^\s+at |Node\.js v/mu)
       let report: string
       if (logsBlocked) {
         expect(result.stderr).toContain('orsus: warning: could not write startup diagnostics:')

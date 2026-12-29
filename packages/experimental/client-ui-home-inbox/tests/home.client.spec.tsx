@@ -345,7 +345,7 @@ describe('Customize Home', () => {
     cleanup()
     mount(
       ready({ away: [{ id: 'r2', title: 'Nightly sync', outcome: 'finished', endedAt: NOW, who: { id: 'a-gone', name: '', kind: 'agent' } }] }),
-      { useLocale: () => 'zh-CN' },
+      { useLocale: (() => 'zh-CN') as never },
     )
     fireEvent.click(screen.getByText(en['away.label']))
     expect(screen.getByText('Nightly sync').closest('button')?.textContent).toContain('已删除的智能体')

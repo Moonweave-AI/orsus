@@ -9,14 +9,6 @@ import { RemoteStreamCarrierError } from '@moonweaveai/orsus-api-gateway/client'
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AgentStatesFrame, AgentStateView } from '@moonweaveai/orsus-experimental-resident-profile-controller/types'
 
-const READ_TOOLS: ReadonlySet<string> = new Set([
-  'read', 'read_file', 'glob', 'grep', 'workspace_list', 'workspace_get', 'workspace_activity',
-  'web_fetch', 'web_search', 'feed_list', 'feed_read', 'feed_search', 'mcp_read_resource', 'read_messages',
-])
-const WRITE_TOOLS: ReadonlySet<string> = new Set([
-  'write', 'write_file', 'edit', 'edit_file', 'workspace_act', 'todo_write', 'present',
-])
-
 /**
  * How one shared state is drawn.
  * @param view - state from the Host.
@@ -24,14 +16,12 @@ const WRITE_TOOLS: ReadonlySet<string> = new Set([
  */
 export function activityOfState(view: AgentStateView): kit.Activity {
   switch (view.state) {
-    case 'tool': {
-      const tool = view.tool ?? ''
-      return READ_TOOLS.has(tool) ? 'reading' : WRITE_TOOLS.has(tool) ? 'writing' : 'tool'
-    }
-    case 'waiting': return 'approval'
+    case 'thinking':
+    case 'tool':
+    case 'waiting':
+      return kit.activityOfWork(view.state, view.tool)
     case 'failed': return 'blocked'
     case 'idle':
-    case 'thinking':
     case 'paused':
     case 'offline':
       return view.state

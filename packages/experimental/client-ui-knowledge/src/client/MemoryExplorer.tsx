@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactElement } from 'react'
 import { createPortal } from 'react-dom'
-import { ErrorBar, EmptyState, Button, Dialog, Toast, isComposingKey, ErrorState, SkeletonRows } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, EmptyState, Button, Dialog, Toast, isComposingKey, ErrorState, SkeletonRows, IconButton } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   MemoryExplorerBatchAction,
   MemoryExplorerCreateRequest,
   MemoryExplorerDeletionReceipt,
+  MemoryExplorerEngineStatus,
   MemoryExplorerFact,
   MemoryExplorerFactHistoryResult,
   MemoryExplorerLayer,
@@ -45,6 +46,8 @@ import { MemoryCommandPalette } from './memory/components/MemoryCommandPalette.t
 import { MemoryCreateDialog } from './memory/components/MemoryCreateDialog.tsx'
 import { MemorySettingsDialog } from './memory/components/MemorySettingsDialog.tsx'
 import { downloadMemoryExport, useMemoryEngineSettings } from './memory/state/engine-settings.ts'
+import { useClosedNotice } from './memory/page/closed-notice.ts'
+import { LabIcons } from './memory/page/glyph.tsx'
 import { OrganisingBacklog } from './memory/page/OrganisingBacklog.tsx'
 import css from './memory/components/MemoryWorkspace.module.css'
 import pageCss from './memory/page/MemoryPage.module.css'
@@ -194,6 +197,16 @@ const UNFILTERED: MemoryWorkspaceFilters = {
 }
 
 /** Identify the listed memory versions, so that an unchanged list is not drawn again. */
+const HEALTH_DISMISSED_KEY = 'orsus.memory.healthDismissed'
+
+/** What the health line reports, without times or counts that change on every check; `null` while memory is ready. */
+function healthState(doctor: MemoryExplorerEngineStatus['doctor'] | undefined): string | null | undefined {
+  if (doctor === undefined) return undefined
+  if (doctor.status === 'ready') return null
+  const parts = [doctor.database, doctor.models, doctor.indexes, doctor.retainFlush]
+  return JSON.stringify([doctor.status, ...parts.map(part => [part?.ready, part?.degraded === true])])
+}
+
 function listedVersions(facts: readonly MemoryExplorerFact[]): string {
   return facts.map(fact => `${fact.id}:${String(fact.revision)}:${String(fact.epistemicStatus)}:${String(fact.validTo)}`).join('\n')
 }
@@ -1231,8 +1244,9 @@ export function MemoryExplorer({
 
   const doctorStatus = engineStatus?.doctor.status
   const degraded = doctorStatus !== undefined && doctorStatus !== 'ready'
+  const healthNotice = useClosedNotice(HEALTH_DISMISSED_KEY, healthState(engineStatus?.doctor))
   // Memoized so the memory list does not re-render for an unchanged line.
-  const healthLine = useMemo((): ReactElement | undefined => doctorStatus === undefined ? undefined : (
+  const healthLine = useMemo((): ReactElement | undefined => doctorStatus === undefined || healthNotice.closed ? undefined : (
     <div
       className={pageCss.health}
       data-state={doctorStatus === 'ready' ? 'ready' : 'degraded'}
@@ -1244,8 +1258,9 @@ export function MemoryExplorer({
       <span className={pageCss.caption}>{t(doctorStatus === 'ready' ? 'memory.page.ready' : 'memory.page.degradedTitle')}</span>
       <span className={pageCss.spacer} />
       <Button size="xs" variant="ghost" onClick={() => { setSettingsOpen(true) }}>{t('memory.page.healthDetails')}</Button>
+      {degraded && <IconButton size="xs" icon={LabIcons.close} label={t('memory.page.closeNotice')} onClick={healthNotice.close} />}
     </div>
-  ), [doctorStatus, t])
+  ), [degraded, doctorStatus, healthNotice.closed, healthNotice.close, t])
   const listEnd = degraded ? undefined : healthLine
   const backlog = (
     <OrganisingBacklog
@@ -1605,7 +1620,7 @@ export function MemoryExplorer({
                   onToggleInspector={() => { setInspectorOpen(o => !o) }}
                 />
 
-                {degraded && <div className={css.healthTop}>{healthLine}</div>}
+                {degraded && healthLine !== undefined && <div className={css.healthTop}>{healthLine}</div>}
                 <div className={css.healthTop}>{backlog}</div>
                 {refreshErrorBanner !== null && <div className={css.healthTop}>{refreshErrorBanner}</div>}
                 {detailsErrorBanner !== null && <div className={css.healthTop}>{detailsErrorBanner}</div>}
@@ -1796,6 +1811,7 @@ export function MemoryExplorer({
             setInspectorOpen(true)
           }}
           onAskMemory={handleAskMemory}
+          onOpenSettings={() => { setPaletteOpen(false); setSettingsOpen(true) }}
           onClearAsk={() => { askController.current?.abort(); setAsking(false); setAskResult(null) }}
           onIlluminateInGraph={() => {
             const names = [...askResult?.seedEntities ?? [], ...(askResult?.pprPaths ?? []).flatMap(path => path.entities)]

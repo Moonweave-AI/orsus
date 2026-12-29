@@ -11,8 +11,13 @@ import type { SshCommandExecutor, SshCommandOutput } from './probe.ts'
 import { StartMarkerFilter } from './start-marker.ts'
 import { decodeSshText, sshEnvironment } from './transport.ts'
 
-/** Longest sign-in, from the start of the client to the first line of the server's shell. */
-const DEFAULT_SIGN_IN_MS = 60_000
+/**
+ * Longest sign-in in milliseconds, from the start of the client to the first line of the server's shell. A slow
+ * network or a jump server needs this long, also for a command that signs in on its own.
+ */
+export const SSH_SIGN_IN_MS = 60_000
+/** Longest wait in seconds for the server to answer at all (OpenSSH `ConnectTimeout`), so that a silent host is reported. */
+export const SSH_CONNECT_TIMEOUT_SECONDS = 15
 /** How long a signed-in client nobody uses is kept for the next step. */
 const DEFAULT_IDLE_MS = 60_000
 /** Longest silence of a running command before the server is taken to be stuck. */
@@ -98,7 +103,7 @@ export class SshSession implements PreparedSshSession {
     let failure: Error | undefined
     child.once('error', (error) => { failure = error })
     child.stdout.pipe(started).pipe(session.output)
-    const signInMs = options.signInMs ?? DEFAULT_SIGN_IN_MS
+    const signInMs = options.signInMs ?? SSH_SIGN_IN_MS
     let timer: NodeJS.Timeout | undefined
     let abort: (() => void) | undefined
     try {

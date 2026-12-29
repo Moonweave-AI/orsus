@@ -51,6 +51,8 @@ export interface MemoryCommandPaletteProps {
   readonly onAskMemory: (query: string) => Promise<void>
   readonly onClearAsk: () => void
   readonly onIlluminateInGraph: () => void
+  /** Open Memory settings, where the recall limit is chosen. */
+  readonly onOpenSettings: () => void
 }
 
 type PaletteHit = ({ readonly kind: 'fact'; readonly fact: MemoryExplorerFact } | { readonly kind: 'node' | 'community' }) & {
@@ -79,6 +81,7 @@ export function MemoryCommandPalette({
   onAskMemory,
   onClearAsk,
   onIlluminateInGraph,
+  onOpenSettings,
 }: MemoryCommandPaletteProps): ReactElement {
   const [tab, setTab] = useState<'jump' | 'ask'>(initialTab)
   const [query, setQuery] = useState('')
@@ -327,6 +330,7 @@ export function MemoryCommandPalette({
                     ms: Math.round(askResult.durationMs),
                   })}
                 </span>
+                <Button size="xs" variant="ghost" onClick={onOpenSettings}>{t('memory.palette.openLimit')}</Button>
                 {askResult.unresolvedGaps !== undefined && askResult.unresolvedGaps.length > 0 && (
                   <div className={css.gapBox} data-unresolved-gaps="">
                     <span className={css.inspSectionTitle}>

@@ -570,9 +570,10 @@ describe('Domain 1B Comms execution trace, SearchBar guard, EditBox mentions, pe
     expect(container.textContent).not.toContain('merge-deploy')
 
     cleanup()
+    const elsewhere = { ...approvalItem, impactScope: 'cluster:prod', matchedRule: 'TAINT_SINK_REFUSED' }
     const unknownScope = render(
       <InlineApprovalBar
-        current={{ ...approvalItem, impactScope: 'cluster:prod', matchedRule: 'TAINT_SINK_REFUSED' }}
+        current={elsewhere}
         agentName="Atlas"
         pendingCount={1}
         dataAttr="data-channel-approval"

@@ -1,7 +1,7 @@
 /**
  * Attribution of request content to the source a person can recognize: MCP
- * servers' tools, skills, and instruction files. Every figure uses the meter's
- * fixed heuristic.
+ * servers' tools and their results, skills, instruction files, and memory. Every
+ * figure uses the meter's fixed heuristic.
  *
  * @module @moonweaveai/orsus-token-meter/context-sources
  */
@@ -40,6 +40,20 @@ export function attributeTools(
   return { mcpTools, deferredMcpTools, deferredSystemTokens }
 }
 
+/** The entry name of the memory recalled for a prompt; a panel shows it in its own words. */
+const RECALLED_MEMORY = 'memory-recall'
+
+/**
+ * Attribute the result of one tool call to memory or to an MCP server.
+ * @param toolName - published name of the called tool.
+ * @returns the kind and the name of its share, or undefined for a result that stays conversation content.
+ */
+export function attributeToolResult(toolName: string): { kind: 'memory' | 'mcp'; name: string } | undefined {
+  if (toolName.startsWith('memory_')) return { kind: 'memory', name: toolName }
+  const mcp = mcpToolName(toolName)
+  return mcp === undefined ? undefined : { kind: 'mcp', name: mcp }
+}
+
 /** Price each file section of a workspace-instructions message. */
 function instructionFiles(text: string): ContextEntry[] {
   const headings = [...text.matchAll(INSTRUCTION_HEADING)]
@@ -61,16 +75,16 @@ function catalogEntries(source: object): ContextEntry[] {
   ))
 }
 
-/** The text of the memory sections a runtime-context snapshot records. */
-function memorySections(source: object): string {
+/** Price each memory section that a runtime-context snapshot records. */
+function memorySections(source: object): ContextEntry[] {
   const sections: unknown = 'sections' in source ? source.sections : undefined
-  if (!Array.isArray(sections)) return ''
-  return sections.map((section: unknown) => (
+  if (!Array.isArray(sections)) return []
+  return sections.flatMap((section: unknown) => (
     typeof section === 'object' && section !== null && 'name' in section && typeof section.name === 'string'
       && section.name.startsWith('memory') && 'text' in section && typeof section.text === 'string'
-      ? section.text
-      : ''
-  )).join('')
+      ? [{ name: section.name, tokens: estimateTextTokens(section.text) }]
+      : []
+  ))
 }
 
 /**
@@ -90,10 +104,13 @@ export function attributeMessage(
     return { kind: 'skills', entries: [{ name: source.name, tokens: estimateTextTokens(text) }] }
   }
   if (source.kind === 'agent-instructions') return { kind: 'memory', entries: instructionFiles(text) }
-  if (source.kind === 'memory-recall') return { kind: 'memory', entries: [] }
+  if (source.kind === RECALLED_MEMORY) {
+    return { kind: 'memory', entries: [{ name: RECALLED_MEMORY, tokens: estimateTextTokens(text) }] }
+  }
   if (source.kind === 'runtime-context') {
     const memory = memorySections(source)
-    return memory === '' ? undefined : { kind: 'memory', entries: [], tokens: estimateTextTokens(memory) }
+    const tokens = memory.reduce((total, section) => total + section.tokens, 0)
+    return tokens === 0 ? undefined : { kind: 'memory', entries: memory, tokens }
   }
   return undefined
 }

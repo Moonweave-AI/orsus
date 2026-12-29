@@ -1,5 +1,6 @@
 /** A Host-written request in the reader's language. */
 import { toolDisplayName } from '@moonweaveai/orsus-client-ui-primitives'
+import { waveNoticeText } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { MessageEntity } from './entities.ts'
 import { classifyRawErrorKind, redactCause } from './failure.ts'
 import type { MessagesT } from './types.ts'
@@ -86,17 +87,7 @@ export function turnNoticeText(t: MessagesT, text: string): string {
  * @returns the localized request, or the stored text for every other message.
  */
 export function messageText(t: MessagesT, message: Pick<MessageEntity, 'text' | 'notice'>): string {
-  const { notice } = message
-  if (notice === undefined) return message.text
-  const { verb, actor, title } = notice
-  const prompt = verb === 'waveGate'
-    ? t('wave.gatePrompt', { request: title })
-    : verb === 'waveReview' ? t('wave.reviewPrompt', { names: title }) : title
-  const lines = (notice.slices ?? []).map(({ who, summary, state }) => state === undefined
-    ? `- ${who}: ${summary}`
-    : `- ${who} (${t(`wave.${state}`)}): ${summary || t(`wave.${state}`)}`)
-  const done = lines.length === 0 ? '' : `\n\n${t('wave.completed')}\n${lines.join('\n')}`
-  return `@${actor} ${prompt}${done}`
+  return message.notice === undefined ? message.text : waveNoticeText(t, message.notice)
 }
 
 /** A message as the thread shows it: a plain sentence in place of an error, with the error itself beside it. */

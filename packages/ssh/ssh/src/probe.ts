@@ -9,7 +9,7 @@ import type { Writable } from 'node:stream'
 import { createAskpassSession, type SshAskpassSession } from './askpass.ts'
 import { compareVersions, HELPER_NODE_SHELL_PATTERN, helperRunsOn } from './node-runtime.ts'
 import { preferredAddressArgs } from './route.ts'
-import type { SshSessionPool } from './session.ts'
+import { SSH_CONNECT_TIMEOUT_SECONDS, SSH_SIGN_IN_MS, type SshSessionPool } from './session.ts'
 import { classifySshFailure, type SshProblem } from './ssh-problem.ts'
 import { noStartText } from './start-marker.ts'
 import {
@@ -27,8 +27,8 @@ export interface SshHostProbeTarget extends SshConnectionOptions {
   /** Optional absolute path to a pre-installed remote helper binary or script. */
   readonly helperPath?: string | undefined
   /**
-   * Longest silence of one step in milliseconds, `10_000` by default. Without `session` it also bounds the
-   * whole check, sign-in included.
+   * Longest silence of one step in milliseconds, `10_000` by default. Without `session` the whole check may
+   * take {@link SSH_SIGN_IN_MS} for the sign-in and then this long.
    */
   readonly timeoutMs?: number | undefined
   /** Files expected in the server's cache folder; the check reports the ones whose content is already right. */
@@ -339,16 +339,17 @@ export async function probeHost(
     }
     const run = profile.session === undefined ? executor
       : profile.session.pool.executor(profile.session.key, executor, () => preferredAddressArgs({ ...profile, platform }))
-    const connectTimeoutSeconds = profile.session === undefined ? Math.max(1, Math.ceil(timeoutMs / 1000)) : 15
     const args = buildSshArgs({
       ...profile,
       platform,
       useAskpass: askpass !== undefined,
-      connectTimeoutSeconds,
+      connectTimeoutSeconds: SSH_CONNECT_TIMEOUT_SECONDS,
       remoteCommand: PROBE_SHELL,
     })
     const stdin = buildProbeCommand(profile.helperPath, profile.systemNodePaths, profile.cachedFiles)
-    const output = await run(binary, [...askpass?.args ?? [], ...args], { stdin, timeoutMs, signal, ...askpass?.processOptions() })
+    const output = await run(binary, [...askpass?.args ?? [], ...args], {
+      stdin, timeoutMs: profile.session === undefined ? SSH_SIGN_IN_MS + timeoutMs : timeoutMs, signal, ...askpass?.processOptions(),
+    })
     const checkedAt = Date.now()
     const latencyMs = profile.session === undefined ? Math.max(0, checkedAt - startedAt)
       : output.roundTripMs ?? Math.max(0, checkedAt - startedAt)

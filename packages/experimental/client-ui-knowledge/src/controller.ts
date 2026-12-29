@@ -144,6 +144,8 @@ import type {
   MemoryExplorerUpdateRequest,
   MemoryExplorerVault,
 } from './types.ts'
+import type {} from '@moonweaveai/orsus-agent-default-model'
+import type {} from '@moonweaveai/orsus-llm'
 import { publicationTitles, type KnowledgePublicationLanguage } from './publication-locales.ts'
 
 /** Positive integer limits. Omitted fields use the defaults. */
@@ -1242,6 +1244,21 @@ export class KnowledgeController extends TypertRemoteService {
     }
   }
 
+  /** The context window of the model that new conversations use, so a recall here has the same limit as one there. */
+  private async defaultModelWindow(signal: AbortSignal): Promise<number | undefined> {
+    const selection = this.ctx.get('agentDefaultModel')?.currentSelection()
+    const llm = this.ctx.get('llm')
+    if (selection === undefined || llm === undefined) return undefined
+    try {
+      return (await llm.resolveModelInfo(selection.provider, selection.model, signal)).context?.contextWindow
+    } catch (error) {
+      signal.throwIfAborted()
+      // A default model that cannot be described leaves the window unknown; the search itself does not need it.
+      this.ctx.logger.warn('The default model context window could not be read.', error)
+      return undefined
+    }
+  }
+
   /**
    * Run a transparent Retrieval & Scoring Trace sandbox query combining `recallWithTrace` and `compileLayeredMemory`
    * across all five memory layers (including unbound local Work Sessions) and return full per-stage score breakdowns,
@@ -1271,7 +1288,8 @@ export class KnowledgeController extends TypertRemoteService {
       const boundSessions = [...allowedSessions(this.ctx.spaceRegistry, asker.principalId, asker.spaceId)]
       const allSessionIds = [...new Set([...boundSessions, ...unboundSessions, `space:${asker.spaceId}`])]
       const engine = this.ctx.get('memoryEngine')
-      const tokenBudget = parsed.tokenBudget ?? this.ctx.memory.recallTokenBudget?.() ?? 1200
+      const tokenBudget = parsed.tokenBudget
+        ?? this.ctx.memory.recallTokenBudget?.(await this.defaultModelWindow(signal)) ?? 1200
       const evidenceResult = engine === undefined
         ? undefined
         : await engine.searchWithEvidenceGaps(owner, {

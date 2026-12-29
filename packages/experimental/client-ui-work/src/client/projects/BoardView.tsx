@@ -4,7 +4,7 @@
  * and keyboard navigation and movement across columns.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MutableRefObject, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MutableRefObject, type ReactNode } from 'react'
 import { CalendarDays, ChevronsRightLeft, ListChecks, ShieldAlert } from 'lucide-react'
 import { Button, kit, isComposingKey, useRowWindow } from '@moonweaveai/orsus-client-ui-primitives'
 import { useBoardFoldState } from './board-fold.ts'
@@ -353,34 +353,36 @@ export function BoardView({
         const count = countOf(status)
         const folded = fold.isFolded(status, count)
         const colLabel = statusLabel(t, status)
-        const isOver = over === status && dragTask !== null
+        const column = {
+          role: 'group',
+          'aria-label': colLabel,
+          'data-column': status,
+          'data-over': over === status && dragTask !== null ? 'true' : undefined,
+          onDragOver: (e: DragEvent) => {
+            if ((dragRef.current ?? dragTask) !== null && !accepts(status)) return
+            e.preventDefault()
+            setOver(status)
+          },
+          onDragLeave: (e: DragEvent) => {
+            if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return
+            setOver(o => (o === status ? null : o))
+          },
+          onDrop: (e: DragEvent) => {
+            e.preventDefault()
+            const active = dragRef.current ?? dragTask
+            if (active !== null && accepts(status)) ops.patch(active.id, { status })
+            setDragged(null)
+            setOver(null)
+          },
+        }
 
         if (folded) {
           return (
             <div
               key={status}
               className={css['pj-bcol-collapsed']}
-              role="group"
-              aria-label={colLabel}
-              data-column={status}
               data-folded="true"
-              data-over={isOver ? 'true' : undefined}
-              onDragOver={(e) => {
-                if ((dragRef.current ?? dragTask) !== null && !accepts(status)) return
-                e.preventDefault()
-                setOver(status)
-              }}
-              onDragLeave={(e) => {
-                if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return
-                setOver(o => (o === status ? null : o))
-              }}
-              onDrop={(e) => {
-                e.preventDefault()
-                const active = dragRef.current ?? dragTask
-                if (active !== null && accepts(status)) ops.patch(active.id, { status })
-                setDragged(null)
-                setOver(null)
-              }}
+              {...column}
             >
               <button
                 type="button"
@@ -407,26 +409,7 @@ export function BoardView({
           <div
             key={status}
             className={cx(css['bcol'], css['pj-bcol'])}
-            data-column={status}
-            data-over={isOver ? 'true' : undefined}
-            role="group"
-            aria-label={colLabel}
-            onDragOver={(e) => {
-              if ((dragRef.current ?? dragTask) !== null && !accepts(status)) return
-              e.preventDefault()
-              setOver(status)
-            }}
-            onDragLeave={(e) => {
-              if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return
-              setOver(o => (o === status ? null : o))
-            }}
-            onDrop={(e) => {
-              e.preventDefault()
-              const active = dragRef.current ?? dragTask
-              if (active !== null && accepts(status)) ops.patch(active.id, { status })
-              setDragged(null)
-              setOver(null)
-            }}
+            {...column}
           >
             <div className={css['bcol-h']}>
               <StatusIcon status={status} size={14} />

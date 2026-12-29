@@ -45,7 +45,9 @@ async function session(options: Options = {}) {
   for (const name of ['web_search', 'web_fetch']) {
     host.ctx.tools.attestEffect(host.ctx.tools.get(name)!, { plugin: '@test/web', effect: 'read' })
   }
-  const state = { verdict: options.verdict, answer: once, sink: undefined as SinkAsk | undefined }
+  const state: { verdict: ContextualReviewVerdict | undefined; answer: ApprovalDecisionReply | 'rejected'; sink: SinkAsk | undefined } = {
+    verdict: options.verdict, answer: once, sink: undefined,
+  }
   const reviewed: ContextualReviewRequest[] = []
   const asked: ApprovalRequestEvent[] = []
   host.service.registerContextualReviewer!({

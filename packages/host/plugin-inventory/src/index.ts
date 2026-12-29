@@ -75,6 +75,16 @@ export class PluginInventoryGateway extends TypertRemoteService {
 
 export default PluginInventoryGateway
 
+/** Whether an entry is set to run. A `disabled` expression that throws keeps its own plugin off, which the startup audit reports. */
+function isEnabled(entry: { readonly disabled: boolean }): boolean {
+  try {
+    return !entry.disabled
+  } catch (_expressionError) {
+    // The rest of the list stays readable without this one answer.
+    return false
+  }
+}
+
 /** Read current Loader entries and optional preset compositions.
  * @param ctx Context with the Loader service.
  * @returns Current inventory with optional display metadata and no separate runtime cache.
@@ -89,7 +99,7 @@ export async function readPluginInventory(ctx: Context): Promise<PluginInventory
     entries.push({
       entryId: pluginEntryId(entry.id),
       moduleName: entry.options.name,
-      enabled: !entry.disabled,
+      enabled: isEnabled(entry),
       fiberPhase: entry.fiber === undefined ? null : FIBER_PHASE[entry.fiber.state],
       ...meta === undefined ? {} : { meta },
     })

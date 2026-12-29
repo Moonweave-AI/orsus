@@ -248,6 +248,7 @@ export class SessionFlushLifecycleController {
    */
   recordManualFlushOutcome(scope: MemoryScope, sessionId: string, result: EngineFlushSessionResult): void {
     const targetKey = makeTargetKey(scope, sessionId)
+    if (this.waitsForModelLimit(result.derivationFailure?.code)) return
     if (result.derivationFailure !== undefined) {
       this.recordFailure(targetKey, {
         sessionId,
@@ -382,7 +383,8 @@ export class SessionFlushLifecycleController {
       if (this.activeTurnSessions.has(sessionId) || this.idleTimers.has(sessionId) || this.inFlight.has(targetKey)) continue
       this.launchTargetFlush(targetKey, { resident: residentForScope(scope), scope }, sessionId, 'resume')
       await this.inFlight.get(targetKey)
-      if (this.failures.get(targetKey)?.code === 'MODEL_UNAVAILABLE') return
+      // A waiting retry means no model answered, so the other Sessions would fail the same way.
+      if (this.retries.has(targetKey) || this.failures.get(targetKey)?.code === 'MODEL_UNAVAILABLE') return
     }
   }
 
@@ -530,9 +532,18 @@ export class SessionFlushLifecycleController {
       this.lastSuccessAt = new Date(this.timerHost.now()).toISOString()
       return
     }
+    // A used-up hourly limit is no fault: the turns wait, and the Memory health report stays as it was.
+    if (this.waitsForModelLimit(code)) {
+      this.scheduleRetry(targetKey, target, sessionId)
+      return
+    }
     const detail = `Background retain flush (${trigger}) for session ${sessionId} deferred derivation (${code}).`
     this.reportFlushFailure(targetKey, sessionId, target.scope, trigger, code, detail)
     if (code === 'MODEL_UNAVAILABLE') this.scheduleRetry(targetKey, target, sessionId)
+  }
+
+  private waitsForModelLimit(code: string | undefined): boolean {
+    return code === 'MODEL_UNAVAILABLE' && (this.options.modelBlockedForMs?.() ?? 0) > 0
   }
 
   private clearRetry(targetKey: string): void {

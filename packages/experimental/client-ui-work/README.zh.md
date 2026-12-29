@@ -75,7 +75,7 @@ Space 查看者（`spaceRole` 为 `guest`）的任何修改都会被 Host 拒绝
 <a id="model-experience"></a>
 ## 模型体验
 
-页面不注册任何面向模型的输入。Host 部分注册只读的 `work_task_board` 类型，因此它的名称出现在工作区工具系统提示段列出的已注册实体类型中。
+间接通过工作区工具的系统提示段影响模型：该段列出已注册的实体类型，因而写出 Host 部分只读的 `work_task_board` 类型。
 
 #### KV 缓存影响
 

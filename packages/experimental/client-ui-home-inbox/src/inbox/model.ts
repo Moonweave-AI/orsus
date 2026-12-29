@@ -5,6 +5,7 @@ import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import {
   isRuntimePermissionItem, scopesOf, type AllowScope,
 } from '@moonweaveai/orsus-client-ui-approval/client'
+import { waveNoticeText } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { InboxActivity } from '@moonweaveai/orsus-experimental-human-inbox/types'
 import type { InboxEntity } from './kinds.ts'
 import type { CommsInboxKey, NS } from './locales.ts'
@@ -326,17 +327,8 @@ function recordTitle(activity: InboxActivity, t: InboxTranslate): string {
 
 /** Localized body of a host notice: who did what, then the stored values it repeats. */
 function activityBody(activity: InboxActivity, t: InboxTranslate): string {
-  const { verb, actor, title, meta } = activity
-  if (verb === 'waveGate' || verb === 'waveReview' || verb === 'waveRequest') {
-    const prompt = verb === 'waveGate'
-      ? t('wave.gatePrompt', { request: title })
-      : verb === 'waveReview' ? t('wave.reviewPrompt', { names: title }) : title
-    const lines = (activity.slices ?? []).map(({ who, summary, state }) => state === undefined
-      ? `- ${who}: ${summary}`
-      : `- ${who} (${t(`wave.${state}`)}): ${summary || t(`wave.${state}`)}`)
-    const done = lines.length === 0 ? '' : `\n\n${t('wave.completed')}\n${lines.join('\n')}`
-    return `@${actor} ${prompt}${done}`
-  }
+  const { verb, actor, meta } = activity
+  if (verb === 'waveGate' || verb === 'waveReview' || verb === 'waveRequest') return waveNoticeText(t, activity)
   const health = meta?.health
   const status = meta?.status
   const facts = [

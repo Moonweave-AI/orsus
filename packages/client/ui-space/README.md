@@ -33,7 +33,7 @@ Linked pages and tasks open through `uiSpaceOpenPage(spaceId, pageId, signal?, r
 
 The Today capture field and command palette call the client action `uiSpaceNewTask(title?)` to create a task in the active Space and open its editor. An empty title uses the localized default.
 
-The Space creation wizard reviews the name, icon, accent, purpose, and your owner role before creating the Space. If the Space exists and its identity save fails, retry the save from the confirmation step. The completion screen opens linked folders or Space settings. Switching Spaces waits for earlier Host selections and loads settings only for the selected Space. Linking the same directory again identifies the existing folder. An inaccessible path stays editable.
+The Space creation wizard reviews the name, icon, purpose, and your owner role before creating the Space. If the Space exists and its identity save fails, retry the save from the confirmation step. The completion screen opens linked folders or Space settings. Switching Spaces waits for earlier Host selections and loads settings only for the selected Space. Linking the same directory again identifies the existing folder. An inaccessible path stays editable.
 
 Projects & tasks (panel id `work-projects`, owned by `@moonweaveai/orsus-experimental-client-ui-work`) opens from the Work group. The Space, Files, and Sessions sections share the sidebar below the main navigation. Outside Work, the AI launcher opens a retained conversation in the right dock.
 

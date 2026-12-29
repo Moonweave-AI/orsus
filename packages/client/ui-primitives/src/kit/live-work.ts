@@ -4,6 +4,15 @@
  */
 
 import { useSyncExternalStore } from 'react'
+import type { Activity } from '../avatar/Agent.tsx'
+
+const READ_TOOLS: ReadonlySet<string> = new Set([
+  'read', 'read_file', 'glob', 'grep', 'workspace_list', 'workspace_get', 'workspace_activity',
+  'web_fetch', 'web_search', 'feed_list', 'feed_read', 'feed_search', 'mcp_read_resource', 'read_messages',
+])
+const WRITE_TOOLS: ReadonlySet<string> = new Set([
+  'write', 'write_file', 'edit', 'edit_file', 'workspace_act', 'todo_write', 'present',
+])
 
 /** The task a working agent is on. */
 export interface LiveTask {
@@ -24,6 +33,20 @@ export interface LiveSession {
   /** Start of the newest text of the running turn, present only for the viewer's own Session. */
   readonly text?: string
   readonly task?: LiveTask
+}
+
+/**
+ * How running work is drawn.
+ * @param state - what the Session or its agent does.
+ * @param tool - tool in use, while `state` is `tool`.
+ * @returns the activity every surface renders.
+ */
+export function activityOfWork(state: LiveSession['state'], tool = ''): Activity {
+  switch (state) {
+    case 'thinking': return 'thinking'
+    case 'tool': return READ_TOOLS.has(tool) ? 'reading' : WRITE_TOOLS.has(tool) ? 'writing' : 'tool'
+    case 'waiting': return 'approval'
+  }
 }
 
 /** One agent's state in task vocabulary. */

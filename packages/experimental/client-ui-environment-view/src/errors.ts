@@ -19,6 +19,7 @@ export type EnvironmentViewErrorCode =
   | 'AGENT_TAB_UNAVAILABLE'
   | 'ENVIRONMENT_NOT_IN_CHARTER'
   | 'ENVIRONMENT_STILL_IN_CHARTER'
+  | 'ENVIRONMENT_IN_USE'
 
 /** A view or takeover request that cannot be served. */
 export class EnvironmentViewError extends Error {

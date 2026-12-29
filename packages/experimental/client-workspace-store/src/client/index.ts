@@ -11,6 +11,7 @@ import { createWorkspaceStore, type WorkspaceStore } from './store.ts'
 export type { WorkspaceStore } from './store.ts'
 export { randomRequestId } from './request-id.ts'
 export { isSpaceViewer, viewerSessionGrants } from './viewer.ts'
+export { waveNoticeText, type WaveNotice, type WaveWords } from './wave-notice.ts'
 export {
   readDocumentPreview, type DocumentPreviewFormat, type DocumentPreviewSheet, type DocumentPreviewSlide, type DocumentPreviewView,
 } from './document-preview.ts'

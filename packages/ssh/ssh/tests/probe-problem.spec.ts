@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { classifySshFailure, probeHost, type SshProblem } from '../src/probe.ts'
+import { SSH_SIGN_IN_MS } from '../src/session.ts'
 
 describe('classifySshFailure', () => {
   it.each<readonly [string, SshProblem]>([
@@ -24,5 +25,17 @@ describe('classifySshFailure', () => {
     const missing = await probeHost({ host: 'box' }, undefined,
       () => Promise.reject(Object.assign(new Error('spawn ssh.exe ENOENT'), { code: 'ENOENT' })))
     expect(missing).toMatchObject({ ok: false, problem: 'no-client' })
+  })
+})
+
+describe('the limit of a check that signs in on its own', () => {
+  it('gives the sign-in as long as a shared session before the step limit starts', async () => {
+    let seen: { args: readonly string[]; timeoutMs: number | undefined } | undefined
+    await probeHost({ host: 'box' }, undefined, async (_binary, args, options) => {
+      seen = { args, timeoutMs: options.timeoutMs }
+      return { stdout: '', stderr: '', exitCode: 1 }
+    })
+    expect(seen?.timeoutMs).toBe(SSH_SIGN_IN_MS + 10_000)
+    expect(seen?.args).toContain('ConnectTimeout=15')
   })
 })

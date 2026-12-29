@@ -690,6 +690,21 @@ describe('turns waiting for the hourly model limit (fake clock)', () => {
     return { clock, state, controller }
   }
 
+  it('keeps the health report ready, also after a flush the person asked for', async () => {
+    const { state, controller } = await setup()
+    expect(controller.getHealthComponent()).toMatchObject({ ready: true, degraded: false })
+    const failed: EngineFlushSessionResult = {
+      ...emptyFlushResult(scope, 'waiting'), derivationFailure: { code: 'MODEL_UNAVAILABLE', seqStart: 1, seqEnd: 1 },
+    }
+    controller.recordManualFlushOutcome(scope, 'waiting', failed)
+    expect(controller.getActiveFailures()).toEqual([])
+    // Without a used-up limit the same outcome is a fault.
+    state.blockedMs = 0
+    controller.recordManualFlushOutcome(scope, 'waiting', failed)
+    expect(controller.getHealthComponent()).toMatchObject({ ready: false, degraded: true })
+    await controller.dispose()
+  })
+
   it('asks again when the limit frees up and not before', async () => {
     const { clock, state, controller } = await setup()
     await clock.advanceBy(599_000)

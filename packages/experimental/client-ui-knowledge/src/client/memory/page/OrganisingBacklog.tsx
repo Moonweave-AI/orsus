@@ -1,8 +1,9 @@
 /** Messages memory has saved but not organised: why, the retry, and a way to put the notice away. */
-import { useState, type ReactElement } from 'react'
+import type { ReactElement } from 'react'
 import { Button, IconButton } from '@moonweaveai/orsus-client-ui-primitives'
 import type { MemoryExplorerDoctorReport } from '../../../types.ts'
 import type { KnowledgeTranslate } from '../../QuestionMode.tsx'
+import { useClosedNotice } from './closed-notice.ts'
 import { LabIcons } from './glyph.tsx'
 import pageCss from './MemoryPage.module.css'
 
@@ -24,14 +25,10 @@ export function OrganisingBacklog(props: {
   const { t, doctor, retrying, error, onRetry, onChangeLimit } = props
   const pieces = doctor?.rejectedPieces ?? 0
   const waitMs = doctor?.modelLimitResumesInMs ?? 0
-  const state = `${waitMs > 0 ? 'limit' : ''}/${String(pieces)}`
-  const [dismissed, setDismissed] = useState(() => localStorage.getItem(DISMISSED_KEY))
-  // A report that has not arrived yet says nothing about whether the closed state is over.
-  if (doctor !== undefined && pieces === 0 && waitMs === 0 && dismissed !== null) {
-    localStorage.removeItem(DISMISSED_KEY)
-    setDismissed(null)
-  }
-  if ((pieces === 0 && waitMs === 0) || dismissed === state) return null
+  const nothing = pieces === 0 && waitMs === 0
+  const reported = nothing ? null : `${waitMs > 0 ? 'limit' : ''}/${String(pieces)}`
+  const notice = useClosedNotice(DISMISSED_KEY, doctor === undefined ? undefined : reported)
+  if (nothing || notice.closed) return null
   return (
     <div className={pageCss.health} data-state="degraded" role="status" data-memory-backlog="">
       <span className={pageCss.dot} data-tone="warning" />
@@ -50,10 +47,7 @@ export function OrganisingBacklog(props: {
       )}
       <IconButton
         size="xs" icon={LabIcons.close} label={t('memory.page.closeNotice')}
-        onClick={() => {
-          localStorage.setItem(DISMISSED_KEY, state)
-          setDismissed(state)
-        }}
+        onClick={notice.close}
       />
     </div>
   )

@@ -6,7 +6,7 @@ import { ErrorBar,
 import type { SpaceTranslate } from './SpacePage.tsx'
 import type { SpaceActions } from './store.ts'
 import { SpaceIdentityTile } from './SpaceSettings.tsx'
-import { SpaceIdentityInputs, type SpaceAccent } from './SpaceIdentityInputs.tsx'
+import { SpaceIdentityInputs } from './SpaceIdentityInputs.tsx'
 import css from './SpaceCreationWizard.module.css'
 
 /** Existing workspace destinations available after space creation. */
@@ -38,7 +38,6 @@ export function SpaceCreationWizard({
   const [step, setStep] = useState(0)
   const [name, setName] = useState('')
   const [icon, setIcon] = useState<string | null>('icon:lucide:folder:default')
-  const [accent, setAccent] = useState<SpaceAccent>('indigo')
   const [purpose, setPurpose] = useState('')
   const [created, setCreated] = useState<{ readonly id: string }>()
   const [busy, setBusy] = useState(false)
@@ -64,7 +63,7 @@ export function SpaceCreationWizard({
       const space = created ?? await createSpace(name.trim())
       if (space === null) { setFailed(true); return }
       setCreated(space)
-      if (await saveIdentity(space.id, { icon, accent, purpose: purpose.trim() })) setStep(3)
+      if (await saveIdentity(space.id, { icon, purpose: purpose.trim() })) setStep(3)
       else setFailed(true)
     } catch {
       setFailed(true)
@@ -103,7 +102,7 @@ export function SpaceCreationWizard({
             {taken ? t('space.duplicateName', { name: name.trim() }) : t('create.wizard.nameHint')}
           </span>
         </label>
-        <SpaceIdentityInputs icon={icon} accent={accent} setIcon={setIcon} setAccent={setAccent} disabled={false} t={t} />
+        <SpaceIdentityInputs icon={icon} setIcon={setIcon} disabled={false} t={t} />
         <div className={css.preview}><SpaceIdentityTile icon={icon} />
           <span><strong>{name.trim() || t('create.wizard.example')}</strong><span className={css.hint}>{t('space.memberCount.one', { count: 1 })}</span></span>
         </div>
@@ -125,7 +124,6 @@ export function SpaceCreationWizard({
       {step === 2 && <>
         <dl className={css.summary}>
           <div><dt>{t('space.name')}</dt><dd><SpaceIdentityTile icon={icon} /><strong>{name.trim()}</strong></dd></div>
-          <div><dt>{t('space.accent')}</dt><dd>{t(`space.accent.${accent}`)}</dd></div>
           <div><dt>{t('space.purpose')}</dt><dd>{purpose.trim() || t('space.noPurpose')}</dd></div>
           <div><dt>{t('space.wizardYou')}</dt><dd><IconUsersOutlineRegular size={16} />{t('role.owner')}</dd></div>
         </dl>

@@ -13,6 +13,9 @@ import { OrsusMemoryEnginePlugin, type OrsusMemoryEnginePluginConfig } from '../
 import type { MemoryPipelineOptions } from '../src/pipeline.ts'
 import type { CompleteMemoryStoragePort } from '../src/ports.ts'
 
+/** What a profile writes: the choices that settings change are left out. */
+type PluginInput = Omit<OrsusMemoryEnginePluginConfig, 'storageChoice' | 'modelCallsPerHour' | 'recallSize'>
+
 it('requires atomic MemCell commits from pipeline and Cordis storage adapters', () => {
   type Factory = NonNullable<OrsusMemoryEnginePluginConfig['storageFactory']>
   type FactoryStorage = Awaited<ReturnType<Factory>>['storage']
@@ -29,7 +32,7 @@ it('starts unavailable without writing to a temporary backend, reports a failed 
   const initialOpen = Promise.withResolvers<never>()
   let attempts = 0
   let closes = 0
-  const config: Omit<OrsusMemoryEnginePluginConfig, 'storageChoice'> = {
+  const config: PluginInput = {
     path,
     localModelDir: join(dir, 'models'),
     storageFactory({ storageMode, embeddedPath }) {
@@ -165,7 +168,7 @@ it('closes an asynchronously opened store during disposal', async () => {
   const open = Promise.withResolvers<OpenResult>()
   const dir = mkdtempSync(join(tmpdir(), 'orsus-memory-close-'))
   const ctx = new Context()
-  const config: Omit<OrsusMemoryEnginePluginConfig, 'storageChoice'> = {
+  const config: PluginInput = {
     path: join(dir, 'configured.sqlite'),
     localModelDir: join(dir, 'models'),
     storageFactory: () => open.promise,

@@ -135,7 +135,7 @@ export class WorkspaceController extends TypertRemoteService {
 
   /**
    * Stream the Space's changes while the call stays open. The first frame has `seq: 0` and confirms that the Host is
-   * subscribed. While nothing changes, a `beat` frame follows every `heartbeatMs`, so a Client notices a connection that
+   * subscribed. A `beat` frame follows whenever `heartbeatMs` passed without a frame, so a Client notices a connection that
    * died without an error. A `put` carries the entity as this caller may read it. A patch for an unreadable entity is left out, unless
    * the change also changed who may read it: then the caller receives a `drop`.
    * @param signal - ends the stream.
@@ -159,21 +159,31 @@ export class WorkspaceController extends TypertRemoteService {
       if (reason === 'local-organization-bound') wake?.()
     })
     signal.addEventListener('abort', onAbort, { once: true })
+    // Restarted by each frame sent, never by a change that yields none, so such changes cannot put off a beat.
+    const beat: { due: boolean; timer?: ReturnType<typeof setTimeout> } = { due: false }
+    const restartBeat = (): void => {
+      clearTimeout(beat.timer)
+      beat.due = false
+      beat.timer = setTimeout(() => {
+        beat.due = true
+        wake?.()
+      }, WATCH_HEARTBEAT_MS)
+    }
     try {
+      restartBeat()
       yield { spaceId: member.spaceId, epoch: '', seq: 0, patches: [], heartbeatMs: WATCH_HEARTBEAT_MS }
       while (!signal.aborted) {
         const current = this.ctx.verifiedSpaceMember(peer)
         if (current?.spaceId !== member.spaceId || current.principalId !== member.principalId) return
+        if (beat.due) {
+          restartBeat()
+          yield { spaceId: member.spaceId, epoch: streamEpoch, seq: streamSeq, patches: [], beat: true }
+          continue
+        }
         const next = queue.shift()
         if (next === undefined) {
-          let beat: ReturnType<typeof setTimeout> | undefined
-          const quiet = await new Promise<boolean>((resolve) => {
-            wake = () => { resolve(false) }
-            beat = setTimeout(() => { resolve(true) }, WATCH_HEARTBEAT_MS)
-          })
-          clearTimeout(beat)
+          await new Promise<void>((resolve) => { wake = resolve })
           wake = undefined
-          if (quiet) yield { spaceId: member.spaceId, epoch: streamEpoch, seq: streamSeq, patches: [], beat: true }
           continue
         }
         const patches = this.hydrate(next.patches, { kind: 'human', id: member.principalId, spaceId: member.spaceId })
@@ -182,10 +192,12 @@ export class WorkspaceController extends TypertRemoteService {
             streamEpoch = next.epoch
             streamSeq = 0
           }
+          restartBeat()
           yield { ...next, seq: ++streamSeq, patches }
         }
       }
     } finally {
+      clearTimeout(beat.timer)
       signal.removeEventListener('abort', onAbort)
       stopSpace()
       stop()

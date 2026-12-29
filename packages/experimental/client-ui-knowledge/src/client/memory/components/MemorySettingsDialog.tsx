@@ -5,7 +5,7 @@
  * 3. Client access (per-client ACL read/write/pause controls)
  */
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import { EmptyState, Modal, Button, Tabs } from '@moonweaveai/orsus-client-ui-primitives'
 import type { MemoryExplorerClientAcl } from '../../../types.ts'
@@ -47,6 +47,8 @@ export function MemorySettingsDialog({
   onOpenOrsusModelSettings,
 }: MemorySettingsDialogProps): ReactElement {
   const [tab, setTab] = useState<'runtime' | 'engine' | 'clients'>('runtime')
+  // A link to the settings leads to the first tab, whichever one was last open.
+  useEffect(() => { if (open) setTab('runtime') }, [open])
   return (
     <Modal
       open={open}

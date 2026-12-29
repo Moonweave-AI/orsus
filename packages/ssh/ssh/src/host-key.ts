@@ -7,9 +7,8 @@
 
 import { createAskpassSession, type SshHostKeyQuestion } from './askpass.ts'
 import { execSshCommand, type SshCommandExecutor } from './probe.ts'
+import { SSH_SIGN_IN_MS } from './session.ts'
 import { buildSshArgs, sshBinaryForPlatform, type SshConnectionOptions } from './transport.ts'
-
-const DEFAULT_HOST_KEY_TIMEOUT_MS = 15_000
 
 // OpenSSH keeps the first value of an option, so these go before the ordinary ones. No sign-in is tried.
 const FIRST_CONTACT_ONLY = [
@@ -45,7 +44,7 @@ export async function readHostKey(
   try {
     const args = buildSshArgs({ ...connection, platform, useAskpass: true, remoteCommand: 'exit 0' })
     await executor(sshBinaryForPlatform(platform, connection.sshBinary), [...askpass.args, ...FIRST_CONTACT_ONLY, ...args], {
-      timeoutMs: DEFAULT_HOST_KEY_TIMEOUT_MS, signal, ...askpass.processOptions(),
+      timeoutMs: SSH_SIGN_IN_MS, signal, ...askpass.processOptions(),
     })
     return askpass.hostKeyQuestion()
   } finally {

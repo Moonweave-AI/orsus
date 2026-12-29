@@ -327,7 +327,7 @@ describe('EnvironmentTab unified control plane', () => {
 
     // Test existing profile.
     fireEvent.click(view.getByRole('button', { name: en['ssh.test'] }))
-    await waitFor(() => { expect(mocks.test).toHaveBeenCalledWith('p1') })
+    await waitFor(() => { expect(mocks.test).toHaveBeenCalledWith('p1', expect.any(AbortSignal)) })
     expect(document.body.textContent).toContain('Connected (24 ms)')
 
     // One-click Import ~/.ssh/config.
@@ -822,7 +822,7 @@ describe('EnvironmentTab unified control plane', () => {
 
     // An unchanged form is the saved profile, whose last result the Host keeps.
     testNow()
-    await waitFor(() => { expect(testConnection).toHaveBeenLastCalledWith('ssh-1', undefined) })
+    await waitFor(() => { expect(testConnection).toHaveBeenLastCalledWith('ssh-1', expect.any(AbortSignal)) })
 
     for (const label of [en['ssh.field.identityFile'], en['ssh.field.proxyJump']]) {
       fireEvent.change(view.getByLabelText(label), { target: { value: '' } })
@@ -832,7 +832,7 @@ describe('EnvironmentTab unified control plane', () => {
     await waitFor(() => { expect(view.getByRole('button', { name: en['ssh.test'] })).toHaveProperty('disabled', false) })
     testNow()
     const fields = { port: 22, username: 'ml' }
-    await waitFor(() => { expect(testConnection).toHaveBeenLastCalledWith(expect.objectContaining({ host: '10.0.0.99', ...fields }), undefined) })
+    await waitFor(() => { expect(testConnection).toHaveBeenLastCalledWith(expect.objectContaining({ host: '10.0.0.99', ...fields }), expect.any(AbortSignal)) })
     expect(testConnection.mock.lastCall?.[0 as never]).not.toHaveProperty('secretOf')
     expect(testConnection.mock.lastCall?.[0 as never]).not.toHaveProperty('identityFile')
 

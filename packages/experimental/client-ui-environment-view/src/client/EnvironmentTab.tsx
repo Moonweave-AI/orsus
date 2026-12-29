@@ -19,7 +19,7 @@ import { deskTitle } from './desk-title.ts'
 import { DockChip } from './DockChip.tsx'
 import { HOST_DESKTOP_NOTICES } from './host-desktop-notices.ts'
 import { MIN_CONVERSATION_COLUMN_PX } from './dock-layout.ts'
-import { FULL_SCREEN_OFF, hasNativeSignIn, type EnvironmentViewModel, type EnvironmentViewState, type FocusedStepFrame } from './model.ts'
+import { DESK_IN_USE, FULL_SCREEN_OFF, hasNativeSignIn, type EnvironmentViewModel, type EnvironmentViewState, type FocusedStepFrame } from './model.ts'
 import type { EnvironmentViewKey, NS } from './locales.ts'
 import { ScreencastSurface } from './ScreencastSurface.tsx'
 import { signInSite, SignInViewportSlot } from './SignInHandoffBanner.tsx'
@@ -117,7 +117,8 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
   } = props
   const translate = useCallback<EnvironmentTranslate>((key: EnvironmentViewKey, params) => t(key, params), [t])
   const state = props.useView(value => value)
-  const deskError = state.deskError === FULL_SCREEN_OFF ? t('dock.fullScreenOff') : state.deskError
+  const deskError = state.deskError === FULL_SCREEN_OFF ? t('dock.fullScreenOff')
+    : state.deskError === DESK_IN_USE ? t('lifecycle.sleepInUse') : state.deskError
   const [webPrompt, setWebPrompt] = useState<TakeoverId>()
   const [sshOpen, setSshOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)

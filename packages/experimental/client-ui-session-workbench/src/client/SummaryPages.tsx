@@ -714,12 +714,7 @@ function Difference({ sessionId, file, fetcher, t }: {
     return () => { controller.abort() }
   }, [sessionId, file, path, staged, fetcher])
   if (diff === 'loading') return <Loading label={t('review.loadingDiff')} />
-  if ('error' in diff) return (
-    <>
-      <p className={css.note} role="alert">{t('review.error.diff')}</p>
-      <Cause cause={causeText(diff.error)} label={t('summary.errorDetails')} />
-    </>
-  )
+  if ('error' in diff) return <DiffFailed error={diff.error} t={t} />
   if (diff.binary) return <p className={css.note}>{t('summary.binaryFile')}</p>
   if (diff.hunks.length === 0) return <p className={css.note}>{t('review.emptyDiff')}</p>
   return <Hunks hunks={diff.hunks} />
@@ -761,6 +756,16 @@ function numbered(hunk: Extract<RecordedDifference, { kind: 'text' }>['hunks'][n
   }
 }
 
+/** A difference that could not be read. */
+function DiffFailed({ error, t }: { readonly error: string; readonly t: T }): ReactNode {
+  return (
+    <>
+      <p className={css.note} role="alert">{t('review.error.diff')}</p>
+      <Cause cause={causeText(error)} label={t('summary.errorDetails')} />
+    </>
+  )
+}
+
 type RecordedDifference = NonNullable<Awaited<ReturnType<RecordedTurn['difference']>>>
 
 function TurnDifference({ turn, index, t }: { readonly turn: RecordedTurn; readonly index: number; readonly t: T }): ReactNode {
@@ -775,12 +780,7 @@ function TurnDifference({ turn, index, t }: { readonly turn: RecordedTurn; reado
     return () => { current = false }
   }, [turn, index])
   if (diff === 'loading') return <Loading label={t('review.loadingDiff')} />
-  if ('error' in diff) return (
-    <>
-      <p className={css.note} role="alert">{t('review.error.diff')}</p>
-      <Cause cause={causeText(diff.error)} label={t('summary.errorDetails')} />
-    </>
-  )
+  if ('error' in diff) return <DiffFailed error={diff.error} t={t} />
   if (diff.record === null) return <p className={css.note}>{t('summary.turnGone')}</p>
   if (diff.record.kind !== 'text') {
     return <p className={css.note}>{t(diff.record.kind === 'binary' ? 'summary.binaryFile' : 'summary.oversizedFile')}</p>

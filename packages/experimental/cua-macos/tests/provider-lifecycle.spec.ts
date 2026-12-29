@@ -485,7 +485,7 @@ it.each(['unresolved', 'unknown', 'text-only', 'provider-error'] as const)(
     const result = await f.execute('screenshot', { appHandle: 'app-one', windowId: 7 })
     expect(result.isError).toBe(true)
     expect(JSON.stringify(result.content)).toContain(route === 'unresolved' ? 'model route could not be resolved'
-      : route === 'provider-error' ? 'model lookup failed' : 'declare image input')
+      : route === 'provider-error' ? 'model lookup failed' : 'No configured model can see pictures')
     expect(native.request).not.toHaveBeenCalled()
     expect(saved).not.toHaveBeenCalled()
   },
