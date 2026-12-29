@@ -572,6 +572,7 @@ Checked items are in beta.7. Experimental components are optional. Each group en
 ## Dev Log <a id="dev-log"></a>
 
 <table>
+<tr><td nowrap>2026.12.28</td><td nowrap>v0.2.0-beta.8</td><td>In preparation: repairs computer use, proxy recovery, SSH, approvals, memory, long conversations, and Customize, and adds Google Colab and cross-platform silent WeChat/QQ setup.</td></tr>
 <tr><td nowrap>2026.12.28</td><td nowrap><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.7">v0.2.0-beta.7</a></td><td>On Windows, Orsus no longer runs without its window. Memory searches stay fast in long conversations, and packages with security warnings are updated.</td></tr>
 <tr><td nowrap>2026.12.27</td><td nowrap><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.6">v0.2.0-beta.6</a></td><td>Agents named together now work at once. SSH signs in with a password or key file, and WeChat can be read live on macOS.</td></tr>
 <tr><td nowrap>2026.12.27</td><td nowrap><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.5">v0.2.0-beta.5</a></td><td>CLI agents joined group chats. Each agent can have its own computer, schedule, and daily limit.</td></tr>

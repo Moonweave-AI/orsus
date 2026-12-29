@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-client-ui-settings-account",
   "description": "Manage Orsus login and open Platform billing pages",
-  "version": "0.2.0-beta.7",
+  "version": "0.2.0-beta.8",
   "publishConfig": {
     "access": "public"
   },
