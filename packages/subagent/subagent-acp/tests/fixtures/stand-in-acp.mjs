@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // Stand-in ACP agent. Task words: PERMISSION asks before editing, SLOW <n> waits n seconds, FAIL ends with an error.
 import { createInterface } from 'node:readline'
 import { writeFileSync } from 'node:fs'

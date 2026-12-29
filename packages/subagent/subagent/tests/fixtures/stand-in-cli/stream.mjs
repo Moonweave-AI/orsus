@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // Stand-in for a CLI that prints streamed JSON.
 if (process.argv.includes('--version')) { console.log('0.9.0'); process.exit(0) }
 const out = value => process.stdout.write(`${JSON.stringify(value)}\n`)
