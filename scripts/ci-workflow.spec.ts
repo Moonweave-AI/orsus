@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import * as yaml from 'js-yaml'
 import { describe, expect, it } from 'vitest'
+import { fullSelection, selectCiJobs } from './ci-select-jobs.mjs'
 
 interface WorkflowStep {
   name?: string
@@ -17,12 +18,13 @@ interface WorkflowStep {
 interface WorkflowJob {
   name?: string
   if?: string
+  needs?: string[] | string
   'runs-on': string | string[]
   strategy?: { 'fail-fast'?: boolean; matrix: Record<string, unknown> }
   steps: WorkflowStep[]
 }
 
-const UNIT_TESTS = 'pnpm run test --shard=${{ matrix.part }}/4'
+const UNIT_TESTS = 'pnpm run test --shard=${{ matrix.part }}/8'
 const root = resolve(import.meta.dirname, '..')
 const ci = yaml.load(readFileSync(resolve(root, '.github/workflows/ci.yml'), 'utf8')) as {
   name: string
@@ -59,8 +61,9 @@ describe('CI workflow', () => {
     expect(raw).not.toContain('secrets.')
     expect(raw).not.toContain('self-hosted')
     expect(Object.keys(ci.jobs)).toEqual([
-      'static', 'build-and-pack', 'unit-linux', 'python-and-services', 'computer-e2e-linux',
-      'computer-windows-wsl2-probe', 'computer-windows-host', 'computer-e2e-windows', 'windows-smoke',
+      'changes', 'static', 'build-and-pack', 'unit-linux', 'unit-linux-targeted', 'python-and-services',
+      'computer-e2e-linux', 'computer-windows-wsl2-probe', 'computer-windows-host', 'computer-e2e-windows',
+      'windows-smoke',
     ])
     for (const [name, job] of Object.entries(ci.jobs)) {
       const runner = job['runs-on']
@@ -69,6 +72,8 @@ describe('CI workflow', () => {
       // The probe asks the runner a question and reads no source.
       if (name === 'computer-windows-wsl2-probe') continue
       expect(job.steps.some(step => step.uses === 'actions/checkout@v7.0.1')).toBe(true)
+      // The change-selector runs with the runner's built-in Node and needs no workspace install.
+      if (name === 'changes') continue
       expect(job.steps.some(step => step.uses === 'pnpm/action-setup@v5.0.0')).toBe(true)
       expect(job.steps.some(step => step.uses === 'actions/setup-node@v7.0.0' && step.with?.['node-version'] === '24')).toBe(true)
     }
@@ -86,7 +91,6 @@ describe('CI workflow', () => {
     expect(buildRuns.some(run => run.includes('pnpm run release:verify --family orsus'))).toBe(true)
     expect(buildRuns.some(run => run.includes('pnpm run verify-package-dependencies'))).toBe(true)
     expect(buildRuns.some(run => run.includes('pnpm run verify-cordis-config'))).toBe(true)
-
   })
 
   it('divides the unit tests into parts that together run every file', () => {
@@ -98,11 +102,13 @@ describe('CI workflow', () => {
     expect(UNIT_TESTS.endsWith(`/${parts.length}`)).toBe(true)
   })
 
-  it('gives the unit job a disposable memory PostgreSQL server before the tests, never a default database', () => {
-    const unitRuns = ci.jobs['unit-linux']!.steps.map(step => step.run ?? '')
-    const server = unitRuns.indexOf('pnpm run memory-pg:test-server start --github-env')
-    expect(server).toBeGreaterThan(unitRuns.indexOf('pnpm install --frozen-lockfile'))
-    expect(server).toBeLessThan(unitRuns.indexOf(UNIT_TESTS))
+  it('gives both unit jobs a disposable memory PostgreSQL server before the tests, never a default database', () => {
+    for (const name of ['unit-linux', 'unit-linux-targeted'] as const) {
+      const unitRuns = ci.jobs[name]!.steps.map(step => step.run ?? '')
+      const server = unitRuns.indexOf('pnpm run memory-pg:test-server start --github-env')
+      expect(server, name).toBeGreaterThan(unitRuns.indexOf('pnpm install --frozen-lockfile'))
+      expect(server, name).toBeLessThan(unitRuns.length - 1)
+    }
     expect(JSON.stringify(ci)).not.toContain('MEMORY_PG_PORT')
   })
 
@@ -122,7 +128,7 @@ describe('CI workflow', () => {
       const index = runs.findIndex(run => run.split('\n').some(line => line.trim() === suite))
       expect(index, suite).toBeGreaterThan(Math.max(install, uv))
     }
-    expect(ci.jobs['python-and-services']!.if).toBeUndefined()
+    expect(ci.jobs['python-and-services']!.if).toBe("needs.changes.outputs.python == 'true'")
     for (const step of steps) {
       expect(step.if, step.name).toBeUndefined()
       expect(step['continue-on-error'], step.name).toBeUndefined()
@@ -136,7 +142,7 @@ describe('CI workflow', () => {
 
   it('never reports the Windows computer test as passed where WSL2 cannot start', () => {
     const e2e = ci.jobs['computer-e2e-windows']!
-    expect(e2e.if).toBe("needs.computer-windows-wsl2-probe.outputs.wsl2 == 'true'")
+    expect(e2e.if).toBe("needs.changes.outputs.computer_e2e == 'true' && needs.computer-windows-wsl2-probe.outputs.wsl2 == 'true'")
     expect(e2e.steps.some(step => step.env?.ORSUS_E2E_COMPUTER_REQUIRED === '1')).toBe(true)
     expect(ci.jobs['computer-windows-wsl2-probe']!.steps[0]!.run).toContain('NOT TESTED')
   })
@@ -149,5 +155,84 @@ describe('CI workflow', () => {
     for (const step of runSteps) {
       expect(step.shell, step.name).toBe('pwsh')
     }
+  })
+
+  it('selects minimal sound jobs per changed path and fails safe to full on unknown/config/manual runs', () => {
+    expect(selectCiJobs(['docs/testing.md'], 'workflow_dispatch')).toEqual(fullSelection())
+    expect(selectCiJobs(null, 'push')).toEqual(fullSelection())
+    expect(selectCiJobs(['.github/workflows/ci.yml'], 'push')).toEqual(fullSelection())
+    expect(selectCiJobs(['pnpm-lock.yaml'], 'pull_request')).toEqual(fullSelection())
+    expect(selectCiJobs(['unknown-root-file.txt'], 'push')).toEqual(fullSelection())
+
+    expect(selectCiJobs(['docs/testing.md', 'docs/testing.zh.md'], 'pull_request')).toEqual({
+      full: false,
+      static_job: true,
+      static_code: false,
+      static_docs: true,
+      build: false,
+      unit_mode: 'none',
+      unit_targets: '[]',
+      python: false,
+      computer_e2e: false,
+      windows_host: false,
+      windows_smoke: false,
+    })
+
+    expect(selectCiJobs(['python/sdk/src/orsus/client.py'], 'pull_request')).toEqual({
+      full: false,
+      static_job: false,
+      static_code: false,
+      static_docs: false,
+      build: false,
+      unit_mode: 'none',
+      unit_targets: '[]',
+      python: true,
+      computer_e2e: false,
+      windows_host: false,
+      windows_smoke: false,
+    })
+
+    expect(selectCiJobs(['packages/experimental/workspace-knowledge/tests/agent-writes-host.spec.ts'], 'push')).toEqual({
+      full: false,
+      static_job: true,
+      static_code: true,
+      static_docs: false,
+      build: false,
+      unit_mode: 'targeted',
+      unit_targets: JSON.stringify(['packages/experimental/workspace-knowledge/tests/agent-writes-host.spec.ts']),
+      python: false,
+      computer_e2e: false,
+      windows_host: false,
+      windows_smoke: false,
+    })
+
+    expect(selectCiJobs(['packages/subagent/subagent-codex/tests/windows-real.spec.ts'], 'push')).toMatchObject({
+      unit_mode: 'targeted',
+      windows_host: true,
+      windows_smoke: true,
+      computer_e2e: false,
+    })
+
+    expect(selectCiJobs(['packages/experimental/client-ui-customize/src/client/directory/ConnectDialog.tsx'], 'push')).toEqual({
+      full: false,
+      static_job: true,
+      static_code: true,
+      static_docs: true,
+      build: true,
+      unit_mode: 'full',
+      unit_targets: '[]',
+      python: false,
+      computer_e2e: false,
+      windows_host: false,
+      windows_smoke: true,
+    })
+
+    expect(selectCiJobs(['packages/experimental/environment-docker/src/runtime.ts'], 'push')).toMatchObject({
+      build: true,
+      unit_mode: 'full',
+      computer_e2e: true,
+      windows_host: true,
+      windows_smoke: true,
+    })
   })
 })

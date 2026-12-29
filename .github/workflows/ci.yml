@@ -30,8 +30,39 @@ env:
   ORSUS_TELEMETRY_DISABLED: '1'
 
 jobs:
+  changes:
+    name: Select Changed Jobs
+    runs-on: ubuntu-24.04
+    outputs:
+      full: ${{ steps.select.outputs.full }}
+      static_job: ${{ steps.select.outputs.static_job }}
+      static_code: ${{ steps.select.outputs.static_code }}
+      static_docs: ${{ steps.select.outputs.static_docs }}
+      build: ${{ steps.select.outputs.build }}
+      unit_mode: ${{ steps.select.outputs.unit_mode }}
+      unit_targets: ${{ steps.select.outputs.unit_targets }}
+      python: ${{ steps.select.outputs.python }}
+      computer_e2e: ${{ steps.select.outputs.computer_e2e }}
+      windows_host: ${{ steps.select.outputs.windows_host }}
+      windows_smoke: ${{ steps.select.outputs.windows_smoke }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          clean: true
+          fetch-depth: 2
+
+      - id: select
+        name: Determine required CI jobs from changed paths
+        env:
+          CI_BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          CI_HEAD_SHA: ${{ github.sha }}
+        run: node scripts/ci-select-jobs.mjs
+
   static:
     name: Typecheck, Lint & Docs
+    needs: [changes]
+    if: needs.changes.outputs.static_job == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7.0.1
@@ -50,11 +81,13 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Typecheck
+        if: needs.changes.outputs.static_code == 'true'
         env:
           NODE_OPTIONS: '--max-old-space-size=8192'
         run: pnpm run typecheck
 
       - name: Lint
+        if: needs.changes.outputs.static_code == 'true'
         env:
           ORSUS_OXLINT_THREADS: '2'
           # Without a limit the type-aware linter grows past 12 GB, and a runner with 16 GB stops the job.
@@ -62,12 +95,15 @@ jobs:
         run: pnpm run lint
 
       - name: Documentation checks
+        if: needs.changes.outputs.static_docs == 'true'
         env:
           ORSUS_GATE_CONCURRENCY: '2'
         run: pnpm run test:docs
 
   build-and-pack:
     name: Build, Verify & Hygiene
+    needs: [changes]
+    if: needs.changes.outputs.build == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7.0.1
@@ -113,13 +149,15 @@ jobs:
           pnpm run verify-u0-ownership
 
   unit-linux:
-    name: Unit Tests (Linux ${{ matrix.part }}/4)
+    name: Unit Tests (Linux ${{ matrix.part }}/8)
+    needs: [changes]
+    if: needs.changes.outputs.unit_mode == 'full'
     runs-on: ubuntu-24.04
     strategy:
       # Every part reports its own failures, so one run shows all of them.
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -150,10 +188,51 @@ jobs:
         env:
           # A hosted runner shares four CPUs between the forks; vitest.config.ts reads this lane budget.
           ORSUS_COVERAGE_TEST_TIMEOUT_MS: '90000'
-        run: pnpm run test --shard=${{ matrix.part }}/4
+        run: pnpm run test --shard=${{ matrix.part }}/8
+
+  unit-linux-targeted:
+    name: Unit Tests (Linux targeted)
+    needs: [changes]
+    if: needs.changes.outputs.unit_mode == 'targeted'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          clean: true
+
+      - name: Install Linux native build tools and bubblewrap
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends musl-tools
+          bash scripts/prepare-ci-bubblewrap.sh
+
+      - uses: pnpm/action-setup@v5.0.0
+
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Start disposable memory PostgreSQL
+        run: pnpm run memory-pg:test-server start --github-env
+
+      - name: Run targeted unit tests
+        env:
+          ORSUS_COVERAGE_TEST_TIMEOUT_MS: '90000'
+          UNIT_TARGETS: ${{ needs.changes.outputs.unit_targets }}
+        run: |
+          set -euo pipefail
+          node -e 'const { spawnSync } = require("node:child_process"); const targets = JSON.parse(process.env.UNIT_TARGETS || "[]"); const res = spawnSync("pnpm", ["exec", "vitest", "run", ...targets], { stdio: "inherit" }); process.exit(res.status ?? 1);'
 
   python-and-services:
     name: Python SDK, Services & Policy
+    needs: [changes]
+    if: needs.changes.outputs.python == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7.0.1
@@ -193,6 +272,8 @@ jobs:
 
   computer-e2e-linux:
     name: Agent computer (Linux)
+    needs: [changes]
+    if: needs.changes.outputs.computer_e2e == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -242,6 +323,8 @@ jobs:
   # job is shown as skipped and this summary says "not tested"; neither may read as a pass.
   computer-windows-wsl2-probe:
     name: Can this Windows runner start WSL2?
+    needs: [changes]
+    if: needs.changes.outputs.computer_e2e == 'true'
     runs-on: windows-2025
     timeout-minutes: 20
     outputs:
@@ -268,6 +351,8 @@ jobs:
 
   computer-windows-host:
     name: Agent computer Windows parts (without WSL)
+    needs: [changes]
+    if: needs.changes.outputs.windows_host == 'true'
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -318,8 +403,8 @@ jobs:
 
   computer-e2e-windows:
     name: Agent computer (Windows, WSL2)
-    needs: [computer-e2e-linux, computer-windows-wsl2-probe]
-    if: needs.computer-windows-wsl2-probe.outputs.wsl2 == 'true'
+    needs: [changes, computer-e2e-linux, computer-windows-wsl2-probe]
+    if: needs.changes.outputs.computer_e2e == 'true' && needs.computer-windows-wsl2-probe.outputs.wsl2 == 'true'
     runs-on: windows-2025
     timeout-minutes: 60
     steps:
@@ -358,6 +443,8 @@ jobs:
 
   windows-smoke:
     name: Typecheck (Windows)
+    needs: [changes]
+    if: needs.changes.outputs.windows_smoke == 'true'
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@v7.0.1
