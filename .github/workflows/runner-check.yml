@@ -1,0 +1,104 @@
+name: Runner Check
+
+# Asks every self-hosted runner which build tools and rights it has. The repository is public, so are the
+# results: print tool names, versions and yes/no answers, never account names, addresses or paths.
+on:
+  push:
+    branches:
+      - 'runner-check/**'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: runner-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  posix:
+    name: Check ${{ matrix.label }}
+    runs-on: [self-hosted, '${{ matrix.label }}']
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        label: [linux-x64, linux-arm64, macos-arm64, macos-x64]
+    steps:
+      - name: Report tools and rights
+        shell: bash
+        env:
+          LABEL: ${{ matrix.label }}
+        run: |
+          set -u
+          yes_no() { if "$@" >/dev/null 2>&1; then echo yes; else echo no; fi; }
+          version() { if command -v "$1" >/dev/null 2>&1; then "$@" 2>&1 | head -n 1 | cut -c1-70; else echo missing; fi; }
+          system="$(uname -s) $(uname -m)"
+          if [ -r /etc/os-release ]; then system="$system, $(. /etc/os-release; echo "$PRETTY_NAME")"; fi
+          if [ "$(uname -s)" = Darwin ]; then system="$system, macOS $(sw_vers -productVersion)"; fi
+          cpus="$(getconf _NPROCESSORS_ONLN)"
+          if [ -r /proc/meminfo ]; then memory="$(awk '/MemTotal/{t=$2}/MemAvailable/{a=$2}END{printf "%d of %d GB free", a/1048576, t/1048576}' /proc/meminfo)"; else memory="$(( $(sysctl -n hw.memsize) / 1073741824 )) GB"; fi
+          disk="$(df -Pk . | awk 'NR==2{printf "%d GB free", $4/1048576}')"
+          echo "::notice title=$LABEL system::$system; cpus $cpus; memory $memory; disk $disk; root $(yes_no test "$(id -u)" = 0); sudo $(yes_no sudo -n true); container $(yes_no test -e /.dockerenv)"
+          tools=''
+          for tool in git node python3 cargo rustup gcc musl-gcc make jq zstd xz unzip curl gh pwsh xvfb-run; do
+            case "$tool" in
+              unzip) found="$(yes_no command -v unzip)" ;;
+              xvfb-run) found="$(yes_no command -v xvfb-run)" ;;
+              *) found="$(version "$tool" --version)" ;;
+            esac
+            tools="$tools$tool: $found | "
+          done
+          echo "::notice title=$LABEL tools::$tools"
+          docker_state="cli $(version docker --version); daemon $(yes_no docker info); buildx $(version docker buildx version)"
+          if docker info >/dev/null 2>&1; then
+            docker_state="$docker_state; server $(docker info --format '{{.ServerVersion}} {{.OSType}}/{{.Architecture}}, {{.NCPU}} cpus' 2>/dev/null)"
+          fi
+          echo "::notice title=$LABEL docker::$docker_state"
+          if [ "$(uname -s)" = Linux ]; then
+            echo "::notice title=$LABEL kernel::fuse $(yes_no test -c /dev/fuse); user namespaces $(yes_no unshare -Ur true); libc $(ldd --version 2>&1 | head -n 1 | cut -c1-60); kernel $(uname -r | cut -c1-50); display $(yes_no test -n "${DISPLAY:-}")"
+          else
+            echo "::notice title=$LABEL kernel::rosetta $(yes_no arch -x86_64 /usr/bin/true); xcode $(xcodebuild -version 2>/dev/null | head -n 1)"
+          fi
+
+  windows:
+    name: Check ${{ matrix.label }}
+    runs-on: [self-hosted, '${{ matrix.label }}']
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        label: [windows-x64, windows-arm64]
+    steps:
+      - name: Report tools and rights
+        shell: powershell
+        env:
+          LABEL: ${{ matrix.label }}
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $label = $env:LABEL
+          function Get-ToolVersion([string]$name, [string[]]$arguments = @('--version')) {
+            $command = Get-Command $name -ErrorAction SilentlyContinue | Select-Object -First 1
+            if (-not $command) { return 'missing' }
+            try { $line = [string](& $command.Source @arguments 2>&1 | Select-Object -First 1); return $line.Substring(0, [Math]::Min(70, $line.Length)) } catch { return 'found, does not start' }
+          }
+          $os = Get-CimInstance Win32_OperatingSystem
+          $drive = Get-PSDrive -Name ((Get-Location).Drive.Name)
+          $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+          $admin = (New-Object Security.Principal.WindowsPrincipal $identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+          $service = switch ($identity.User.Value) { 'S-1-5-18' { 'LocalSystem' } 'S-1-5-19' { 'LocalService' } 'S-1-5-20' { 'NetworkService' } default { 'a user account' } }
+          Write-Host ("::notice title=$label system::{0} {1} {2}; cpus {3}; memory {4} of {5} GB free; disk {6} GB free; account {7}; admin {8}; session {9}" -f $os.Caption, $os.Version, $env:PROCESSOR_ARCHITECTURE, $env:NUMBER_OF_PROCESSORS, [int]($os.FreePhysicalMemory / 1MB), [int]($os.TotalVisibleMemorySize / 1MB), [int]($drive.Free / 1GB), $service, $admin, (Get-Process -Id $PID).SessionId)
+          $tools = foreach ($tool in 'git', 'bash', 'node', 'python', 'cargo', 'rustup', 'pwsh', '7z', 'tar', 'gh') { "${tool}: $(Get-ToolVersion $tool)" }
+          Write-Host "::notice title=$label tools::$($tools -join ' | ')"
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $studio = 'missing'; $parts = @()
+          if (Test-Path -LiteralPath $vswhere) {
+            $studio = [string](& $vswhere -latest -products '*' -property displayName | Select-Object -First 1)
+            foreach ($part in 'VC.Tools.x86.x64', 'VC.Tools.ARM64') {
+              $has = [bool](& $vswhere -latest -products '*' -requires "Microsoft.VisualStudio.Component.$part" -property installationPath | Select-Object -First 1)
+              $parts += "${part}: $has"
+            }
+          }
+          $kit = [bool](Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\Lib\*\um\x86\user32.lib" -ErrorAction SilentlyContinue | Select-Object -First 1)
+          $long = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -ErrorAction SilentlyContinue).LongPathsEnabled
+          $developer = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock' -ErrorAction SilentlyContinue).AllowDevelopmentWithoutDevLicense
+          Write-Host "::notice title=$label build::Visual Studio $studio; $($parts -join '; '); Windows SDK x86 $kit; long paths $long; developer mode $developer"
