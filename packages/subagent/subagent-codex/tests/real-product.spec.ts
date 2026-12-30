@@ -411,7 +411,9 @@ describe('real @openai/codex 0.153.4 product', () => {
     expect(diagnosticLines[0]).toBe(
       'Product subagent failure (product: Codex; stage: turn; category: product-error)',
     )
-    expect(diagnosticLines).toHaveLength(1)
+    // The reason that the service gave follows; what the agent tried to run does not.
+    expect(diagnosticLines[1]).toBe('Error output:')
+    expect(result.diagnostic).toContain('fixture terminal failure after permission denial')
     expect(result.diagnostic).not.toContain(command)
     expect(result.diagnostic).not.toContain(harness.workspace)
     await run.dispose()
@@ -442,7 +444,7 @@ describe('real @openai/codex 0.153.4 product', () => {
       })
       const result = await run.result
       expect(result).toMatchObject({ output: [], stopReason: 'error' })
-      expect(result.diagnostic).toBe(
+      expect(result.diagnostic?.split('\nError output:\n')[0]).toBe(
         'Product subagent failure (product: Codex; stage: turn; category: service)',
       )
       expect(result.diagnostic).not.toContain('SECRET_TOKEN')

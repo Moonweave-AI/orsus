@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
-import { dirname, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { brandString } from '@moonweaveai/orsus-brand'
 import type { ContentBlock } from '@moonweaveai/orsus-llm'
 import type { SessionId } from '@moonweaveai/orsus-session'
@@ -257,27 +257,45 @@ async function probeAppServer(
   })
 }
 
-function hasBrowserUsePipeEnv(env: Readonly<Record<string, string | undefined>>): boolean {
-  return Object.entries(env).some(
-    ([key, value]) => key.toUpperCase() === 'BROWSER_USE_ACCESS_PIPE_PATH' && (value?.trim().length ?? 0) > 0,
-  )
+/** Read a variable whose name Windows compares without regard to case; a blank value counts as absent. */
+function envValue(env: Readonly<Record<string, string | undefined>>, name: string): string | undefined {
+  return Object.entries(env).find(([key, value]) => key.toUpperCase() === name && (value?.trim().length ?? 0) > 0)?.[1]
+}
+
+/** `[mcp_servers.node_repl]`, one of its sub-tables, or a dotted `mcp_servers.node_repl` key. */
+const NODE_REPL_TABLE = /^\s*(?:\[\s*)?mcp_servers\s*\.\s*["']?node_repl["']?\s*[\].=]/mu
+/** A `node_repl` key inside the `[mcp_servers]` table. */
+const NODE_REPL_KEY = /^\s*\[\s*mcp_servers\s*\][^\n]*(?:\n(?!\s*\[)[^\n]*)*?\n\s*["']?node_repl["']?\s*[.=]/mu
+
+/** Whether the person's Codex settings declare the MCP server that Codex Desktop adds. */
+function declaresNodeRepl(env: Readonly<Record<string, string | undefined>>): boolean {
+  let config: string
+  try {
+    config = readFileSync(join(envValue(env, 'CODEX_HOME') ?? join(homedir(), '.codex'), 'config.toml'), 'utf8')
+  } catch (_unreadable) {
+    // Without readable settings there is no server to turn off; Codex reports settings that it cannot read itself.
+    return false
+  }
+  return NODE_REPL_TABLE.test(config) || NODE_REPL_KEY.test(config)
 }
 
 function desktopIsolationFlags(
   env: Readonly<Record<string, string | undefined>>,
   appServerArgs: readonly string[],
 ): readonly string[] {
-  if (hasBrowserUsePipeEnv(env)) return appServerArgs
+  if (envValue(env, 'BROWSER_USE_ACCESS_PIPE_PATH') !== undefined) return appServerArgs
   if (appServerArgs.some(arg => arg.includes('mcp_servers.node_repl.enabled'))) return appServerArgs
+  // For an undeclared server the flag alone would create an entry without a command, which Codex refuses to load.
+  if (!declaresNodeRepl(env)) return appServerArgs
   return ['-c', 'mcp_servers.node_repl.enabled=false', ...appServerArgs]
 }
 
 /**
  * Resolve the Codex app-server launch command, preferring the discovered `PATH`
  * `codex` executable before falling back to the bundled `@openai/codex` wrapper.
- * Automatically disables Codex Desktop's `mcp_servers.node_repl` when
- * `BROWSER_USE_ACCESS_PIPE_PATH` is absent so a dead Desktop named pipe never blocks startup.
- * @param env - Environment map supplying `PATH` (defaults to `process.env`).
+ * Turns off Codex Desktop's `mcp_servers.node_repl` when the Codex settings declare it and
+ * `BROWSER_USE_ACCESS_PIPE_PATH` is absent, so a dead Desktop named pipe never blocks startup.
+ * @param env - Environment map supplying `PATH` and `CODEX_HOME` (defaults to `process.env`).
  * @param executable - Program the harness registry found; it wins over a search of `PATH`.
  * @param appServerArgs - Arguments its `--help` offered; stdio is what plain `app-server` speaks.
  * @returns Executable and `app-server` arguments.
@@ -682,7 +700,7 @@ export async function startCodexRun(
     const combined = parts.length === 2 && first !== undefined && second !== undefined && first.includes(second)
       ? first
       : parts.join('\n')
-    const told = combined !== undefined && combined.length > 0 ? { ...facts, output: combined } : facts
+    const told = combined.length > 0 ? { ...facts, output: combined } : facts
     diagnostic = failureDiagnostic(told, wire.collectDiagnostic())
     return diagnostic
   }

@@ -451,7 +451,7 @@ export class CodexAppServerWire {
   async listModels(signal: AbortSignal): Promise<readonly HarnessModelOption[]> {
     try {
       const response = await this.guarded(this.transport.request('model/list', {}, signal), signal)
-      const rawList = Array.isArray(response)
+      const rawList: unknown = Array.isArray(response)
         ? response
         : response !== null && typeof response === 'object'
           ? (Reflect.get(response, 'data') ?? Reflect.get(response, 'models'))
@@ -550,11 +550,11 @@ export class CodexAppServerWire {
       readonly order: number
     }
     let terminal: JsonObject
-    let timedOutInactivity = false
+    const inactivity = { timedOut: false }
     const inactivityGuard = Promise.withResolvers<never>()
     void inactivityGuard.promise.catch(() => {})
     this.onInactivityTimeout = (): void => {
-      timedOutInactivity = true
+      inactivity.timedOut = true
       const message = 'Codex turn timed out due to inactivity'
       this.recordFailure({
         stage: 'turn',
@@ -569,7 +569,7 @@ export class CodexAppServerWire {
       completed = await this.guarded(Promise.race([completion.promise, inactivityGuard.promise]), signal)
       terminal = object(completed.params.turn, 'turn/completed turn')
     } catch (error: unknown) {
-      if (!timedOutInactivity) {
+      if (!inactivity.timedOut) {
         const output = answeredError(error) ?? errorOutputTail(thrown(error).message)
         this.recordFailure({
           stage: 'turn',

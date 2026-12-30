@@ -364,6 +364,33 @@ process.env['PATH'] = (process.env['PATH'] ?? '').split(delimiter)
   .filter(folder => !existsSync(join(folder, 'codex'))).join(delimiter)
 
 describe('task admission and package contracts', () => {
+  it('turns off the MCP server of Codex Desktop only where the Codex settings declare it', () => {
+    const codexHome = mkdtempSync(join(tmpdir(), 'orsus-codex-home-'))
+    const argv = (config?: string, env: Record<string, string> = {}) => {
+      if (config !== undefined) writeFileSync(join(codexHome, 'config.toml'), config)
+      return codexAppServerArgv({ PATH: '', CODEX_HOME: codexHome, ...env }, '/explicit/codex')
+    }
+    const plain = ['/explicit/codex', 'app-server']
+    const isolated = ['/explicit/codex', '-c', 'mcp_servers.node_repl.enabled=false', 'app-server']
+    try {
+      // Codex refuses an entry that has `enabled` but no command, so an undeclared server must stay undeclared.
+      expect(argv()).toEqual(plain)
+      expect(argv('')).toEqual(plain)
+      expect(argv('[mcp_servers.docs]\ncommand = "docs"\n\n[features]\nnode_repl = true\n')).toEqual(plain)
+      expect(argv('# [mcp_servers.node_repl]\n[mcp_servers.node_repl_docs]\ncommand = "docs"\n')).toEqual(plain)
+
+      expect(argv('model = "gpt"\r\n\r\n[mcp_servers.node_repl]\r\ncommand = "node_repl.exe"\r\n')).toEqual(isolated)
+      expect(argv('[mcp_servers."node_repl".env]\nA = "1"\n')).toEqual(isolated)
+      expect(argv('mcp_servers.node_repl.command = "node_repl"\n')).toEqual(isolated)
+      expect(argv('[mcp_servers]\ndocs = { command = "docs" }\nnode_repl = { command = "node_repl" }\n')).toEqual(isolated)
+
+      expect(argv(undefined, { BROWSER_USE_ACCESS_PIPE_PATH: '\\\\.\\pipe\\codex' })).toEqual(plain)
+      expect(codexAppServerArgv({ PATH: '', codex_home: codexHome }, '/explicit/codex')).toEqual(isolated)
+    } finally {
+      rmSync(codexHome, { recursive: true, force: true })
+    }
+  })
+
   it('ships the provider with a global delegation tool', () => {
     const root = fileURLToPath(new URL('..', import.meta.url))
     const manifest = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')) as {
@@ -394,26 +421,13 @@ describe('task admission and package contracts', () => {
         `npm:@openai/codex@${CODEX_VERSION}-${packageName.slice('@openai/codex-'.length)}`,
       ]),
     ))
-    expect(codexAppServerArgv({ PATH: '' }, '/explicit/codex')).toEqual([
-      '/explicit/codex',
-      '-c',
-      'mcp_servers.node_repl.enabled=false',
-      'app-server',
-    ])
-    expect(codexAppServerArgv({ PATH: '', BROWSER_USE_ACCESS_PIPE_PATH: '\\\\.\\pipe\\codex' }, '/explicit/codex')).toEqual([
-      '/explicit/codex',
-      'app-server',
-    ])
-
     const pathCodexDir = mkdtempSync(join(tmpdir(), 'orsus-codex-path-pref-'))
     const pathCodexBin = join(pathCodexDir, process.platform === 'win32' ? 'codex.cmd' : 'codex')
     writeFileSync(pathCodexBin, '#!/bin/sh\necho ok\n')
     chmodSync(pathCodexBin, 0o755)
     try {
-      expect(codexAppServerArgv({ PATH: pathCodexDir }, pathCodexBin)).toEqual([
+      expect(codexAppServerArgv({ PATH: pathCodexDir, CODEX_HOME: pathCodexDir }, pathCodexBin)).toEqual([
         ...(process.platform === 'win32' ? ['cmd.exe', '/d', '/c', 'call', pathCodexBin] : [pathCodexBin]),
-        '-c',
-        'mcp_servers.node_repl.enabled=false',
         'app-server',
       ])
     } finally {

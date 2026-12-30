@@ -116,7 +116,8 @@ const makeRequest = () => ({
 const makeSpec = (mode: string, extraEnv: Record<string, string> = {}, overrides: Partial<CodexRunSpec> = {}): CodexRunSpec => ({
   cwd: dir,
   permissionMode: 'never',
-  env: { STAND_IN_MODE: mode, ...extraEnv },
+  // The settings of the developer's own Codex must not change the start arguments.
+  env: { STAND_IN_MODE: mode, CODEX_HOME: dir, ...extraEnv },
   disposeGraceMs: 2_000,
   executable,
   probes: new CliProbes(),
