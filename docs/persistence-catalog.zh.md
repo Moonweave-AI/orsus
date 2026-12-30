@@ -306,7 +306,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 }
 ```
 
-来源：[`packages/interaction/user-approval/src/index.ts:40`](../packages/interaction/user-approval/src/index.ts)
+来源：[`packages/interaction/user-approval/src/index.ts:41`](../packages/interaction/user-approval/src/index.ts)
 
 ### `assistant/*`
 
@@ -1703,7 +1703,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 }
 ```
 
-来源：[`packages/session/working-directory/src/index.ts:110`](../packages/session/working-directory/src/index.ts)
+来源：[`packages/session/working-directory/src/index.ts:111`](../packages/session/working-directory/src/index.ts)
 
 ### `workspace/*`
 
@@ -4887,7 +4887,7 @@ SHA-256: `930c1cd289def119d443e19dd90008916bf035f0a4d23e07241e7f050f2b89b7`
 
 SHA-256: `c6d21f562ce262356db3ec2f31c23c4def7ac2b82323d42220257075bf679baf`
 
-来源：[`packages/interaction/user-approval/src/index.ts:99`](../packages/interaction/user-approval/src/index.ts)
+来源：[`packages/interaction/user-approval/src/index.ts:100`](../packages/interaction/user-approval/src/index.ts)
 
 以下类型之一：
 
@@ -9330,7 +9330,7 @@ SHA-256: `432842a4dea43ab0b3bb1faa0db67667346e8ac214c614b6964d7f128e5c9bc5`
 
 SHA-256: `289953b69190b7e2b56f550610d44cfab85f9e0a1a2c72ae2d041a5d2e26b821`
 
-来源：[`packages/session/working-directory/src/index.ts:110`](../packages/session/working-directory/src/index.ts)
+来源：[`packages/session/working-directory/src/index.ts:111`](../packages/session/working-directory/src/index.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -10126,7 +10126,7 @@ SHA-256: `ca5df8c9c4a76ea0552a90e3bdfc3f7f6245b400374d5e816386e138ab6713fd`
 
 SHA-256: `8e630eb917cf0421d20b11e4c90c3319d959c908a0f57d6ca02ca27d2e4688c9`
 
-来源：[`packages/session/working-directory/src/index.ts:24`](../packages/session/working-directory/src/index.ts)
+来源：[`packages/session/working-directory/src/index.ts:25`](../packages/session/working-directory/src/index.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -10371,7 +10371,7 @@ SHA-256: `88841202942c7683b3b7e5ea6a796047ec326b6701ac23e58cc236d85613b9fa`
 
 SHA-256: `d14d805ba8338b06d7f20cd1527050132ffa78ee400861256087a4d14999981f`
 
-来源：[`packages/session/working-directory/src/index.ts:22`](../packages/session/working-directory/src/index.ts)
+来源：[`packages/session/working-directory/src/index.ts:23`](../packages/session/working-directory/src/index.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -11088,7 +11088,7 @@ SHA-256: `473024fb92339c70c5a2364d32191503cddb1f08cf05f4c59984cf6bc5b5414d`
 
 SHA-256: `18f4aab43dfdc8ad7f27d640c2de5552ee3f55167aa1c5601cf9c3b999eff85c`
 
-来源：[`packages/session/working-directory/src/index.ts:23`](../packages/session/working-directory/src/index.ts)
+来源：[`packages/session/working-directory/src/index.ts:24`](../packages/session/working-directory/src/index.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -11629,7 +11629,7 @@ SHA-256: `9edc162949abf93bd5ff049191b345454ba104f583937ce5580fb50f067d2b94`
 
 SHA-256: `2235d957bf4b7c6cf959231d480f0ba1f3a6d72d82981493fb6c7c963021d3d5`
 
-来源：[`packages/session/working-directory/src/index.ts:103`](../packages/session/working-directory/src/index.ts)
+来源：[`packages/session/working-directory/src/index.ts:104`](../packages/session/working-directory/src/index.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -11753,7 +11753,7 @@ SHA-256: `d7d9962ffc34cc7453bb62806d4cb2af4aa22db91c4f3b5249a5af993ad001af`
 
 SHA-256: `f9199de4032e2abab1877e517f600852c30de840741de3935c232d12c6fcb856`
 
-来源：[`packages/interaction/user-approval/src/index.ts:40`](../packages/interaction/user-approval/src/index.ts)
+来源：[`packages/interaction/user-approval/src/index.ts:41`](../packages/interaction/user-approval/src/index.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|

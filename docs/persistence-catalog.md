@@ -304,7 +304,7 @@ Source: [`packages/interaction/user-approval/src/types.ts:157`](../packages/inte
 }
 ```
 
-Source: [`packages/interaction/user-approval/src/index.ts:40`](../packages/interaction/user-approval/src/index.ts)
+Source: [`packages/interaction/user-approval/src/index.ts:41`](../packages/interaction/user-approval/src/index.ts)
 
 ### `assistant/*`
 
@@ -1701,7 +1701,7 @@ Source: [`packages/web/web-search-orsus/src/provider.ts:91`](../packages/web/web
 }
 ```
 
-Source: [`packages/session/working-directory/src/index.ts:110`](../packages/session/working-directory/src/index.ts)
+Source: [`packages/session/working-directory/src/index.ts:111`](../packages/session/working-directory/src/index.ts)
 
 ### `workspace/*`
 
@@ -4885,7 +4885,7 @@ One of:
 
 SHA-256: `c6d21f562ce262356db3ec2f31c23c4def7ac2b82323d42220257075bf679baf`
 
-Sources: [`packages/interaction/user-approval/src/index.ts:99`](../packages/interaction/user-approval/src/index.ts)
+Sources: [`packages/interaction/user-approval/src/index.ts:100`](../packages/interaction/user-approval/src/index.ts)
 
 One of:
 
@@ -9328,7 +9328,7 @@ Sources: [`packages/deliverables/workspace-changes/src/types.ts:213`](../package
 
 SHA-256: `289953b69190b7e2b56f550610d44cfab85f9e0a1a2c72ae2d041a5d2e26b821`
 
-Sources: [`packages/session/working-directory/src/index.ts:110`](../packages/session/working-directory/src/index.ts)
+Sources: [`packages/session/working-directory/src/index.ts:111`](../packages/session/working-directory/src/index.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -10124,7 +10124,7 @@ Sources: [`packages/experimental/duty/src/execution.ts:16`](../packages/experime
 
 SHA-256: `8e630eb917cf0421d20b11e4c90c3319d959c908a0f57d6ca02ca27d2e4688c9`
 
-Sources: [`packages/session/working-directory/src/index.ts:24`](../packages/session/working-directory/src/index.ts)
+Sources: [`packages/session/working-directory/src/index.ts:25`](../packages/session/working-directory/src/index.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -10369,7 +10369,7 @@ SHA-256: `88841202942c7683b3b7e5ea6a796047ec326b6701ac23e58cc236d85613b9fa`
 
 SHA-256: `d14d805ba8338b06d7f20cd1527050132ffa78ee400861256087a4d14999981f`
 
-Sources: [`packages/session/working-directory/src/index.ts:22`](../packages/session/working-directory/src/index.ts)
+Sources: [`packages/session/working-directory/src/index.ts:23`](../packages/session/working-directory/src/index.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -11086,7 +11086,7 @@ Sources: [`packages/experimental/environment/src/types.ts:21`](../packages/exper
 
 SHA-256: `18f4aab43dfdc8ad7f27d640c2de5552ee3f55167aa1c5601cf9c3b999eff85c`
 
-Sources: [`packages/session/working-directory/src/index.ts:23`](../packages/session/working-directory/src/index.ts)
+Sources: [`packages/session/working-directory/src/index.ts:24`](../packages/session/working-directory/src/index.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -11627,7 +11627,7 @@ Sources: [`packages/experimental/webhook/src/types.ts:74`](../packages/experimen
 
 SHA-256: `2235d957bf4b7c6cf959231d480f0ba1f3a6d72d82981493fb6c7c963021d3d5`
 
-Sources: [`packages/session/working-directory/src/index.ts:103`](../packages/session/working-directory/src/index.ts)
+Sources: [`packages/session/working-directory/src/index.ts:104`](../packages/session/working-directory/src/index.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -11751,7 +11751,7 @@ Sources: [`packages/sandbox/sandbox-policy/src/writable-folders.ts:21`](../packa
 
 SHA-256: `f9199de4032e2abab1877e517f600852c30de840741de3935c232d12c6fcb856`
 
-Sources: [`packages/interaction/user-approval/src/index.ts:40`](../packages/interaction/user-approval/src/index.ts)
+Sources: [`packages/interaction/user-approval/src/index.ts:41`](../packages/interaction/user-approval/src/index.ts)
 
 | Property | Presence | Type |
 |---|---|---|
