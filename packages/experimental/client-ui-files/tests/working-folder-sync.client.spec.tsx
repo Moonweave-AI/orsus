@@ -541,6 +541,8 @@ describe('Conversation working-folder synchronization in Files', () => {
     expect(setPrimaryMount).not.toHaveBeenCalled()
     expect(setMount).not.toHaveBeenCalled()
 
+    // The page takes the panel away before the plugin ends.
+    cleanup()
     await fork.dispose()
   })
 

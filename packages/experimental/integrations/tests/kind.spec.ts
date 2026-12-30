@@ -1,7 +1,7 @@
 /** Connected accounts as entities: who sees which rows, page by page, and the changes other pages hear about. */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EntityPatch, KindAdapter, WorkspaceActor } from '@moonweaveai/orsus-experimental-workspace-domain'
-import { CONNECTION_KIND, registerConnectionKind } from '../src/kind.ts'
+import { CONNECTION_KIND } from '../src/kind.ts'
 import { ada, bob, boot, eve, resident, TOKEN, type World } from './harness.ts'
 
 let world: World
@@ -19,10 +19,12 @@ beforeEach(async () => {
     },
     announce: (spaceId: string, patches: readonly EntityPatch[]) => { announced.push({ spaceId, patches }) },
   } as never)
-  registerConnectionKind(world.ctx, world.service)
-  const provider = kinds.get(CONNECTION_KIND)
-  if (provider === undefined) throw new Error('The kind was not registered')
-  kind = provider
+  // The plugin registers the kind itself as soon as the domain exists.
+  kind = await vi.waitFor(() => {
+    const provider = kinds.get(CONNECTION_KIND)
+    if (provider === undefined) throw new Error('The kind was not registered')
+    return provider
+  })
 })
 afterEach(() => world.dispose())
 
