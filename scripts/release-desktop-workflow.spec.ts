@@ -105,6 +105,7 @@ describe('release-desktop workflow', () => {
     expect(named('Enable Windows Developer Mode (symlink support)')?.run).toMatch(/self-hosted'\) \{[\s\S]*exit 0\n\s*\}\n\s*reg add/u)
     expect(named('Ensure Windows x86 C++ build tools and precompile NSIS helper')?.run).toMatch(/self-hosted'\) \{\n\s*throw [\s\S]*--quiet/u)
     expect(named('Cache macOS Rust crates and messages build')?.if).toContain("runner.environment == 'github-hosted'")
+    expect(named('Package macOS Desktop')?.run).toMatch(/'self-hosted' \][\s\S]*CFFIXED_USER_HOME="\$RUNNER_TEMP\/build-home"[\s\S]*:unsigned/u)
     for (const step of Object.values(workflow.jobs).flatMap(job => job.steps)) {
       if (step.uses?.startsWith('actions/setup-node@') && step.with?.cache !== undefined) {
         expect(step.with.cache).toBe("${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}")

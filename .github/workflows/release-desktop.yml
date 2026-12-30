@@ -835,6 +835,11 @@ jobs:
               pnpm run "$PACKAGE_SCRIPT" -- --skip-notarization --prebuilt-core --fast-smoke 2>&1 | tee package-run.log
             fi
           else
+            if [ "$RUNNER_ENVIRONMENT" = 'self-hosted' ]; then
+              # Apple's compiler lists the home folder and hangs while a network folder in it does not answer.
+              export CFFIXED_USER_HOME="$RUNNER_TEMP/build-home"
+              mkdir -p "$CFFIXED_USER_HOME"
+            fi
             pnpm run "${PACKAGE_SCRIPT}:unsigned" -- --prebuilt-core --fast-smoke 2>&1 | tee package-run.log
           fi
 
