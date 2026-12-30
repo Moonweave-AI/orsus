@@ -113,7 +113,7 @@ it.each(['mac-arm64', 'mac-x64', 'win-x64', 'win-arm64', 'linux-x64', 'linux-arm
   else expect(state.commandLink).not.toHaveBeenCalled()
   // Every desktop platform carries the message runtime; an unsigned build passes no signing environment.
   const platform = windows ? 'win32' : darwin ? 'darwin' : 'linux'
-  expect(state.prepareMessages).toHaveBeenCalledExactlyOnceWith(runtime, join(state.root, 'messages-cargo'), arch, 'com.example.messages-test', undefined, platform)
+  expect(state.prepareMessages).toHaveBeenCalledExactlyOnceWith(runtime, join(state.root, 'messages-cargo'), arch, 'com.example.messages-test', undefined, platform, darwin ? '12.0' : undefined)
 })
 
 it.each([

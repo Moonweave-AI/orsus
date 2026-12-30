@@ -37,17 +37,19 @@ async function prepareElectron({ platform, arch }: DesktopTarget): Promise<strin
   }).trim()
 }
 
+/** Oldest macOS that the packaged Electron starts on. */
+function electronMinimumMacOS(): string {
+  return execFileSync('/usr/libexec/PlistBuddy', [
+    '-c', 'Print LSMinimumSystemVersion', join(BUILD_PATHS.electron, 'Electron.app', 'Contents', 'Info.plist'),
+  ], { encoding: 'utf8' }).trim()
+}
+
 function prepareCli({ platform, arch }: DesktopTarget): void {
   cpSync(join(import.meta.dirname, 'node-bin'), join(RUNTIME_ROOT, 'bin'), { recursive: true })
   chmodSync(join(RUNTIME_ROOT, 'bin', 'node'), 0o755)
   const cli = join(RUNTIME_ROOT, 'cli')
   prepareDesktopCli(cli, platform)
-  if (platform === 'darwin') {
-    const minimumVersion = execFileSync('/usr/libexec/PlistBuddy', [
-      '-c', 'Print LSMinimumSystemVersion', join(BUILD_PATHS.electron, 'Electron.app', 'Contents', 'Info.plist'),
-    ], { encoding: 'utf8' }).trim()
-    prepareCommandLink(cli, arch, minimumVersion)
-  }
+  if (platform === 'darwin') prepareCommandLink(cli, arch, electronMinimumMacOS())
   cpSync(join(import.meta.dirname, '..', 'lib', 'command-manager-entry.js'), join(cli, 'command-manager.js'))
   cpSync(join(import.meta.dirname, 'command-path.ps1'), join(cli, 'command-path.ps1'))
 }
@@ -76,7 +78,7 @@ async function main(): Promise<void> {
     await packagingStep(process.env.ORSUS_DESKTOP_PACKAGING_RUN_DIR, 'prepare:messages', () => prepareMessageRuntime(
       RUNTIME_ROOT, join(BUILD_PATHS.root, 'messages-cargo'), target.arch, resolveDesktopAppId(process.env),
       target.platform === 'darwin' && process.env.ORSUS_DESKTOP_UNSIGNED !== '1' ? resolveMacOSSigningEnvironment(process.env) : undefined,
-      target.platform,
+      target.platform, target.platform === 'darwin' ? electronMinimumMacOS() : undefined,
     ))
   }
   // Every system gets the same pin of the release's computer image.

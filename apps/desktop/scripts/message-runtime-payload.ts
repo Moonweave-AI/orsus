@@ -91,17 +91,22 @@ export async function verifyMessageRuntime(
  * @param appId - Release app ID. Its native signing identifiers stay stable across builds.
  * @param signing - Release identity, omitted for local unsigned packaging.
  * @param platform - Target OS platform (`darwin`, `win32`, or `linux`).
+ * @param minimumMacOS - Oldest macOS the app starts on, undefined for other systems. Rust's default for Intel
+ *   is so old that Apple's linker expects the Swift libraries inside the app.
  * @returns Resolves after the complete verified payload is published.
  */
 export async function prepareMessageRuntime(runtimeRoot: string, cargoTarget: string, arch: Architecture,
-  appId: string, signing?: MacOSSigningEnvironment, platform: NodeJS.Platform = 'darwin'): Promise<void> {
+  appId: string, signing: MacOSSigningEnvironment | undefined, platform: NodeJS.Platform, minimumMacOS: string | undefined): Promise<void> {
   const target = messageRuntimeRustTarget(arch, platform)
   const suffix = platform === 'win32' ? '.exe' : ''
   await mkdir(cargoTarget, { recursive: true })
   await run('cargo', ['build', '--locked', '--release', '--target', target, '--target-dir', cargoTarget,
     '--bin', 'message-service', '--bin', 'wechat-scan'], {
     cwd: crate, maxBuffer: 4 * 1024 * 1024,
-    env: Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(?:CSC_|APPLE_|ORSUS_DESKTOP_)/u.test(name))),
+    env: {
+      ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(?:CSC_|APPLE_|ORSUS_DESKTOP_)/u.test(name))),
+      ...(minimumMacOS === undefined ? {} : { MACOSX_DEPLOYMENT_TARGET: minimumMacOS }),
+    },
   })
   const stage = await mkdtemp(join(runtimeRoot, '.messages-'))
   try {
