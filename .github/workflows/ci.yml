@@ -70,9 +70,9 @@ jobs:
           persist-credentials: false
           clean: true
 
-      - uses: pnpm/action-setup@v5.0.0
+      - uses: pnpm/action-setup@v6.1.1
 
-      - uses: actions/setup-node@v7.0.0
+      - uses: actions/setup-node@v7.1.0
         with:
           node-version: '24'
           cache: 'pnpm'
@@ -117,9 +117,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends musl-tools
 
-      - uses: pnpm/action-setup@v5.0.0
+      - uses: pnpm/action-setup@v6.1.1
 
-      - uses: actions/setup-node@v7.0.0
+      - uses: actions/setup-node@v7.1.0
         with:
           node-version: '24'
           cache: 'pnpm'
@@ -171,9 +171,9 @@ jobs:
           sudo apt-get install -y --no-install-recommends musl-tools
           bash scripts/prepare-ci-bubblewrap.sh
 
-      - uses: pnpm/action-setup@v5.0.0
+      - uses: pnpm/action-setup@v6.1.1
 
-      - uses: actions/setup-node@v7.0.0
+      - uses: actions/setup-node@v7.1.0
         with:
           node-version: '24'
           cache: 'pnpm'
@@ -208,9 +208,9 @@ jobs:
           sudo apt-get install -y --no-install-recommends musl-tools
           bash scripts/prepare-ci-bubblewrap.sh
 
-      - uses: pnpm/action-setup@v5.0.0
+      - uses: pnpm/action-setup@v6.1.1
 
-      - uses: actions/setup-node@v7.0.0
+      - uses: actions/setup-node@v7.1.0
         with:
           node-version: '24'
           cache: 'pnpm'
@@ -240,14 +240,14 @@ jobs:
           persist-credentials: false
           clean: true
 
-      - uses: pnpm/action-setup@v5.0.0
+      - uses: pnpm/action-setup@v6.1.1
 
-      - uses: actions/setup-node@v7.0.0
+      - uses: actions/setup-node@v7.1.0
         with:
           node-version: '24'
           cache: 'pnpm'
 
-      - uses: actions/setup-python@v6.3.0
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: '3.10'
 
@@ -282,9 +282,9 @@ jobs:
           persist-credentials: false
           clean: true
 
-      - uses: pnpm/action-setup@v5.0.0
+      - uses: pnpm/action-setup@v6.1.1
 
-      - uses: actions/setup-node@v7.0.0
+      - uses: actions/setup-node@v7.1.0
         with:
           node-version: '24'
           cache: 'pnpm'
@@ -311,7 +311,7 @@ jobs:
           ORSUS_E2E_COMPUTER_REQUIRED: '1'
         run: pnpm exec vitest run --config vitest.e2e.config.ts packages/experimental/environment-docker/tests/computer.e2e.ts
 
-      - uses: actions/upload-artifact@v7.0.1
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: computer-image-e2e
           path: computer-image-e2e
@@ -361,9 +361,9 @@ jobs:
           persist-credentials: false
           clean: true
 
-      - uses: pnpm/action-setup@v5.0.0
+      - uses: pnpm/action-setup@v6.1.1
 
-      - uses: actions/setup-node@v7.0.0
+      - uses: actions/setup-node@v7.1.0
         with:
           node-version: '24'
           cache: 'pnpm'
@@ -413,9 +413,9 @@ jobs:
           persist-credentials: false
           clean: true
 
-      - uses: pnpm/action-setup@v5.0.0
+      - uses: pnpm/action-setup@v6.1.1
 
-      - uses: actions/setup-node@v7.0.0
+      - uses: actions/setup-node@v7.1.0
         with:
           node-version: '24'
           cache: 'pnpm'
@@ -427,7 +427,7 @@ jobs:
           pnpm install --frozen-lockfile
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - uses: actions/download-artifact@v8.0.1
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: computer-image-e2e
           path: computer-image-e2e
@@ -457,9 +457,9 @@ jobs:
         run: |
           reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock" /t REG_DWORD /f /v "AllowDevelopmentWithoutDevLicense" /d "1"
 
-      - uses: pnpm/action-setup@v5.0.0
+      - uses: pnpm/action-setup@v6.1.1
 
-      - uses: actions/setup-node@v7.0.0
+      - uses: actions/setup-node@v7.1.0
         with:
           node-version: '24'
           cache: 'pnpm'
