@@ -493,8 +493,11 @@ jobs:
       ORSUS_COMPUTER_IMAGE_PIN: ${{ github.workspace }}/computer-image-pin/computer-image.json
       ORSUS_REQUIRE_COMPUTER_IMAGE: '1'
       ORSUS_EMBED_MANAGED_ENGINE: '1'
-      # The self-hosted ARM64 container is emulated on an x64 processor.
-      ORSUS_BUILD_TIME_SCALE: ${{ matrix.id == 'linux-arm64' && matrix.runs_on != 'ubuntu-24.04-arm' && '10' || '1' }}
+      # The self-hosted ARM64 container is emulated on an x64 processor. An Apple Silicon Mac translates the Intel app
+      # when it first starts, which alone takes longer than a check normally allows.
+      ORSUS_BUILD_TIME_SCALE: >-
+        ${{ matrix.id == 'linux-arm64' && matrix.runs_on != 'ubuntu-24.04-arm' && '10'
+        || matrix.id == 'macos-x64' && matrix.runs_on != 'macos-15-intel' && '4' || '1' }}
     strategy:
       fail-fast: false
       matrix:

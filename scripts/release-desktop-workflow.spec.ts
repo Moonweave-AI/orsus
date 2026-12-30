@@ -19,6 +19,7 @@ interface WorkflowStep {
 }
 
 interface WorkflowJob {
+  env?: Record<string, string>
   name?: string
   if?: string
   needs?: string | string[]
@@ -105,6 +106,8 @@ describe('release-desktop workflow', () => {
     expect(named('Enable Windows Developer Mode (symlink support)')?.run).toMatch(/self-hosted'\) \{[\s\S]*exit 0\n\s*\}\n\s*reg add/u)
     expect(named('Ensure Windows x86 C++ build tools and precompile NSIS helper')?.run).toMatch(/self-hosted'\) \{\n\s*throw [\s\S]*--quiet/u)
     expect(named('Cache macOS Rust crates and messages build')?.if).toContain("runner.environment == 'github-hosted'")
+    expect(workflow.jobs.build!.env?.ORSUS_BUILD_TIME_SCALE).toBe("${{ matrix.id == 'linux-arm64' && matrix.runs_on != 'ubuntu-24.04-arm' && '10' "
+      + "|| matrix.id == 'macos-x64' && matrix.runs_on != 'macos-15-intel' && '4' || '1' }}")
     expect(named('Package macOS Desktop')?.run).toMatch(/'self-hosted' \][\s\S]*CFFIXED_USER_HOME="\$RUNNER_TEMP\/build-home"[\s\S]*:unsigned/u)
     for (const step of Object.values(workflow.jobs).flatMap(job => job.steps)) {
       if (step.uses?.startsWith('actions/setup-node@') && step.with?.cache !== undefined) {
