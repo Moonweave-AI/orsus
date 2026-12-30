@@ -123,7 +123,8 @@ function start(ctx: Context, config: Config, options: EnvironmentDockerPluginOpt
     assertSocketRootUsable(spec.socketRoot)
   }
   const automatic = spec.socketPath === '' && !host.dockerHost
-  // One interface, three starters; an explicit socket or `DOCKER_HOST` is always used as given.
+    && options.runtimeCandidates === undefined && options.socketCandidates === undefined
+  // One interface, three starters; an explicit socket, `DOCKER_HOST` or a supplied candidate list is always used as given.
   const engine = automatic ? createComputerEngine(host, spec, undefined, () => hostProxy(ctx)) : undefined
   const runtimeRoot = desktopRuntimeRoot()
   const pinFile = spec.computer.imagePinFile !== '' ? spec.computer.imagePinFile
