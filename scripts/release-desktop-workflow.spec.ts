@@ -1,5 +1,7 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import yaml from 'js-yaml'
 import { describe, expect, it } from 'vitest'
@@ -54,7 +56,64 @@ const workflow = yaml.load(
   jobs: Record<string, WorkflowJob>
 }
 
+/** GitHub's machine when the switch asks for it, otherwise the self-hosted Linux runner. */
+const LINUX = '${{ fromJSON((inputs.runners || vars.ORSUS_RUNNERS) == \'github\' && \'"ubuntu-24.04"\' || \'["self-hosted","linux-x64"]\') }}'
+
+/** Run the planning step with no earlier run to reuse and return the machine of each target. */
+function plannedMachines(runners: string): Record<string, string | string[]> {
+  const step = workflow.jobs.preflight!.steps.find(({ id }) => id === 'plan')
+  const code = /node -e '\n([\s\S]*)\n'/u.exec(step?.run ?? '')?.[1]
+  if (code === undefined) throw new Error('The planning step has no script')
+  const directory = mkdtempSync(join(tmpdir(), 'release-plan-'))
+  try {
+    const output = join(directory, 'output')
+    writeFileSync(output, '')
+    execFileSync(process.execPath, ['-e', code], {
+      stdio: 'pipe', env: { PATH: process.env.PATH, GITHUB_OUTPUT: output, INPUT_REBUILD_TARGETS: 'all', ORSUS_RUNNERS: runners },
+    })
+    const matrix = /^matrix=(.*)$/mu.exec(readFileSync(output, 'utf8'))?.[1]
+    if (matrix === undefined) throw new Error('The plan has no matrix')
+    const targets = JSON.parse(matrix) as Array<{ id: string; runs_on: string | string[] }>
+    return Object.fromEntries(targets.map(target => [target.id, target.runs_on]))
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+}
+
 describe('release-desktop workflow', () => {
+  it('builds on the self-hosted runners unless the switch names GitHub or single targets', () => {
+    const hosted = {
+      'macos-arm64': 'macos-15', 'macos-x64': 'macos-15-intel', 'windows-x64': 'windows-2025', 'windows-arm64': 'windows-11-arm',
+      'linux-x64': 'ubuntu-24.04', 'linux-arm64': 'ubuntu-24.04-arm',
+    }
+    const own = {
+      'macos-arm64': ['self-hosted', 'macos-arm64'], 'macos-x64': ['self-hosted', 'macos-x64'],
+      'windows-x64': ['self-hosted', 'windows-x64'], 'windows-arm64': 'windows-11-arm',
+      'linux-x64': ['self-hosted', 'linux-x64'], 'linux-arm64': ['self-hosted', 'linux-arm64'],
+    }
+    expect(plannedMachines('self-hosted')).toEqual(own)
+    expect(plannedMachines('github')).toEqual(hosted)
+    expect(plannedMachines('linux-arm64, macos-x64')).toEqual({ ...own, 'linux-arm64': 'ubuntu-24.04-arm', 'macos-x64': 'macos-15-intel' })
+    expect(() => plannedMachines('windows')).toThrow('Unknown runners: windows')
+    expect(workflow.env.ORSUS_RUNNERS).toBe("${{ inputs.runners || vars.ORSUS_RUNNERS || 'self-hosted' }}")
+    for (const name of ['preflight', 'computer-image-pin', 'release']) expect(workflow.jobs[name]!['runs-on'], name).toBe(LINUX)
+  })
+
+  it('leaves settings, tools and caches of a self-hosted machine alone', () => {
+    const steps = workflow.jobs.build!.steps
+    const named = (name: string) => steps.find(step => step.name === name)
+    expect(named('Enable Windows Developer Mode (symlink support)')?.run).toMatch(/self-hosted'\) \{[\s\S]*exit 0\n\s*\}\n\s*reg add/u)
+    expect(named('Ensure Windows x86 C++ build tools and precompile NSIS helper')?.run).toMatch(/self-hosted'\) \{\n\s*throw [\s\S]*--quiet/u)
+    expect(named('Cache macOS Rust crates and messages build')?.if).toContain("runner.environment == 'github-hosted'")
+    for (const step of Object.values(workflow.jobs).flatMap(job => job.steps)) {
+      if (step.uses?.startsWith('actions/setup-node@') && step.with?.cache !== undefined) {
+        expect(step.with.cache).toBe("${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}")
+      }
+      if (step.run?.includes('sudo rm -rf')) expect(step.if).toBe("runner.environment == 'github-hosted'")
+      if (step.run?.includes('rustup')) expect(step.run).toContain('RUSTUP_HOME')
+    }
+  })
+
   it('triggers on SemVer tags and manual dispatch with least-privilege default permissions', () => {
     expect(workflow.on.push?.tags).toEqual(['v[0-9]*'])
     expect(workflow.on.workflow_dispatch?.inputs).toMatchObject({
@@ -62,7 +121,7 @@ describe('release-desktop workflow', () => {
     })
     expect(workflow.permissions).toEqual({ contents: 'read' })
     expect(workflow.concurrency).toEqual({
-      group: 'release-desktop-${{ github.ref }}',
+      group: 'release-desktop-${{ inputs.tag || github.ref_name }}',
       'cancel-in-progress': false,
     })
     expect(workflow.env.NODE_OPTIONS).toContain('--max-old-space-size=8192')
@@ -71,7 +130,6 @@ describe('release-desktop workflow', () => {
   it('verifies tag-to-manifest version alignment and builds shared core artifacts once in preflight', () => {
     const preflight = workflow.jobs.preflight
     expect(preflight).toBeDefined()
-    expect(preflight!['runs-on']).toBe('ubuntu-24.04')
     expect(preflight!.permissions).toEqual({ contents: 'read', actions: 'write' })
     for (const step of preflight!.steps) {
       expect(step.run ?? '').not.toContain('${{ inputs.')

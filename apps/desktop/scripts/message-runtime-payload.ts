@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import { chmod, copyFile, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
+import { buildTimeLimit } from '../../../scripts/build-time-limit.ts'
 import { signMacOSRuntimeCode, verifyMacOSRuntimeCode } from './verify-macos-signature.mjs'
 import type { MacOSSigningEnvironment } from './desktop-release-environment.mjs'
 
@@ -38,7 +39,7 @@ async function probe(path: string, name: typeof binaries[number][0], arch: Archi
     const architectures = await run('/usr/bin/lipo', ['-archs', path], { timeout: 15_000 })
     if (architectures.stdout.trim() !== expectedArchitecture) throw new Error(`desktop messages: ${name} must target ${expectedArchitecture}`)
   }
-  const output = await run(path, ['--bundle-probe', 'wechat-articles'], { timeout: 60_000 })
+  const output = await run(path, ['--bundle-probe', 'wechat-articles'], { timeout: buildTimeLimit(60_000) })
   if (output.stdout.trim() !== `orsus-${name}/wechat-articles-1` || output.stderr !== '') {
     throw new Error(`desktop messages: ${name} failed its WeChat article support probe`)
   }

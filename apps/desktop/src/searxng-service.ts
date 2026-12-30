@@ -19,6 +19,8 @@ const RETIRED_SEARCH_PROVIDERS = new Set(['orsus-official', 'orsus-search-api'])
 export const DESKTOP_SEARXNG_ORIGIN = 'http://127.0.0.1:8080'
 
 const SEARXNG_PORT = 8080
+const DEFAULT_START_LIMIT_MS = 60_000
+const START_POLL_MS = 500
 const MAX_SEARXNG_STDERR_CHARS = 8 * 1024
 const PORT_BIND_ERROR_PATTERN = /Address already in use|EADDRINUSE|10048|10013|PermissionError|Cannot assign requested address/iu
 
@@ -237,8 +239,9 @@ async function launchSearxngOnPort(options: {
   settingsPath: string
   tempDirectory: string
   port: number
+  startLimitMs: number
 }): Promise<DesktopSearxngProcess> {
-  const { python, packages, settingsPath, tempDirectory, port } = options
+  const { python, packages, settingsPath, tempDirectory, port, startLimitMs } = options
   const origin = `http://127.0.0.1:${String(port)}`
   await writeFile(settingsPath, renderSearxngSettings(port))
   const child: ChildProcess = spawn(python, ['-B', '-m', 'searx.webapp'], {
@@ -269,10 +272,10 @@ async function launchSearxngOnPort(options: {
   })
   const readiness = new AbortController()
   const ready = (async () => {
-    for (let attempt = 0; attempt < 120; attempt += 1) {
+    for (let attempt = 0; attempt * START_POLL_MS < startLimitMs; attempt += 1) {
       readiness.signal.throwIfAborted()
       if (await desktopSearxngPortOpen(readiness.signal, port)) return
-      await delay(500, undefined, { signal: readiness.signal })
+      await delay(START_POLL_MS, undefined, { signal: readiness.signal })
     }
     throw new Error(`desktop: SearXNG did not listen on ${origin}`)
   })()
@@ -320,7 +323,8 @@ async function launchSearxngOnPort(options: {
  * Migrate saved search settings and run the bundled SearXNG instance.
  * Set `ORSUS_DESKTOP_SEARXNG=0` to skip, for tests that boot the shell without the runtime.
  * @param options - home, settings directory, primary runtime, optional port override (`0` picks an ephemeral port),
- *   and `onOrigin`, which receives the origin as soon as it is decided so that a caller needing only the address
+ *   `startLimitMs`, the time the instance has to listen (one minute when absent), and `onOrigin`, which receives
+ *   the origin as soon as it is decided so that a caller needing only the address
  *   can start before the instance listens; a second call reports the replacement port after a bind failure.
  * @returns the listening local origin and a stop function.
  */
@@ -329,6 +333,7 @@ export async function startDesktopSearxng(options: {
   dataDirectory: string
   primaryRuntime: string
   port?: number
+  startLimitMs?: number
   onOrigin?: (origin: string) => void
 }): Promise<DesktopSearxngProcess> {
   const announce = (port: number): void => { options.onOrigin?.(`http://127.0.0.1:${String(port)}`) }
@@ -348,6 +353,7 @@ export async function startDesktopSearxng(options: {
     announce(initialPort)
     return { origin, stop: async () => {} }
   }
+  const { startLimitMs = DEFAULT_START_LIMIT_MS } = options
   const packages = desktopSearxngPackages(options.primaryRuntime)
   const python = desktopPythonExecutable(options.primaryRuntime)
   if (!existsSync(join(packages, 'searx', 'webapp.py')) || !existsSync(python)) {
@@ -363,14 +369,14 @@ export async function startDesktopSearxng(options: {
     : initialPort
   announce(port)
   try {
-    return await launchSearxngOnPort({ python, packages, settingsPath, tempDirectory, port })
+    return await launchSearxngOnPort({ python, packages, settingsPath, tempDirectory, port, startLimitMs })
   } catch (error) {
     if (requestedPort === undefined
       && error instanceof Error
       && PORT_BIND_ERROR_PATTERN.test(error.message)) {
       const fallbackPort = await allocateLoopbackPort()
       announce(fallbackPort)
-      return launchSearxngOnPort({ python, packages, settingsPath, tempDirectory, port: fallbackPort })
+      return launchSearxngOnPort({ python, packages, settingsPath, tempDirectory, port: fallbackPort, startLimitMs })
     }
     throw error
   }

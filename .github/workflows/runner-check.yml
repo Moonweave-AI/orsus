@@ -40,8 +40,9 @@ jobs:
           disk="$(df -Pk . | awk 'NR==2{printf "%d GB free", $4/1048576}')"
           echo "::notice title=$LABEL system::$system; cpus $cpus; memory $memory; disk $disk; root $(yes_no test "$(id -u)" = 0); sudo $(yes_no sudo -n true); container $(yes_no test -e /.dockerenv)"
           tools=''
-          for tool in git node python3 cargo rustup gcc musl-gcc make jq zstd xz unzip curl gh pwsh xvfb-run; do
+          for tool in git node perl python3 cargo rustup gcc musl-gcc make jq zstd xz unzip curl gh pwsh xvfb-run; do
             case "$tool" in
+              perl) found="$(perl -e 'print $^V' 2>/dev/null || echo missing)" ;;
               unzip) found="$(yes_no command -v unzip)" ;;
               xvfb-run) found="$(yes_no command -v xvfb-run)" ;;
               *) found="$(version "$tool" --version)" ;;
@@ -88,7 +89,8 @@ jobs:
           $service = switch ($identity.User.Value) { 'S-1-5-18' { 'LocalSystem' } 'S-1-5-19' { 'LocalService' } 'S-1-5-20' { 'NetworkService' } default { 'a user account' } }
           Write-Host ("::notice title=$label system::{0} {1} {2}; cpus {3}; memory {4} of {5} GB free; disk {6} GB free; account {7}; admin {8}; session {9}" -f $os.Caption, $os.Version, $env:PROCESSOR_ARCHITECTURE, $env:NUMBER_OF_PROCESSORS, [int]($os.FreePhysicalMemory / 1MB), [int]($os.TotalVisibleMemorySize / 1MB), [int]($drive.Free / 1GB), $service, $admin, (Get-Process -Id $PID).SessionId)
           $tools = foreach ($tool in 'git', 'bash', 'node', 'python', 'cargo', 'rustup', 'pwsh', '7z', 'tar', 'gh') { "${tool}: $(Get-ToolVersion $tool)" }
-          Write-Host "::notice title=$label tools::$($tools -join ' | ')"
+          $perls = Get-Command perl -All -ErrorAction SilentlyContinue | ForEach-Object { & $_.Source -e 'print $^O' }
+          Write-Host "::notice title=$label tools::$($tools -join ' | ') | perl: $($perls -join ', ')"
           $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
           $studio = 'missing'; $parts = @()
           if (Test-Path -LiteralPath $vswhere) {

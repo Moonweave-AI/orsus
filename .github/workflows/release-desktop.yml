@@ -21,22 +21,28 @@ on:
         required: false
         default: ''
         type: string
+      runners:
+        description: 'Machines to build on: self-hosted, github, or a comma-separated list of target IDs to build on GitHub (empty: variable ORSUS_RUNNERS, then self-hosted)'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-desktop-${{ github.ref }}
+  group: release-desktop-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 env:
   ORSUS_TELEMETRY_DISABLED: '1'
+  ORSUS_RUNNERS: ${{ inputs.runners || vars.ORSUS_RUNNERS || 'self-hosted' }}
   NODE_OPTIONS: '--max-old-space-size=8192'
 
 jobs:
   preflight:
     name: Preflight & Build Core
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON((inputs.runners || vars.ORSUS_RUNNERS) == 'github' && '"ubuntu-24.04"' || '["self-hosted","linux-x64"]') }}
     permissions:
       contents: read
       actions: write
@@ -135,13 +141,23 @@ jobs:
               "X-GitHub-Api-Version": "2022-11-28",
             };
             const ALL_TARGETS = [
-              { id: "macos-arm64", runs_on: "macos-15", script: "package:desktop:mac:arm64", target_dir: "mac-arm64", platform: "darwin", os_label: "macos", arch: "arm64" },
-              { id: "macos-x64", runs_on: "macos-15-intel", script: "package:desktop:mac:x64", target_dir: "mac-x64", platform: "darwin", os_label: "macos", arch: "x64" },
-              { id: "windows-x64", runs_on: "windows-2025", script: "package:desktop:win:x64", target_dir: "win-x64", platform: "win32", os_label: "windows", arch: "x64" },
-              { id: "windows-arm64", runs_on: "windows-11-arm", script: "package:desktop:win:arm64", target_dir: "win-arm64", platform: "win32", os_label: "windows", arch: "arm64" },
-              { id: "linux-x64", runs_on: "ubuntu-24.04", script: "package:desktop:linux:x64", target_dir: "linux-x64", platform: "linux", os_label: "linux", arch: "x64" },
-              { id: "linux-arm64", runs_on: "ubuntu-24.04-arm", script: "package:desktop:linux:arm64", target_dir: "linux-arm64", platform: "linux", os_label: "linux", arch: "arm64" },
+              { id: "macos-arm64", runs_on: "macos-15", rust_target: "aarch64-apple-darwin", script: "package:desktop:mac:arm64", target_dir: "mac-arm64", platform: "darwin", os_label: "macos", arch: "arm64" },
+              { id: "macos-x64", runs_on: "macos-15-intel", rust_target: "x86_64-apple-darwin", script: "package:desktop:mac:x64", target_dir: "mac-x64", platform: "darwin", os_label: "macos", arch: "x64" },
+              { id: "windows-x64", runs_on: "windows-2025", rust_target: "x86_64-pc-windows-msvc", script: "package:desktop:win:x64", target_dir: "win-x64", platform: "win32", os_label: "windows", arch: "x64" },
+              { id: "windows-arm64", runs_on: "windows-11-arm", rust_target: "aarch64-pc-windows-msvc", script: "package:desktop:win:arm64", target_dir: "win-arm64", platform: "win32", os_label: "windows", arch: "arm64" },
+              { id: "linux-x64", runs_on: "ubuntu-24.04", rust_target: "x86_64-unknown-linux-gnu", script: "package:desktop:linux:x64", target_dir: "linux-x64", platform: "linux", os_label: "linux", arch: "x64" },
+              { id: "linux-arm64", runs_on: "ubuntu-24.04-arm", rust_target: "aarch64-unknown-linux-gnu", script: "package:desktop:linux:arm64", target_dir: "linux-arm64", platform: "linux", os_label: "linux", arch: "arm64" },
             ];
+            // The build starts the programs it packs. The self-hosted Windows runner has an x64 processor,
+            // which cannot start ARM64 programs, so that target always needs the ARM64 machine of GitHub.
+            const GITHUB_ONLY = ["windows-arm64"];
+            const runners = (process.env.ORSUS_RUNNERS || "self-hosted").split(",").map(s => s.trim()).filter(Boolean);
+            const unknown = runners.filter(name => name !== "github" && name !== "self-hosted" && !ALL_TARGETS.some(t => t.id === name));
+            if (unknown.length > 0) throw new Error(`Unknown runners: ${unknown.join(", ")}`);
+            function withRunner(target) {
+              if (runners.includes("github") || runners.includes(target.id) || GITHUB_ONLY.includes(target.id)) return target;
+              return { ...target, runs_on: ["self-hosted", target.id] };
+            }
             function changedPathsSince(sha) {
               try {
                 const out = execFileSync("git", ["diff", "--name-only", sha, "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -223,7 +239,7 @@ jobs:
                 `core_run_id=${coreRunId}`,
                 `reuse_run_id=${reuseRunId}`,
                 `has_builds=${targetsToBuild.length > 0 ? "true" : "false"}`,
-                `matrix=${JSON.stringify(targetsToBuild)}`,
+                `matrix=${JSON.stringify(targetsToBuild.map(withRunner))}`,
               ];
               fs.appendFileSync(process.env.GITHUB_OUTPUT, `${out.join("\n")}\n`);
             })();
@@ -314,7 +330,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends musl-tools
+          sudo apt-get install -y --no-install-recommends build-essential musl-tools python3 zstd
 
       - uses: pnpm/action-setup@v5.0.0
         if: steps.plan.outputs.reuse_core != 'true'
@@ -323,7 +339,7 @@ jobs:
         if: steps.plan.outputs.reuse_core != 'true'
         with:
           node-version: '24'
-          cache: 'pnpm'
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
 
       - name: Install workspace dependencies
         if: steps.plan.outputs.reuse_core != 'true'
@@ -350,15 +366,16 @@ jobs:
         with:
           name: orsus-core-build
           path: orsus-core-build.tar.gz
-          retention-days: 1
+          retention-days: 5
           if-no-files-found: error
 
   computer-image:
     name: Computer image (${{ matrix.slug }})
     needs: preflight
     if: needs.preflight.outputs.reuse_run_id == ''
-    runs-on: ${{ matrix.runs_on }}
-    timeout-minutes: 90
+    # Both images are built on the x64 runner: only their own build steps need emulation, not the tools around them.
+    runs-on: ${{ fromJSON((inputs.runners || vars.ORSUS_RUNNERS) == 'github' && format('"{0}"', matrix.runs_on) || '["self-hosted","linux-x64"]') }}
+    timeout-minutes: 240
     permissions:
       contents: read
     strategy:
@@ -375,6 +392,7 @@ jobs:
           clean: true
 
       - name: Reclaim runner disk space
+        if: runner.environment == 'github-hosted'
         run: |
           set -euo pipefail
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
@@ -388,7 +406,10 @@ jobs:
         run: |
           set -euo pipefail
           TAG=release packages/experimental/environment-images/images/build-local.sh env-core env-gui
+          rm -rf "${RUNNER_TEMP}/image"
           mkdir -p "${RUNNER_TEMP}/image"
+          built="$(docker image inspect --format '{{.Os}}/{{.Architecture}}' orsus/env-gui:release)"
+          if [ "$built" != "$PLATFORM" ]; then echo "::error::The image is for $built, not for $PLATFORM."; exit 1; fi
           docker save orsus/env-gui:release | gzip -n > "${RUNNER_TEMP}/image/orsus-${VERSION}-computer-${SLUG}.tar.gz"
           ls -l "${RUNNER_TEMP}/image"
 
@@ -397,14 +418,18 @@ jobs:
           name: computer-image-${{ matrix.slug }}
           path: ${{ runner.temp }}/image/*.tar.gz
           compression-level: 0
-          retention-days: 1
+          retention-days: 5
           if-no-files-found: error
+
+      - name: Remove this job's images from the self-hosted runner
+        if: always() && runner.environment == 'self-hosted'
+        run: docker image rm orsus/env-gui:release orsus/env-core:release || true
 
   computer-image-pin:
     name: Pin computer images
     needs: [preflight, computer-image]
     if: always() && needs.preflight.result == 'success' && needs.computer-image.result == 'success'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON((inputs.runners || vars.ORSUS_RUNNERS) == 'github' && '"ubuntu-24.04"' || '["self-hosted","linux-x64"]') }}
     permissions:
       contents: read
     steps:
@@ -440,7 +465,7 @@ jobs:
           name: orsus-computer-image
           path: computer-image/*
           compression-level: 0
-          retention-days: 1
+          retention-days: 5
           if-no-files-found: error
 
       - name: Keep the pin on its own for packaging
@@ -448,7 +473,7 @@ jobs:
         with:
           name: orsus-computer-image-pin
           path: computer-image/computer-image.json
-          retention-days: 1
+          retention-days: 5
           if-no-files-found: error
 
   build:
@@ -458,6 +483,8 @@ jobs:
       always() && needs.preflight.outputs.has_builds == 'true' && needs.preflight.result == 'success'
       && (needs.computer-image-pin.result == 'success' || needs.preflight.outputs.reuse_run_id != '')
     runs-on: ${{ matrix.runs_on }}
+    # An emulated ARM64 container takes several times as long as a real machine.
+    timeout-minutes: ${{ matrix.id == 'linux-arm64' && 1200 || 360 }}
     permissions:
       contents: read
       actions: read
@@ -466,6 +493,8 @@ jobs:
       ORSUS_COMPUTER_IMAGE_PIN: ${{ github.workspace }}/computer-image-pin/computer-image.json
       ORSUS_REQUIRE_COMPUTER_IMAGE: '1'
       ORSUS_EMBED_MANAGED_ENGINE: '1'
+      # The self-hosted ARM64 container is emulated on an x64 processor.
+      ORSUS_BUILD_TIME_SCALE: ${{ matrix.id == 'linux-arm64' && matrix.runs_on != 'ubuntu-24.04-arm' && '10' || '1' }}
     strategy:
       fail-fast: false
       matrix:
@@ -520,26 +549,40 @@ jobs:
             binutils \
             file
 
-      - name: Ensure Rust toolchain and target for macOS
-        if: matrix.platform == 'darwin'
+      - name: Check the C library of the self-hosted Linux runner
+        if: matrix.platform == 'linux' && runner.environment == 'self-hosted'
         shell: bash
-        env:
-          MATRIX_ID: ${{ matrix.id }}
         run: |
           set -euo pipefail
-          export PATH="$HOME/.cargo/bin:$PATH"
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          if ! command -v cargo >/dev/null 2>&1; then
-            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path --default-toolchain stable
-          fi
-          if [ "$MATRIX_ID" = "macos-x64" ]; then
-            rustup target add x86_64-apple-darwin
-          else
-            rustup target add aarch64-apple-darwin
+          # Programs built against a newer C library do not start on Ubuntu 24.04, which the packages support.
+          version="$(getconf GNU_LIBC_VERSION | cut -d' ' -f2)"
+          if [ "$(printf '%s\n' "$version" 2.39 | sort -V | tail -n 1)" != 2.39 ]; then
+            echo "::error::This runner has glibc $version. Use an Ubuntu 24.04 runner image, for example myoung34/github-runner:ubuntu-noble."
+            exit 1
           fi
 
+      # A self-hosted runner gets its own Rust folders, so the toolchain of the person who owns the machine stays as it is.
+      - name: Ensure Rust toolchain and target (POSIX)
+        if: matrix.platform == 'darwin' || (matrix.platform == 'linux' && runner.environment == 'self-hosted')
+        shell: bash
+        env:
+          RUST_TARGET: ${{ matrix.rust_target }}
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_ENVIRONMENT" = self-hosted ]; then
+            export CARGO_HOME="$RUNNER_TOOL_CACHE/orsus-rust/cargo" RUSTUP_HOME="$RUNNER_TOOL_CACHE/orsus-rust/rustup"
+            printf 'CARGO_HOME=%s\nRUSTUP_HOME=%s\n' "$CARGO_HOME" "$RUSTUP_HOME" >> "$GITHUB_ENV"
+          fi
+          cargo_bin="${CARGO_HOME:-$HOME/.cargo}/bin"
+          export PATH="$cargo_bin:$PATH"
+          echo "$cargo_bin" >> "$GITHUB_PATH"
+          if [ ! -x "$cargo_bin/rustup" ] || ! rustup show active-toolchain >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | RUSTUP_INIT_SKIP_PATH_CHECK=yes sh -s -- -y --no-modify-path --profile minimal --default-toolchain stable
+          fi
+          rustup target add "$RUST_TARGET"
+
       - name: Cache macOS Rust crates and messages build
-        if: matrix.platform == 'darwin'
+        if: matrix.platform == 'darwin' && runner.environment == 'github-hosted'
         uses: actions/cache@v6.1.0
         with:
           path: |
@@ -554,6 +597,14 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          if ($env:RUNNER_ENVIRONMENT -eq 'self-hosted') {
+            # This PC belongs to a person: report the setting, do not change it.
+            $unlock = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock' -ErrorAction SilentlyContinue
+            if ($unlock.AllowDevelopmentWithoutDevLicense -ne 1) {
+              Write-Host '::warning title=Windows Developer Mode::Developer Mode is off on this runner. Turn it on in Settings if a later step cannot create a symbolic link.'
+            }
+            exit 0
+          }
           reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock" /t REG_DWORD /f /v "AllowDevelopmentWithoutDevLicense" /d "1"
 
       - name: Ensure Windows x86 C++ build tools and precompile NSIS helper
@@ -582,6 +633,9 @@ jobs:
           }
           $sdkX86Lib = Get-ChildItem -Path "${env:ProgramFiles(x86)}\Windows Kits\10\Lib\*\um\x86\user32.lib" -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $hasX86Component -or -not $x86Lib -or -not $sdkX86Lib) {
+            if ($env:RUNNER_ENVIRONMENT -eq 'self-hosted') {
+              throw 'Install "Desktop development with C++" (MSVC x64/x86 tools and a Windows SDK) with the Visual Studio Installer on this runner.'
+            }
             $setup = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\setup.exe'
             if (-not (Test-Path -LiteralPath $setup)) {
               throw 'Visual Studio setup.exe is missing; cannot install x86 C++ build tools.'
@@ -613,12 +667,40 @@ jobs:
             exit 1
           }
 
+      - name: Ensure Rust toolchain and target (Windows)
+        if: matrix.platform == 'win32' && runner.environment == 'self-hosted'
+        shell: pwsh
+        env:
+          RUST_TARGET: ${{ matrix.rust_target }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:CARGO_HOME = Join-Path $env:RUNNER_TOOL_CACHE 'orsus-rust\cargo'
+          $env:RUSTUP_HOME = Join-Path $env:RUNNER_TOOL_CACHE 'orsus-rust\rustup'
+          "CARGO_HOME=$env:CARGO_HOME", "RUSTUP_HOME=$env:RUSTUP_HOME" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $bin = Join-Path $env:CARGO_HOME 'bin'
+          $bin | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          $env:PATH = "$bin;$env:PATH"
+          if (-not (Test-Path -LiteralPath (Join-Path $bin 'rustup.exe'))) {
+            $setup = Join-Path $env:RUNNER_TEMP 'rustup-init.exe'
+            Invoke-WebRequest -Uri 'https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-msvc/rustup-init.exe' -OutFile $setup
+            & $setup -y --no-modify-path --profile minimal --default-toolchain stable-x86_64-pc-windows-msvc
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          rustup target add $env:RUST_TARGET
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # The encrypted database library is built from source, which needs a Perl made for Windows.
+          $perl = Get-Command perl -All -ErrorAction SilentlyContinue | Where-Object { (& $_.Source -e 'print $^O') -eq 'MSWin32' } | Select-Object -First 1
+          if (-not $perl) { throw 'Install Strawberry Perl on this runner; the Perl of Git for Windows cannot build OpenSSL.' }
+          Split-Path -Parent $perl.Source | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
       - uses: pnpm/action-setup@v5.0.0
 
       - uses: actions/setup-node@v7.0.0
         with:
           node-version: '24'
-          cache: 'pnpm'
+          # Several parts follow the architecture of the Node that builds them, so an Apple Silicon Mac uses an x64 Node.
+          architecture: ${{ matrix.arch }}
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
 
       - name: Restore Desktop runtime downloads cache
         id: downloads-cache
@@ -881,13 +963,16 @@ jobs:
       always() && needs.preflight.result == 'success'
       && (needs.computer-image-pin.result == 'success' || needs.preflight.outputs.reuse_run_id != '')
       && (needs.build.result == 'success' || needs.build.result == 'skipped')
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON((inputs.runners || vars.ORSUS_RUNNERS) == 'github' && '"ubuntu-24.04"' || '["self-hosted","linux-x64"]') }}
     permissions:
       contents: write
       actions: write
       id-token: write
       attestations: write
     steps:
+      - name: Remove files of an earlier release from this folder
+        run: rm -rf release-assets release-assets-computer release-assets-reused release-assets-fresh RELEASE_NOTES.md
+
       - name: Check out the written release notes
         uses: actions/checkout@v7.0.1
         with:

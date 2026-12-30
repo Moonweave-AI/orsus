@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
 import { readAsar } from 'app-builder-lib/out/asar/asar.js'
 import { desktopArtifactOutput, desktopTargetPlatform, resolveDesktopBuildTarget, resolveDesktopTargetBuildPaths } from './desktop-build-paths.mjs'
+import { buildTimeLimit } from '../../../scripts/build-time-limit.ts'
 import { desktopNodeEnvironment } from '../src/node-environment.ts'
 import { readDesktopRuntime, verifyDesktopRuntime } from '../src/runtime-tree.ts'
 import { startDesktopSearxng } from '../src/searxng-service.ts'
@@ -124,7 +125,7 @@ await promisify(execFile)(executable, ['--input-type=module', '--eval', `
   if (result?.status !== 'failed') throw new Error('Unexpected packaged feed worker response')
 `, join(archivePath, 'lib/feed-worker.js')], {
   env: desktopNodeEnvironment(executable, undefined, { ...scrubWindowsSigningEnvironment(process.env), NODE_OPTIONS: '', NODE_PATH: '' }),
-  timeout: 15_000,
+  timeout: buildTimeLimit(15_000),
   windowsHide: true,
 })
 const searxngScratch = await mkdtemp(join(tmpdir(), 'orsus-searxng-smoke-'))
@@ -136,11 +137,12 @@ try {
     dataDirectory: join(searxngScratch, 'data'),
     primaryRuntime: join(resources, 'runtime', 'primary-runtime'),
     port: 0,
+    startLimitMs: buildTimeLimit(60_000),
   })
   try {
     const configResponse = await fetch(`${searxng.origin}/config`, {
       headers: { accept: 'application/json' },
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(buildTimeLimit(15_000)),
     })
     if (!configResponse.ok) {
       throw new Error(`desktop package: packaged SearXNG /config returned HTTP ${String(configResponse.status)}`)
