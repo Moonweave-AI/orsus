@@ -51,7 +51,16 @@ export function registerSidebarShortcuts(shortcuts: Pick<Shortcuts, 'register' |
       'web:windows': { code: 'KeyJ', modifiers: ['primary'] },
     },
     regions: ['page', 'editable', 'terminal'], modals: [],
-    resolve: () => ({ status: 'handled', run: () => { void sidebar.openAssistant().catch((error: unknown) => { console.error('Assistant open failed', error) }) } }),
+    resolve: () => ({
+      status: 'handled',
+      run: () => {
+        if (sidebar.isAssistantOpen()) {
+          sidebar.closeAssistant()
+          return
+        }
+        void sidebar.openAssistant().catch((error: unknown) => { console.error('Assistant open failed', error) })
+      },
+    }),
   }))
   for (const kind of ['split', 'fullscreen'] as const) {
     const binding: ShortcutBinding = kind === 'split' ? { code: 'Backslash', modifiers: ['primary', 'shift'] }

@@ -306,21 +306,9 @@ interface UiSessionStatusFace {
   }
 }
 
-/** Optional WeChat page offered by the messages settings plugin. */
-interface WechatPageOpener {
-  open(): void
-}
-
-/** Optional plugin navigation service for opening the external messages profile bundle. */
-interface PluginNavigationFace {
-  openBundle(packageName: string): void
-}
-
 function EmptyDockSeat(): null {
   return null
 }
-
-const MESSAGES_PROFILE_BUNDLE = '@moonweaveai/orsus-experimental-messages-profile'
 
 /** The part of the Environment tab opener (client-ui-environment-view) this plugin calls. */
 interface EnvironmentTabOpener {
@@ -368,14 +356,7 @@ export function apply(ctx: ClientContext): void {
     (ctx.get('environmentViewTab') as EnvironmentTabOpener | undefined)?.openResidentComputer
   registerPagePath(ctx, MESSAGES_PANEL, () => tMessages('messages'))
   const configureSources = (): void => {
-    const nav = ctx.get('pluginNavigation') as PluginNavigationFace | undefined
-    if (nav !== undefined) nav.openBundle(MESSAGES_PROFILE_BUNDLE)
-    else ctx.get('layout')?.selectPanel('customize' as MainPanelId)
-  }
-  // Read at render, so the button follows whether the WeChat page is installed.
-  const openWeChatPage = (): (() => void) | undefined => {
-    const page = ctx.get('uiWechat') as WechatPageOpener | undefined
-    return page === undefined ? undefined : () => { page.open() }
+    ctx.get('layout')?.selectPanel('customize' as MainPanelId)
   }
   const channelFocusListeners = new Set<(channelId: string, options?: OpenChannelOptions) => void>()
   let pendingChannelFocus: { readonly channelId: string; readonly options?: OpenChannelOptions | undefined } | undefined
@@ -555,7 +536,6 @@ export function apply(ctx: ClientContext): void {
         closePanel: () => { (ctx.get('layout') as { selectPanel(id: null): void } | undefined)?.selectPanel(null) },
       }, request),
       onConfigureSources: configureSources,
-      ...(openWeChatPage() === undefined ? {} : { onOpenWeChat: openWeChatPage() }),
       ...(tabOfAgentComputers() === undefined ? {} : { openComputer: tabOfAgentComputers() }),
       cards,
     }),

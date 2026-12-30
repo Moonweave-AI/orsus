@@ -38,7 +38,9 @@
   },
   "peerDependencies": {
     "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-agent-preset-registry": "workspace:*",
     "@moonweaveai/orsus-file-reference": "workspace:*",
+    "@moonweaveai/orsus-fs": "workspace:*",
     "@moonweaveai/orsus-system-prompt": "workspace:*",
     "@moonweaveai/orsus-tools": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",

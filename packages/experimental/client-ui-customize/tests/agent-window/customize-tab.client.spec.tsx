@@ -316,5 +316,55 @@ describe('Agent-window Customize tab', () => {
     })
     expect(screen.getByText(agentWindowZh['cu.sessionOnly'])).toBeTruthy()
     expect(screen.queryByRole('button', { name: /所有会话/ })).toBeNull()
+
+    // Once workspace-scoped skills are present in a non-resident Session, the footer honestly clarifies skill scope.
+    act(() => {
+      nonResidentStore.setKind('skill', [{
+        id: 'skill-global',
+        rev: 1,
+        name: ['全局技能', 'Global skill'],
+        desc: ['描述', 'Desc'],
+        body: 'Body.',
+        scope: 'space',
+        on: true,
+        agents: [],
+        updatedAt: 1,
+        by: 'member-1',
+      }], 'ready')
+    })
+    expect(screen.getByText(agentWindowZh['cu.sessionOnlyWithSpaceSkills'])).toBeTruthy()
+  })
+
+  it('allows toggling plugin-scoped skills per resident agent via assignSkill', async () => {
+    const mockStore = createMockWorkspaceStore({ resident: true })
+    mockStore.setKind('skill', [
+      {
+        id: 'plugin-skill-1',
+        rev: 1,
+        name: ['内置研究技能', 'Builtin research skill'],
+        desc: ['说明', 'Description'],
+        body: 'Instructions.',
+        scope: 'plugin',
+        on: true,
+        agents: [],
+        updatedAt: 1,
+        by: 'system',
+      },
+    ])
+    const { bridge } = createTestBridge({ mockStore })
+    const tabInfo = createMockTabInfo(true)
+    render(<CustomizeTabView sessionId="sess-1" bridge={bridge} useTabInfo={tabInfo.useTabInfo} />)
+
+    const sw = screen.getByRole<HTMLButtonElement>('switch', { name: 'Builtin research skill' })
+    expect(sw.disabled).toBe(false)
+    expect(sw.getAttribute('aria-checked')).toBe('false')
+    fireEvent.click(sw)
+    await vi.waitFor(() => {
+      expect(mockStore.actCalls).toHaveBeenCalledWith('assignSkill', {
+        id: 'plugin-skill-1',
+        agent: 'agent-1',
+        assign: true,
+      })
+    })
   })
 })

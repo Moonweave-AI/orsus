@@ -59,7 +59,9 @@ const RAW_PATTERNS: readonly (readonly [RegExp, DirectoryKey])[] = [
 
 const LOOKS_RAW_TECHNICAL = new RegExp(
   '\\[[A-Z0-9_]{5,}\\]|UND_ERR_|ECONN|ENOTFOUND|ETIMEDOUT|ENOENT|EACCES'
-  + '|\\bat\\s+\\S+:\\d+:\\d+|TypeError:|RangeError:|SyntaxError:|\\bError:\\s',
+  + '|\\bat\\s+\\S+:\\d+:\\d+|TypeError:|RangeError:|SyntaxError:|\\bError:\\s'
+  + '|\\bHTTP\\s+\\d{3}\\b|\\bstatus\\s*(?:code)?\\s*[:=]?\\s*\\d{3}\\b',
+  'i',
 )
 
 /**
@@ -100,6 +102,11 @@ export function failureText(t: CustomizeT, failure: Pick<AppsFailure, 'reason' |
   }
   const key = REASONS[normalize(failure.reason)]
   if (key === 'fail.invalid-input' && message !== '') return plainErrorSentence(t, message, 'fail.invalid-input')
+  if (key === 'fail.unreachable' && message !== '') {
+    const firstLine = message.split(/\r?\n/, 1)[0]?.trim() ?? ''
+    if (firstLine !== '' && !LOOKS_RAW_TECHNICAL.test(message)) return firstLine
+    return t('fail.unreachable')
+  }
   if (key !== undefined) return t(key)
   return plainErrorSentence(t, message, 'fail.generic')
 }

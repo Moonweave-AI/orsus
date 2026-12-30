@@ -16,7 +16,7 @@ import { renameSyncWithRetry } from '@moonweaveai/orsus-atomic-write'
 import { Context, Service } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import z from '@moonweaveai/schemastery'
-import { SENSITIVE_ENV_PATTERN } from '@moonweaveai/orsus-subprocess'
+import { collectExternalCliEnv, SENSITIVE_ENV_PATTERN } from '@moonweaveai/orsus-subprocess'
 import type {
   CustomHarnessSpec,
   HarnessAuthStatus,
@@ -33,7 +33,14 @@ import type {
   HarnessSettings,
 } from './harness-types.ts'
 import { HARNESS_CATALOG, type HarnessCatalogEntry } from './harness-catalog.ts'
-import { findExecutable, findWslPrograms, launchArgv, type HarnessPlatform } from './harness-detect.ts'
+import {
+  findAllExecutables,
+  findExecutable,
+  findWslPrograms,
+  launchArgv,
+  selectBestBinaryCandidate,
+  type HarnessPlatform,
+} from './harness-detect.ts'
 import { cliFileStamp, CliProbes, codexAppServerArgs, runCliProbe, type CliProbeResult } from './cli-probe.ts'
 
 declare module '@moonweaveai/cordis' {
@@ -190,6 +197,10 @@ export interface HarnessExecutionRequest {
   readonly permissionMode?: HarnessPermissionMode | undefined
   /** Explicit environment overrides configured on custom harnesses. */
   readonly env?: Readonly<Record<string, string>> | undefined
+  /** Prior CLI session or thread identifier for multi-turn continuation, when available. */
+  readonly cliSessionId?: string | undefined
+  /** Latest follow-up user message when continuing an existing CLI thread without replaying history. */
+  readonly followUpPrompt?: string | undefined
   /** Normalized event sink forwarding live chunks, tool calls, approvals, telemetry, and diffs. */
   readonly onEvent: (event: HarnessRunEvent) => void
 }
@@ -283,7 +294,7 @@ function adaptCatalogArgs(id: string, defaultArgs: readonly string[], help: CliP
   return [...defaultArgs]
 }
 
-/** The variable that signs the CLI in: it has to be one that reaches the CLI, which receives no credential-named one. */
+/** The variable that signs the CLI in: explicit entry env, allowlisted external CLI env, or non-sensitive ambient env. */
 function findConfiguredAuthEnv(
   names: readonly string[] | undefined,
   ambientEnv: Readonly<Record<string, string | undefined>>,
@@ -294,6 +305,7 @@ function findConfiguredAuthEnv(
     platform === 'win32' ? left.toUpperCase() === right.toUpperCase() : left === right
   const reaching = [
     ...Object.entries(entryEnv),
+    ...Object.entries(collectExternalCliEnv(ambientEnv)),
     ...Object.entries(ambientEnv).filter(([key]) => !SENSITIVE_ENV_PATTERN.test(key)),
   ]
   return names?.find(name => reaching.some(([key, value]) => same(key, name) && (value?.trim().length ?? 0) > 0))
@@ -997,9 +1009,33 @@ export class HarnessRegistry extends Service {
 
     const at = this.platform()
     const resolveBinary = this.probeDeps.resolveBinary
-    const resolvedBinary = resolveBinary === undefined
-      ? findExecutable(entry.binaries, at, entry.homeDirs)
-      : await resolveBinary(entry.command, signal)
+    let resolvedBinary: string | undefined
+    let preProbedVersion: PromiseSettledResult<CliProbeResult | undefined> | undefined
+    if (resolveBinary !== undefined) {
+      resolvedBinary = await resolveBinary(entry.command, signal)
+    } else {
+      const candidates = findAllExecutables(entry.binaries, at, entry.homeDirs)
+      if (candidates.length <= 1 || entry.versionArgs.length === 0) {
+        resolvedBinary = candidates[0]
+      } else {
+        const probedCandidates = await Promise.all(candidates.map(async (candidate) => {
+          try {
+            const answer = await this.cliProbes.ask(candidate, entry.versionArgs, async (stop) => {
+              const [program, ...rest] = launchArgv(candidate, entry.versionArgs, at)
+              return this.runProbe(program as string, rest, stop)
+            }, signal, force)
+            const version = parseCliVersion(`${answer.stdout}\n${answer.stderr}`)
+            const working = answer.exitCode === 0 || version !== undefined
+            return { path: candidate, version, working, settled: { status: 'fulfilled' as const, value: answer } }
+          } catch (reason: unknown) {
+            return { path: candidate, version: undefined, working: false, settled: { status: 'rejected' as const, reason } }
+          }
+        }))
+        const chosen = selectBestBinaryCandidate(probedCandidates, at.platform)
+        resolvedBinary = chosen?.path
+        preProbedVersion = chosen?.settled
+      }
+    }
     const mounted = this.adapters.has(entry.id) || this.ctx.get('subagents')?.getProvider(entry.providerName) !== undefined
     // An SDK adapter can bring its own program, so a mounted backend without a binary is not installed for the person.
     entry.installed = resolvedBinary !== undefined || (entry.custom && mounted)
@@ -1029,7 +1065,11 @@ export class HarnessRegistry extends Service {
         return this.runProbe(program as string, rest, stop)
       }, signal, force)
       const [versionAnswer, helpAnswer, signInAnswer] = await Promise.allSettled([
-        entry.versionArgs.length > 0 ? ask(entry.versionArgs) : Promise.resolve(undefined),
+        preProbedVersion !== undefined
+          ? (preProbedVersion.status === 'fulfilled'
+            ? Promise.resolve(preProbedVersion.value)
+            : Promise.reject(preProbedVersion.reason))
+          : entry.versionArgs.length > 0 ? ask(entry.versionArgs) : Promise.resolve(undefined),
         entry.helpProbeArgs === undefined ? Promise.resolve(undefined) : ask(entry.helpProbeArgs),
         entry.authCheckArgs === undefined ? Promise.resolve(undefined) : run(entry.authCheckArgs),
       ])

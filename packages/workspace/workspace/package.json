@@ -35,10 +35,12 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/orsus-fs": "workspace:*",
     "@moonweaveai/orsus-session": "workspace:*",
     "@moonweaveai/orsus-session-persistence": "workspace:*",
     "@moonweaveai/orsus-storage": "workspace:*",
     "@moonweaveai/orsus-storage-domain": "workspace:*",
+    "@moonweaveai/orsus-subprocess": "workspace:*",
     "@moonweaveai/orsus-typert-protocol": "workspace:*"
   },
   "dependencies": {
@@ -47,10 +49,12 @@
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/orsus-fs": "workspace:*",
     "@moonweaveai/orsus-session": "workspace:*",
     "@moonweaveai/orsus-session-persistence": "workspace:*",
     "@moonweaveai/orsus-storage": "workspace:*",
     "@moonweaveai/orsus-storage-domain": "workspace:*",
+    "@moonweaveai/orsus-subprocess": "workspace:*",
     "@moonweaveai/orsus-typert-protocol": "workspace:*"
   }
 }

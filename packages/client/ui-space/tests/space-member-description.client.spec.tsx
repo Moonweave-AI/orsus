@@ -62,7 +62,6 @@ it('centers member identity actions and returns focus to the same member', async
   const remove = t('space.memberRemoveConfirm', { name: member.name })
   for (const [action, title] of [
     [en['space.memberEditName'], en['space.memberEditName']],
-    [en['space.memberResetPassword'], en['space.memberResetPassword']],
     [en['member.remove'], remove],
   ] as const) {
     fireEvent.click(anchor)
@@ -119,34 +118,36 @@ it('shows every member again from the empty member search', async () => {
   expect(screen.getByText('Reviewer')).toBeTruthy()
 })
 
-it('hides Sign in for a signed-in viewer and shows Switch member only when another Space-local identity exists', async () => {
+it('renders static Owner · You, real avatar, providers, and hides Sign in / Switch member / self-remove', async () => {
   const fixture = await taskComposerFixture()
   fixtures.push(fixture)
-  const owner = { principalId: 'owner', name: 'Owner', role: 'owner', status: 'active', human: true, roleDescription: '' } as const
+  const owner = {
+    principalId: 'owner',
+    name: 'Alice',
+    role: 'owner',
+    status: 'active',
+    human: true,
+    roleDescription: '',
+    email: 'alice@example.com',
+    handle: 'alice',
+    avatarUrl: 'https://avatars.example.com/alice.png',
+    providers: ['github'] as const,
+  } as const
   const invited = { principalId: 'invited', name: 'Invited', role: 'member', status: 'active', human: true, roleDescription: '', email: 'inv@acme.co', pendingInvitation: true } as const
 
-  // Unauthenticated visitor (viewerId === null) gets Sign in
   const view = render(<SpaceMembers store={createSpaceActions(fixture.store)} t={t} name={null}
-    spaceId={fixture.spaceId} spaceTitle="Fixture" startSso={undefined} useResource={vi.fn()}
-    viewerRole={undefined} viewerId={null} credentialIds={[]} error={null} onBack={vi.fn()} initialInvite={false}
-    members={[owner]} saveDescription={undefined} />)
-  expect(screen.getByRole('button', { name: en['member.login'] })).toBeTruthy()
-
-  // Signed-in sole owner with no other credentialed/invited members and no SSO gets neither Sign in nor Switch member
-  view.rerender(<SpaceMembers store={createSpaceActions(fixture.store)} t={t} name={null}
-    spaceId={fixture.spaceId} spaceTitle="Fixture" startSso={undefined} useResource={vi.fn()}
-    viewerRole="owner" viewerId="owner" credentialIds={[]} error={null} onBack={vi.fn()} initialInvite={false}
-    members={[owner]} saveDescription={undefined} />)
-  expect(screen.queryByRole('button', { name: en['member.login'] })).toBeNull()
-  expect(screen.queryByRole('button', { name: en['space.loginSwitchMember'] })).toBeNull()
-  expect(screen.getByRole('button', { name: en['space.inviteMember'] })).toBeTruthy()
-
-  // Signed-in owner when an invited/credentialed member exists gets Switch member, never Sign in
-  view.rerender(<SpaceMembers store={createSpaceActions(fixture.store)} t={t} name={null}
     spaceId={fixture.spaceId} spaceTitle="Fixture" startSso={undefined} useResource={vi.fn()}
     viewerRole="owner" viewerId="owner" credentialIds={[invited.principalId]} error={null} onBack={vi.fn()} initialInvite={false}
     members={[owner, invited]} saveDescription={undefined} />)
   expect(screen.queryByRole('button', { name: en['member.login'] })).toBeNull()
-  expect(screen.getByRole('button', { name: en['space.loginSwitchMember'] })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: en['space.loginSwitchMember'] })).toBeNull()
+  expect(screen.getByRole('button', { name: en['space.inviteMember'] })).toBeTruthy()
+  expect(screen.getByText(en['roleYou.owner'])).toBeTruthy()
+  expect(screen.getByText(en['provider.github'])).toBeTruthy()
+  expect(screen.getByText('@alice · alice@example.com')).toBeTruthy()
+  expect(view.container.querySelector('img[src="https://avatars.example.com/alice.png"]')).toBeTruthy()
   expect(screen.getByText(en['space.invitePending'])).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: t('space.memberActions', { name: 'Alice' }) }))
+  expect(screen.queryByRole('menuitem', { name: en['member.remove'] })).toBeNull()
+  expect(screen.queryByRole('menuitem', { name: en['space.memberResetPassword'] })).toBeNull()
 })

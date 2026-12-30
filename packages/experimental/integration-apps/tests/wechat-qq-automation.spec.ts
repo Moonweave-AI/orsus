@@ -293,10 +293,10 @@ describe('QQ official bot', () => {
     expect(Array.isArray(groups.data) ? groups.data : []).toHaveLength(5)
   })
 
-  it('queries a private NTQQ bridge.sock Unix socket and rejects non-private socket directories', async () => {
-    const dir = mkdtempSync('/tmp/orsus-qqb-')
+  it('queries the platform QQ pipe or socket and rejects public Unix directories', async () => {
+    const dir = mkdtempSync(join(process.platform === 'win32' ? tmpdir() : '/tmp', 'orsus-qqb-'))
     chmodSync(dir, 0o700)
-    const sockPath = join(dir, 'bridge.sock')
+    const sockPath = process.platform === 'win32' ? windowsQqBridgePipe(dir) : join(dir, 'bridge.sock')
     const server = createServer((socket) => {
       let buf = ''
       socket.on('data', (chunk) => {
@@ -316,13 +316,17 @@ describe('QQ official bot', () => {
         socket.end(`${JSON.stringify({ error: 'unsupported' })}\n`)
       })
     })
-    await new Promise<void>((resolve) => { server.listen(sockPath, resolve) })
+    await new Promise<void>((resolve, reject) => { server.once('error', reject).listen(sockPath, resolve) })
     try {
       const status = await queryQqBridgeSocket(sockPath, { method: 'status', account: '10001' })
       expect(status).toEqual({ ready: true, account: '10001' })
       const contacts = await queryQqBridgeSocket(sockPath, { method: 'contacts', account: '10001' })
       expect(contacts).toMatchObject({ info: { changedList: [{ peerUid: '55501', peerName: 'Live Group' }] } })
 
+      if (process.platform === 'win32') {
+        expect(isWindowsNamedPipe(sockPath)).toBe(true)
+        return
+      }
       chmodSync(dir, 0o755)
       await expect(queryQqBridgeSocket(sockPath, { method: 'status', account: '10001' }))
         .rejects.toThrow(/qq_bridge_private_directory_required/u)
@@ -393,15 +397,9 @@ describe('QQ official bot', () => {
     const wechat = built.find(a => a.id === 'wechat')!
     const qq = built.find(a => a.id === 'qq')!
 
-    expect(wechat.auth[0]?.fields[0]?.placeholder).toBe('orsus-ready:wxid_demo|liveSync=fda-needed|hostApp=Antigravity')
+    expect(wechat.auth.map(m => m.id)).toEqual(['wechatauto'])
     expect(qq.auth[0]?.fields[0]?.placeholder).toBe('orsus-ready:10001|liveSync=stock-qq-conflict')
-
-    const wxCtx = appContext(wechat, { method: 'local-db', baseUrl: 'https://local.wechat.orsus' })
-    const wxAcct = await run(wechat, 'account.get', {}, wxCtx)
-    expect(wxAcct.data).toMatchObject([{ account: 'wxid_demo', mode: 'local-db', liveSync: 'fda-needed', hostAppName: 'Antigravity' }])
-    const wxSync = await run(wechat, 'live.sync', { action: 'open-fda' }, wxCtx)
-    expect(wechatActions).toEqual(['open-fda'])
-    expect(wxSync.data).toMatchObject({ liveSync: 'active', hostAppName: 'Antigravity' })
+    expect(wechatActions).toEqual([])
 
     const qqCtx = appContext(qq, { method: 'local-qq', baseUrl: 'https://local.qq.orsus' })
     const qqAcct = await run(qq, 'account.get', {}, qqCtx)
@@ -411,8 +409,8 @@ describe('QQ official bot', () => {
     expect(qqSync.data).toMatchObject({ liveSync: 'active-bridge', stockQqRunning: false })
   })
 
-  it('prepares and discovers user-private silent Orsus-QQ bridges on Windows (versioned NTQQ + Named Pipe) and Linux (symlink shadow + Unix socket)', async () => {
-    const root = mkdtempSync('/tmp/orsus-3os-')
+  it('leaves the stock Windows QQ installation untouched and checks platform-specific bridge discovery', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'orsus-3os-'))
     try {
       // 1. Windows versioned NTQQ layout (QQNT/QQ.exe + versions/9.9.16/resources/app)
       const winHome = join(root, 'win-home')
@@ -437,17 +435,11 @@ describe('QQ official bot', () => {
         env: winEnv,
         stockInstall: discoveredWin,
       })
-      expect(preparedWin).toBeDefined()
-      expect(isWindowsNamedPipe(preparedWin!.ipcEndpoint)).toBe(true)
-      expect(preparedWin!.ipcEndpoint).toBe(windowsQqBridgePipe(preparedWin!.stateDirectory))
-      const winPatchedPkg = JSON.parse(readFileSync(join(preparedWin!.appPath, 'versions', '9.9.16', 'resources', 'app', 'package.json'), 'utf8')) as { main: string }
-      expect(winPatchedPkg.main).toBe('./orsus-probe.cjs')
-      const winProbeSrc = readFileSync(join(preparedWin!.appPath, 'versions', '9.9.16', 'resources', 'app', 'orsus-probe.cjs'), 'utf8')
-      expect(winProbeSrc).toContain('require("./application.asar/app_launcher/index.js")')
-      expect(winProbeSrc).toContain('wrapper.node')
-      const foundWin = await findPreparedQqBridge({ osHomes: [winHome], platform: 'win32', env: winEnv })
-      expect(foundWin?.ipcEndpoint).toBe(preparedWin!.ipcEndpoint)
-      expect(foundWin?.account).toBe('123456789')
+      expect(preparedWin).toBeUndefined()
+      expect(JSON.parse(readFileSync(join(winAppDir, 'package.json'), 'utf8'))).toMatchObject({ main: discoveredWin?.originalMain })
+      expect(existsSync(join(winAppDir, 'orsus-probe.cjs'))).toBe(false)
+      expect(await findPreparedQqBridge({ osHomes: [winHome], platform: 'win32', env: winEnv })).toBeUndefined()
+      expect(existsSync(winLocalAppData)).toBe(false)
 
       // 2. Linux NTQQ layout (/opt/QQ/qq + resources/app)
       const linuxHome = join(root, 'linux-home')
@@ -481,10 +473,11 @@ describe('QQ official bot', () => {
       expect(await isStockQqRunningOnPlatform('linux', async () => ({ stdout: '/opt/QQ/qq --enable-crashpad\n' }))).toBe(true)
       expect(await isStockQqRunningOnPlatform('linux', async () => ({ stdout: '/home/u/.local/share/Orsus/Orsus-QQ/qq --user-data-dir=/home/u/.local/share/Orsus/qq-bridge-probe\n' }))).toBe(false)
       const quitCalls: string[] = []
-      await quitStockQqGracefully('win32', async (file) => { quitCalls.push(file); return { stdout: '' } })
+      expect(await quitStockQqGracefully('win32', async (file) => { quitCalls.push(file); return { stdout: '' } })).toBe(false)
+      expect(quitCalls).toEqual([])
       await quitStockQqGracefully('linux', async (file) => { quitCalls.push(file); return { stdout: '' } })
       await quitStockQqGracefully('darwin', async (file) => { quitCalls.push(file); return { stdout: '' } })
-      expect(quitCalls).toEqual(['powershell.exe', '/usr/bin/pkill', '/usr/bin/osascript'])
+      expect(quitCalls).toEqual(['/usr/bin/pkill', '/usr/bin/osascript'])
 
       // 4. Probe script generation validates cross-platform Named Pipe + Unix socket support.
       const script = buildCrossPlatformQqProbeScript('./application.asar/app_launcher/index.js')
@@ -495,12 +488,14 @@ describe('QQ official bot', () => {
     }
   })
 
-  it('streams live QQ conversations and real-time buffered messages directly from a Linux silent bridge even without SQLCipher history', async () => {
-    const home = mkdtempSync('/tmp/orsus-lxb-')
-    const stateDir = join(home, '.local', 'share', 'Orsus', 'qq-bridge-probe')
+  it('streams live QQ conversations and buffered messages through the local operating system transport without cached history', async () => {
+    const windows = process.platform === 'win32'
+    const home = mkdtempSync(join(windows ? tmpdir() : '/tmp', 'orsus-lxb-'))
+    const dataRoot = join(home, '.local', 'share')
+    const stateDir = join(dataRoot, 'Orsus', 'qq-bridge-probe')
     mkdirSync(stateDir, { recursive: true })
     chmodSync(stateDir, 0o700)
-    const sockPath = join(stateDir, 'bridge.sock')
+    const sockPath = windows ? windowsQqBridgePipe(stateDir) : join(stateDir, 'bridge.sock')
     const server = createServer((socket) => {
       let buf = ''
       socket.on('data', (chunk) => {
@@ -544,11 +539,12 @@ describe('QQ official bot', () => {
         socket.end(`${JSON.stringify({ error: 'unsupported' })}\n`)
       })
     })
-    await new Promise<void>((resolve) => { server.listen(sockPath, resolve) })
+    await new Promise<void>((resolve, reject) => { server.once('error', reject).listen(sockPath, resolve) })
     const bridge = createAutoLocalMessageBridge({
       osHome: home,
-      platform: 'linux',
-      env: { XDG_DATA_HOME: join(home, '.local', 'share') },
+      platform: windows ? 'win32' : 'linux',
+      env: windows ? { LOCALAPPDATA: dataRoot, USERPROFILE: home } : { XDG_DATA_HOME: dataRoot },
+      fetchImpl: async () => { throw new Error('No OneBot service in this fixture') },
       stockQqRoots: [],
     })
     try {

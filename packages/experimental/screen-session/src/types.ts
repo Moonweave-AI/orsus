@@ -879,6 +879,11 @@ export interface ScreenSessionService {
    */
   setHidden(id: ScreenSessionId, hidden: boolean): void
   /**
+   * Reveal the floating bar for an open screen session even if it was previously hidden or collapsed.
+   * @param id - open screen session identifier.
+   */
+  reveal(id: ScreenSessionId): void
+  /**
    * Mark an open screen session completed or failed, logging `screen/closed` once.
    * @param id - open screen session identifier.
    * @param outcome - terminal non-stop outcome (`'done'` or `'failed'`).

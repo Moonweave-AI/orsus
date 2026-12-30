@@ -19,13 +19,23 @@ import type {
   MemoryExplorerEngineStatus,
   MemoryExplorerLlmRoleOverrides,
   MemoryExplorerLocalModelActionRequest,
+  MemoryExplorerPipelineTuning,
   MemoryExplorerPostgresSslMode,
   MemoryExplorerRestoreResult,
   MemoryExplorerTestPostgresResult,
 } from '../../../types.ts'
+import type { RecallSize } from '@moonweaveai/orsus-experimental-memory'
+
+const RECALL_SIZE_MIN_TOKENS = 64
+const RECALL_SIZE_MAX_TOKENS = 128_000
 import type { MemoryEngineSettings } from '../state/engine-settings.ts'
 import type { KnowledgeKey } from '../../locales.ts'
 import type { KnowledgeTranslate } from '../../QuestionMode.tsx'
+import {
+  PresetOrCustomModelField,
+  PresetOrCustomNumberField,
+  PresetOrCustomTextField,
+} from './PresetOrCustomFields.tsx'
 import css from './MemoryWorkspace.module.css'
 
 /** Props for {@link MemoryEnginePanels}. */
@@ -291,42 +301,38 @@ function EngineControls({
         )}
         {actionError?.action === 'settings' && <ErrorBar>{actionError.message}</ErrorBar>}
         <p className={css.inspSub}>{t('memory.settings.llmNoKeysNote')}</p>
-        <MemoryUseControls t={t} status={status} busy={busy} modelRoutes={modelRoutes} onUpdate={onUpdateEngineSettings} />
+        <MemoryUseControls
+          t={t} idPrefix={idPrefix} status={status} busy={busy}
+          modelRoutes={modelRoutes} onUpdate={onUpdateEngineSettings}
+        />
         {useFirst && <p className={css.inspSub}>{t('memory.settings.llmFirstUsed', { model: defaultModelDisplay })}</p>}
-        {(modelRoutes.size > 0 || Object.keys(llm.roleOverrides).length > 0) && (
-          <details className={css.modelSteps} open={new Set(LLM_ROLE_ITEMS.map(({ key }) => llm.roleOverrides[key] ?? '')).size > 1}>
-            <summary>{t('memory.settings.modelSteps')}</summary>
-            <div className={css.formRow2}>
-              {LLM_ROLE_ITEMS.map(({ key, labelKey }) => {
-                const currentValue = llm.roleOverrides[key] ?? ''
-                return (
-                  <div key={key} className={css.formField}>
-                    <span className={css.filterLabel}>{t(labelKey)}</span>
-                    <kit.SelectMenu
-                      size="sm"
-                      triggerWidth="full"
-                      ariaLabel={t(labelKey)}
-                      value={currentValue}
-                      options={[
-                        {
-                          id: '',
-                          label: key === 'judge' && llm.roleOverrides.resolver !== undefined
-                            ? t('memory.settings.llmUseResolver', { model: llm.roleOverrides.resolver })
-                            : t(useFirst ? 'memory.settings.llmCatalogFallback' : 'memory.settings.llmUseDefault'),
-                        },
-                        ...(currentValue && !modelRoutes.has(currentValue)
-                          ? [{ id: currentValue, label: t('memory.settings.llmOutsideCatalog', { model: currentValue }) }]
-                          : []),
-                        ...Array.from(modelRoutes, ([id, label]) => ({ id, label })),
-                      ].map(option => ({ ...option, disabled: busy }))}
-                      onChange={(value) => { void handleRoleOverrideChange(key, value) }}
-                    />
-                  </div>
-                )
-              })}
-            </div>
-          </details>
-        )}
+        <details className={css.modelSteps} open={new Set(LLM_ROLE_ITEMS.map(({ key }) => llm.roleOverrides[key] ?? '')).size > 1}>
+          <summary>{t('memory.settings.modelSteps')}</summary>
+          <div className={css.formRow2}>
+            {LLM_ROLE_ITEMS.map(({ key, labelKey }) => {
+              const currentValue = llm.roleOverrides[key] ?? ''
+              const defaultOptionLabel = key === 'judge' && llm.roleOverrides.resolver !== undefined
+                ? t('memory.settings.llmUseResolver', { model: llm.roleOverrides.resolver })
+                : t(useFirst ? 'memory.settings.llmCatalogFallback' : 'memory.settings.llmUseDefault')
+              return (
+                <PresetOrCustomModelField
+                  key={key}
+                  id={`${idPrefix}-role-${key}`}
+                  label={t(labelKey)}
+                  value={currentValue}
+                  defaultOptionLabel={defaultOptionLabel}
+                  outsideCatalogLabel={model => t('memory.settings.llmOutsideCatalog', { model })}
+                  modelRoutes={modelRoutes}
+                  customPlaceholder={t('memory.settings.customModelPlaceholder')}
+                  applyLabel={t('memory.settings.applyCustom')}
+                  disabled={busy}
+                  onChange={(value) => { void handleRoleOverrideChange(key, value) }}
+                />
+              )
+            })}
+          </div>
+        </details>
+        <AdvancedTuningSection t={t} idPrefix={idPrefix} status={status} busy={busy} onUpdate={onUpdateEngineSettings} />
         {status.llm.configured && onOpenOrsusModelSettings !== undefined && (
           <div className={css.actionRow}>
             <Button size="sm" variant="secondary"
@@ -949,8 +955,8 @@ export function MemoryBackupPanel({
   )
 }
 
-const HOURLY_CHOICES = [0, 500, 1500, 3000, 10_000]
-const RECALL_SIZES = ['auto', 'small', 'medium', 'large'] as const
+const HOURLY_PRESETS = [0, 15, 60, 240] as const
+const RECALL_SIZE_PRESETS = ['auto', 'small', 'medium', 'large'] as const
 const MEMORY_ROLES = ['router', 'writer', 'resolver', 'judge', 'answer'] as const
 const USE_GROUPS = {
   organise: ['extract_window', 'reconcile_state'],
@@ -960,8 +966,9 @@ const USE_GROUPS = {
 } as const
 
 /** The three choices that decide what memory costs: how often it asks a model, which model, and how much it recalls. */
-function MemoryUseControls({ t, status, busy, modelRoutes, onUpdate }: {
+function MemoryUseControls({ t, idPrefix, status, busy, modelRoutes, onUpdate }: {
   readonly t: KnowledgeTranslate
+  readonly idPrefix: string
   readonly status: MemoryExplorerEngineStatus
   readonly busy: boolean
   readonly modelRoutes: ReadonlyMap<string, string>
@@ -976,45 +983,66 @@ function MemoryUseControls({ t, status, busy, modelRoutes, onUpdate }: {
     const count = tasks.reduce((sum, task) => sum + (modelUse.byTask[task] ?? 0), 0)
     return count === 0 ? [] : [t(`memory.settings.use.${group as keyof typeof USE_GROUPS}`, { count })]
   })
-  const choice = (label: string, value: string, options: readonly { id: string; label: string }[],
-    onChange: (value: string) => void): ReactElement => (
-    <div className={css.formField}>
-      <span className={css.filterLabel}>{label}</span>
-      <kit.SelectMenu
-        size="sm" triggerWidth="full" ariaLabel={label} value={value}
-        options={options.map(option => ({ ...option, disabled: busy }))}
-        onChange={onChange}
-      />
-    </div>
-  )
   return (
     <div data-memory-use="">
       <p className={css.inspSub}>{t('memory.settings.costNote')}</p>
       <div className={css.formRow2}>
-        {limit !== undefined && choice(t('memory.settings.hourlyLimit'), String(limit), [
-          ...[...new Set([...HOURLY_CHOICES, limit])].sort((a, b) => a - b).map(count => ({
-            id: String(count),
-            label: count === 0 ? t('memory.settings.noLimit') : t('memory.settings.perHour', { count }),
-          })),
-        ], (value) => { void onUpdate({ modelCallsPerHour: Number(value) }) })}
-        {modelRoutes.size > 0 && choice(t('memory.settings.memoryModel'), model, [
-          { id: '', label: t('memory.settings.llmUseDefault') },
-          ...(model === 'mixed' ? [{ id: 'mixed', label: t('memory.settings.modelPerTask') }] : []),
-          ...Array.from(modelRoutes, ([id, label]) => ({ id, label })),
-        ], (value) => {
-          if (value === 'mixed') return
-          void onUpdate({
-            llmRoleOverrides: value === '' ? {} : Object.fromEntries(MEMORY_ROLES.map(role => [role, value])),
-          })
-        })}
-        {status.recallSize !== undefined && choice(t('memory.settings.recallSize'), status.recallSize,
-          RECALL_SIZES.map(size => ({ id: size, label: t(`memory.settings.recallSize.${size}`) })),
-          (value) => {
-            const size = RECALL_SIZES.find(item => item === value)
-            if (size !== undefined) void onUpdate({ recallSize: size })
-          })}
+        {limit !== undefined && (
+          <PresetOrCustomNumberField
+            id={`${idPrefix}-hourly-limit`}
+            label={t('memory.settings.hourlyLimit')}
+            value={limit}
+            presets={HOURLY_PRESETS.map(count => ({
+              value: count,
+              label: count === 0 ? t('memory.settings.noLimit') : t('memory.settings.perHour', { count }),
+            }))}
+            min={0}
+            unit={t('memory.settings.unitPerHour')}
+            applyLabel={t('memory.settings.applyCustom')}
+            disabled={busy}
+            onChange={(next) => {
+              if (typeof next === 'number') void onUpdate({ modelCallsPerHour: next })
+            }}
+          />
+        )}
+        <PresetOrCustomModelField
+          id={`${idPrefix}-memory-model`}
+          label={t('memory.settings.memoryModel')}
+          value={model}
+          defaultOptionLabel={t('memory.settings.llmUseDefault')}
+          extraOptions={model === 'mixed' ? [{ id: 'mixed', label: t('memory.settings.modelPerTask') }] : []}
+          outsideCatalogLabel={value => t('memory.settings.llmOutsideCatalog', { model: value })}
+          modelRoutes={modelRoutes}
+          customPlaceholder={t('memory.settings.customModelPlaceholder')}
+          applyLabel={t('memory.settings.applyCustom')}
+          disabled={busy}
+          onChange={(value) => {
+            if (value === 'mixed') return
+            void onUpdate({
+              llmRoleOverrides: value === '' ? {} : Object.fromEntries(MEMORY_ROLES.map(role => [role, value])),
+            })
+          }}
+        />
+        {status.recallSize !== undefined && (
+          <PresetOrCustomNumberField<RecallSize>
+            id={`${idPrefix}-recall-size`}
+            label={t('memory.settings.recallSize')}
+            hint={t('memory.settings.recallSize.autoHint')}
+            value={status.recallSize}
+            presets={RECALL_SIZE_PRESETS.map(size => ({
+              value: size,
+              label: t(`memory.settings.recallSize.${size}`),
+            }))}
+            min={RECALL_SIZE_MIN_TOKENS}
+            max={RECALL_SIZE_MAX_TOKENS}
+            unit={t('memory.settings.unitTokens')}
+            placeholder="1500"
+            applyLabel={t('memory.settings.applyCustom')}
+            disabled={busy}
+            onChange={(next) => { void onUpdate({ recallSize: next }) }}
+          />
+        )}
       </div>
-      {status.recallSize !== undefined && <p className={css.inspSub}>{t('memory.settings.recallSize.autoHint')}</p>}
       {modelUse !== undefined && (
         <p className={css.inspSub}>
           {t('memory.settings.lastHour', { count: modelUse.requests })}
@@ -1022,5 +1050,184 @@ function MemoryUseControls({ t, status, busy, modelRoutes, onUpdate }: {
         </p>
       )}
     </div>
+  )
+}
+
+/** Collapsible advanced pipeline tuning controls with presets and free custom entry. */
+function AdvancedTuningSection({ t, idPrefix, status, busy, onUpdate }: {
+  readonly t: KnowledgeTranslate
+  readonly idPrefix: string
+  readonly status: MemoryExplorerEngineStatus
+  readonly busy: boolean
+  readonly onUpdate: MemoryEngineSettings['onUpdateEngineSettings']
+}): ReactElement {
+  const tuning = status.pipelineTuning
+  const applyTuning = (patch: MemoryExplorerPipelineTuning): void => {
+    void onUpdate({ pipelineTuning: patch })
+  }
+  const applyLabel = t('memory.settings.applyCustom')
+  const offLabel = t('memory.settings.tuning.off')
+  const defaultLabel = t('memory.settings.tuning.default')
+
+  return (
+    <details className={css.modelSteps} data-advanced-tuning="">
+      <summary>{t('memory.settings.advancedTuning')}</summary>
+      <div className={css.advancedTuningGrid}>
+        <PresetOrCustomNumberField
+          id={`${idPrefix}-tuning-idle-flush`}
+          label={t('memory.settings.tuning.idleFlushMs')}
+          value={tuning?.idleFlushMs ?? 30_000}
+          presets={[
+            { value: 0, label: offLabel },
+            { value: 10_000, label: '10000' },
+            { value: 30_000, label: '30000' },
+            { value: 60_000, label: '60000' },
+          ]}
+          min={0}
+          unit={t('memory.settings.unitMs')}
+          applyLabel={applyLabel}
+          disabled={busy}
+          onChange={(next) => { if (typeof next === 'number') applyTuning({ idleFlushMs: next }) }}
+        />
+        <PresetOrCustomNumberField
+          id={`${idPrefix}-tuning-consolidate-tokens`}
+          label={t('memory.settings.tuning.consolidateTriggerTokens')}
+          value={tuning?.consolidateTriggerTokens ?? 24_000}
+          presets={[
+            { value: 8_000, label: '8000' },
+            { value: 16_000, label: '16000' },
+            { value: 24_000, label: '24000' },
+            { value: 48_000, label: '48000' },
+          ]}
+          min={1}
+          unit={t('memory.settings.unitTokens')}
+          applyLabel={applyLabel}
+          disabled={busy}
+          onChange={(next) => { if (typeof next === 'number') applyTuning({ consolidateTriggerTokens: next }) }}
+        />
+        <PresetOrCustomNumberField
+          id={`${idPrefix}-tuning-max-context`}
+          label={t('memory.settings.tuning.maxContextTokens')}
+          value={tuning?.maxContextTokens ?? 48_000}
+          presets={[
+            { value: 16_000, label: '16000' },
+            { value: 32_000, label: '32000' },
+            { value: 48_000, label: '48000' },
+            { value: 96_000, label: '96000' },
+          ]}
+          min={128}
+          unit={t('memory.settings.unitTokens')}
+          applyLabel={applyLabel}
+          disabled={busy}
+          onChange={(next) => { if (typeof next === 'number') applyTuning({ maxContextTokens: next }) }}
+        />
+        <PresetOrCustomNumberField
+          id={`${idPrefix}-tuning-rerank-candidates`}
+          label={t('memory.settings.tuning.rerankCandidates')}
+          value={tuning?.rerankCandidates ?? 96}
+          presets={[
+            { value: 32, label: '32' },
+            { value: 64, label: '64' },
+            { value: 96, label: '96' },
+            { value: 160, label: '160' },
+          ]}
+          min={1}
+          unit={t('memory.settings.unitCount')}
+          applyLabel={applyLabel}
+          disabled={busy}
+          onChange={(next) => { if (typeof next === 'number') applyTuning({ rerankCandidates: next }) }}
+        />
+        <PresetOrCustomNumberField
+          id={`${idPrefix}-tuning-gap-rounds`}
+          label={t('memory.settings.tuning.maxGapRounds')}
+          value={tuning?.maxGapRounds ?? 3}
+          presets={[
+            { value: 0, label: offLabel },
+            { value: 1, label: '1' },
+            { value: 3, label: '3' },
+            { value: 5, label: '5' },
+          ]}
+          min={0}
+          unit={t('memory.settings.unitRounds')}
+          applyLabel={applyLabel}
+          disabled={busy}
+          onChange={(next) => { if (typeof next === 'number') applyTuning({ maxGapRounds: next }) }}
+        />
+        <PresetOrCustomNumberField
+          id={`${idPrefix}-tuning-llm-deadline`}
+          label={t('memory.settings.tuning.llmDeadlineMs')}
+          value={tuning?.llmDeadlineMs ?? 180_000}
+          presets={[
+            { value: 30_000, label: '30000' },
+            { value: 60_000, label: '60000' },
+            { value: 180_000, label: '180000' },
+            { value: 300_000, label: '300000' },
+          ]}
+          min={100}
+          unit={t('memory.settings.unitMs')}
+          applyLabel={applyLabel}
+          disabled={busy}
+          onChange={(next) => { if (typeof next === 'number') applyTuning({ llmDeadlineMs: next }) }}
+        />
+        <PresetOrCustomNumberField
+          id={`${idPrefix}-tuning-rerank-deadline`}
+          label={t('memory.settings.tuning.rerankDeadlineMs')}
+          value={tuning?.rerankDeadlineMs ?? 15_000}
+          presets={[
+            { value: 5_000, label: '5000' },
+            { value: 15_000, label: '15000' },
+            { value: 30_000, label: '30000' },
+            { value: 60_000, label: '60000' },
+          ]}
+          min={100}
+          unit={t('memory.settings.unitMs')}
+          applyLabel={applyLabel}
+          disabled={busy}
+          onChange={(next) => { if (typeof next === 'number') applyTuning({ rerankDeadlineMs: next }) }}
+        />
+        <PresetOrCustomNumberField
+          id={`${idPrefix}-tuning-pg-pool`}
+          label={t('memory.settings.tuning.pgMaxConnections')}
+          value={tuning?.pgMaxConnections ?? status.postgresMaxPoolSize ?? 20}
+          presets={[
+            { value: 5, label: '5' },
+            { value: 10, label: '10' },
+            { value: 20, label: '20' },
+            { value: 50, label: '50' },
+          ]}
+          min={1}
+          max={128}
+          unit={t('memory.settings.unitConnections')}
+          applyLabel={applyLabel}
+          disabled={busy}
+          onChange={(next) => { if (typeof next === 'number') applyTuning({ pgMaxConnections: next }) }}
+        />
+        <PresetOrCustomTextField
+          id={`${idPrefix}-tuning-local-mirror`}
+          label={t('memory.settings.tuning.localModelMirror')}
+          value={tuning?.localModelMirror ?? ''}
+          presets={[
+            { value: '', label: defaultLabel },
+            { value: 'https://hf-mirror.com', label: 'hf-mirror.com' },
+          ]}
+          placeholder={t('memory.settings.tuning.localModelMirrorPlaceholder')}
+          applyLabel={applyLabel}
+          disabled={busy}
+          onChange={(next) => { applyTuning({ localModelMirror: next }) }}
+        />
+        <PresetOrCustomTextField
+          id={`${idPrefix}-tuning-local-dir`}
+          label={t('memory.settings.tuning.localModelDir')}
+          value={tuning?.localModelDir ?? ''}
+          presets={[
+            { value: '', label: defaultLabel },
+          ]}
+          placeholder={t('memory.settings.tuning.localModelDirPlaceholder')}
+          applyLabel={applyLabel}
+          disabled={busy}
+          onChange={(next) => { applyTuning({ localModelDir: next }) }}
+        />
+      </div>
+    </details>
   )
 }

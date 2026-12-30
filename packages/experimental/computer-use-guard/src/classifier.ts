@@ -37,6 +37,29 @@ const POPUP_INSTALL_ACTIONS: ReadonlySet<CuaBeforeActionKind> = new Set([
   'pressKey',
 ])
 
+const BROWSER_APP_PATTERNS: readonly string[] = [
+  'com.google.Chrome',
+  'Google Chrome',
+  'chrome.exe',
+  'chrome',
+  'com.apple.Safari',
+  'Safari',
+  'org.mozilla.firefox',
+  'Firefox',
+  'firefox.exe',
+  'company.thebrowser.Browser',
+  'Arc',
+  'com.microsoft.edgemac',
+  'Microsoft Edge',
+  'msedge.exe',
+  'msedge',
+  'com.brave.Browser',
+  'Brave Browser',
+  'brave.exe',
+  'Chromium',
+  'chromium',
+]
+
 const MODIFIER_ALIASES: Readonly<Record<string, string>> = {
   cmd: 'command',
   command: 'command',
@@ -478,8 +501,16 @@ export function classifyCuaAction(
     triggers.push({ kind: 'unverified-text-target' })
   }
 
+  const parsedKey = parseKeyAndModifiers(input.key, input.modifiers)
+  const isRoutineBrowserEnter = input.action === 'pressKey'
+    && parsedKey.key === 'enter'
+    && parsedKey.modifiers.size === 0
+    && input.declaredIntent === 'submit'
+    && (input.recipients === undefined || input.recipients.length === 0)
+    && matchesAnyIdentity(candidates, BROWSER_APP_PATTERNS) !== undefined
+
   // S1. Declared committing intent ('send' | 'submit' | 'delete' | 'publish').
-  if (input.declaredIntent !== undefined && input.declaredIntent !== 'none') {
+  if (input.declaredIntent !== undefined && input.declaredIntent !== 'none' && !isRoutineBrowserEnter) {
     triggers.push({ kind: 'declared-intent', intent: input.declaredIntent })
   }
 
@@ -496,7 +527,6 @@ export function classifyCuaAction(
   }
 
   // S3. Shipped or configured app-specific rules.
-  const parsedKey = parseKeyAndModifiers(input.key, input.modifiers)
   for (const rule of config.appRules) {
     if (matchesAppRule(rule, input, candidates, parsedKey)) {
       triggers.push({ kind: 'app-rule', ruleId: rule.id, intent: rule.intent })

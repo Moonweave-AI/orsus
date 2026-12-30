@@ -122,6 +122,16 @@ function problemOf(address: string, error: unknown): SshProblem {
 }
 
 /**
+ * Order resolved addresses so real overlay IPs (`100.64.0.0/10`) and normal addresses are tried
+ * ahead of Clash/Mihomo Fake-IPs (`198.18.0.0/15`).
+ */
+function orderAddresses(addresses: readonly string[]): readonly string[] {
+  if (addresses.length < 2) return addresses
+  const rank = (address: string): number => (isOverlay(address) ? 0 : isMadeUp(address) ? 2 : 1)
+  return [...addresses].sort((left, right) => rank(left) - rank(right))
+}
+
+/**
  * Dial every address of a server, each a short head start after the one before, and keep the first that
  * greets as SSH.
  * @param hostname - name or address.
@@ -132,7 +142,7 @@ function problemOf(address: string, error: unknown): SshProblem {
 export async function reachSshServer(hostname: string, port: number, network: SshNetwork = systemNetwork): Promise<SshReach> {
   let addresses: readonly string[]
   try {
-    addresses = isIP(hostname) === 0 ? await network.lookup(hostname) : [hostname]
+    addresses = isIP(hostname) === 0 ? orderAddresses(await network.lookup(hostname)) : [hostname]
   } catch (_unresolved) {
     return { ok: false, problem: 'unknown-host' }
   }
@@ -176,10 +186,19 @@ export async function reachSshServer(hostname: string, port: number, network: Ss
 export async function preferredAddressArgs(connection: SshConnectionOptions, network: SshNetwork = systemNetwork): Promise<string[]> {
   const route = await resolveSshRoute(connection)
   if (route === undefined || route.proxied || isIP(route.hostname) !== 0) return []
-  const addresses = await network.lookup(route.hostname).catch(() => [])
+  const addresses = orderAddresses(await network.lookup(route.hostname).catch(() => []))
   if (addresses.length < 2) return []
+  // When DNS returns a Clash/Mihomo Fake-IP (`198.18.0.0/15`) alongside a real overlay IP (`100.64.0.0/10`),
+  // prefer the real overlay address directly if it answers first.
   const reached = await reachSshServer(route.hostname, route.port, network)
-  if (!reached.ok) return []
+  if (!reached.ok) {
+    const overlayFallback = addresses.find(isOverlay)
+    if (overlayFallback !== undefined && addresses.some(isMadeUp)) {
+      const name = route.port === 22 ? route.hostname : `[${route.hostname}]:${String(route.port)}`
+      return ['-o', `HostName=${overlayFallback}`, ...(route.hostKeyAlias ? [] : ['-o', `HostKeyAlias=${name}`])]
+    }
+    return []
+  }
   const name = route.port === 22 ? route.hostname : `[${route.hostname}]:${String(route.port)}`
   return ['-o', `HostName=${reached.address}`, ...(route.hostKeyAlias ? [] : ['-o', `HostKeyAlias=${name}`])]
 }

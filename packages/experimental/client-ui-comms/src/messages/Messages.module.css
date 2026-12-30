@@ -455,7 +455,7 @@ button.attachmentCard:disabled { cursor: progress; }
 .rchipPrefix { color: var(--dsw-text-3); font-weight: 400; }
 .det {
   flex: 1; min-width: 0; max-width: 100%; min-height: 0; overflow: hidden auto; overscroll-behavior: contain;
-  overflow-wrap: anywhere; touch-action: pan-y pinch-zoom; scrollbar-width: thin; box-sizing: border-box;
+  overflow-wrap: anywhere; touch-action: pan-y pinch-zoom; box-sizing: border-box;
 }
 .det[hidden] { display: none; }
 .addMembers { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; gap: var(--dsw-space-2); }

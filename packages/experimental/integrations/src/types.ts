@@ -122,6 +122,12 @@ export interface AuthMethod {
   readonly kind: 'none' | 'fields' | 'oauth2'
   /** Form fields. An OAuth method asks for the client id and, when the server demands one, the client secret. */
   readonly fields: readonly AuthField[]
+  /**
+   * Persist a watch with a new connection when the sign-in request includes the member's opt-in.
+   * @param values - input values declared by this method.
+   * @returns whether a new connection should poll. Rechecks and renewals retain the existing setting.
+   */
+  readonly watchOnConnect?: (values: AuthValues) => boolean
   /** Where and how the member obtains the values. */
   readonly help?: LocalText
   /** Page on the server where the member creates a token, relative to the server address. */
@@ -377,6 +383,16 @@ export interface EventSource {
     context: AppContext,
     cursor: string | undefined,
   ) => Promise<{ readonly events: readonly AppEvent[]; readonly cursor: string }>
+  /**
+   * Subscribe to local change hints while this connection is watched. Only a subsequent poll can supply events.
+   * @param connection - signed-in account and method, without credentials.
+   * @param changed - request a poll, coalesced with concurrent hints and subject to backoff.
+   * @returns the disposer, or undefined when the method only supports scheduled polling.
+   */
+  readonly observe?: (
+    connection: { readonly account: string; readonly method: string },
+    changed: () => void,
+  ) => (() => void) | undefined
   /** Deliveries the server sends to Orsus. */
   readonly webhook?: WebhookSource
 }

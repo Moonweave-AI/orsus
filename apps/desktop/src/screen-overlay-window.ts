@@ -380,9 +380,6 @@ function normalizeMarkDimensions(mark: ScreenMark): { readonly width: number; re
 /** Activities that may arrive without a position of their own. */
 const POSITIONLESS_KINDS: ReadonlySet<ScreenOverlayActivity['kind']> = new Set(['type', 'scroll', 'capture', 'idle', 'think', 'read'])
 
-/** One turn of the dots circling while the agent thinks. */
-const THINK_PERIOD_MS = 1400
-
 /** One pass of the line moving down what the agent reads. */
 const READ_PERIOD_MS = 1800
 
@@ -535,8 +532,8 @@ export class ScreenOverlayCanvasRenderer {
       || this.ripples.length > 0
       || this.capturedAt !== null
 
-    // Thinking and reading show only while the agent has the screen.
-    const busy = this.current.state.kind === 'working' && (activity.kind === 'think' || activity.kind === 'read')
+    // Reading indicator shows only while the agent has the screen.
+    const reading = this.current.state.kind === 'working' && activity.kind === 'read'
 
     if (!hasContent) {
       this.framesRendered += 1
@@ -559,7 +556,7 @@ export class ScreenOverlayCanvasRenderer {
     const activeRipples = reduced ? false : this.drawRipples(ctx, nowMs)
     const flashing = !reduced && this.drawCaptureFlash(ctx, width, height, nowMs)
 
-    if (busy && activity.kind === 'read') {
+    if (reading) {
       const region = activity.bounds ?? { x: 0, y: 0, width, height }
       this.drawReading(ctx, region, resolveAgentCursorAccent(activity.agentName, activity.agentColor),
         reduced ? 0.5 : (nowMs % READ_PERIOD_MS) / READ_PERIOD_MS)
@@ -599,13 +596,6 @@ export class ScreenOverlayCanvasRenderer {
       this.drawAgentNameBadge(ctx, width, height, this.cursor.x, this.cursor.y, badgeName, accent)
     }
 
-    if (busy && activity.kind === 'think') {
-      // Without a pointer yet, the dots rest at the top of the screen.
-      const at = this.cursor ?? { x: width / 2, y: 36 }
-      this.drawThinking(ctx, at.x, at.y, resolveAgentCursorAccent(activity.agentName, activity.agentColor),
-        reduced ? 0 : (nowMs % THINK_PERIOD_MS) / THINK_PERIOD_MS)
-    }
-
     if (activity.label !== undefined && activity.label.length > 0) {
       const anchor = this.cursor ?? (activity.bounds === undefined
         ? null
@@ -617,7 +607,7 @@ export class ScreenOverlayCanvasRenderer {
 
     this.framesRendered += 1
     const pulsingGlow = !reduced && glow !== null && glow.pulse
-    const needsNextFrame = !this.hidden && (moving || activeRipples || flashing || pulsingGlow || (busy && !reduced))
+    const needsNextFrame = !this.hidden && (moving || activeRipples || flashing || pulsingGlow || (reading && !reduced))
     this.animating = needsNextFrame
     return needsNextFrame
   }
@@ -912,19 +902,6 @@ export class ScreenOverlayCanvasRenderer {
     ctx.stroke()
     ctx.fillStyle = accent
     ctx.fill()
-    ctx.restore()
-  }
-
-  /** Three dots circling the pointer while the agent thinks; `phase` runs 0 to 1. */
-  private drawThinking(ctx: ScreenOverlayCanvas2DContext, x: number, y: number, accent: string, phase: number): void {
-    ctx.save()
-    ctx.fillStyle = accent
-    for (let dot = 0; dot < 3; dot += 1) {
-      const angle = (phase + dot / 3) * Math.PI * 2
-      ctx.beginPath()
-      ctx.arc(x + Math.cos(angle) * 20, y + Math.sin(angle) * 20, 2.6, 0, Math.PI * 2)
-      ctx.fill()
-    }
     ctx.restore()
   }
 
@@ -1278,7 +1255,7 @@ const OVERLAY_CANVAS_HTML = `<!doctype html>
       ? activity.marks
       : (current.state.kind === 'teaching' ? (current.state.marks || []) : [])
 
-    const busy = current.state.kind === 'working' && (activity.kind === 'think' || activity.kind === 'read')
+    const reading = current.state.kind === 'working' && activity.kind === 'read'
     if (!glow && !activity.bounds && marks.length === 0 && !cursor && ripples.length === 0 && capturedAt === null) {
       return
     }
@@ -1429,7 +1406,7 @@ const OVERLAY_CANVAS_HTML = `<!doctype html>
       }
     }
 
-    if (busy && activity.kind === 'read') {
+    if (reading) {
       const region = activity.bounds || { x: 0, y: 0, width: width, height: height }
       const phase = reducedMotion ? 0.5 : (now % 1800) / 1800
       ctx.save()
@@ -1538,20 +1515,6 @@ const OVERLAY_CANVAS_HTML = `<!doctype html>
       ctx.restore()
     }
 
-    if (busy && activity.kind === 'think') {
-      const at = cursor || { x: width / 2, y: 36 }
-      const phase = reducedMotion ? 0 : (now % 1400) / 1400
-      ctx.save()
-      ctx.fillStyle = resolveAccent(activity.agentName, activity.agentColor)
-      for (let dot = 0; dot < 3; dot += 1) {
-        const angle = (phase + dot / 3) * Math.PI * 2
-        ctx.beginPath()
-        ctx.arc(at.x + Math.cos(angle) * 20, at.y + Math.sin(angle) * 20, 2.6, 0, Math.PI * 2)
-        ctx.fill()
-      }
-      ctx.restore()
-    }
-
     if (activity.label) {
       const anchor = cursor || (activity.bounds ? { x: activity.bounds.x + activity.bounds.width, y: activity.bounds.y } : null)
       if (anchor) {
@@ -1570,7 +1533,7 @@ const OVERLAY_CANVAS_HTML = `<!doctype html>
       }
     }
 
-    if (!hidden && (moving || activeRipples || flashing || (!reducedMotion && ((glow !== null && glow.pulse) || busy)))) {
+    if (!hidden && (moving || activeRipples || flashing || (!reducedMotion && ((glow !== null && glow.pulse) || reading)))) {
       rafId = window.requestAnimationFrame(draw)
     }
   }

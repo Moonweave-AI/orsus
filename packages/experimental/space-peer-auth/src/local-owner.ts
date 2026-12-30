@@ -160,10 +160,21 @@ function isHumanPrincipal(registry: SpaceRegistry, principalId: string): boolean
 }
 
 function selectLocalOwnerSpace(registry: SpaceRegistry, config: LocalOwnerConfig): string | undefined {
+  const scope = registry.getAccountScope()
   const spaces = config.spaceId === undefined
     ? registry.listSpaces()
     : registry.listSpaces().filter(space => space.id === config.spaceId)
-  const [space, ...surplusSpaces] = spaces.filter(space => space.lifecycle === 'active' && !space.archived)
+  const active = spaces.filter((space) => {
+    if (space.deleted || space.lifecycle !== 'active' || space.archived) return false
+    if (scope.mode === 'local-owner') {
+      const hasAccountOwner = registry.listMembers(space.id)
+        .some(member => member.role === 'owner' && member.status === 'active'
+          && registry.getPrincipal(member.principalId)?.kind === 'account')
+      if (hasAccountOwner) return false
+    }
+    return true
+  })
+  const [space, ...surplusSpaces] = active
   return space === undefined || surplusSpaces.length > 0 ? undefined : space.id
 }
 

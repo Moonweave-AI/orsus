@@ -918,11 +918,21 @@ describe('Memory engine settings responses', () => {
 })
 
 describe('what memory costs and why a refresh failed', () => {
-  it('shows the hourly use and saves the limit and the recall size the person picks', async () => {
+  it('shows the hourly use and saves preset or custom limits, recall budgets, custom models, and advanced tuning', async () => {
     const status = {
       ...DEFAULT_STUB_ENGINE_STATUS,
       recallSize: 'auto' as const,
-      modelUse: { limit: 3000, requests: 7, tokens: 900, byTask: { extract_window: 4, synthesize_community: 3 } },
+      modelUse: { limit: 240, requests: 7, tokens: 900, byTask: { extract_window: 4, synthesize_community: 3 } },
+      pipelineTuning: {
+        idleFlushMs: 30_000,
+        consolidateTriggerTokens: 24_000,
+        maxContextTokens: 48_000,
+        rerankCandidates: 96,
+        maxGapRounds: 3,
+        llmDeadlineMs: 180_000,
+        rerankDeadlineMs: 15_000,
+        pgMaxConnections: 20,
+      },
     }
     const answer = vi.fn(async () => ({ ok: true as const, value: status }))
     const updateEngineSettings = vi.fn(answer)
@@ -936,10 +946,59 @@ describe('what memory costs and why a refresh failed', () => {
     expect(use.textContent).toContain(t('memory.settings.lastHour', { count: 7 }))
     expect(use.textContent).toContain(t('memory.settings.use.organise', { count: 4 }))
     expect(use.textContent).toContain(en['memory.settings.recallSize.autoHint'])
-    fireEvent.click(within(use).getByRole('button', { name: en['memory.settings.hourlyLimit'] }))
-    fireEvent.click(await screen.findByRole('option', { name: en['memory.settings.noLimit'] }))
+
+    // Quick preset pill for hourly limit
+    const hourlyGroup = within(use).getByRole('group', { name: en['memory.settings.hourlyLimit'] })
+    fireEvent.click(within(hourlyGroup).getByRole('button', { name: en['memory.settings.noLimit'] }))
     await waitFor(() => {
       expect(updateEngineSettings).toHaveBeenCalledWith({ modelCallsPerHour: 0 }, expect.any(AbortSignal))
+    })
+
+    // Free custom numeric entry for hourly limit
+    const hourlyInput = within(use).getByRole('spinbutton', { name: en['memory.settings.hourlyLimit'] })
+    fireEvent.change(hourlyInput, { target: { value: '42' } })
+    fireEvent.keyDown(hourlyInput, { key: 'Enter' })
+    await waitFor(() => {
+      expect(updateEngineSettings).toHaveBeenCalledWith({ modelCallsPerHour: 42 }, expect.any(AbortSignal))
+    })
+
+    // Free custom numeric entry for recall token budget
+    const recallInput = within(use).getByRole('spinbutton', { name: en['memory.settings.recallSize'] })
+    fireEvent.change(recallInput, { target: { value: '4200' } })
+    fireEvent.keyDown(recallInput, { key: 'Enter' })
+    await waitFor(() => {
+      expect(updateEngineSettings).toHaveBeenCalledWith({ recallSize: 4200 }, expect.any(AbortSignal))
+    })
+
+    // Free custom provider/model entry for memoryModel
+    const customModelInput = within(use).getByLabelText(
+      `${en['memory.settings.memoryModel']} (${en['memory.settings.customModelPlaceholder']})`,
+    )
+    fireEvent.change(customModelInput, { target: { value: 'custom/my-memory-model' } })
+    fireEvent.keyDown(customModelInput, { key: 'Enter' })
+    await waitFor(() => {
+      expect(updateEngineSettings).toHaveBeenCalledWith({
+        llmRoleOverrides: {
+          router: 'custom/my-memory-model',
+          writer: 'custom/my-memory-model',
+          resolver: 'custom/my-memory-model',
+          judge: 'custom/my-memory-model',
+          answer: 'custom/my-memory-model',
+        },
+      }, expect.any(AbortSignal))
+    })
+
+    // Advanced tuning collapsible section with custom numeric input
+    const advanced = document.querySelector<HTMLElement>('[data-advanced-tuning]')!
+    expect(advanced).not.toBeNull()
+    const rerankInput = within(advanced).getByRole('spinbutton', { name: en['memory.settings.tuning.rerankCandidates'] })
+    fireEvent.change(rerankInput, { target: { value: '128' } })
+    fireEvent.keyDown(rerankInput, { key: 'Enter' })
+    await waitFor(() => {
+      expect(updateEngineSettings).toHaveBeenCalledWith(
+        { pipelineTuning: { rerankCandidates: 128 } },
+        expect.any(AbortSignal),
+      )
     })
   })
 

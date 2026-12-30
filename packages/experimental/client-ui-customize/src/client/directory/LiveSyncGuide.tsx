@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { CircleCheck, RefreshCw } from 'lucide-react'
-import { Button, Tag } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ConnectionView } from '@moonweaveai/orsus-experimental-integrations/types'
 import { callRemote } from '../app-views/live-remote.ts'
 import type { CustomizeT } from '../locales.ts'
@@ -32,15 +32,33 @@ interface LiveSyncSnapshot {
 }
 
 const ACTIONABLE_STATES = new Set([
-  'fda-needed',
-  'keychain-needed',
   'stock-qq-conflict',
   'bridge-ready-to-start',
   'bridge-waiting-login',
+  'onebot-needed',
+  'waiting-notifications',
+  'reader-starting',
+  'desktop-preview',
 ])
 
-const ACTIVE_STATES = new Set(['active', 'active-bridge', 'active-onebot'])
+const ACTIVE_STATES = new Set(['active', 'active-bridge', 'active-onebot', 'active-qqauto'])
 const POLL_INTERVAL_MS = 3000
+
+/**
+ * Distinguish an idle notification subscription from a source with real previews.
+ * @param data - local account status returned by the host.
+ * @returns the status notice, if a complete local reader is unavailable.
+ */
+export function desktopReadNotice(data: unknown):
+  'liveSync.waitingNotifications' | 'liveSync.desktopPreview' | 'liveSync.readerStarting' | 'liveSync.historyOnly' | undefined {
+  const snapshot = parseSnapshot(data)
+  const status = snapshot?.liveSync
+  if (status === 'reader-starting') return 'liveSync.readerStarting'
+  if (status === 'history-only' && snapshot?.platform === 'win32') return 'liveSync.historyOnly'
+  if (status === 'waiting-notifications') return 'liveSync.waitingNotifications'
+  if (status === 'desktop-preview') return 'liveSync.desktopPreview'
+  return undefined
+}
 
 function parseSnapshot(data: unknown): LiveSyncSnapshot | undefined {
   const raw: unknown = Array.isArray(data) ? (data as readonly unknown[])[0] : data
@@ -70,6 +88,7 @@ export function LiveSyncGuide({ t, appId, connection, commands, onSynced }: Live
   const [snap, setSnap] = useState<LiveSyncSnapshot | undefined>(undefined)
   const [busyAction, setBusyAction] = useState<string | null>(null)
   const [justActivated, setJustActivated] = useState(false)
+  const [autoStartSettled, setAutoStartSettled] = useState(false)
   const hadActionableRef = useRef(false)
   const autoStartTriedRef = useRef(false)
   const commandsRef = useRef(commands)
@@ -129,25 +148,29 @@ export function LiveSyncGuide({ t, appId, connection, commands, onSynced }: Live
   useEffect(() => {
     hadActionableRef.current = false
     autoStartTriedRef.current = false
+    setAutoStartSettled(false)
     setJustActivated(false)
-    if (connection.status !== 'ready') return
+    if (appId !== 'qq' || connection.status !== 'ready') return
     void refreshStatus()
-  }, [connection.id, connection.status, refreshStatus])
+  }, [appId, connection.id, connection.status, refreshStatus])
 
-  // Automatically start the silent QQ bridge in the background when stock QQ is not running.
+  // Automatically start the silent QQ bridge in the background when stock QQ is not running (at most once per connection).
   useEffect(() => {
     if (appId !== 'qq' || snap?.liveSync !== 'bridge-ready-to-start' || autoStartTriedRef.current) return
     autoStartTriedRef.current = true
-    void runLiveAction('start-qq-bridge')
+    void runLiveAction('start-qq-bridge').finally(() => { setAutoStartSettled(true) })
   }, [appId, runLiveAction, snap?.liveSync])
 
-  // Silently poll while waiting for macOS Full Disk Access or QQ bridge login completion.
+  // Refresh local reader status while this page is visible. The host owns background message reads.
+  // Stop polling once a QQ auto-start attempt has settled or failed without advancing state.
   useEffect(() => {
-    if (connection.status !== 'ready' || snap === undefined || !ACTIONABLE_STATES.has(snap.liveSync)) return
+    if (appId !== 'qq' || connection.status !== 'ready' || snap === undefined) return
+    if (!ACTIONABLE_STATES.has(snap.liveSync) && !desktopReadNotice(snap)) return
+    if (snap.liveSync === 'bridge-ready-to-start' && autoStartSettled) return
     let active = true
     let inflight = false
     const probe = (): void => {
-      if (!active || inflight) return
+      if (!active || inflight || document.visibilityState === 'hidden') return
       inflight = true
       void refreshStatus().finally(() => { inflight = false })
     }
@@ -162,7 +185,14 @@ export function LiveSyncGuide({ t, appId, connection, commands, onSynced }: Live
       window.removeEventListener('focus', onFocus)
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [connection.status, refreshStatus, snap])
+  }, [appId, autoStartSettled, connection.status, refreshStatus, snap])
+
+  if (appId !== 'qq') return null
+
+  const desktopNotice = desktopReadNotice(snap)
+  if (desktopNotice) {
+    return <div className={css.notice} role="status" data-live-sync={snap?.liveSync}>{t(desktopNotice)}</div>
+  }
 
   if (justActivated) {
     return (
@@ -189,63 +219,7 @@ export function LiveSyncGuide({ t, appId, connection, commands, onSynced }: Live
     </Button>
   )
 
-  if (appId === 'wechat' && snap.liveSync === 'fda-needed') {
-    const appName = snap.hostAppName ?? 'Orsus'
-    return (
-      <div className={css.guidedBox} role="status" data-live-sync="fda-needed">
-        <div className={css.lineName}>
-          <span>{t('liveSync.wechatFdaTitle')}</span>
-          <Tag tone="warning">{appName}</Tag>
-        </div>
-        <span className={css.help}>{t('liveSync.wechatFdaBody', { app: appName })}</span>
-        <div className={css.guidedActions}>
-          <Button
-            size="xs"
-            variant="primary"
-            loading={busyAction === 'open-fda'}
-            disabled={busy}
-            onClick={() => { void runLiveAction('open-fda') }}
-          >
-            {t('liveSync.wechatOpenFda')}
-          </Button>
-          {snap.hostAppPath !== undefined && (
-            <Button
-              size="xs"
-              variant="secondary"
-              loading={busyAction === 'reveal-host-app'}
-              disabled={busy}
-              onClick={() => { void runLiveAction('reveal-host-app') }}
-            >
-              {t('liveSync.wechatRevealApp', { app: appName })}
-            </Button>
-          )}
-          {recheckBtn('ghost')}
-        </div>
-      </div>
-    )
-  }
-
-  if (appId === 'wechat' && snap.liveSync === 'keychain-needed') {
-    const titleKey = snap.platform === 'win32'
-      ? 'liveSync.wechatCredWinTitle'
-      : snap.platform === 'linux'
-        ? 'liveSync.wechatCredLinuxTitle'
-        : 'liveSync.wechatKeychainTitle'
-    const bodyKey = snap.platform === 'win32'
-      ? 'liveSync.wechatCredWinBody'
-      : snap.platform === 'linux'
-        ? 'liveSync.wechatCredLinuxBody'
-        : 'liveSync.wechatKeychainBody'
-    return (
-      <div className={css.guidedBox} role="status" data-live-sync="keychain-needed">
-        <span className={css.lineName}>{t(titleKey)}</span>
-        <span className={css.help}>{t(bodyKey)}</span>
-        <div className={css.guidedActions}>{recheckBtn('secondary')}</div>
-      </div>
-    )
-  }
-
-  if (appId === 'qq' && snap.liveSync === 'stock-qq-conflict') {
+  if (snap.liveSync === 'stock-qq-conflict') {
     return (
       <div className={css.guidedBox} role="status" data-live-sync="stock-qq-conflict">
         <span className={css.lineName}>{t('liveSync.qqConflictTitle')}</span>
@@ -266,15 +240,16 @@ export function LiveSyncGuide({ t, appId, connection, commands, onSynced }: Live
     )
   }
 
-  if (appId === 'qq' && snap.liveSync === 'bridge-ready-to-start') {
+  if (snap.liveSync === 'bridge-ready-to-start') {
     return (
       <div className={css.guidedBox} role="status" data-live-sync="bridge-ready-to-start">
         <span className={css.lineText}>{t('liveSync.qqAutoStarting')}</span>
+        {autoStartSettled && <div className={css.guidedActions}>{recheckBtn('secondary')}</div>}
       </div>
     )
   }
 
-  if (appId === 'qq' && snap.liveSync === 'bridge-waiting-login') {
+  if (snap.liveSync === 'bridge-waiting-login') {
     return (
       <div className={css.guidedBox} role="status" data-live-sync="bridge-waiting-login">
         <span className={css.lineName}>{t('liveSync.qqLoginTitle')}</span>
@@ -291,6 +266,16 @@ export function LiveSyncGuide({ t, appId, connection, commands, onSynced }: Live
           </Button>
           {recheckBtn('ghost')}
         </div>
+      </div>
+    )
+  }
+
+  if (snap.liveSync === 'onebot-needed') {
+    return (
+      <div className={css.guidedBox} role="status" data-live-sync="onebot-needed">
+        <span className={css.lineName}>{t('liveSync.qqOnebotNeededTitle')}</span>
+        <span className={css.help}>{t('liveSync.qqOnebotNeededBody')}</span>
+        <div className={css.guidedActions}>{recheckBtn('secondary')}</div>
       </div>
     )
   }

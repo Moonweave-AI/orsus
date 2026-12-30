@@ -15,6 +15,7 @@ import { BulkRetireDialog, InviteDialog, NewAgentDialog, PurgeDialog, QuickDialo
 import { agentRunSparksByAgent, orgFinishedRunsFigure, type AgentRunSpark } from './figures.ts'
 import { GraphView } from './Graph.tsx'
 import type { GraphNode } from './graph-layout.ts'
+import { MemberAvatar } from './MemberAvatar.tsx'
 import { PeopleOutcomeToast, PersonPeek, ROLE_PEEK_PREFIX, TEAM_PEEK_PREFIX, type OpenAgentComputer, type OpenRelatedEntity } from './Peek.tsx'
 import { AgentProfile, type AgentProfileTab } from './Profile.tsx'
 import type { PeopleT } from './locales.ts'
@@ -25,7 +26,7 @@ import { TeamDeleteDialog, toPickerItems } from './team-controls.tsx'
 import type { PersonEntity, RoleEntity, TeamEntity } from './types.ts'
 import css from './Org.module.css'
 
-const { AvatarStack, Badge, Dropdown, ErrorState, I, IconButton, OverlayPanel, PeekFrame, PersonAvatar, PersonPicker } = kit
+const { AvatarStack, Badge, Dropdown, ErrorState, I, IconButton, OverlayPanel, PeekFrame, PersonAvatar, PersonPicker, SelectMenu } = kit
 const PencilIcon: kit.LabIcon = ({ size = 14 }) => <Pencil size={size} aria-hidden="true" />
 const MessageIcon: kit.LabIcon = ({ size = 14 }) => <MessageSquare size={size} aria-hidden="true" />
 
@@ -241,6 +242,9 @@ interface ListProps {
   readonly onRetireAgents: (agents: readonly PersonEntity[]) => void
   readonly onRestoreAgent: (agent: PersonEntity) => void
   readonly onPurgeAgent: (agent: PersonEntity) => void
+  readonly mayManageMembers?: boolean | undefined
+  readonly onSetMemberRole?: ((id: string, role: 'admin' | 'member' | 'guest') => void) | undefined
+  readonly onRemoveMember?: ((person: PersonEntity) => void) | undefined
 }
 
 function AssignRoleMenu({
@@ -340,6 +344,42 @@ function TableCard({ children }: { readonly children: ReactNode }): ReactNode {
   )
 }
 
+function humanSpaceRole(person: PersonEntity): 'owner' | 'admin' | 'member' | 'guest' | undefined {
+  if (person.spaceRole === 'owner' || person.spaceRole === 'admin' || person.spaceRole === 'member' || person.spaceRole === 'guest') {
+    return person.spaceRole
+  }
+  return undefined
+}
+
+function humanRoleBadgeText(t: PeopleT, person: PersonEntity): string | undefined {
+  const role = humanSpaceRole(person)
+  if (role === undefined) return person.self === true ? t('member.you') : undefined
+  return person.self === true ? t(`member.roleYou.${role}`) : t(`member.role.${role}`)
+}
+
+function humanIdentityLine(person: PersonEntity): string | undefined {
+  const parts: string[] = []
+  if (person.handle !== undefined && person.handle.trim() !== '') {
+    const clean = person.handle.trim()
+    parts.push(clean.startsWith('@') ? clean : `@${clean}`)
+  }
+  if (person.email !== undefined && person.email.trim() !== '') {
+    parts.push(person.email.trim())
+  }
+  return parts.length > 0 ? parts.join(' · ') : undefined
+}
+
+function ProviderBadges({ t, providers }: { readonly t: PeopleT; readonly providers?: PersonEntity['providers'] }): ReactNode {
+  if (providers === undefined || providers.length === 0) return null
+  return (
+    <span className={css.identityPills}>
+      {providers.map(provider => (
+        <Badge key={provider}>{t(`provider.${provider}`)}</Badge>
+      ))}
+    </span>
+  )
+}
+
 function PresenceAvatar({
   person, state, size, live,
 }: {
@@ -350,7 +390,7 @@ function PresenceAvatar({
 }): ReactNode {
   const activeAgent = person.kind === 'agent' && (live === true || (state !== 'idle' && state !== 'none'))
   return (
-    <PersonAvatar
+    <MemberAvatar
       id={person.id}
       kind={person.kind}
       name={person.name}
@@ -408,14 +448,24 @@ function FreeCard({
   const state = presence(item, liveActivity)
   const word = item.kind === 'agent' ? stateLabel(t, state, liveActivity) : ''
   const harnessId = item.kind === 'agent' ? readAgentHarnessId(item) : 'orsus'
-  const subtitle = item.status === 'invited' ? t('invited.pending') : item.kind === 'agent' ? t('agent') : t('member')
+  const roleBadge = item.kind === 'human' ? humanRoleBadgeText(t, item) : undefined
+  const identityLine = item.kind === 'human' ? humanIdentityLine(item) : undefined
+  const subtitle = item.status === 'invited'
+    ? t('invited.pending')
+    : item.kind === 'agent'
+      ? t('agent')
+      : (identityLine ?? roleBadge ?? t('member'))
   return (
     <div className={css.ocard} data-un>
       <button type="button" className={css.ocardMain} data-nav="1" aria-label={item.name} onClick={() => { onOpen(item.id) }}>
         <PresenceAvatar person={item} state={state} size={28} live={item.kind === 'agent'} />
         <span className={`${css.col} ${css.grow}`}>
-          <span className={`${css.name} ${css.trunc}`}>{item.name}</span>
+          <span className={css.line}>
+            <span className={`${css.name} ${css.trunc}`}>{item.name}</span>
+            {roleBadge !== undefined && <Badge>{roleBadge}</Badge>}
+          </span>
           <span className={`${css.caption} ${css.trunc}`}>{subtitle}</span>
+          {item.kind === 'human' && <ProviderBadges t={t} providers={item.providers} />}
           {word !== '' && (
             <span className={css.stateWord} data-state={state}>
               {(state === 'waiting' || state === 'blocked') && <span className={css.waitDot} aria-hidden="true" />}
@@ -470,6 +520,7 @@ function HeldRoleCard({
   const holderState = presence(holder, liveActivity)
   const word = holder.kind === 'agent' ? stateLabel(t, holderState, liveActivity) : ''
   const harnessId = holder.kind === 'agent' ? readAgentHarnessId(holder) : 'orsus'
+  const roleBadge = holder.kind === 'human' ? humanRoleBadgeText(t, holder) : undefined
   const roleSubtitle = isLead === true ? `${t('team.lead')} · ${role.name}` : role.name
   return (
     <div className={css.ocard}>
@@ -482,8 +533,12 @@ function HeldRoleCard({
       >
         <PresenceAvatar person={holder} state={holderState} size={28} />
         <span className={`${css.col} ${css.grow}`}>
-          <span className={`${css.name} ${css.trunc}`}>{holder.name}</span>
+          <span className={css.line}>
+            <span className={`${css.name} ${css.trunc}`}>{holder.name}</span>
+            {roleBadge !== undefined && <Badge>{roleBadge}</Badge>}
+          </span>
           <span className={`${css.caption} ${css.trunc}`}>{roleSubtitle}</span>
+          {holder.kind === 'human' && <ProviderBadges t={t} providers={holder.providers} />}
           {word !== '' && (
             <span className={css.stateWord} data-state={holderState}>
               {(holderState === 'waiting' || holderState === 'blocked') && <span className={css.waitDot} aria-hidden="true" />}
@@ -1220,7 +1275,8 @@ async function undoAll(undos: readonly (() => Promise<Outcome>)[]): Promise<Outc
 }
 
 function RosterRow({
-  t, locale, item, role, team, modelOptions, spark, now, checked, viewer, onToggle, onOpen, onMessage,
+  t, locale, item, role, team, modelOptions, spark, now, checked, viewer, mayManageMembers, onToggle, onOpen, onMessage,
+  onSetMemberRole, onRemoveMember,
 }: {
   readonly t: PeopleT
   readonly locale?: string | undefined
@@ -1232,14 +1288,32 @@ function RosterRow({
   readonly now: number
   readonly checked: boolean
   readonly viewer: boolean
+  readonly mayManageMembers?: boolean | undefined
   readonly onToggle: (id: string) => void
   readonly onOpen: (id: string) => void
   readonly onMessage?: ((personId: string) => void) | undefined
+  readonly onSetMemberRole?: ((id: string, role: 'admin' | 'member' | 'guest') => void) | undefined
+  readonly onRemoveMember?: ((person: PersonEntity) => void) | undefined
 }): ReactNode {
+  const [copiedLink, setCopiedLink] = useState(false)
   const live = kit.useAgentActivity(item.kind === 'agent' ? item.id : '')
   const liveActivity = item.kind === 'agent' ? live.activity : undefined
   const itemState = presence(item, liveActivity)
   const harnessId = item.kind === 'agent' ? readAgentHarnessId(item) : 'orsus'
+  const spaceRole = item.spaceRole === 'owner' || item.spaceRole === 'admin' || item.spaceRole === 'member' || item.spaceRole === 'guest'
+    ? item.spaceRole
+    : undefined
+  const canEditMember = item.kind === 'human' && mayManageMembers === true && item.self !== true && spaceRole !== 'owner'
+  const copyInviteLink = (): void => {
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Insecure contexts omit clipboard.
+    if (item.inviteToken === undefined || navigator.clipboard === undefined) return
+    const origin = typeof window === 'undefined' ? '' : window.location.origin
+    const link = origin !== '' ? `${origin}/#/join/${item.inviteToken}` : `orsus://join/${item.inviteToken}`
+    void navigator.clipboard.writeText(link).then(() => {
+      setCopiedLink(true)
+      setTimeout(() => { setCopiedLink(false) }, 2000)
+    }, () => {})
+  }
   return (
     <div className={css.lrow}>
       {item.kind === 'agent' && !viewer && (
@@ -1254,15 +1328,50 @@ function RosterRow({
         <PresenceAvatar person={item} state={itemState} size={28} />
         <span className={`${css.name} ${css.trunc} ${css.rosterName}`}>{item.name}</span>
         <span className={`${css.sub} ${css.grow} ${css.trunc}`}>
-          {item.title ?? (role === undefined
-            ? <span className={css.dim}>{item.status === 'invited' ? t('invited.roster') : t('role.none')}</span>
-            : `${role.name} · ${teamDisplayName(team, t) ?? ''}`)}
+          {item.kind === 'human' && humanIdentityLine(item) !== undefined
+            ? humanIdentityLine(item)
+            : (item.title ?? (role === undefined
+              ? <span className={css.dim}>{item.status === 'invited' ? t('invited.roster') : t('role.none')}</span>
+              : `${role.name} · ${teamDisplayName(team, t) ?? ''}`))}
         </span>
+        {item.kind === 'human' && <ProviderBadges t={t} providers={item.providers} />}
         {item.kind === 'agent' && <AgentSparkBadge t={t} locale={locale} name={item.name} spark={spark} now={now} />}
         {harnessId !== 'orsus' && <CliMark id={harnessId} size={14} />}
         {item.kind === 'agent' && item.model !== undefined && <Badge>{modelName(modelOptions, item.model)}</Badge>}
+        {item.kind === 'human' && (
+          <Badge dot={item.status === 'invited' ? 'neutral' : 'success'}>
+            {t(item.status === 'invited' ? 'invited.pending' : 'state.active')}
+          </Badge>
+        )}
         <span className={`${css.caption} ${css.stCol}`}>{stateLabel(t, itemState, liveActivity)}</span>
       </button>
+      {item.kind === 'human' && spaceRole !== undefined && (
+        canEditMember && onSetMemberRole !== undefined ? (
+          <SelectMenu<'admin' | 'member' | 'guest'>
+            quiet
+            value={spaceRole === 'admin' || spaceRole === 'guest' ? spaceRole : 'member'}
+            ariaLabel={t('quick.invite.role')}
+            options={[
+              { id: 'admin', label: t('member.role.admin') },
+              { id: 'member', label: t('member.role.member') },
+              { id: 'guest', label: t('member.role.guest') },
+            ]}
+            onChange={(next) => { onSetMemberRole(item.id, next) }}
+          />
+        ) : (
+          <Badge>{humanRoleBadgeText(t, item) ?? t(`member.role.${spaceRole}`)}</Badge>
+        )
+      )}
+      {item.kind === 'human' && item.status === 'invited' && item.inviteToken !== undefined && (
+        <Button size="xs" variant="ghost" onClick={copyInviteLink}>
+          {t(copiedLink ? 'quick.invite.copiedLink' : 'quick.invite.copyLink')}
+        </Button>
+      )}
+      {canEditMember && onRemoveMember !== undefined && (
+        <Button size="xs" variant="ghost" onClick={() => { onRemoveMember(item) }}>
+          {t(item.status === 'invited' ? 'member.revoke' : 'member.remove')}
+        </Button>
+      )}
       {item.kind === 'agent' && onMessage !== undefined && (
         <IconButton icon={MessageIcon} size="xs" label={t('peek.message')} onClick={() => { onMessage(item.id) }} />
       )}
@@ -1271,8 +1380,9 @@ function RosterRow({
 }
 
 function Roster({
-  t, locale, people, teams, roles, runs, modelOptions, filters, filtered, viewer,
+  t, locale, people, teams, roles, runs, modelOptions, filters, filtered, viewer, mayManageMembers,
   onClearFilters, onCreateAgent, onOpen, onMessage, onPauseAgents, onRetireAgents, onRestoreAgent, onPurgeAgent,
+  onSetMemberRole, onRemoveMember,
 }: ListProps): ReactNode {
   const [now] = useState(() => Date.now())
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
@@ -1328,9 +1438,12 @@ function Roster({
                     now={now}
                     checked={selected.has(item.id)}
                     viewer={viewer}
+                    mayManageMembers={mayManageMembers}
                     onToggle={toggleAgent}
                     onOpen={onOpen}
                     onMessage={onMessage}
+                    onSetMemberRole={onSetMemberRole}
+                    onRemoveMember={onRemoveMember}
                   />
                 )
               })}
@@ -1588,6 +1701,13 @@ export function Org({
     onRetireAgents: setRetireMany,
     onRestoreAgent: setRestoreTarget,
     onPurgeAgent: setPurgeTarget,
+    mayManageMembers: mayInvite,
+    onSetMemberRole: (id, role) => {
+      void commands.setMemberRole(id, role).then((outcome) => { report(outcome, t('member.role.updated')) })
+    },
+    onRemoveMember: (person) => {
+      void commands.removeMember(person.id).then((outcome) => { report(outcome, t('member.removed.done', { name: person.name })) })
+    },
   }
 
   const items = (['chart', 'graph', 'teams', 'roles', 'roster', 'activity'] as const).map(id => ({ id, label: t(`view.${id}`) }))
@@ -1734,9 +1854,10 @@ export function Org({
     }
   }
 
+  const signedInMember = people.some(item => item.self === true)
   const newMenu = (
     <div className={css.headActions}>
-      {switchOffered && openMemberSignIn !== undefined && (
+      {!signedInMember && switchOffered && openMemberSignIn !== undefined && (
         <Button size="sm" variant="ghost" aria-label={t('member.switch')} icon={<IconUsersOutlineRegular size={16} />} onClick={openMemberSignIn}>
           <span className={css.wideLabel}>{t('member.switch')}</span>
         </Button>

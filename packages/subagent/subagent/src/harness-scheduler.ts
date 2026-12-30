@@ -19,7 +19,12 @@ import type { ApprovalRiskLevel } from '@moonweaveai/orsus-user-approval'
 import z from '@moonweaveai/schemastery'
 import { createOrsusNativeAdapter } from './harness-native.ts'
 import { createStreamJsonReader } from './harness-stream-json.ts'
-import { scrubbedParentEnv } from '@moonweaveai/orsus-subprocess'
+import { launchArgv } from './harness-detect.ts'
+import {
+  collectExternalCliEnv,
+  DEFAULT_EXTERNAL_CLI_ENV_ALLOWLIST,
+  scrubbedParentEnv,
+} from '@moonweaveai/orsus-subprocess'
 import { harnessOutputText } from './harness-registry.ts'
 import type {
   HarnessAcceptWinnerResult,
@@ -164,6 +169,8 @@ export interface HarnessSchedulerConfig {
   readonly cliGraceMs?: number | undefined
   /** Most characters of a conversation handed to a worker the member allowed to read it (default `24000`). */
   readonly sharedConversationMaxChars?: number | undefined
+  /** Allowlist of third-party CLI auth/proxy env var names or `PREFIX_*` patterns forwarded to external CLI harnesses. */
+  readonly externalCliEnvAllowlist?: readonly string[] | undefined
   /** Default working directory for runs dispatched without an explicit `cwd`. */
   readonly defaultCwd?: string | undefined
   /** Override `$ORSUS_HOME` root used for managed worktrees and run state persistence. */
@@ -611,20 +618,50 @@ interface LiveCli {
   readonly ended: Promise<unknown>
 }
 
+function quoteForCmdExe(argument: string): string {
+  const escaped = argument.replaceAll('"', '""')
+  return /[\s&|<>()^%!]/u.test(escaped) ? `"${escaped}"` : escaped
+}
+
+/**
+ * Resolve a Windows `.cmd`/`.bat` executable before calling `child_process.spawn`:
+ * unwraps standard npm/pnpm shims to their target binary/Node script, and falls back
+ * to `cmd.exe /d /s /c` so spawning never fails with `EINVAL` on Node 22+.
+ */
+function resolveWindowsCliSpawn(
+  argv: readonly string[],
+  env: Readonly<Record<string, string | undefined>>,
+): { readonly command: string; readonly args: readonly string[]; readonly verbatim?: boolean } {
+  const [program, ...args] = argv
+  if (process.platform !== 'win32' || program === undefined || !/\.(?:cmd|bat)$/iu.test(program)) {
+    return { command: program as string, args }
+  }
+  try {
+    const unwrapped = launchArgv(program, args, { platform: 'win32', env, home: homedir() })
+    return { command: unwrapped[0] as string, args: unwrapped.slice(1) }
+  } catch {
+    const comspec = env['COMSPEC'] ?? env['ComSpec'] ?? 'cmd.exe'
+    const commandLine = `"${[program, ...args].map(quoteForCmdExe).join(' ')}"`
+    return { command: comspec, args: ['/d', '/s', '/c', commandLine], verbatim: true }
+  }
+}
+
 function runGenericCliProcess(
   request: HarnessExecutionRequest, graceMs: number, live: Set<LiveCli>, invocation: CliInvocation,
 ): Promise<HarnessExecutionHandle> {
-  const [program, ...args] = invocation.argv
+  const spawnEnv = { ...scrubbedParentEnv(), ...(request.env ?? {}) }
+  const resolvedSpawn = resolveWindowsCliSpawn(invocation.argv, spawnEnv)
   const stream = invocation.streamJson
     ? createStreamJsonReader((event) => {
       request.onEvent({ ...event, runId: request.runId, harnessId: request.descriptor.id, timestamp: Date.now() }) })
     : undefined
-  const child = spawn(program as string, args, {
+  const child = spawn(resolvedSpawn.command, [...resolvedSpawn.args], {
     cwd: request.cwd,
-    // The shared scrub: a CLI never receives Orsus settings or credential-named variables.
-    env: { ...scrubbedParentEnv(), ...(request.env ?? {}) },
+    // The shared scrub plus explicit allowlisted third-party CLI env overrides.
+    env: spawnEnv,
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
+    ...(resolvedSpawn.verbatim === true ? { windowsVerbatimArguments: true } : {}),
     // Its own process group, so that a stop also reaches the programs that the CLI started.
     detached: process.platform !== 'win32',
   })
@@ -795,12 +832,14 @@ export class HarnessScheduler extends Service {
     maxTotalConcurrent: z.number().default(6),
     cliGraceMs: z.number().min(1).default(5_000),
     sharedConversationMaxChars: z.number().min(1_000).default(24_000),
+    externalCliEnvAllowlist: z.array(z.string()).default([...DEFAULT_EXTERNAL_CLI_ENV_ALLOWLIST]),
   })
 
   private readonly maxConcurrentPerHarness: number
   private readonly maxTotalConcurrent: number
   private readonly cliGraceMs: number
   private readonly sharedConversationMaxChars: number
+  private readonly externalCliEnvAllowlist: readonly string[]
   private readonly defaultCwd: string
   private readonly orsusHome: string
   private readonly runsPersistencePath: string | undefined
@@ -834,6 +873,7 @@ export class HarnessScheduler extends Service {
     this.maxTotalConcurrent = Math.max(1, config.maxTotalConcurrent ?? 6)
     this.cliGraceMs = config.cliGraceMs ?? 5_000
     this.sharedConversationMaxChars = config.sharedConversationMaxChars ?? 24_000
+    this.externalCliEnvAllowlist = config.externalCliEnvAllowlist ?? DEFAULT_EXTERNAL_CLI_ENV_ALLOWLIST
     this.defaultCwd = this.sanitizeCwd(config.defaultCwd) ?? this.sanitizeCwd(process.cwd()) ?? process.cwd()
     this.orsusHome = resolveOrsusHomeDir(config.orsusHome)
     this.runsPersistencePath = this.resolveRunsPersistencePath(config)
@@ -2197,7 +2237,6 @@ export class HarnessScheduler extends Service {
   private isHarnessSelectable(descriptor: HarnessDescriptor): boolean {
     if (!descriptor.enabled) return false
     if (descriptor.id === 'orsus') return true
-    if (this.ctx.harnessRegistry.getAdapter(descriptor.id) !== undefined) return true
     return descriptor.installed && descriptor.health === 'ready'
   }
 
@@ -2558,6 +2597,12 @@ export class HarnessScheduler extends Service {
       this.emitEvent(event)
     }
 
+    const forwardedEnv = descriptor.id === 'orsus'
+      ? this.ctx.harnessRegistry.getHarnessEnv(descriptor.id)
+      : {
+        ...collectExternalCliEnv(process.env, this.externalCliEnvAllowlist),
+        ...this.ctx.harnessRegistry.getHarnessEnv(descriptor.id),
+      }
     const execRequest: HarnessExecutionRequest = {
       runId: run.runId,
       // The model is the worker's choice; a CLI's reported default is not passed back to it.
@@ -2568,7 +2613,9 @@ export class HarnessScheduler extends Service {
       signal,
       parent: run.parent,
       permissionMode: run.permissionMode,
-      env: this.ctx.harnessRegistry.getHarnessEnv(descriptor.id),
+      env: forwardedEnv,
+      ...(run.cliSessionId === undefined ? {} : { cliSessionId: run.cliSessionId }),
+      ...(run.lastMessage === undefined ? {} : { followUpPrompt: run.lastMessage }),
       onEvent,
     }
 

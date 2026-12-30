@@ -27,7 +27,7 @@ function makeTempDir(): string {
 }
 
 afterEach(() => {
-  while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true })
+  while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
 })
 
 const git = (cwd: string, ...args: string[]): string => execFileSync('git', args, {
@@ -357,7 +357,7 @@ describe('session snapshots', () => {
     expect(result).toMatchObject({ ok: false, code: 'git-failed', detail: expect.stringContaining('locked') as string })
   })
 
-  it('never writes or deletes through a symlink that leaves the workspace', async () => {
+  posixIt('never writes or deletes through a symlink that leaves the workspace', async () => {
     const outside = makeTempDir()
     write(outside, 'f', 'outside')
     const root = repo()
@@ -552,7 +552,7 @@ async function intercepted(cwd: string, intercept: (args: readonly string[]) => 
     resolveExecutable: (name: string) => real.resolveExecutable(name),
     spawn: (request: Parameters<typeof real.spawn>[0]) => {
       const script = intercept(request.argv)
-      return real.spawn(script === undefined ? request : { ...request, argv: ['/bin/sh', '-c', script] })
+      return real.spawn(script === undefined ? request : { ...request, argv: [process.execPath, '-e', script] })
     },
   } as never)
   return createSessionSnapshots(ctx)
@@ -604,7 +604,7 @@ describe('session snapshots that cannot be trusted or completed', () => {
     checkpoint(root, treeWith(root, Buffer.from('x'.repeat(300))), META)
     write(root, 'a.txt', 'changed\n')
     expect(await (await service(root)).restore('s', ID))
-      .toMatchObject({ ok: false, code: 'git-failed', detail: expect.stringContaining('ENAMETOOLONG') as string })
+      .toMatchObject({ ok: false, code: 'git-failed', detail: expect.stringMatching(/ENAMETOOLONG|Filename too long/u) as string })
     expect(read(root, 'a.txt')).toBe('changed\n')
   })
 
@@ -624,13 +624,13 @@ describe('session snapshots that cannot be trusted or completed', () => {
   })
 
   it.each([
-    ['says nothing about why it failed', 'add', 'exit 3', 'git add exited 3'],
+    ['says nothing about why it failed', 'add', 'process.exit(3)', 'git add exited 3'],
     ['keeps naming the same repository without commits', 'add',
-      'echo "error: \'nested/\' does not have a commit checked out" >&2; exit 128', "error: 'nested/' does not have a commit checked out"],
+      'process.stderr.write("error: \'nested/\' does not have a commit checked out\\n"); process.exit(128)', "error: 'nested/' does not have a commit checked out"],
     ['names no repository in that message', 'add',
-      'echo "error: \'/\' does not have a commit checked out" >&2; exit 128', "error: '/' does not have a commit checked out"],
-    ['prints more than can be collected', 'ls-files', 'head -c 68000000 /dev/zero', 'git output is too large'],
-    ['cannot tell whether the workspace is ignored', 'check-ignore', 'echo "fatal: bad config" >&2; exit 128', 'fatal: bad config'],
+      'process.stderr.write("error: \'/\' does not have a commit checked out\\n"); process.exit(128)', "error: '/' does not have a commit checked out"],
+    ['prints more than can be collected', 'ls-files', 'process.stdout.write(Buffer.alloc(68_000_000))', 'git output is too large'],
+    ['cannot tell whether the workspace is ignored', 'check-ignore', 'process.stderr.write("fatal: bad config\\n"); process.exit(128)', 'fatal: bad config'],
   ])('fails the capture when Git %s', async (_case, command, script, detail) => {
     const root = repo({ 'sub/a.txt': 'a\n' })
     const snapshots = await intercepted(join(root, 'sub'), args => args.includes(command) ? script : undefined)

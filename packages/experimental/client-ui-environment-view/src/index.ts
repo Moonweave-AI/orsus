@@ -9,7 +9,7 @@ import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import { brandString } from '@moonweaveai/orsus-brand'
 import type { WorldOpener } from '@moonweaveai/orsus-experimental-browser-use-env'
-import type { EnvironmentBinding, EnvironmentSnapshotId } from '@moonweaveai/orsus-experimental-environment'
+import { EnvironmentError, type EnvironmentBinding, type EnvironmentSnapshotId } from '@moonweaveai/orsus-experimental-environment'
 import { sshAliasOfImage } from '@moonweaveai/orsus-experimental-environment-ssh'
 import { Remote, RemoteError, remoteErrorOf, TypertRemoteService, type PeerId, type RemoteStream } from '@moonweaveai/orsus-typert-protocol'
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
@@ -123,6 +123,32 @@ function asError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error))
 }
 
+function canonicalSshEndpoint(profile: Record<string, unknown> | undefined): string | undefined {
+  if (profile === undefined) return undefined
+  const host = typeof profile.host === 'string' ? profile.host.trim().toLowerCase().replace(/\.+$/u, '') : ''
+  if (host === '') return undefined
+  const username = typeof profile.username === 'string' ? profile.username.trim().toLowerCase() : ''
+  const port = typeof profile.port === 'number' && Number.isFinite(profile.port) ? profile.port : 22
+  return `${username}@${host}:${port}`
+}
+
+function detectSshOverlayProvider(
+  alias: string,
+  profile: Record<string, unknown> | undefined,
+): 'tailscale' | 'netbird' | undefined {
+  const overlay = profile?.overlay
+  if (typeof overlay === 'object' && overlay !== null && 'provider' in overlay) {
+    const provider = (overlay as { readonly provider?: unknown }).provider
+    if (provider === 'tailscale' || provider === 'netbird') return provider
+  }
+  const direct = profile?.overlayProvider
+  if (direct === 'tailscale' || direct === 'netbird') return direct
+  const host = typeof profile?.host === 'string' ? profile.host.trim().toLowerCase() : alias.trim().toLowerCase()
+  if (host.endsWith('.ts.net') || host.endsWith('.ts.net.') || host.startsWith('fd7a:115c:a1e0:')) return 'tailscale'
+  if (host.includes('.netbird.')) return 'netbird'
+  return undefined
+}
+
 interface RawCuaActivity {
   /** Keep the activity for views that attach later, as for the target of a call awaiting approval. */
   readonly retain?: boolean
@@ -191,8 +217,25 @@ function readCuaTelemetry(ctx: Context): CuaTelemetrySummary | undefined {
   }
 }
 
-/** Maps an {@link EnvironmentViewError} to the Remote error the Client reads; any other failure propagates. */
+/** Maps an {@link EnvironmentViewError} or {@link EnvironmentError} to the Remote error the Client reads; any other failure propagates. */
 function remoteOf(error: unknown): unknown {
+  if (error instanceof EnvironmentError) {
+    const details = { reasonCode: error.code, reason: error.message }
+    switch (error.code) {
+      case 'ENVIRONMENT_PROVIDER_UNAVAILABLE':
+        return new RemoteError('environmentView/provider-unavailable', error.message, details)
+      case 'ENVIRONMENT_INVALID_STATE':
+        return new RemoteError('environmentView/invalid-input', error.message, details)
+      case 'IMAGE_NOT_PINNED':
+      case 'ENVIRONMENT_CAPACITY':
+      default:
+        return new RemoteError('environmentView/unavailable', error.message, details)
+    }
+  }
+  if (typeof error === 'object' && error !== null && 'code' in error && (error as { readonly code?: unknown }).code === 'ENVIRONMENT_EXEC_FAILED') {
+    const message = error instanceof Error ? error.message : 'Environment command failed.'
+    return new RemoteError('environmentView/unavailable', message, { reasonCode: 'ENVIRONMENT_EXEC_FAILED', reason: message })
+  }
   if (!(error instanceof EnvironmentViewError)) return error
   switch (error.code) {
     case 'VIEW_NOT_BOUND': return new RemoteError('environmentView/not-bound', error.message, {})
@@ -725,23 +768,27 @@ export default class EnvironmentViewController extends TypertRemoteService {
     }
 
     const targets: ExecutionTargetSummary[] = []
+    const seenTargetIds = new Set<string>()
     let hasHostEntry = false
     // One entry per SSH host, whatever records its connections left behind: choosing it connects by name.
     const sshRecords = new Map<string, (typeof records)[number][]>()
     for (const record of records) {
+      if (record.state === 'destroyed') continue
       const kind = targetKindOf(record.provider, record.isolation)
       if (kind === 'host') hasHostEntry = true
       const alias = sshAliasOfImage(record.image)
       if (alias !== undefined) {
-        if (record.state !== 'destroyed') sshRecords.set(alias, [...sshRecords.get(alias) ?? [], record])
+        sshRecords.set(alias, [...sshRecords.get(alias) ?? [], record])
         continue
       }
+      if (seenTargetIds.has(record.id)) continue
       const active = activeEnvId === record.id
       // A connection record without a host name cannot be opened again, so it is listed only while in use.
       if (record.provider === 'ssh' && !active) continue
+      seenTargetIds.add(record.id)
       const health = record.state === 'running'
         ? (kind === 'container' && !dockerRunning ? 'offline' : 'healthy')
-        : record.state === 'failed' || record.state === 'destroyed' ? 'offline' : 'degraded'
+        : record.state === 'failed' ? 'offline' : 'degraded'
       targets.push({
         id: record.id,
         kind,
@@ -789,7 +836,11 @@ export default class EnvironmentViewController extends TypertRemoteService {
       const inUse = hostRecords.some(record => record.id === activeEnvId || (record.state === 'running' && !removed))
       if (inUse || typeof profiles?.isStaticHost !== 'function' || profiles.isStaticHost(alias)) aliases.add(alias)
     }
+    const seenSshAliases = new Set<string>()
+    const seenSshEndpoints = new Map<string, number>()
     for (const alias of aliases) {
+      const canonicalAlias = alias.trim().toLowerCase()
+      if (canonicalAlias === '' || seenSshAliases.has(canonicalAlias)) continue
       const profile = profilesByAlias.get(alias)
       const hostRecords = sshRecords.get(alias) ?? []
       const active = hostRecords.some(record => record.id === activeEnvId)
@@ -797,15 +848,29 @@ export default class EnvironmentViewController extends TypertRemoteService {
       // An entry saved earlier for a code hosting service is not a device; the management dialog still removes it.
       const service = this.ctx.get('sshProfiles')
       if (!active && typeof service?.isShelllessHost === 'function' && service.isShelllessHost(alias)) continue
+      const endpointKey = canonicalSshEndpoint(profile)
+      if (endpointKey !== undefined) {
+        const existingIndex = seenSshEndpoints.get(endpointKey)
+        if (existingIndex !== undefined) {
+          if (!active || targets[existingIndex]?.active === true) continue
+          targets.splice(existingIndex, 1)
+          for (const [key, idx] of seenSshEndpoints) {
+            if (idx > existingIndex) seenSshEndpoints.set(key, idx - 1)
+          }
+        }
+      }
+      seenSshAliases.add(canonicalAlias)
       const lastHealth = typeof profile?.lastHealth === 'object' && profile.lastHealth !== null
         ? profile.lastHealth as Record<string, unknown>
         : undefined
       const connState = typeof profile?.connectionState === 'string' ? profile.connectionState : undefined
       const setup = profile?.setup as ExecutionTargetSummary['setup']
       const limit = profile?.limit as ExecutionTargetSummary['limit']
+      const overlayProvider = detectSshOverlayProvider(alias, profile)
       const running = connState === 'connected'
         || (connState === undefined && hostRecords.some(record => record.state === 'running'))
       const lost = !running && (active || hostRecords.some(record => record.state === 'failed'))
+      if (endpointKey !== undefined) seenSshEndpoints.set(endpointKey, targets.length)
       targets.push({
         id: `ssh:${alias}`,
         kind: 'ssh',
@@ -814,6 +879,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
         active,
         ...(setup === undefined ? {} : { setup }),
         ...(limit === undefined ? {} : { limit }),
+        ...(overlayProvider === undefined ? {} : { overlayProvider }),
         state: running ? 'running' : 'suspended',
         health: running ? 'healthy' : lost || lastHealth?.ok === false ? 'offline' : lastHealth?.ok === true ? 'healthy' : 'degraded',
         ...(lastHealth?.ok === true && typeof lastHealth.latencyMs === 'number' ? { latencyMs: Math.round(lastHealth.latencyMs) } : {}),
@@ -928,7 +994,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
         const alias = existing === undefined ? undefined : sshAliasOfImage(existing.image)
         if (alias !== undefined) {
           await this.connectSsh(agent, alias, options, signal)
-        } else if (existing === undefined || existing.state === 'destroyed' || existing.state === 'failed') {
+        } else if (existing === undefined || existing.state === 'destroyed') {
           throw new RemoteError('environmentView/invalid-input', 'The selected environment is no longer available. Refresh the device list and select another target.', {})
         } else if (existing.provider === 'host' && typeof bindings.rebind === 'function') {
           await bindings.rebind(agent, { mode: 'host' }, options, 'command')
@@ -937,6 +1003,91 @@ export default class EnvironmentViewController extends TypertRemoteService {
             agent,
             { mode: 'own', request: { provider: existing.provider, image: existing.image } },
             { ...options, owner: existing.owner, environmentId: existing.id },
+            'command',
+          )
+        }
+      }
+      return await this.controlPlane(agent, signal)
+    } catch (error) {
+      throw remoteOf(error)
+    }
+  }
+
+  /**
+   * Bind the Session to an execution target at a specific workspace directory inside that target.
+   * @param agent - Session owner supplied by the Gateway.
+   * @param targetId - target identifier from {@link controlPlane} (`'host'`, `'ssh:<alias>'`, `'container:*'`, or environment id).
+   * @param workspacePath - absolute workspace directory path inside the target environment.
+   * @param signal - cancels the binding switch.
+   * @returns refreshed control-plane snapshot.
+   */
+  @Remote
+  async selectTargetDirectory(
+    agent: Agent,
+    targetId: string,
+    workspacePath: string,
+    signal: AbortSignal,
+  ): Promise<EnvironmentControlPlane> {
+    signal.throwIfAborted()
+    const bindings = this.ctx.environmentBindings
+    const current = bindings.current(agent)
+    const normalizedPath = workspacePath.trim()
+    const options = { source: 'command' as const, residentId: current?.residentId }
+    const workspaceOptions = normalizedPath === '' ? options : { ...options, workspacePath: normalizedPath }
+    const bindSshDirectory = async (alias: string): Promise<void> => {
+      const currentAlias = current?.data.provider === 'ssh' ? sshAliasOfImage(current.data.image) : undefined
+      const profiles = this.ctx.get('sshProfiles')
+      if (profiles !== undefined && currentAlias !== alias) {
+        await this.connectSsh(agent, alias, options, signal)
+        if (normalizedPath !== '') {
+          await bindings.bindSsh(agent, alias, workspaceOptions)
+        }
+        return
+      }
+      await bindings.bindSsh(agent, alias, workspaceOptions)
+    }
+    try {
+      if (targetId === 'host') {
+        if (typeof bindings.rebind === 'function') {
+          await bindings.rebind(agent, { mode: 'host' }, options, 'command')
+        }
+      } else if (targetId.startsWith('ssh:')) {
+        await bindSshDirectory(targetId.slice(4))
+      } else if (targetId === 'container:auto') {
+        if (typeof bindings.rebind === 'function') {
+          const mode = current?.residentId !== undefined ? 'own' as const : 'project' as const
+          await bindings.rebind(
+            agent,
+            { mode, request: { provider: 'docker', profile: 'session', desktopProfile: 'gui' } },
+            workspaceOptions,
+            'command',
+          )
+        }
+      } else if (targetId === 'container:own' || targetId === 'container:new') {
+        if (typeof bindings.rebind === 'function') {
+          await bindings.rebind(
+            agent,
+            { mode: 'own', request: { provider: 'docker', profile: 'isolated', desktopProfile: 'gui' } },
+            workspaceOptions,
+            'command',
+          )
+        }
+      } else {
+        const existing = typeof this.ctx.environments.list === 'function'
+          ? this.ctx.environments.list().find(record => record.id === targetId)
+          : undefined
+        const alias = existing === undefined ? undefined : sshAliasOfImage(existing.image)
+        if (alias !== undefined) {
+          await bindSshDirectory(alias)
+        } else if (existing === undefined || existing.state === 'destroyed') {
+          throw new RemoteError('environmentView/invalid-input', 'The selected environment is no longer available. Refresh the device list and select another target.', {})
+        } else if (existing.provider === 'host' && typeof bindings.rebind === 'function') {
+          await bindings.rebind(agent, { mode: 'host' }, options, 'command')
+        } else if (typeof bindings.rebind === 'function') {
+          await bindings.rebind(
+            agent,
+            { mode: 'own', request: { provider: existing.provider, image: existing.image } },
+            { ...workspaceOptions, owner: existing.owner, environmentId: existing.id },
             'command',
           )
         }

@@ -14,7 +14,7 @@ import type { MemoryPipelineOptions } from '../src/pipeline.ts'
 import type { CompleteMemoryStoragePort } from '../src/ports.ts'
 
 /** What a profile writes: the choices that settings change are left out. */
-type PluginInput = Omit<OrsusMemoryEnginePluginConfig, 'storageChoice' | 'modelCallsPerHour' | 'recallSize'>
+type PluginInput = Omit<OrsusMemoryEnginePluginConfig, 'storageChoice' | 'modelCallsPerHour' | 'recallSize' | 'pipelineTuning'>
 
 it('requires atomic MemCell commits from pipeline and Cordis storage adapters', () => {
   type Factory = NonNullable<OrsusMemoryEnginePluginConfig['storageFactory']>

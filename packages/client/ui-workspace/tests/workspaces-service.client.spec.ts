@@ -266,6 +266,7 @@ class FakeDirectoryPicker {
     list: (path?: string) => this.record('list', { path }, this.onList()),
     createDirectory: (path: string, name: string) =>
       this.record('createDirectory', { path, name }, this.onCreateDirectory()),
+    listTargets: () => Promise.resolve({ ok: true, value: [] }),
   }
 
   callsOf(method: string): unknown[] {

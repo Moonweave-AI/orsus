@@ -3,7 +3,7 @@
 import { Service, type Context } from '@moonweaveai/cordis'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { RemoteFailure } from '@moonweaveai/orsus-typert-protocol'
-import type { WorkspaceId } from '@moonweaveai/orsus-workspace/types'
+import type { WorkspaceId, WorkspaceLocation } from '@moonweaveai/orsus-workspace/types'
 import type { WorkspaceView } from '../types.ts'
 import type { ClientWorkspaceModel, WorkspaceSnapshot } from './model.ts'
 
@@ -49,10 +49,10 @@ export interface IWorkspaces {
   readonly list: WorkspaceSource
   /**
    * Register an existing path as a Workspace.
-   * @param input - Host create payload.
+   * @param input - Host create payload, optionally targeting an SSH host or Agent Computer.
    * @returns the created or idempotently resolved Workspace.
    */
-  create(input: { path: string }): Promise<WorkspaceView>
+  create(input: { path: string; location?: WorkspaceLocation }): Promise<WorkspaceView>
   /**
    * Initialize or reuse the default Workspace.
    * @param signal - caller lifetime.
@@ -132,7 +132,7 @@ export class WorkspaceController extends Service implements IWorkspaces {
     this.list = model
   }
 
-  async create(input: { path: string }): Promise<WorkspaceView> {
+  async create(input: { path: string; location?: WorkspaceLocation }): Promise<WorkspaceView> {
     const result = await this.model.create(input)
     if (!result.ok) throw new WorkspaceCreateError(result.error)
     return result.value.workspace

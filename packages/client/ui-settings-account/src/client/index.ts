@@ -8,7 +8,7 @@ import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 import type {} from '@moonweaveai/orsus-client-ui-theme/client'
 import type {} from '@moonweaveai/orsus-client-ui-chat/client'
 import type {} from '@moonweaveai/orsus-api-remotes/client'
-import type { AccountView, AccountDetails, ConfigureOAuthClientInput, SignInAttemptId } from '@moonweaveai/orsus-account/types'
+import type { AccountCoordinationProbeResult, AccountView, AccountDetails, ConfigureOAuthClientInput, SetCoordinationServerInput, SignInAttemptId } from '@moonweaveai/orsus-account/types'
 import type { RemoteResult } from '@moonweaveai/orsus-api-remotes/client'
 import type {} from '@moonweaveai/orsus-api-session-controller/client'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
@@ -403,6 +403,25 @@ export function apply(ctx: Context): void {
         if (!result.ok) throw new Error('account device flow failed')
         return result.value
       })
+    },
+    async setCoordinationServer(input: SetCoordinationServerInput) {
+      const accountRemote = ctx.remote.account as {
+        setCoordinationServer?: (value: SetCoordinationServerInput) => Promise<RemoteResult<AccountView>>
+      }
+      if (accountRemote.setCoordinationServer === undefined) throw new Error('account coordination server unavailable')
+      const result = await accountRemote.setCoordinationServer(input)
+      if (!result.ok) throw new Error('account coordination server update failed')
+    },
+    async probeCoordinationServer(origin?: string): Promise<AccountCoordinationProbeResult> {
+      const accountRemote = ctx.remote.account as {
+        probeCoordinationServer?: (target?: string) => Promise<RemoteResult<AccountCoordinationProbeResult>>
+      }
+      if (accountRemote.probeCoordinationServer === undefined) {
+        return { ok: false, origin: origin ?? '', error: 'Unavailable' }
+      }
+      const result = await accountRemote.probeCoordinationServer(origin)
+      if (!result.ok) return { ok: false, origin: origin ?? '', error: 'Probe failed' }
+      return result.value
     },
     async cancel(id) { const result = await ctx.remote.account.cancelSignIn(id); if (!result.ok) throw new Error('account cancel failed') },
     async hasRunningAccountTasks() {

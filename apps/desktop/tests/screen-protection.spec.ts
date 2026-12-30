@@ -24,42 +24,44 @@ function fakeWindow() {
 describe('ScreenWindowProtection', () => {
   afterEach(() => { vi.useRealTimers() })
 
-  it('protects every window on request and releases only the main window once no picture is asked for', () => {
+  it('protects all windows only during the transient capture hold and releases them when the hold expires', () => {
     vi.useFakeTimers()
     const main = fakeWindow()
-    const other = fakeWindow()
+    const hud = fakeWindow()
     const protection = new ScreenWindowProtection({
-      windows: () => [main.window, other.window], mainWindow: () => main.window, holdMs: 1000,
+      windows: () => [main.window, hud.window], mainWindow: () => main.window, holdMs: 1000,
     })
     protection.windowCreated(main.window)
-    expect(main.isProtected()).toBe(false)
+    protection.windowCreated(hud.window)
+    expect([main.isProtected(), hud.isProtected()]).toEqual([false, false])
     protection.request()
-    expect([main.isProtected(), other.isProtected()]).toEqual([true, true])
+    expect([main.isProtected(), hud.isProtected()]).toEqual([true, true])
     main.reappear('show')
     expect(main.isProtected()).toBe(true)
-    main.reappear('restore')
-    expect(main.isProtected()).toBe(true)
-    vi.advanceTimersByTime(999)
-    protection.request()
-    vi.advanceTimersByTime(999)
-    expect(main.isProtected()).toBe(true)
-    vi.advanceTimersByTime(1)
-    expect([main.isProtected(), other.isProtected()]).toEqual([false, true])
-    main.reappear('show')
-    expect(main.isProtected()).toBe(false)
+    hud.reappear('show')
+    expect(hud.isProtected()).toBe(true)
+    hud.reappear('restore')
+    expect(hud.isProtected()).toBe(true)
+    vi.advanceTimersByTime(1000)
+    expect([main.isProtected(), hud.isProtected()]).toEqual([false, false])
     protection.dispose()
   })
 
-  it('keeps the main window protected while a screen session is active', () => {
+  it('never permanently latches protection when a screen session is active outside capture holds', () => {
     vi.useFakeTimers()
     const main = fakeWindow()
-    const protection = new ScreenWindowProtection({ windows: () => [main.window], mainWindow: () => main.window, holdMs: 1000 })
+    const hud = fakeWindow()
+    const protection = new ScreenWindowProtection({
+      windows: () => [main.window, hud.window], mainWindow: () => main.window, holdMs: 1000,
+    })
     protection.setActive(true)
+    expect([main.isProtected(), hud.isProtected()]).toEqual([false, false])
     protection.request()
+    expect([main.isProtected(), hud.isProtected()]).toEqual([true, true])
     vi.advanceTimersByTime(1000)
-    expect(main.isProtected()).toBe(true)
+    expect([main.isProtected(), hud.isProtected()]).toEqual([false, false])
     protection.setActive(false)
-    expect(main.isProtected()).toBe(false)
+    expect([main.isProtected(), hud.isProtected()]).toEqual([false, false])
     protection.dispose()
   })
 })

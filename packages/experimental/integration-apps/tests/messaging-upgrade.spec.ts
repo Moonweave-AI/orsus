@@ -27,206 +27,137 @@ import { MockAdapter } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import type { IntegrationsServiceImpl } from '../../integrations/src/service.ts'
 import * as IntegrationApps from '../src/index.ts'
 import { createChatApps } from '../src/apps/chat-services.ts'
-import type { LocalMessageHost, LocalMessageRuntimeFace, LocalWechatContact, LocalWechatMessage } from '../src/apps/local-message-bridge.ts'
+import type { LocalMessageHost, LocalMessageRuntimeFace, LocalWechatMessage } from '../src/apps/local-message-bridge.ts'
+import type { WechatautoClient, WechatautoEventEntry } from '../src/apps/wechatauto-bridge.ts'
 import { moreMessagingApps } from '../src/apps/more-messaging.ts'
 import { accountCommunicationsApps } from '../src/apps/account-communications.ts'
 import { openMessagingApps } from '../src/apps/open-messaging.ts'
 import { matrix } from '../src/apps/matrix.ts'
 import { appContext, appServer, run, runLimited } from './support/app-server.ts'
 
-describe('WeChat local database bridge (local-db)', () => {
-  it('auto-discovers and connects a local WeChat account, reads groups/friends/messages with attachments, and polls live changes', async () => {
-    let msgMarker = 'm-1'
-    let contactMarker = 'c-1'
-    let connected = false
-    const messages: LocalWechatMessage[] = [
-      {
-        messageId: 'wx-1',
-        conversationId: '10086@chatroom',
-        senderId: 'wxid_alice',
-        senderName: 'Alice',
-        fromSelf: false,
-        text: 'Morning standup notes',
-        occurredAt: '2026-12-27T01:00:00Z',
-        attachments: [{ mediaId: 'img-1', kind: 'image', name: 'board.png', state: 'available' }],
-      },
-    ]
-    const friends: LocalWechatContact[] = [
-      { contactId: 'wxid_alice', conversationId: 'wxid_alice', kind: 'friend' as const, name: 'Alice Chen', nickname: 'Alice', remark: 'Alice Chen', alias: 'alice_c', memberCount: null },
-    ]
-    const groups = [
-      { contactId: '10086@chatroom', conversationId: '10086@chatroom', kind: 'group' as const, name: 'Orsus Core Dev', nickname: 'Orsus Core Dev', remark: null, alias: null, memberCount: 8 },
-    ]
-
-    const connect = vi.fn(async (candId: string) => {
-      connected = candId === 'cand-hash-1'
-      return { status: 'ready' as const, candidates: [{ id: 'cand-hash-1', label: 'wxid_me_001' }], connected: 'cand-hash-1' }
-    })
-    const host: LocalMessageHost = {
-      onboarding: {
-        discover: vi.fn(async () => ({ status: 'ready' as const, candidates: [{ id: 'cand-hash-1', label: 'wxid_me_001' }] })),
-        connect,
-      },
-      runtime: {
-        wechatAccounts: vi.fn(async () => connected ? [{
-          accountId: 'wxid_me_001',
-          sourceId: 'feed-wechat-1',
-          health: { id: 'feed-wechat-1', enabled: true, state: 'ready', error: null },
-        }] : []),
-        wechatContacts: vi.fn<LocalMessageRuntimeFace['wechatContacts']>(async (_acct, req) => ({
-          items: req.kind === 'group' ? groups : friends,
-          nextCursor: null,
-          counts: { group: groups.length, friend: friends.length },
-          version: contactMarker,
-        })),
-        wechatConversations: vi.fn(async () => ({
-          items: [{
-            conversationId: '10086@chatroom',
-            name: 'Orsus Core Dev',
-            kind: 'group' as const,
-            memberCount: 8,
-            lastMessage: messages.at(-1)!,
-          }],
-          nextCursor: null,
-        })),
-        wechatGroup: vi.fn(async () => ({
-          group: { ...groups[0]!, ownerId: 'wxid_alice', ownerName: 'Alice Chen', announcement: 'Ship it' },
-          members: [{ contactId: 'wxid_alice', name: 'Alice Chen', memberName: 'Alice', nickname: 'Alice', remark: 'Alice Chen', friend: true, owner: true }],
-          nextCursor: null,
-        })),
-        wechatMessages: vi.fn(async () => ({ items: [...messages].reverse(), nextCursor: null })),
-        wechatChangeMarker: vi.fn(async () => ({ messages: msgMarker, contacts: contactMarker })),
-        call: vi.fn(async () => ({ items: [] })),
-        health: vi.fn(async () => ({ runtime: 'ready', sources: [] })),
-      },
+describe('WeChat embedded wechatauto-replica bridge', () => {
+  it('connects automatically, reads chats/groups/friends/members/messages/moments/labels, polls live updates, and sends replies', async () => {
+    let seq = 0
+    let dirDigest = 'dir-1'
+    let friendCount = 1
+    const pushed: WechatautoEventEntry[] = []
+    const wechatauto: WechatautoClient = {
+      discover: vi.fn(async () => ({
+        dbDir: 'C:\\Users\\demo\\Documents\\xwechat_files',
+        accounts: ['wxid_me_001_fbcf'],
+        activeAccount: 'wxid_me_001_fbcf',
+        selfInfo: { username: 'wxid_me_001', nick_name: 'OrsusHost' },
+        weixinRunning: true,
+        weixinPids: [4320],
+        keysLoaded: 20,
+        dbTotal: 20,
+      })),
+      status: vi.fn(async () => ({
+        account: 'OrsusHost (wxid_me_001)',
+        accountDir: 'wxid_me_001_fbcf',
+        wxid: 'wxid_me_001',
+        nickname: 'OrsusHost',
+        keysLoaded: 20,
+        dbTotal: 20,
+        unkeyed: [],
+        weixinRunning: true,
+        listening: true,
+        latestMessageAt: '2026-12-27T01:00:00Z',
+      })),
+      listChats: vi.fn(async () => [
+        { id: '10086@chatroom', name: 'Orsus Core Dev', kind: 'group', unread: 1, preview: 'Alice: [图片]', lastSender: 'wxid_alice', at: '2026-12-27T01:00:00Z' },
+      ]),
+      listGroups: vi.fn(async () => [
+        { id: '10086@chatroom', name: 'Orsus Core Dev', owner: 'wxid_alice', memberCount: 8, kind: 'group' as const },
+      ]),
+      listContacts: vi.fn(async () => [
+        { id: 'wxid_alice', name: 'Alice Chen', nickname: 'Alice', remark: 'Alice Chen', alias: 'alice_c', kind: 'friend' as const },
+      ]),
+      readGroup: vi.fn(async () => [
+        { id: 'wxid_alice', name: 'Alice Chen', nickname: 'Alice', remark: 'Alice Chen', owner: true },
+      ]),
+      listMessages: vi.fn<WechatautoClient['listMessages']>(async chat => ({
+        chat,
+        items: [
+          {
+            id: 'wx-1', localId: 1, shard: 'message_0.db', chat, chatName: 'Orsus Core Dev', group: true,
+            senderId: 'wxid_alice', senderName: 'Alice', fromSelf: false, text: '[图片]', rawType: '图片',
+            messageType: 'image', occurredAt: '2026-12-27T01:00:00Z', sortSeq: 1,
+          },
+        ],
+      })),
+      downloadMedia: vi.fn<WechatautoClient['downloadMedia']>(async () => ({ path: 'C:\\tmp\\img.jpg', exists: true, bytes: 1024 })),
+      listRecalled: vi.fn<WechatautoClient['listRecalled']>(async () => []),
+      listMoments: vi.fn<WechatautoClient['listMoments']>(async () => []),
+      listLabels: vi.fn<WechatautoClient['listLabels']>(async () => ({ items: [] })),
+      sendMessage: vi.fn<WechatautoClient['sendMessage']>(async ({ chat }) => ({ chat, target: 'Orsus Core Dev', receipt: 'sent-1' })),
+      sendMedia: vi.fn<WechatautoClient['sendMedia']>(async ({ chat, paths }) => ({
+        chat, target: 'Orsus Core Dev', files: paths, receipt: 'media-1',
+      })),
+      forwardMessage: vi.fn<WechatautoClient['forwardMessage']>(async ({ to }) => ({ to, receipt: 'forwarded' })),
+      pat: vi.fn<WechatautoClient['pat']>(async ({ chat }) => ({ chat, target: 'Orsus Core Dev', receipt: 'patted' })),
+      recallLast: vi.fn<WechatautoClient['recallLast']>(async ({ chat }) => ({ chat, target: 'Orsus Core Dev', receipt: 'recalled' })),
+      interactMoment: vi.fn<WechatautoClient['interactMoment']>(async ({ action }) => ({ action, receipt: 'ok' })),
+      renameContact: vi.fn<WechatautoClient['renameContact']>(async ({ who, remark }) => ({ who, remark, receipt: 'updated' })),
+      pollEvents: vi.fn<WechatautoClient['pollEvents']>(async ({ sinceSeq } = {}) => ({
+        seq,
+        events: sinceSeq === undefined ? [] : pushed.filter(e => e.seq > sinceSeq),
+        directory: { digest: dirDigest, groupCount: 1, friendCount },
+      })),
+      observe: vi.fn(() => () => undefined),
+      discoveredAccounts: vi.fn(() => ['wxid_me_001_fbcf']),
+      warmup: vi.fn(async () => undefined),
+      dispose: vi.fn(),
     }
 
-    const wechat = createChatApps(() => host).find(item => item.id === 'wechat')!
-    const ctx = appContext(wechat, { method: 'local-db', baseUrl: 'https://local.wechat.orsus', values: { localAccount: '' } })
+    const wechat = createChatApps(undefined, { wechatauto }).find(item => item.id === 'wechat')!
+    const ctx = appContext(wechat, { method: 'wechatauto', baseUrl: 'https://local.wechat.orsus', values: { account: '' } })
 
-    expect(await wechat.check(ctx)).toEqual({ account: 'wxid_me_001' })
-    expect(connect).toHaveBeenCalledWith('cand-hash-1', expect.any(AbortSignal))
-
+    expect(await wechat.check(ctx)).toEqual({ account: 'OrsusHost (wxid_me_001)' })
     expect((await run(wechat, 'chats.list', {}, ctx)).data).toMatchObject([
-      { id: '10086@chatroom', name: 'Orsus Core Dev', kind: 'group', preview: 'Morning standup notes [图片: board.png]' },
+      { id: '10086@chatroom', name: 'Orsus Core Dev', kind: 'group', preview: 'Alice: [图片]' },
     ])
-    expect((await run(wechat, 'groups.list', {}, ctx)).data).toEqual([
+    expect((await run(wechat, 'groups.list', {}, ctx)).data).toMatchObject([
       { id: '10086@chatroom', name: 'Orsus Core Dev', memberCount: 8, kind: 'group' },
     ])
-    expect((await run(wechat, 'contacts.list', {}, ctx)).data).toEqual([
+    expect((await run(wechat, 'contacts.list', {}, ctx)).data).toMatchObject([
       { id: 'wxid_alice', name: 'Alice Chen', nickname: 'Alice', remark: 'Alice Chen', kind: 'friend' },
     ])
     expect((await run(wechat, 'groups.read', { chat: '10086@chatroom' }, ctx)).data).toMatchObject([
       { id: 'wxid_alice', name: 'Alice Chen', owner: true },
     ])
     expect((await run(wechat, 'messages.list', { chat: '10086@chatroom' }, ctx)).data).toMatchObject([
-      { id: 'wx-1', author: 'Alice', text: 'Morning standup notes [图片: board.png]', messageType: 'image' },
+      { id: 'wx-1', author: 'Alice', text: '[图片]', messageType: 'image' },
     ])
+    expect((await run(wechat, 'messages.send', { chat: '10086@chatroom', text: 'Shipped!', at: 'wxid_alice' }, ctx)).data).toMatchObject({
+      chat: '10086@chatroom', receipt: 'sent-1',
+    })
 
-    // Live polling seeds cleanly, then emits both `message.received` and `directory.updated` on change.
     const seed = await wechat.events!.poll!(ctx, undefined)
     expect(seed.events).toEqual([])
-
-    msgMarker = 'm-2'
-    contactMarker = 'c-2'
-    messages.push({
-      messageId: 'wx-2',
-      conversationId: '10086@chatroom',
-      senderId: 'wxid_bob',
-      senderName: 'Bob',
-      fromSelf: false,
-      text: '',
-      occurredAt: '2026-12-27T01:05:00Z',
-      attachments: [{ mediaId: 'aud-1', kind: 'audio', name: 'voice.silk', state: 'available' }],
+    seq = 1
+    dirDigest = 'dir-2'
+    friendCount = 2
+    pushed.push({
+      seq: 1,
+      kind: 'message',
+      data: {
+        id: 'wx-2', localId: 2, shard: 'message_0.db', chat: '10086@chatroom', chatName: 'Orsus Core Dev', group: true,
+        senderId: 'wxid_bob', senderName: 'Bob', fromSelf: false, text: '[语音 3秒]', rawType: '语音',
+        messageType: 'audio', occurredAt: '2026-12-27T01:05:00Z', sortSeq: 2,
+      },
     })
-    friends.push({
-      contactId: 'wxid_bob', conversationId: 'wxid_bob', kind: 'friend', name: 'Bob', nickname: 'Bob', remark: null, alias: null, memberCount: null,
-    })
-
     const polled = await wechat.events!.poll!(ctx, seed.cursor)
     expect(polled.events).toHaveLength(2)
     expect(polled.events[0]).toMatchObject({
       trigger: 'message.received',
       subject: '10086@chatroom',
-      data: { chat: '10086@chatroom', chatName: 'Orsus Core Dev', authorName: 'Bob', text: '[语音: voice.silk]', messageType: 'audio', group: true },
+      data: { chat: '10086@chatroom', chatName: 'Orsus Core Dev', authorName: 'Bob', text: '[语音 3秒]', messageType: 'audio', group: true },
     })
     expect(polled.events[1]).toMatchObject({
       trigger: 'directory.updated',
       data: { groupCount: 1, friendCount: 2 },
     })
-  })
-})
-
-describe('WeChat Hook PC Bridge (shuziyuxingxing-stack/wechat-hook)', () => {
-  it('reads profile, groups, friends, all message types, polls, handles XML/JSON webhooks, and sends text/media/pat', async () => {
-    const recentMsgs: Record<string, unknown>[] = [
-      { msgId: 'h1', roomid: '999@chatroom', roomName: 'Product', sender: 'wxid_u1', senderName: 'Lina', msgType: 1, content: 'Deploy ready', timestamp: 1766797200 },
-    ]
-    const server = await appServer((req) => {
-      if (req.path === '/GetSelfProfile') return { json: { code: 0, data: { wxid: 'wxid_self', nickName: 'OrsusHost' } } }
-      if (req.path === '/GetChatRoomList') return { json: { data: [{ chatroomId: '999@chatroom', nickName: 'Product', memberCount: 12 }] } }
-      if (req.path === '/GetContactList') return { json: { data: [{ wxid: 'wxid_u1', nickName: 'Lina', remark: 'Lina PM' }] } }
-      if (req.path === '/GetChatRoomMembers') return { json: { data: [{ wxid: 'wxid_u1', displayName: 'Lina PM', isOwner: true }] } }
-      if (req.path === '/GetHistoryMsg') {
-        return {
-          json: {
-            data: [
-              { msgId: 'm-img', sender: 'wxid_u1', msgType: 3, title: 'arch.png', timestamp: 1766797201 },
-              { msgId: 'm-voice', sender: 'wxid_u1', msgType: 34, asrText: 'Please merge PR 42', timestamp: 1766797202 },
-              { msgId: 'm-file', sender: 'wxid_u1', msgType: 49, subType: 6, fileName: 'spec.pdf', timestamp: 1766797203 },
-              { msgId: 'm-quote', sender: 'wxid_u1', msgType: 49, subType: 57, quoteText: 'Deploy ready', content: 'Confirmed!', timestamp: 1766797204 },
-              { msgId: 'm-pat', sender: 'wxid_u1', msgType: 10000, content: 'Lina 拍了拍 我', timestamp: 1766797205 },
-            ],
-          },
-        }
-      }
-      if (req.path === '/GetRecentMsgs') return { json: { data: recentMsgs } }
-      if (req.path === '/SendTextMsg') return { json: { code: 0, data: { msgId: 'sent-1' } } }
-      if (req.path === '/SendImgMsg') return { json: { code: 0, data: { msgId: 'img-sent-1' } } }
-      if (req.path === '/SendPatMsg') return { json: { code: 0 } }
-      return undefined
-    })
-
-    const wechat = createChatApps().find(item => item.id === 'wechat')!
-    const ctx = appContext(wechat, { method: 'hook', baseUrl: server.url, values: { hookToken: 'hk-secret' } })
-
-    expect(await wechat.check(ctx)).toEqual({ account: 'OrsusHost (wxid_self)' })
-    expect((await run(wechat, 'groups.list', {}, ctx)).data).toMatchObject([{ id: '999@chatroom', name: 'Product', memberCount: 12 }])
-    expect((await run(wechat, 'contacts.list', {}, ctx)).data).toMatchObject([{ id: 'wxid_u1', name: 'Lina PM' }])
-    expect((await run(wechat, 'groups.read', { chat: '999@chatroom' }, ctx)).data).toMatchObject([{ id: 'wxid_u1', name: 'Lina PM', owner: true }])
-
-    const history = (await run(wechat, 'messages.list', { chat: '999@chatroom' }, ctx)).data as Array<{ messageType: string; text: string }>
-    expect(history.map(m => [m.messageType, m.text])).toEqual([
-      ['image', '[图片: arch.png]'],
-      ['voice', '[语音] Please merge PR 42'],
-      ['file', '[文件: spec.pdf]'],
-      ['quote', '[引用: Deploy ready] Confirmed!'],
-      ['pat', '[拍一拍/系统] Lina 拍了拍 我'],
-    ])
-
-    const sent = await run(wechat, 'messages.send', { chat: '999@chatroom', text: 'Shipped!', atUser: 'wxid_u1' }, ctx)
-    expect(sent.data).toEqual({ chat: '999@chatroom', receipt: 'sent-1' })
-    const sentImg = await run(wechat, 'messages.media', { chat: '999@chatroom', mediaType: 'image', pathOrUrl: '/tmp/chart.png' }, ctx)
-    expect(sentImg.data).toMatchObject({ mediaType: 'image', receipt: 'img-sent-1' })
-    const patted = await run(wechat, 'messages.pat', { chat: '999@chatroom', user: 'wxid_u1' }, ctx)
-    expect(patted.data).toMatchObject({ receipt: 'patted' })
-
-    // Live polling + multi-type XML & Hook JSON webhooks
-    const seed = await wechat.events!.poll!(ctx, undefined)
-    expect(seed.events).toEqual([])
-    recentMsgs.push({ msgId: 'h2', roomid: '999@chatroom', sender: 'wxid_u1', msgType: 47, title: 'party-parrot', timestamp: 1766797300 })
-    const delta = await wechat.events!.poll!(ctx, seed.cursor)
-    expect(delta.events).toMatchObject([
-      { trigger: 'message.received', data: { chat: '999@chatroom', chatName: 'Product', text: '[表情包: party-parrot]', messageType: 'sticker' } },
-    ])
-
-    const webhook = wechat.events!.webhook!
-    const voiceXml = Buffer.from('<xml><FromUserName>wxid_u1</FromUserName><MsgType>voice</MsgType><Recognition>Check build</Recognition><MsgId>88</MsgId></xml>')
-    const sig = createHmac('sha256', 'sec-1').update(voiceXml).digest('hex')
-    expect(webhook.verify({ headers: { 'x-wechat-signature': sig }, body: voiceXml }, 'sec-1')).toBe(true)
-    expect(webhook.read({ headers: {}, body: voiceXml })).toMatchObject([
-      { trigger: 'message.received', data: { chat: 'wxid_u1', text: '[语音] Check build', messageType: 'voice' } },
-    ])
   })
 })
 
@@ -575,7 +506,7 @@ describe('real Cordis Host + Integrations + EventHub + Messages bridge end-to-en
     let scheduledDispatch: ((occ: { ruleId: string }) => Promise<void>) | undefined
 
     // Stateful local WeChat DB + Codex local QQ runtime mounted directly on the real Cordis Host
-    let localWxMsgMarker = 'wxm-1'
+    const localWxMsgMarker = 'wxm-1'
     let localWxContactMarker = 'wxc-1'
     let localWxConnected = false
     let localWxPolls = 0
@@ -644,7 +575,97 @@ describe('real Cordis Host + Integrations + EventHub + Messages bridge end-to-en
         },
       } as never)
 
-      // Mount Integrations + IntegrationApps FIRST, then provide `messageRuntime` & `wechatFeedOnboarding` afterwards
+      let wxSeq = 0
+      const wxEvents: WechatautoEventEntry[] = []
+      const wxObservers = new Set<() => void>()
+      const mockWechatauto: WechatautoClient = {
+        discover: async () => ({
+          dbDir: 'C:\\Users\\demo\\Documents\\xwechat_files',
+          accounts: ['wxid_owner_local'],
+          activeAccount: 'wxid_owner_local',
+          selfInfo: { username: 'wxid_owner_local', nick_name: 'Owner' },
+          weixinRunning: true,
+          weixinPids: [4320],
+          keysLoaded: 20,
+          dbTotal: 20,
+        }),
+        status: async () => ({
+          account: 'wxid_owner_local',
+          accountDir: 'wxid_owner_local',
+          wxid: 'wxid_owner_local',
+          nickname: 'Owner',
+          keysLoaded: 20,
+          dbTotal: 20,
+          unkeyed: [],
+          weixinRunning: true,
+          listening: true,
+          latestMessageAt: new Date(nowMs).toISOString(),
+        }),
+        listChats: async () => [{
+          id: '20001@chatroom', name: 'Local WeChat HQ', kind: 'group', unread: 1,
+          preview: 'Initial local DB note', lastSender: 'wxid_chen', at: new Date(nowMs - 120_000).toISOString(),
+        }],
+        listGroups: async () => [{ id: '20001@chatroom', name: 'Local WeChat HQ', owner: 'wxid_chen', memberCount: 5, kind: 'group' }],
+        listContacts: async () => [{ id: 'wxid_chen', name: 'Chen (Local)', nickname: 'Chen', remark: 'Chen (Local)', alias: '', kind: 'friend' }],
+        readGroup: async () => [{ id: 'wxid_chen', name: 'Chen (Local)', nickname: 'Chen', remark: 'Chen (Local)', owner: true }],
+        listMessages: async chat => ({
+          chat,
+          items: [{
+            id: 'lwx-1', localId: 1, shard: 'message_0.db', chat, chatName: 'Local WeChat HQ', group: true,
+            senderId: 'wxid_chen', senderName: 'Chen (Local)', fromSelf: false, text: 'Initial local DB note',
+            rawType: '文本', messageType: 'text', occurredAt: new Date(nowMs - 120_000).toISOString(), sortSeq: 1,
+          }],
+        }),
+        downloadMedia: async () => ({ path: null, exists: false, bytes: 0 }),
+        listRecalled: async () => [],
+        listMoments: async () => [],
+        listLabels: async () => ({ items: [] }),
+        sendMessage: async ({ chat, text }) => {
+          outbound.push({ app: 'wechat', path: 'wechatauto:messages.send', body: text })
+          return { chat, target: 'Local WeChat HQ', receipt: 'wx-out-1' }
+        },
+        sendMedia: async ({ chat, paths }) => ({ chat, target: chat, files: paths, receipt: 'wx-media-1' }),
+        forwardMessage: async ({ to }) => ({ to, receipt: 'forwarded' }),
+        pat: async ({ chat }) => ({ chat, target: chat, receipt: 'patted' }),
+        recallLast: async ({ chat }) => ({ chat, target: chat, receipt: 'recalled' }),
+        interactMoment: async ({ action }) => ({ action, receipt: 'ok' }),
+        renameContact: async ({ who, remark }) => ({ who, remark, receipt: 'updated' }),
+        pollEvents: async ({ sinceSeq } = {}) => {
+          localWxPolls += 1
+          return {
+            seq: wxSeq,
+            events: sinceSeq === undefined ? [] : wxEvents.filter(e => e.seq > sinceSeq),
+            directory: { digest: localWxContactMarker, groupCount: 1, friendCount: 1 },
+          }
+        },
+        observe: (_account, onChanged) => {
+          wxObservers.add(onChanged)
+          return () => { wxObservers.delete(onChanged) }
+        },
+        discoveredAccounts: () => ['wxid_owner_local'],
+        warmup: async () => undefined,
+        dispose: () => undefined,
+      }
+      ctx.provide('wechatautoClient' as never, mockWechatauto as never)
+      ctx.provide('qqautoClient' as never, {
+        isSupportedPlatform: () => false,
+        discover: async () => ({ accounts: [], activeAccount: null, qqRunning: false, qqPids: [], keysLoaded: 0, dbTotal: 0 }),
+        status: async () => ({ account: '', uin: '', uid: '', nickname: '', display: '', qqRunning: false, keysLoaded: 0, dbTotal: 0, listening: false, liveSync: 'locked', latestMessageAt: null }),
+        listChats: async () => [],
+        listGroups: async () => [],
+        listContacts: async () => [],
+        listGroupMembers: async () => [],
+        listMessages: async (chat: string) => ({ chat, items: [] }),
+        startListening: async () => ({ listening: false, seq: 0 }),
+        pollEvents: async () => ({ seq: 0, events: [], directory: { digest: '', groupCount: 0, friendCount: 0 } }),
+        observe: () => () => undefined,
+        discovered: () => undefined,
+        discoveredAccounts: () => [],
+        warmup: async () => undefined,
+        dispose: () => undefined,
+      } as never)
+
+      // Mount Integrations + IntegrationApps FIRST, then provide `messageRuntime` afterwards
       // to prove lazy host resolution works regardless of Cordis plugin mount order!
       await ctx.plugin(Integrations, { startDelayMs: 5, freeOnly: false })
       await ctx.plugin(IntegrationApps)
@@ -713,26 +734,41 @@ describe('real Cordis Host + Integrations + EventHub + Messages bridge end-to-en
         expect(code).toBe(202)
       }
 
-      const sendReplyFromSpace = async (connId: string, chatId: string, expectedApp: string, expectedText: string) => {
-        const ref = `integration:${connId}:${chatId}`
-        await vi.waitFor(() => { expect(channels.some(c => c.scope.ref === ref), `missing inbound channel ${ref} (${expectedApp})`).toBe(true) })
-        const ch = channels.find(c => c.scope.ref === ref)!
-        ctx.emit('domain/changed', {
-          domain: 'chat_message',
-          table: 'message',
-          operation: 'put',
-          value: { id: `agent-reply-${expectedApp}`, channelId: ch.id, author: { kind: 'agent', resident: 'res-1' }, content: expectedText },
-        } as never)
+      const observedInbound: { readonly connection: string; readonly app: string; readonly trigger: string; readonly text: string }[] = []
+      ctx.integrations.onEvent(async (ev) => {
+        const text = typeof ev.data === 'object' && ev.data !== null && 'text' in ev.data ? String((ev.data as { text?: unknown }).text ?? '') : ''
+        observedInbound.push({ connection: ev.connection, app: ev.app, trigger: ev.trigger, text })
+      })
+
+      const sendReplyViaIntegration = async (connId: string, chatId: string, expectedApp: string, expectedText: string) => {
         await vi.waitFor(() => {
-          expect(outbound.some(o => o.app === expectedApp && o.body.includes(expectedText)), `missing outbound send for ${expectedApp}`).toBe(true)
+          expect(observedInbound.some(e => e.connection === connId && e.trigger === 'message.received'), `missing inbound event for ${connId} (${expectedApp})`).toBe(true)
         })
+        // Inbound messages must never auto-create group channels in spaceChat.
+        expect(channels).toEqual([])
+        const conn = ctx.integrations.connections(owner).find(c => c.id === connId)!
+        const appDef = ctx.integrations.apps().find(a => a.id === conn.app)!
+        const sendOp = appDef.operations.some(op => op.id === 'messages.send') ? 'messages.send' : 'messages.reply'
+        const sendInput = sendOp === 'messages.send'
+          ? { chat: chatId, text: expectedText }
+          : { chat: chatId, messageId: 'inbound-1', text: expectedText }
+        const prepared = integrations.prepare({ actor: owner, connection: connId as never, operation: sendOp, input: sendInput })
+        await integrations.call({
+          actor: owner,
+          connection: connId as never,
+          operation: sendOp,
+          input: sendInput,
+          approval: { digest: prepared.digest, by: owner.id },
+          signal: sig(),
+        })
+        expect(outbound.some(o => o.app === expectedApp && o.body.includes(expectedText)), `missing outbound send for ${expectedApp}`).toBe(true)
       }
 
       const integrations = ctx.integrations as IntegrationsServiceImpl
 
-      // 1. WeChat local-db: real connect -> real LiveViews read -> real connector_call -> real EventHub background poll -> spaceChat!
+      // 1. WeChat wechatauto: real connect -> LiveViews read -> connector_call -> EventHub poll -> spaceChat -> reply.
       const wxLocal = await ctx.integrations.connect(owner, {
-        app: 'wechat', method: 'local-db', baseUrl: 'https://local.wechat.orsus', values: { localAccount: '' }, access: 'space',
+        app: 'wechat', method: 'wechatauto', baseUrl: 'https://local.wechat.orsus', values: { account: '' }, access: 'space',
       }, sig())
       expect(wxLocal.account).toBe('wxid_owner_local')
       expect((await integrations.read(owner, wxLocal.id, 'groups.list', {}, sig())).data).toMatchObject([{ name: 'Local WeChat HQ' }])
@@ -747,39 +783,37 @@ describe('real Cordis Host + Integrations + EventHub + Messages bridge end-to-en
       expect(wxTool.isError).toBe(false)
       expect(JSON.stringify(wxTool)).toContain('Initial local DB note')
 
-      await ctx.integrations.update(owner, wxLocal.id, { watch: true })
-      // Wait for initial seed poll to finish, then mutate local DB and trigger the real EventHub scheduled poll tick!
+      await ctx.integrations.update(owner, wxLocal.id, { watch: true, rules: { 'messages.send': 'allow' } })
       await vi.waitFor(() => { expect(localWxPolls).toBeGreaterThanOrEqual(1) })
       await new Promise(resolve => setTimeout(resolve, 60))
-      localWxMsgMarker = 'wxm-2'
+      wxSeq = 1
       localWxContactMarker = 'wxc-2'
-      localWxMessages.push({
-        messageId: 'lwx-2',
-        conversationId: '20001@chatroom',
-        senderId: 'wxid_chen',
-        senderName: 'Chen (Local)',
-        fromSelf: false,
-        text: 'Live local WeChat voice update',
-        occurredAt: new Date(nowMs).toISOString(),
-        attachments: [{ mediaId: 'a2', kind: 'audio', name: 'memo.silk', state: 'available' }],
+      wxEvents.push({
+        seq: 1,
+        kind: 'message',
+        data: {
+          id: 'lwx-2',
+          localId: 2,
+          shard: 'message_0.db',
+          chat: '20001@chatroom',
+          chatName: 'Local WeChat HQ',
+          group: true,
+          senderId: 'wxid_chen',
+          senderName: 'Chen (Local)',
+          fromSelf: false,
+          text: 'Live local WeChat voice update [语音 4秒]',
+          rawType: '语音',
+          messageType: 'audio',
+          occurredAt: new Date(nowMs).toISOString(),
+          sortSeq: 2,
+        },
       })
-      await scheduledDispatch!({ ruleId: wxLocal.id })
+      for (const notify of wxObservers) notify()
       await vi.waitFor(() => {
-        expect(postedToSpace.some(m => m.content.includes('Live local WeChat voice update') && m.content.includes('[语音: memo.silk]'))).toBe(true)
+        expect(observedInbound.some(m => m.text.includes('Live local WeChat voice update') && m.text.includes('[语音 4秒]'))).toBe(true)
       })
-
-      // 2. WeChat Hook PC Bridge: real connect -> auto-send rule -> webhook -> agent auto-reply -> /SendTextMsg!
-      const wxHook = await ctx.integrations.connect(owner, {
-        app: 'wechat', method: 'hook', baseUrl: `${standIn}/wxhook`, values: { hookToken: '' }, access: 'space',
-      }, sig())
-      await ctx.integrations.update(owner, wxHook.id, { rules: { 'messages.send': 'allow' } })
-      const wxHookSecret = (await integrations.webhook(owner, wxHook.id, true)).secret!
-      const wxHookBody = JSON.stringify({ msgId: 'hk-9', roomid: '888@chatroom', roomName: 'Launch Group', sender: 'wxid_f1', senderName: 'Mei', msgType: 34, asrText: 'Please confirm launch' })
-      await deliverWebhook(wxHook.id, wxHookBody, {
-        'content-type': 'application/json',
-        'x-wechat-signature': `sha256=${createHmac('sha256', wxHookSecret).update(wxHookBody).digest('hex')}`,
-      })
-      await sendReplyFromSpace(wxHook.id, '888@chatroom', 'wechat-hook', 'Launch confirmed via Hook')
+      expect(postedToSpace).toEqual([])
+      await sendReplyViaIntegration(wxLocal.id, '20001@chatroom', 'wechat', 'Launch confirmed via wechatauto')
 
       // 3. QQ OneBot v11: real connect -> OneBot SHA-1 webhook -> agent auto-reply -> /send_group_msg!
       const qqOnebot = await ctx.integrations.connect(owner, {
@@ -793,7 +827,7 @@ describe('real Cordis Host + Integrations + EventHub + Messages bridge end-to-en
         'content-type': 'application/json',
         'x-signature': `sha1=${createHmac('sha1', qqSecret).update(qqBody).digest('hex')}`,
       })
-      await sendReplyFromSpace(qqOnebot.id, 'group:777001', 'qq-onebot', 'CI is green on QQ')
+      await sendReplyViaIntegration(qqOnebot.id, 'group:777001', 'qq-onebot', 'CI is green on QQ')
 
       // 4. QQ local-qq bridge via real Cordis Host messageRuntime
       const qqLocal = await ctx.integrations.connect(owner, {
@@ -816,7 +850,7 @@ describe('real Cordis Host + Integrations + EventHub + Messages bridge end-to-en
         'x-lark-request-nonce': 'nn1',
         'x-lark-signature': createHash('sha256').update(larkTs).update('nn1').update(fsSecret).update(fsBody).digest('hex'),
       })
-      await sendReplyFromSpace(fsConn.id, 'oc_real', 'feishu-app', 'Reviewed q4.pdf on Feishu')
+      await sendReplyViaIntegration(fsConn.id, 'oc_real', 'feishu-app', 'Reviewed q4.pdf on Feishu')
 
       // 6. WeCom CorpID/Secret: real connect -> voice XML webhook -> agent auto-reply -> /message/send!
       const wcConn = await ctx.integrations.connect(owner, {
@@ -829,7 +863,7 @@ describe('real Cordis Host + Integrations + EventHub + Messages bridge end-to-en
         'content-type': 'application/xml',
         'x-orsus-signature': `sha256=${createHmac('sha256', wcSecret).update(wcXml).digest('hex')}`,
       })
-      await sendReplyFromSpace(wcConn.id, 'u_wc_real', 'wecom-app', 'Invoice checked on WeCom')
+      await sendReplyViaIntegration(wcConn.id, 'u_wc_real', 'wecom-app', 'Invoice checked on WeCom')
 
       // 7. Telegram (live getUpdates poll), LINE (base64 HMAC webhook), Signal (v1/receive poll), & Scoped Matrix (/sync poll)
       const tgConn = await ctx.integrations.connect(owner, {
@@ -840,7 +874,7 @@ describe('real Cordis Host + Integrations + EventHub + Messages bridge end-to-en
       await new Promise(resolve => setTimeout(resolve, 60))
       tgUpdates = [...tgUpdates, { update_id: 2, message: { message_id: 11, date: nowSec, chat: { id: -2001, type: 'supergroup', title: 'TG Core' }, from: { id: 9, first_name: 'Eva' }, document: { file_name: 'trace.log' } } }]
       await scheduledDispatch!({ ruleId: tgConn.id })
-      await sendReplyFromSpace(tgConn.id, '-2001', 'telegram', 'Trace analyzed on Telegram')
+      await sendReplyViaIntegration(tgConn.id, '-2001', 'telegram', 'Trace analyzed on Telegram')
 
       const lineConn = await ctx.integrations.connect(owner, {
         app: 'line', method: 'token', baseUrl: `${standIn}/line`, values: { token: 'ln-tok' }, access: 'space',
@@ -852,7 +886,7 @@ describe('real Cordis Host + Integrations + EventHub + Messages bridge end-to-en
         'content-type': 'application/json',
         'x-line-signature': createHmac('sha256', lineSecret).update(lineBody).digest('base64'),
       })
-      await sendReplyFromSpace(lineConn.id, lineUser, 'line', 'Auto reply on LINE')
+      await sendReplyViaIntegration(lineConn.id, lineUser, 'line', 'Auto reply on LINE')
 
       const sigConn = await ctx.integrations.connect(owner, {
         app: 'signal', method: 'bridge', baseUrl: `${standIn}/signal`, values: { number: '+12025550100', token: 'sig-tok' }, access: 'space',
@@ -862,7 +896,7 @@ describe('real Cordis Host + Integrations + EventHub + Messages bridge end-to-en
       await new Promise(resolve => setTimeout(resolve, 60))
       signalQueue = [{ envelope: { sourceNumber: '+12025550188', sourceName: 'Sam', timestamp: nowMs, dataMessage: { message: 'Ping Signal', attachments: [{ filename: 'pic.jpg' }] } } }]
       await scheduledDispatch!({ ruleId: sigConn.id })
-      await sendReplyFromSpace(sigConn.id, '+12025550188', 'signal', 'Pong on Signal')
+      await sendReplyViaIntegration(sigConn.id, '+12025550188', 'signal', 'Pong on Signal')
 
       const mxConn = await ctx.integrations.connect(owner, {
         app: 'matrix', method: 'token', baseUrl: `${standIn}/mx`, values: { token: 'mx-tok' }, access: 'space',
@@ -871,9 +905,9 @@ describe('real Cordis Host + Integrations + EventHub + Messages bridge end-to-en
       await vi.waitFor(() => { expect(matrixSyncStep).toBeGreaterThanOrEqual(2) })
       await new Promise(resolve => setTimeout(resolve, 60))
       await scheduledDispatch!({ ruleId: mxConn.id })
-      await sendReplyFromSpace(mxConn.id, '!eng:mx.test', 'matrix', 'Diagram received on Matrix')
+      await sendReplyViaIntegration(mxConn.id, '!eng:mx.test', 'matrix', 'Diagram received on Matrix')
 
-      expect(outbound.map(o => o.app)).toEqual(['wechat-hook', 'qq-onebot', 'feishu-app', 'wecom-app', 'telegram', 'line', 'signal', 'matrix'])
+      expect(outbound.map(o => o.app)).toEqual(['wechat', 'qq-onebot', 'feishu-app', 'wecom-app', 'telegram', 'line', 'signal', 'matrix'])
     } finally {
       await ctx.fiber.dispose()
       await new Promise<void>(resolve => httpServer.close(() => { resolve() }))

@@ -2,13 +2,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { ErrorBar, Button, IconButton, IconCloseOutlineRegular, IconLinkOutlineRegular, IconLoadingOutlineRegular, Modal, ProviderMark } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AccountSnapshot } from './AccountSection.tsx'
-import type { AccountOAuthProvider, ConfigureOAuthClientInput, SignInAttemptId } from '@moonweaveai/orsus-account/types'
+import type { AccountCoordinationProbeResult, AccountOAuthProvider, ConfigureOAuthClientInput, SetCoordinationServerInput, SignInAttemptId } from '@moonweaveai/orsus-account/types'
 import type { AccountKey } from './locales.ts'
 import { authorizeUrlWithTheme } from './authorize-url.ts'
 import { PasswordRecovery, type PasswordRecoveryActions } from './PasswordRecovery.tsx'
 import css from './SignInDialog.module.css'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const HASH_JOIN_RE = /^#\/join\/([A-Za-z0-9_-]{6,128})$/u
+
+function readHashJoinToken(): string {
+  if (typeof window === 'undefined') return ''
+  return HASH_JOIN_RE.exec(window.location.hash)?.[1] ?? ''
+}
 
 /** External OAuth and device-flow sign-in actions shared between account surfaces and the sign-in dialog. */
 export interface AccountOAuthActions {
@@ -22,6 +28,10 @@ export interface AccountOAuthActions {
   signInWithVerifiedToken?: (provider: 'google' | 'github', token: string) => Promise<void>
   /** Start GitHub Device Authorization Flow. */
   startDeviceFlow?: (provider: 'github', clientId?: string) => Promise<void>
+  /** Persist Coordination Hub mode and optional self-hosted URL. */
+  setCoordinationServer?: (input: SetCoordinationServerInput) => Promise<void>
+  /** Probe a Coordination Hub server URL for reachability. */
+  probeCoordinationServer?: (origin?: string) => Promise<AccountCoordinationProbeResult>
 }
 
 /**
@@ -35,6 +45,8 @@ export function pickAccountOAuthProps(actions: {
   configureAndStartOAuth?: AccountOAuthActions['configureAndStartOAuth'] | undefined
   signInWithVerifiedToken?: AccountOAuthActions['signInWithVerifiedToken'] | undefined
   startDeviceFlow?: AccountOAuthActions['startDeviceFlow'] | undefined
+  setCoordinationServer?: AccountOAuthActions['setCoordinationServer'] | undefined
+  probeCoordinationServer?: AccountOAuthActions['probeCoordinationServer'] | undefined
 }): AccountOAuthActions {
   return {
     startOAuth: actions.startOAuth,
@@ -42,6 +54,8 @@ export function pickAccountOAuthProps(actions: {
     ...(actions.configureAndStartOAuth === undefined ? {} : { configureAndStartOAuth: actions.configureAndStartOAuth }),
     ...(actions.signInWithVerifiedToken === undefined ? {} : { signInWithVerifiedToken: actions.signInWithVerifiedToken }),
     ...(actions.startDeviceFlow === undefined ? {} : { startDeviceFlow: actions.startDeviceFlow }),
+    ...(actions.setCoordinationServer === undefined ? {} : { setCoordinationServer: actions.setCoordinationServer }),
+    ...(actions.probeCoordinationServer === undefined ? {} : { probeCoordinationServer: actions.probeCoordinationServer }),
   }
 }
 
@@ -49,7 +63,9 @@ export function pickAccountOAuthProps(actions: {
 export function SignInDialog({
   account, colorScheme, start, cancel, close, useApiKey, clearLoginFailure, registerAccount,
   signInWithPassword, startOAuth, configureOAuthProvider, configureAndStartOAuth, signInWithVerifiedToken, startDeviceFlow,
-  recovery, reauthenticating = false, switchingAccount = false, t,
+  setCoordinationServer, probeCoordinationServer,
+  recovery, reauthenticating = false, switchingAccount = false,
+  initialEmail, inviteToken: propInviteToken, inviteSpaceTitle, onInviteJoined, t,
 }: AccountOAuthActions & {
   account: AccountSnapshot
   /** Resolved scheme of the active application theme; the copied link carries it. */
@@ -70,15 +86,49 @@ export function SignInDialog({
   reauthenticating?: boolean
   /** Keep the dialog open while switching away from an already signed-in account. */
   switchingAccount?: boolean
+  /** Optional email address prefilled from an invitation link. */
+  initialEmail?: string | undefined
+  /** Optional Space invitation token or link to accept immediately after sign-in. */
+  inviteToken?: string | undefined
+  /** Optional Space name displayed when signing in from an invitation link. */
+  inviteSpaceTitle?: string | undefined
+  /** Called with the joined Space id after an invitation token is accepted. */
+  onInviteJoined?: ((spaceId: string) => void) | undefined
   t: (key: AccountKey) => string
 }) {
   const [recovering, setRecovering] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const [intent, setIntent] = useState<'login' | 'register'>('login')
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(initialEmail ?? '')
+  const [inviteInput, setInviteInput] = useState(() => propInviteToken ?? readHashJoinToken())
+  const [showInviteInput, setShowInviteInput] = useState(false)
+  const [resolvedInviteSpace, setResolvedInviteSpace] = useState<string | undefined>(inviteSpaceTitle)
   const [passwordLimit, setPasswordLimit] = useState<{ email: string; until: number } | null>(null)
   const [passwordClock, setPasswordClock] = useState(Date.now)
+  const inviteJoinedRef = useRef(false)
+  const activeInviteToken = inviteInput.trim()
+  useEffect(() => {
+    if (initialEmail !== undefined && initialEmail !== '' && email === '') setEmail(initialEmail)
+  }, [initialEmail, email])
+  useEffect(() => {
+    if (activeInviteToken === '' || resolvedInviteSpace !== undefined || typeof window === 'undefined' || typeof fetch !== 'function') return
+    const controller = new AbortController()
+    void fetch(`/api/space-peer.invite?token=${encodeURIComponent(activeInviteToken)}`, {
+      cache: 'no-store',
+      signal: controller.signal,
+    }).then(async (res) => {
+      if (!res.ok) return
+      const data: unknown = await res.json()
+      if (typeof data !== 'object' || data === null || !('invitation' in data)) return
+      const inv = (data as { invitation?: { spaceTitle?: unknown; email?: unknown } }).invitation
+      if (typeof inv?.spaceTitle === 'string' && inv.spaceTitle !== '') setResolvedInviteSpace(inv.spaceTitle)
+      if (typeof inv?.email === 'string' && inv.email !== '') setEmail(current => current === '' ? inv.email as string : current)
+    }).catch(() => {
+      // Ignore lookup failures when offline or when no invitation endpoint is mounted.
+    })
+    return () => { controller.abort() }
+  }, [activeInviteToken, resolvedInviteSpace])
   const passwordRetry = intent === 'login' && passwordLimit?.email === email.trim().toLowerCase()
     ? Math.max(0, Math.ceil((passwordLimit.until - passwordClock) / 1000)) : 0
   useEffect(() => {
@@ -98,6 +148,55 @@ export function SignInDialog({
   const [copiedDeviceCode, setCopiedDeviceCode] = useState(false)
   const [copyResult, setCopyResult] = useState<{ messageKey: 'copiedLink' | 'copyFailed' } | null>(null)
   const [returned, setReturned] = useState(false)
+  const coordView = account.view?.coordinationServer
+  const [coordOpen, setCoordOpen] = useState(false)
+  const [coordMode, setCoordMode] = useState<'official' | 'self-hosted'>(coordView?.mode ?? 'official')
+  const [coordCustomOrigin, setCoordCustomOrigin] = useState(coordView?.customOrigin ?? '')
+  const [coordBusy, setCoordBusy] = useState(false)
+  const [coordProbe, setCoordProbe] = useState<AccountCoordinationProbeResult | null>(null)
+  const [coordMessage, setCoordMessage] = useState<{ kind: 'ok' | 'error'; key: AccountKey } | null>(null)
+  useEffect(() => {
+    if (coordView === undefined) return
+    setCoordMode(coordView.mode)
+    setCoordCustomOrigin(coordView.customOrigin)
+  }, [coordView?.mode, coordView?.customOrigin])
+  const probeServer = async () => {
+    if (probeCoordinationServer === undefined) return
+    const target = coordMode === 'self-hosted' ? coordCustomOrigin.trim() : coordView?.officialOrigin
+    if (coordMode === 'self-hosted' && (target === undefined || target === '')) {
+      setCoordMessage({ kind: 'error', key: 'coordServerInvalidUrl' })
+      return
+    }
+    setCoordBusy(true)
+    setCoordMessage(null)
+    try {
+      const result = await probeCoordinationServer(target)
+      setCoordProbe(result)
+    } finally {
+      setCoordBusy(false)
+    }
+  }
+  const saveServer = async () => {
+    if (setCoordinationServer === undefined) return
+    const trimmed = coordCustomOrigin.trim()
+    if (coordMode === 'self-hosted' && !/^https?:\/\/[^/\s]+$/iu.test(trimmed)) {
+      setCoordMessage({ kind: 'error', key: 'coordServerInvalidUrl' })
+      return
+    }
+    setCoordBusy(true)
+    setCoordMessage(null)
+    try {
+      await setCoordinationServer({
+        mode: coordMode,
+        ...(trimmed === '' ? {} : { customOrigin: trimmed }),
+      })
+      setCoordMessage({ kind: 'ok', key: 'coordServerSaved' })
+    } catch {
+      setCoordMessage({ kind: 'error', key: 'coordServerSaveFailed' })
+    } finally {
+      setCoordBusy(false)
+    }
+  }
   const attempt = account.view?.attempt
   const platformOrigin = account.view?.links.usageUrl
   useEffect(() => { setCopyResult(null); setCopiedDeviceCode(false) }, [attempt?.id, attempt?.authorizeUrl])
@@ -137,12 +236,35 @@ export function SignInDialog({
     if (phase === 'initializing' || phase === 'waiting-browser' || phase === 'exchanging' || phase === 'committing') setReturned(false)
   }, [attempt?.id, phase])
   useEffect(() => {
-    if (!switchingAccount) {
-      if (account.view?.status === 'credential-stored') close()
+    const completed = !switchingAccount
+      ? account.view?.status === 'credential-stored'
+      : (phase === 'succeeded' || (currentProfileId !== null && currentProfileId !== initialProfileId.current))
+    if (!completed) return
+    if (activeInviteToken !== '' && !inviteJoinedRef.current && typeof fetch === 'function') {
+      inviteJoinedRef.current = true
+      void fetch('/api/space-peer.join', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ token: activeInviteToken }),
+        cache: 'no-store',
+      }).then(async (res) => {
+        if (!res.ok) return
+        const data: unknown = await res.json()
+        const joinedSpaceId = typeof data === 'object' && data !== null && 'joined' in data
+          && typeof (data as { joined?: { spaceId?: unknown } }).joined?.spaceId === 'string'
+          ? (data as { joined: { spaceId: string } }).joined.spaceId
+          : undefined
+        if (typeof window !== 'undefined' && HASH_JOIN_RE.test(window.location.hash)) {
+          window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
+        }
+        if (joinedSpaceId !== undefined) onInviteJoined?.(joinedSpaceId)
+      }).catch(() => {
+        // Post-login email auto-claim still activates email-matched invitations on the Host.
+      }).finally(() => { close() })
       return
     }
-    if (phase === 'succeeded' || (currentProfileId !== null && currentProfileId !== initialProfileId.current)) close()
-  }, [account.view?.status, currentProfileId, phase, switchingAccount, close])
+    close()
+  }, [account.view?.status, activeInviteToken, currentProfileId, onInviteJoined, phase, switchingAccount, close])
   const run = async (action: () => Promise<void>) => {
     setBusy(true)
     setFailed(false)
@@ -330,6 +452,13 @@ export function SignInDialog({
         </p>
       </div> : formMode ? <form className={css.form} onSubmit={(event) => { event.preventDefault(); submitAccount() }}>
         {setupProvider === null && <>
+          {activeInviteToken !== '' && (
+            <p className={css.description} role="status">
+              {resolvedInviteSpace !== undefined
+                ? t('inviteJoinBanner').replace('{space}', resolvedInviteSpace)
+                : t('inviteJoinGeneric')}
+            </p>
+          )}
           <p className={css.description}>{t(reauthenticating && intent === 'login' ? 'sessionExpiredDescription' : 'loginDescription')}</p>
           {start !== undefined && <>
             <Button variant="secondary" type="button" className={css.browserPrimaryButton}
@@ -351,6 +480,16 @@ export function SignInDialog({
           {intent === 'register' && <label className={css.field}>{t('confirmPassword')}
             <input type="password" autoComplete="new-password" value={confirm} disabled={busy} onChange={(event) => { setConfirm(event.target.value); setFormError(null) }} />
           </label>}
+          {showInviteInput ? (
+            <label className={css.field}>{t('inviteCodeLabel')}
+              <input type="text" value={inviteInput} disabled={busy} placeholder={t('inviteCodePlaceholder')}
+                onChange={(event) => { setInviteInput(event.target.value); setResolvedInviteSpace(undefined) }} />
+            </label>
+          ) : activeInviteToken === '' ? (
+            <button type="button" className={css.switchAction} disabled={busy} onClick={() => { setShowInviteInput(true) }}>
+              {t('inviteCodeToggle')}
+            </button>
+          ) : null}
           {passwordRetry > 0 && <p className={css.description} role="status">{t('passwordLimited').replace('{seconds}', String(passwordRetry))}</p>}
           {formError !== null && <ErrorBar onDismiss={() => { setFormError(null) }}>{t(formError)}</ErrorBar>}
           <div className={css.providers}>
@@ -363,6 +502,82 @@ export function SignInDialog({
             <button type="button" className={css.customSetupLink} disabled={busy} onClick={() => { openCustomSetup('github') }}>
               {t('customOAuthOrToken')}
             </button>
+          )}
+          {(setCoordinationServer !== undefined || probeCoordinationServer !== undefined) && (
+            <div className={css.coordSection}>
+              <button
+                type="button"
+                className={css.coordToggle}
+                aria-expanded={coordOpen}
+                disabled={busy}
+                onClick={() => { setCoordOpen(open => !open); setCoordMessage(null) }}
+              >
+                <span>{t('coordServerToggle').replace('{origin}', coordView?.effectiveOrigin ?? 'https://auth.moonweaveai.org')}</span>
+                <span className={css.coordBadge}>
+                  {t(coordView?.mode === 'self-hosted' ? 'coordServerModeSelfHosted' : 'coordServerModeOfficial')}
+                </span>
+              </button>
+              {coordOpen && (
+                <div className={css.coordPanel}>
+                  <div className={css.coordModes} role="group" aria-label={t('coordServerTitle')}>
+                    <Button
+                      size="sm"
+                      type="button"
+                      variant={coordMode === 'official' ? 'secondary' : 'ghost'}
+                      aria-pressed={coordMode === 'official'}
+                      disabled={coordBusy}
+                      onClick={() => { setCoordMode('official'); setCoordProbe(null); setCoordMessage(null) }}
+                    >
+                      {t('coordServerModeOfficial')}
+                    </Button>
+                    <Button
+                      size="sm"
+                      type="button"
+                      variant={coordMode === 'self-hosted' ? 'secondary' : 'ghost'}
+                      aria-pressed={coordMode === 'self-hosted'}
+                      disabled={coordBusy}
+                      onClick={() => { setCoordMode('self-hosted'); setCoordProbe(null); setCoordMessage(null) }}
+                    >
+                      {t('coordServerModeSelfHosted')}
+                    </Button>
+                  </div>
+                  {coordMode === 'self-hosted' && (
+                    <label className={css.field}>
+                      {t('coordServerUrlLabel')}
+                      <input
+                        type="url"
+                        value={coordCustomOrigin}
+                        disabled={coordBusy}
+                        placeholder={t('coordServerUrlPlaceholder')}
+                        onChange={(event) => { setCoordCustomOrigin(event.target.value); setCoordProbe(null); setCoordMessage(null) }}
+                      />
+                    </label>
+                  )}
+                  <div className={css.coordActions}>
+                    {probeCoordinationServer !== undefined && (
+                      <Button size="sm" variant="secondary" type="button" disabled={coordBusy} onClick={() => { void probeServer() }}>
+                        {t(coordBusy ? 'coordServerTesting' : 'coordServerTest')}
+                      </Button>
+                    )}
+                    {setCoordinationServer !== undefined && (
+                      <Button size="sm" variant="primary" type="button" disabled={coordBusy} onClick={() => { void saveServer() }}>
+                        {t('coordServerSave')}
+                      </Button>
+                    )}
+                    {coordProbe !== null && (
+                      <span className={coordProbe.ok ? css.coordStatusOk : css.coordStatusErr} role="status">
+                        {t(coordProbe.ok ? 'coordServerReachable' : 'coordServerUnreachable')}
+                      </span>
+                    )}
+                  </div>
+                  {coordMessage !== null && (
+                    <span className={coordMessage.kind === 'ok' ? css.coordStatusOk : css.coordStatusErr} role="status">
+                      {t(coordMessage.key)}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
           )}
         </>}
         {setupProvider !== null && <div className={css.setupPanel}>

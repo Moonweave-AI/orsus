@@ -47,6 +47,32 @@ export interface SshProfileHealth {
   readonly error?: string | undefined
 }
 
+/** Overlay network metadata (Tailscale or NetBird) associated with an SSH profile or candidate. */
+export interface SshOverlayInfo {
+  /** Overlay mesh provider. */
+  readonly provider: 'tailscale' | 'netbird'
+  /** Peer hostname or short display name on the overlay network. */
+  readonly peerName?: string | undefined
+  /** Primary overlay IP address (`100.x.y.z` or `fd7a:...`). */
+  readonly ip?: string | undefined
+  /** Whether the peer is currently reported online by the local overlay daemon. */
+  readonly online?: boolean | undefined
+  /** Whether the local overlay daemon itself is connected. */
+  readonly daemonConnected?: boolean | undefined
+}
+
+/** Connectable online Tailscale or NetBird peer not yet saved as an SSH profile. */
+export interface SshOverlayCandidate {
+  /** Suggested OpenSSH alias derived from the peer name. */
+  readonly alias: string
+  /** Primary overlay IP address to connect to. */
+  readonly host: string
+  /** Human-readable peer label. */
+  readonly label?: string | undefined
+  /** Structured overlay metadata for UI badges and online status. */
+  readonly overlay: SshOverlayInfo
+}
+
 /** Durable SSH connection profile persisted without plaintext secrets. */
 export interface SshProfile {
   /** Stable unique profile identifier. */
@@ -74,6 +100,8 @@ export interface SshProfile {
   readonly credentialRef?: string | undefined
   /** Optional OpenSSH ProxyJump bastion target (`-J`). */
   readonly proxyJump?: string | undefined
+  /** Optional OpenSSH ProxyCommand preserved from `~/.ssh/config` for overlay detection and probe skipping. */
+  readonly proxyCommand?: string | undefined
   /** Optional default remote working directory. */
   readonly remoteWorkdir?: string | undefined
   /** Optional pre-installed remote helper path. */
@@ -112,6 +140,8 @@ export interface SshProfileView extends Omit<SshProfile, 'credentialRef'> {
   readonly setup?: SshSetupProgress | undefined
   /** Why the open connection serves files only. */
   readonly limit?: SshRuntimeLimit | undefined
+  /** Structured Tailscale or NetBird overlay metadata when detected from live peers or heuristics. */
+  readonly overlay?: SshOverlayInfo | undefined
 }
 
 /** Input payload for creating or updating an SSH profile via `sshProfiles.upsertProfile`. */
@@ -139,6 +169,8 @@ export interface SshProfileUpsertInput {
   readonly remember?: boolean | undefined
   /** Optional OpenSSH ProxyJump bastion target; `null` removes the saved one. */
   readonly proxyJump?: string | null | undefined
+  /** Optional OpenSSH ProxyCommand metadata; `null` removes the saved one. */
+  readonly proxyCommand?: string | null | undefined
   /** Optional default remote working directory; `null` removes the saved one. */
   readonly remoteWorkdir?: string | null | undefined
   /** Optional pre-installed helper path. */
@@ -173,6 +205,8 @@ export interface ParsedSshConfigEntry {
   readonly identityFile?: string | undefined
   /** Resolved `ProxyJump` when present. */
   readonly proxyJump?: string | undefined
+  /** Resolved `ProxyCommand` metadata when present in `~/.ssh/config`. */
+  readonly proxyCommand?: string | undefined
   /** Resolved `ForwardAgent` when explicitly specified. */
   readonly forwardAgent?: boolean | undefined
   /** Resolved `ServerAliveInterval` in seconds when specified. */

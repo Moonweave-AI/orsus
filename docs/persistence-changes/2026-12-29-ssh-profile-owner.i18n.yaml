@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for 2026-12-29-ssh-profile-owner.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/persistence-changes/2026-12-29-ssh-profile-owner.md
+/:
+  en: 3d5a424ae7d7e46b
+  zh: c22a8e4a62d8cc1a
+/2026-12-29-ssh-profile-owner:
+  en: de17e6d74afb1691
+  zh: d973be4dc845e08f
+/2026-12-29-ssh-profile-owner/summary:
+  en: 530f6f38c111c5d4
+  zh: dbccabdfed07d27b
+/2026-12-29-ssh-profile-owner/table-of-contents:
+  en: 6cf314a069ceb451
+  zh: 9adff678e9ecab3b
+/2026-12-29-ssh-profile-owner/declaration:
+  en: 6907136f28e48c90
+  zh: 02f8298485f3d8e7
+/2026-12-29-ssh-profile-owner/compatibility:
+  en: 1630f22504a2bada
+  zh: 66794569a926abc7
+/2026-12-29-ssh-profile-owner/verification:
+  en: 995cacc94574b6a9
+  zh: b6d0372bae45ec42
+/2026-12-29-ssh-profile-owner/dev-note:
+  en: b75c8458928b72b9
+  zh: 003ba4e17b4b5269

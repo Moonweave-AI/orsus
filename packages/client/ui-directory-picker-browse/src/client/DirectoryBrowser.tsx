@@ -37,10 +37,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { ErrorBar,
-  EmptyState, Button, IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconEditOutlineRegular,
+  EmptyState, Button, IconCheckOutlineRegular, IconChevronRightOutlineRegular,
   IconFolderCloseRegular, IconFolderOpenRegular, IconPlusOutlineRegular, isComposingKey, Modal,
 } from '@moonweaveai/orsus-client-ui-primitives'
-import type { DirectoryEntry, DirectoryListing } from '@moonweaveai/orsus-api-remotes/client'
+import type { DirectoryEntry, DirectoryListing, DirectoryPickerTarget, WorkspaceLocation } from '@moonweaveai/orsus-api-remotes/client'
 import type { Translate } from '@moonweaveai/orsus-client-locale/client'
 import css from './DirectoryBrowser.module.css'
 
@@ -48,21 +48,27 @@ import css from './DirectoryBrowser.module.css'
 export interface DirectoryBrowserProps {
   /** Dialog visibility (owner-local; closed unmounts nothing but resets on reopen). */
   open: boolean
+  /** Optional starting target computer when the dialog opens (defaults to `{ kind: 'host' }`). */
+  initialLocation?: WorkspaceLocation | undefined
+  /** Optional starting absolute directory path when the dialog opens (defaults to the target's home/root). */
+  initialPath?: string | undefined
+  /** Optional target discovery listing local Host, SSH hosts, and Agent Computers. */
+  listTargets?: ((signal?: AbortSignal) => Promise<readonly DirectoryPickerTarget[]>) | undefined
   /**
-   * List one directory level (absent path = the Host home directory); the
+   * List one directory level (absent path = the target's home directory); the
    * signal aborts a superseded scan on the wire. A rejection may carry
    * `{ rpcError: { message: string } }`; the dialog prefers that Host
    * business message over the ordinary Error text.
    */
-  listDirectory: (path?: string, signal?: AbortSignal) => Promise<DirectoryListing>
+  listDirectory: (path?: string, signal?: AbortSignal, location?: WorkspaceLocation) => Promise<DirectoryListing>
   /**
    * Create one child directory under an existing parent. A rejection may
    * carry `{ rpcError: { message: string } }`; the dialog prefers that Host
    * business message over the ordinary Error text.
    */
-  createDirectory: (path: string, name: string) => Promise<string>
-  /** The operator confirmed a directory (the selection, else the listed level). */
-  onOpen: (path: string) => void
+  createDirectory: (path: string, name: string, location?: WorkspaceLocation) => Promise<string>
+  /** The operator confirmed a directory (the selection, else the listed level) and optional remote location. */
+  onOpen: (path: string, location?: WorkspaceLocation) => void
   /** Close without picking (mask, Escape, Cancel). */
   onClose: () => void
   /** The owner's confirm is in flight: Open disables, the view freezes. */
@@ -70,6 +76,8 @@ export interface DirectoryBrowserProps {
   /** Localized copy. */
   t: Translate
 }
+
+const HOST_LOCATION: WorkspaceLocation = { kind: 'host' }
 
 /** Failure text from the injected directory operation. */
 function failureText(error: unknown): string {
@@ -109,17 +117,24 @@ const PARENT_LEG_WAIT_MS = 200
 const DRAFT_PREVIEW_DEBOUNCE_MS = 250
 
 /**
- * Breadcrumb rows for display: inside the home subtree the chain starts at a
- * localized Home crumb; outside it the full ancestry shows, the root labeled
- * by its own path.
+ * Breadcrumb rows for display: always preserve the complete filesystem ancestry
+ * starting at the root (`/`, `C:\`) so operators can navigate freely above
+ * `$HOME` without losing ancestor links.
  */
-function displayCrumbs(listing: DirectoryListing, homeLabel: string): DirectoryEntry[] {
+function displayCrumbs(listing: DirectoryListing): DirectoryEntry[] {
+  return listing.crumbs
+}
+
+/**
+ * Whether `listing` is a single-pane landing root: the filesystem root itself
+ * (no parent crumb) or the target's home directory (so opening `$HOME` shows
+ * its contents in one wide pane without scanning its parent directory, while
+ * full breadcrumbs and the `↑` button remain available to ascend).
+ */
+function isSinglePaneLanding(listing: DirectoryListing): boolean {
+  if (listing.crumbs.length < 2) return true
   const fold = separatorOf(listing) === '\\' ? (value: string): string => value.toLowerCase() : (value: string): string => value
-  const home = fold(listing.home)
-  const homeIndex = listing.crumbs.findIndex(crumb => fold(crumb.path) === home)
-  if (homeIndex === -1) return listing.crumbs
-  const tail = listing.crumbs.slice(homeIndex + 1)
-  return [{ name: homeLabel, path: listing.home, hidden: false }, ...tail]
+  return fold(listing.path) === fold(listing.home)
 }
 
 /**
@@ -282,7 +297,12 @@ function LevelColumn({ entries, selectedPath, busy, onPick, showHidden, filterPr
  * @param props - owner-controlled browser props.
  * @returns the dialog element (null while closed, via Modal).
  */
-export function DirectoryBrowser({ open, listDirectory, createDirectory, onOpen, onClose, busy, t }: DirectoryBrowserProps) {
+export function DirectoryBrowser({
+  open, initialLocation, initialPath, listTargets: _listTargets, listDirectory, createDirectory, onOpen, onClose, busy, t,
+}: DirectoryBrowserProps) {
+  // Strictly scoped to the opening device (defaults to the local Host).
+  const [selectedLocation, setSelectedLocation] = useState<WorkspaceLocation>(HOST_LOCATION)
+  const locationRef = useRef<WorkspaceLocation>(HOST_LOCATION)
   // Miller state: the listed level, the selected row in it, and the selected
   // folder's own listing (the right column; null while nothing is selected).
   const [parent, setParent] = useState<DirectoryListing | null>(null)
@@ -346,23 +366,33 @@ export function DirectoryBrowser({ open, listDirectory, createDirectory, onOpen,
   }, [])
 
   /** Launch one listing under a fresh controller so a later supersession can abort it. */
-  const launchListing = useCallback((path: string | undefined): { seq: number; scan: Promise<DirectoryListing> } => {
+  const launchListing = useCallback((
+    path: string | undefined,
+    locationOverride?: WorkspaceLocation,
+  ): { seq: number; scan: Promise<DirectoryListing> } => {
     const seq = supersede()
     const controller = new AbortController()
     scanController.current = controller
     restartSlowScanWindow()
-    return { seq, scan: listDirectory(path, controller.signal) }
+    const loc = locationOverride ?? locationRef.current
+    const scan = loc.kind === 'host'
+      ? listDirectory(path, controller.signal)
+      : listDirectory(path, controller.signal, loc)
+    return { seq, scan }
   }, [supersede, restartSlowScanWindow, listDirectory])
 
   /**
    * Launch a follow-up listing under the CURRENT supersession seq: a newer
    * intent aborts it like the leg it continues, and it supersedes nothing.
    */
-  const continueScan = useCallback((path: string): Promise<DirectoryListing> => {
+  const continueScan = useCallback((path: string, locationOverride?: WorkspaceLocation): Promise<DirectoryListing> => {
     const controller = new AbortController()
     scanController.current = controller
     restartSlowScanWindow()
-    return listDirectory(path, controller.signal)
+    const loc = locationOverride ?? locationRef.current
+    return loc.kind === 'host'
+      ? listDirectory(path, controller.signal)
+      : listDirectory(path, controller.signal, loc)
   }, [restartSlowScanWindow, listDirectory])
 
   /**
@@ -421,8 +451,11 @@ export function DirectoryBrowser({ open, listDirectory, createDirectory, onOpen,
    * bounds the wait for the parent leg; `announce` surfaces a failure as the
    * dialog's alert.
    */
-  const land = useCallback((path: string | undefined, options: { closeEditor: boolean; announce: boolean }) => {
-    const { seq, scan } = launchListing(path)
+  const land = useCallback((
+    path: string | undefined,
+    options: { closeEditor: boolean; announce: boolean; location?: WorkspaceLocation },
+  ) => {
+    const { seq, scan } = launchListing(path, options.location)
     setLoading(true)
     if (options.announce) setError(null)
     // What every landing does once its panes are committed, whichever shape
@@ -454,12 +487,12 @@ export function DirectoryBrowser({ open, listDirectory, createDirectory, onOpen,
         setChild(null)
         settle()
       }
-      // Arity is label-independent: only the collapsed chain's depth decides.
-      if (displayCrumbs(target, '').length < 2) { landSingle(); return }
+      // Arity is label-independent: filesystem root and home land single-pane.
+      if (isSinglePaneLanding(target)) { landSingle(); return }
       const parentCrumb = target.crumbs.at(-2)
       /* v8 ignore next -- narrowing: a two-deep display chain implies a parent crumb (root-to-target inclusive). */
       if (parentCrumb === undefined) { landSingle(); return }
-      continueScan(parentCrumb.path).then((parentLevel) => {
+      continueScan(parentCrumb.path, options.location).then((parentLevel) => {
         if (seq !== requestSeq.current) return
         // Windows resolves a typed path preserving its case; anchor on the
         // parent level's actual entry so selection comparisons hold.
@@ -492,8 +525,8 @@ export function DirectoryBrowser({ open, listDirectory, createDirectory, onOpen,
   }, [launchListing, continueScan])
 
   /** Commit a submitted path (Enter, a crumb, the initial home listing): the editor closes, failures surface. */
-  const navigate = useCallback((path?: string) => {
-    land(path, { closeEditor: true, announce: true })
+  const navigate = useCallback((path?: string, location?: WorkspaceLocation) => {
+    land(path, { closeEditor: true, announce: true, ...(location === undefined ? {} : { location }) })
   }, [land])
 
   // Editor-close focus parking (consumed by the refocus effect below the
@@ -504,7 +537,6 @@ export function DirectoryBrowser({ open, listDirectory, createDirectory, onOpen,
   const refocusPick = useRef(false)
   const refocusEditZone = useRef(false)
   const pathInputRef = useRef<HTMLInputElement | null>(null)
-  const editZoneRef = useRef<HTMLButtonElement | null>(null)
 
   /**
    * Select a row of the listed level and preview its children on the right.
@@ -582,20 +614,26 @@ export function DirectoryBrowser({ open, listDirectory, createDirectory, onOpen,
     select(entry)
   }, [child, select])
 
-  // Every open starts fresh at the Host home directory; closing invalidates
-  // any in-flight response so a late arrival cannot repopulate a closed dialog.
+  // Every open starts at the requested target/path (or Host home); closing
+  // invalidates any in-flight response so a late arrival cannot repopulate a
+  // closed dialog.
   useEffect(() => {
     openGeneration.current += 1
     if (open) {
+      const startLocation = initialLocation ?? HOST_LOCATION
+      locationRef.current = startLocation
+      setSelectedLocation(startLocation)
       setParent(null)
       setSelected(null)
       setChild(null)
       setCreatingFolder(false)
       setShowHidden(false)
-      navigate()
+      navigate(initialPath, startLocation)
       return
     }
     supersede()
+    locationRef.current = HOST_LOCATION
+    setSelectedLocation(HOST_LOCATION)
     // Closing mid-scan leaves nothing to load: without this edge the
     // slow-scan effect keeps arming while hidden and the reopened dialog
     // would show the indicator on its first frame instead of waiting out a
@@ -609,12 +647,12 @@ export function DirectoryBrowser({ open, listDirectory, createDirectory, onOpen,
     // flags armed; retire them so a later render cannot consume them.
     refocusPick.current = false
     refocusEditZone.current = false
-  }, [open, navigate, supersede])
+  }, [open, initialLocation, initialPath, navigate, supersede])
 
   /** The folder a create or Open acts on: the selection, else the listed level. */
   const targetPath = selected?.path ?? parent?.path ?? null
   const targetName = selected?.name
-    ?? (parent === null ? '' : (displayCrumbs(parent, t('browser.home')).at(-1)?.name ?? parent.path))
+    ?? (parent === null ? '' : (displayCrumbs(parent).at(-1)?.name ?? parent.path))
 
   const confirmCreate = (): void => {
     /* v8 ignore next -- reentry fence: the nested dialog only renders with a target and disables while creating. */
@@ -627,7 +665,11 @@ export function DirectoryBrowser({ open, listDirectory, createDirectory, onOpen,
     setCreatingFolder(true)
     setCreateError(null)
     const generation = openGeneration.current
-    createDirectory(targetPath, name).then((createdPath) => {
+    const activeLocation = locationRef.current
+    const creation = activeLocation.kind === 'host'
+      ? createDirectory(targetPath, name)
+      : createDirectory(targetPath, name, activeLocation)
+    creation.then((createdPath) => {
       // A settlement from a closed (possibly reopened) flow must not touch
       // the fresh dialog or issue a relist against the stale target.
       if (generation !== openGeneration.current) return
@@ -707,7 +749,24 @@ export function DirectoryBrowser({ open, listDirectory, createDirectory, onOpen,
   const typedPrefix = crumbSource === null || pathDraft === null
     ? null
     : readDraft(crumbSource, pathDraft, scanned.current).tail
-  const crumbs = crumbSource === null ? [] : displayCrumbs(crumbSource, t('browser.home'))
+  const crumbs = crumbSource === null ? [] : displayCrumbs(crumbSource)
+  const parentPath = crumbSource !== null && crumbSource.crumbs.length >= 2
+    ? (crumbSource.crumbs.at(-2)?.path ?? null)
+    : null
+  const nativePicker = (globalThis as typeof globalThis & {
+    readonly __ORSUS_DIRECTORY_PICKER__?: { readonly pick: () => Promise<string | null> }
+  }).__ORSUS_DIRECTORY_PICKER__
+  const openNativePicker = (): void => {
+    if (nativePicker === undefined || parentInert) return
+    const generation = openGeneration.current
+    void nativePicker.pick().then((pickedPath) => {
+      if (generation !== openGeneration.current || pickedPath === null) return
+      onOpen(pickedPath)
+    }, (reason: unknown) => {
+      if (generation !== openGeneration.current) return
+      setError(failureText(reason))
+    })
+  }
   const crumbTail = crumbs.at(-1)?.path
   useEffect(() => {
     const trail = crumbTrailRef.current
@@ -753,10 +812,7 @@ export function DirectoryBrowser({ open, listDirectory, createDirectory, onOpen,
       // Re-park only when the close actually dropped focus to body; focus
       // the user parked elsewhere (a surviving row) stays theirs.
       if (document.activeElement !== document.body) return
-      const zone = editZoneRef.current
-      /* v8 ignore next -- narrowing guard: crumb mode renders the edit zone whenever the editor just closed. */
-      if (zone === null) return
-      zone.focus()
+      pathInputRef.current?.focus()
     }
   })
 
@@ -769,7 +825,7 @@ export function DirectoryBrowser({ open, listDirectory, createDirectory, onOpen,
   // An uncommitted path draft makes targetPath stale relative to the header:
   // committing actions must not act on the previous selection/listing while
   // a different path is displayed.
-  const draftPending = pathDraft !== null
+  const draftPending = pathDraft !== null && pathDraft !== (crumbSource?.path ?? '')
 
   return (
     <Modal
@@ -828,111 +884,93 @@ export function DirectoryBrowser({ open, listDirectory, createDirectory, onOpen,
         }}
       >
         <div className={css.header}>
-          <h2 className={css.title}>{t('browser.title')}</h2>
-          <div className={css.crumbBar}>
-            {pathDraft === null
-              ? (
-                <>
-                  <span className={css.crumbTrail} role="navigation" ref={crumbTrailRef}>
-                    {crumbs.map((crumb, index) => (
-                      <span key={crumb.path} className={css.crumbSeat}>
-                        {index > 0 && <IconChevronRightOutlineRegular size={12} className={css.crumbChevron} />}
-                        <button
-                          type="button"
-                          className={css.crumb}
-                          disabled={parentInert}
-                          onClick={() => { navigate(crumb.path) }}
-                        >
-                          {crumb.name}
-                        </button>
-                      </span>
-                    ))}
+          <div className={css.titleRow}>
+            <div className={css.titleGroup}>
+              <h2 className={css.title}>{t('browser.title')}</h2>
+              {selectedLocation.kind !== 'host' && (
+                <span className={css.deviceBadge} data-device-kind={selectedLocation.kind}>
+                  {selectedLocation.kind === 'ssh'
+                    ? `${t('browser.target.ssh')} · ${selectedLocation.hostLabel ?? selectedLocation.profileId}`
+                    : (selectedLocation.label ?? t('browser.target.environment'))}
+                </span>
+              )}
+            </div>
+            {selectedLocation.kind === 'host' && nativePicker !== undefined && (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={parentInert}
+                onClick={openNativePicker}
+              >
+                {t('browser.nativePicker')}
+              </Button>
+            )}
+          </div>
+          {crumbs.length > 0 && (
+            <div className={css.crumbRow}>
+              <span className={css.crumbTrail} role="navigation" ref={crumbTrailRef}>
+                {crumbs.map((crumb, index) => (
+                  <span key={crumb.path} className={css.crumbSeat}>
+                    {index > 0 && <IconChevronRightOutlineRegular size={12} className={css.crumbChevron} />}
+                    <button
+                      type="button"
+                      className={css.crumb}
+                      disabled={parentInert}
+                      onClick={() => { navigate(crumb.path) }}
+                    >
+                      {crumb.name}
+                    </button>
                   </span>
-                  {/* The empty zone right of the crumbs is the path-edit
-                    * affordance: the whole remainder of the bar clicks into
-                    * the editor, and the pencil glyph parked at its right
-                    * edge (with the same tooltip) is what says so — an
-                    * invisible target the operator must guess at is the one
-                    * way into typing a path. */}
-                  <button
-                    type="button"
-                    className={css.crumbEditZone}
-                    aria-label={t('browser.editPath')}
-                    title={t('browser.editPath')}
-                    // Stays available with no listed level: when the home
-                    // listing itself fails, typing an absolute path is the one
-                    // remaining way forward.
-                    disabled={parentInert}
-                    ref={editZoneRef}
-                    onClick={() => {
-                    // Opening the editor supersedes any pending listing: a
-                    // settlement landing before the first keystroke would
-                    // otherwise close the editor via navigate's draft reset.
-                      supersede()
-                      setLoading(false)
-                      previewSuspended.current = false
-                      // Seed with a trailing separator so typing immediately
-                      // continues into child names (and prefix-filters below).
-                      // No listed level means nothing to seed from (the editor
-                      // is the recovery path for a failed home listing).
-                      if (parent === null) {
-                        setPathDraft('')
-                        return
-                      }
-                      const base = selected?.path ?? parent.path
-                      const sep = separatorOf(parent)
-                      setPathDraft(base.endsWith(sep) ? base : `${base}${sep}`)
-                    }}
-                  >
-                    <IconEditOutlineRegular size={14} className={css.crumbEditGlyph} />
-                  </button>
-                </>
-              )
-              : (
-                <input
-                  className={css.pathInput}
-                  value={pathDraft}
-                  aria-label={t('browser.editPath')}
-                  autoFocus
-                  ref={pathInputRef}
-                  disabled={parentInert}
-                  onChange={(event) => {
+                ))}
+              </span>
+            </div>
+          )}
+          <div className={css.pathNavRow}>
+            <button
+              type="button"
+              className={css.parentButton}
+              aria-label={t('browser.parentFolder')}
+              title={t('browser.parentFolder')}
+              disabled={parentPath === null || parentInert}
+              onClick={() => { if (parentPath !== null) navigate(parentPath) }}
+            >
+              ↑
+            </button>
+            <div className={css.crumbBar}>
+              <input
+                className={css.pathInput}
+                value={pathDraft ?? crumbSource?.path ?? ''}
+                aria-label={t('browser.editPath')}
+                placeholder={t('browser.pathPlaceholder')}
+                ref={pathInputRef}
+                disabled={parentInert}
+                onChange={(event) => {
                   // Editing the draft supersedes any in-flight navigation:
                   // its completion must neither clear the newer text nor
                   // repopulate the view with the older path.
-                    supersede()
-                    setLoading(false)
-                    // A fresh edit releases the submission hold: the panes
-                    // may follow the new text wherever it points.
-                    previewSuspended.current = false
-                    setPathDraft(event.target.value)
-                  }}
-                  {...compositionGuard}
-                  // Escape and focus-leave cancellation live on the card-scope
-                  // wrapper above (they must work after focus Tabs onto the
-                  // rows); this handler owns only submission.
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' && !composingRef.current && !isComposingKey(event)) {
-                      event.preventDefault()
-                      // Trim only detects a blank draft; the Host gets the
-                      // original text — a real directory name may end in
-                      // whitespace, and trimming would list its sibling.
-                      if (pathDraft.trim() !== '') {
-                        // Success will unmount the still-focused input; park
-                        // focus on the returning crumb edit zone (a failure
-                        // keeps the editor, so the flag waits until close).
-                        refocusEditZone.current = true
-                        // The submitted path owns the view now: a debounce
-                        // timer still pending from these keystrokes would
-                        // otherwise supersede this navigation and land the
-                        // draft's parent directory instead.
-                        previewSuspended.current = true
-                        navigate(pathDraft)
-                      }
+                  supersede()
+                  setLoading(false)
+                  // A fresh edit releases the submission hold: the panes
+                  // may follow the new text wherever it points.
+                  previewSuspended.current = false
+                  setPathDraft(event.target.value)
+                }}
+                {...compositionGuard}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && !composingRef.current && !isComposingKey(event)) {
+                    event.preventDefault()
+                    const submitted = pathDraft ?? crumbSource?.path ?? ''
+                    // Trim only detects a blank draft; the Host gets the
+                    // original text — a real directory name may end in
+                    // whitespace, and trimming would list its sibling.
+                    if (submitted.trim() !== '') {
+                      previewSuspended.current = true
+                      navigate(submitted)
                     }
-                  }}
-                />
-              )}
+                  }
+                }}
+              />
+            </div>
           </div>
         </div>
         <div className={css.content}>
@@ -1011,7 +1049,11 @@ export function DirectoryBrowser({ open, listDirectory, createDirectory, onOpen,
             className={clsx(css.footerAction)}
             disabled={targetPath === null || loading || parentInert || draftPending}
             /* v8 ignore next -- narrowing guard: Open disables while no target exists. */
-            onClick={() => { if (targetPath !== null) onOpen(targetPath) }}
+            onClick={() => {
+              if (targetPath === null) return
+              if (selectedLocation.kind === 'host') onOpen(targetPath)
+              else onOpen(targetPath, selectedLocation)
+            }}
           >
             {t('browser.open')}
           </Button>

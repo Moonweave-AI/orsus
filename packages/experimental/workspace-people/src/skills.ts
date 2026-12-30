@@ -9,7 +9,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { lstat, mkdir, readdir, readFile, realpath, rename, rm, rmdir, writeFile } from 'node:fs/promises'
 import { join, posix as posixPath, resolve, win32 as win32Path } from 'node:path'
-import type {} from '@moonweaveai/orsus-skill'
+import type { SkillCandidate, SkillViewOptions } from '@moonweaveai/orsus-skill'
 import { sameHostPath, stripWin32NamespacePrefix } from '@moonweaveai/orsus-space'
 import { ResidentId, SKILL_PLUGIN_ID, resolvePluginPermissions, type PluginPermission } from '@moonweaveai/orsus-experimental-resident'
 import { amendWithApproval } from './charterAutonomy.ts'
@@ -30,6 +30,8 @@ import { resolveExtensionHomeDir, writeSkillFileAtomic } from '@moonweaveai/orsu
 
 /** The registry provider label and source of workspace skills. */
 const PROVIDER = 'workspace-people'
+/** Multi-space fallback provider name used when two Spaces define custom skills with the same slug. */
+const SPACES_PROVIDER = 'workspace-people-spaces'
 
 /** Maximum accepted skill body length in characters (64 KiB, matching `agent-instructions`). */
 export const SKILL_BODY_MAX = 65_536
@@ -429,6 +431,12 @@ export interface SkillRegistrarHandle {
   getMeta(spaceId: string, id: string): SkillRuntimeMeta | undefined
   /** Build a full `WorkspaceEntity` for one stored skill row with category, tags, and unclipped body. */
   entityOf(spaceId: string, id: string, row: SkillRecord): WorkspaceEntity
+  /** Invalidate any live `SkillGate` / multi-space provider bound to this registrar. */
+  invalidateGate?(): void
+  /** Subscribe a gate/provider invalidation callback; returns a disposer. */
+  onGateInvalidate?(callback: () => void): () => void
+  /** Return the Space ID currently holding the `ctx.skills.register()` slot for `skillName`, if any. */
+  registeredSpaceFor?(skillName: string): string | undefined
   /** Unregister every runtime skill contribution owned by this handle. */
   dispose(): void
 }
@@ -894,23 +902,36 @@ const WINDOWS_RESERVED_SKILL_SLUG = /^(?:con|prn|aux|nul|com[1-9\u00b9\u00b2\u00
 
 /**
  * Derive the kebab-case id and registry name of a skill name, avoiding Windows reserved DOS device names.
+ * Non-ASCII titles (such as CJK names) produce a deterministic `skill-<8-hex>` slug instead of colliding on `'x'`.
  * @param text - raw display name.
  * @returns filesystem-safe kebab-case slug.
  */
 export const slug = (text: string): string => {
-  const ascii = text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'x'
+  const ascii = text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+  if (ascii === '') {
+    const trimmed = text.trim()
+    if (trimmed === '') return 'x'
+    return `skill-${createHash('sha256').update(trimmed.normalize('NFC'), 'utf8').digest('hex').slice(0, 8)}`
+  }
   return WINDOWS_RESERVED_SKILL_SLUG.test(ascii) ? `${ascii}-skill` : ascii
 }
 
-function registrySkillSlug(domain: PeopleDomain, spaceId: string, id: string, row: SkillRecord): string {
-  const base = slug(row.name[1])
-  if (base === id) return id
-  for (const [otherId, other] of scopedTable(domain.table('skill'), spaceId).entries()) {
-    if (otherId !== id && other.trashed !== true && (otherId === base || slug(other.name[1]) === base)) {
-      return id
-    }
-  }
-  return base
+function registrySkillSlug(_domain: PeopleDomain, _spaceId: string, id: string, row: SkillRecord): string {
+  return row.registrySlug ?? id
+}
+
+function activeResidentIdsInSpace(ctx: PeopleEnv['ctx'], spaceId: string): string[] {
+  return ctx.residents.list()
+    .filter(resident => resident.state === 'active' && resident.charter.personaPage.spaceId === spaceId)
+    .map(resident => resident.id)
+}
+
+function effectiveAgentsForRow(ctx: PeopleEnv['ctx'], spaceId: string, row: SkillRecord): string[] {
+  if (!row.on || row.trashed === true) return []
+  const activeIds = activeResidentIdsInSpace(ctx, spaceId)
+  const excluded = new Set(row.excludedAgents ?? [])
+  const allowed = row.agents.length > 0 ? new Set(row.agents) : undefined
+  return activeIds.filter(id => !excluded.has(id) && (allowed === undefined || allowed.has(id)))
 }
 
 const bi = (value: string | readonly [string, string]): [string, string] => typeof value === 'string' ? [value, value] : [value[0], value[1]]
@@ -1094,6 +1115,7 @@ async function readConfinedUtf8File(
 }
 
 function entityOf(
+  ctx: PeopleEnv['ctx'],
   domain: PeopleDomain,
   spaceId: string,
   id: string,
@@ -1119,6 +1141,7 @@ function entityOf(
       from: row.from,
       keywords: ['skill'],
     })
+  const effectiveAgents = effectiveAgentsForRow(ctx, spaceId, row)
   return {
     id: EntityId(id),
     rev: revOf(domain, spaceId, SKILL_KIND, id) + 1,
@@ -1130,7 +1153,7 @@ function entityOf(
     category,
     tags,
     on: row.on,
-    agents: row.agents,
+    agents: effectiveAgents,
     updatedAt: row.updatedAt,
     by: row.by,
     ...row.from === undefined ? {} : { from: row.from },
@@ -1188,9 +1211,13 @@ export async function syncSkillToResidentCharter(
     const hadExplicitSkillPerm = caps.pluginPermissions !== undefined
       && Object.hasOwn(caps.pluginPermissions, SKILL_PLUGIN_ID)
     const priorExplicitSkillPerm = hadExplicitSkillPerm ? caps.pluginPermissions[SKILL_PLUGIN_ID] : undefined
-    const nextSkills = assign
-      ? [...new Set([...caps.skills, skillName])]
-      : caps.skills.filter(existing => existing !== skillName)
+    // Preserve an empty `skills: []` unrestricted charter instead of turning it into a 1-element allowlist that blocks
+    // every other skill; only sync explicit non-empty allowlists. Per-agent opt-out is enforced by the SkillGate.
+    const nextSkills = caps.skills.length === 0
+      ? []
+      : assign
+        ? [...new Set([...caps.skills, skillName])]
+        : caps.skills.filter(existing => existing !== skillName)
     const skillsChanged = nextSkills.length !== caps.skills.length
       || nextSkills.some((item, index) => item !== caps.skills[index])
     const currentPerms = resolvePluginPermissions(caps)
@@ -1275,9 +1302,20 @@ export async function syncSkillToResidentCharter(
  */
 export function createSkillRegistrar(env: PeopleEnv): SkillRegistrarHandle {
   const { ctx, domain } = env
-  const live = new Map<string, () => void>()
+  const live = new Map<string, { readonly skillName: string; readonly spaceId: string; readonly dispose: () => void }>()
+  const registeredByName = new Map<string, string>()
+  const gateInvalidators = new Set<() => void>()
   // Holds trashed/override hints only when no disk file exists; active skills always read canonically from disk.
   const transientHints = new Map<string, SkillRuntimeMeta>()
+  const invalidateGate = (): void => {
+    for (const notify of gateInvalidators) {
+      try {
+        notify()
+      } catch (_notifyErr: unknown) {
+        // Gate invalidation listener errors are contained so storage writes remain durable.
+      }
+    }
+  }
   const getMeta = (spaceId: string, id: string): SkillRuntimeMeta | undefined =>
     resolveMetaWithDisk(id, transientHints.get(scopedKey(spaceId, id)))
   const setMeta = (spaceId: string, id: string, meta: SkillRuntimeMeta): void => {
@@ -1297,44 +1335,81 @@ export function createSkillRegistrar(env: PeopleEnv): SkillRegistrarHandle {
   }
   const unregister = (spaceId: string, id: string): void => {
     const physicalKey = scopedKey(spaceId, id)
-    live.get(physicalKey)?.()
-    live.delete(physicalKey)
+    const prior = live.get(physicalKey)
+    if (prior !== undefined) {
+      prior.dispose()
+      live.delete(physicalKey)
+      if (registeredByName.get(prior.skillName) === prior.spaceId) {
+        registeredByName.delete(prior.skillName)
+      }
+    }
+    invalidateGate()
   }
   const sync = (spaceId: string, id: string): void => {
     const physicalKey = scopedKey(spaceId, id)
-    unregister(spaceId, id)
+    const prior = live.get(physicalKey)
+    if (prior !== undefined) {
+      prior.dispose()
+      live.delete(physicalKey)
+      if (registeredByName.get(prior.skillName) === prior.spaceId) {
+        registeredByName.delete(prior.skillName)
+      }
+    }
     const row = scopedTable(domain.table('skill'), spaceId).get(id)
     const skills = ctx.get('skills')
-    if (row === undefined || skills === undefined || row.trashed === true || !row.on || row.draft === true) return
-    if (isBuiltinOverride(id, row)) return
+    if (row === undefined || skills === undefined || row.trashed === true || !row.on || row.draft === true) {
+      invalidateGate()
+      return
+    }
+    if (isBuiltinOverride(id, row)) {
+      invalidateGate()
+      return
+    }
     const skillName = registrySkillSlug(domain, spaceId, id, row)
     let disabled: Set<string>
     try {
       disabled = readDisabledSkillOverridesStrict()
     } catch (_disabledReadErr: unknown) {
       // Fail closed when disabled overrides are unreadable or corrupt so quarantined skills cannot republish.
+      invalidateGate()
       return
     }
-    if (disabled.has(id) || disabled.has(skillName)) return
+    if (disabled.has(id) || disabled.has(skillName)) {
+      invalidateGate()
+      return
+    }
     const meta = getMeta(spaceId, id)
     // File-backed skills fail closed when their canonical SKILL.md is absent so unresolved rollbacks never serve row.body.
-    if (row.requiresManifest === true && readDiskRecordForSkill(id, meta?.filePath) === undefined) return
+    if (row.requiresManifest === true && readDiskRecordForSkill(id, meta?.filePath) === undefined) {
+      invalidateGate()
+      return
+    }
+    // When another Space already holds the global register() slot for this name, the multi-space provider serves it.
+    const existingOwner = registeredByName.get(skillName)
+    if (existingOwner !== undefined && existingOwner !== spaceId) {
+      invalidateGate()
+      return
+    }
     const fullBody = resolveFullBody(id, row, meta)
     const metadata: Record<string, string> = {
+      orsusSpaceId: spaceId,
       ...(meta?.category === undefined ? {} : { category: meta.category }),
       ...(meta?.source === undefined ? {} : { source: meta.source }),
       ...(meta?.version === undefined ? {} : { version: meta.version }),
       ...(meta?.digest === undefined ? {} : { digest: meta.digest }),
     }
     const description = row.desc[1].trim() || row.desc[0].trim() || row.name[1].trim() || row.name[0].trim() || id
-    live.set(physicalKey, skills.register({
+    const dispose = skills.register({
       name: skillName,
       description,
       content: fullBody,
       source: PROVIDER,
       provider: PROVIDER,
-      ...(Object.keys(metadata).length === 0 ? {} : { metadata }),
-    }))
+      metadata,
+    })
+    registeredByName.set(skillName, spaceId)
+    live.set(physicalKey, { skillName, spaceId, dispose })
+    invalidateGate()
   }
   return {
     sync,
@@ -1344,11 +1419,19 @@ export function createSkillRegistrar(env: PeopleEnv): SkillRegistrarHandle {
     clearMeta,
     unregister,
     getMeta,
-    entityOf: (spaceId, id, row) => entityOf(domain, spaceId, id, row, transientHints.get(scopedKey(spaceId, id))),
+    entityOf: (spaceId, id, row) => entityOf(ctx, domain, spaceId, id, row, transientHints.get(scopedKey(spaceId, id))),
+    invalidateGate,
+    onGateInvalidate: (callback) => {
+      gateInvalidators.add(callback)
+      return () => { gateInvalidators.delete(callback) }
+    },
+    registeredSpaceFor: skillName => registeredByName.get(skillName),
     dispose: () => {
-      for (const dispose of live.values()) dispose()
+      for (const entry of live.values()) entry.dispose()
       live.clear()
+      registeredByName.clear()
       transientHints.clear()
+      gateInvalidators.clear()
     },
   }
 }
@@ -1491,7 +1574,7 @@ function registerSkillActions(
     row: SkillRecord,
     metaPatch?: SkillRuntimeMeta,
     extraPatches: readonly EntityPatch[] = [],
-    options: { readonly builtinOverride?: boolean } = {},
+    options: { readonly builtinOverride?: boolean; readonly assignmentOnly?: boolean } = {},
   ) => {
     const skillNameSlug = registrySkillSlug(domain, row.spaceId, id, row)
     const lockKeys = [
@@ -1514,7 +1597,9 @@ function registerSkillActions(
       const active = storedRow.on && storedRow.draft !== true && storedRow.trashed !== true
       const overrideKey = options.builtinOverride === true ? id : skillNameSlug
 
-      if (options.builtinOverride === true) {
+      if (options.assignmentOnly === true) {
+        // Per-agent assignment updates only workspace DB visibility and the SkillGate; never rewrites SKILL.md or .disabled.json.
+      } else if (options.builtinOverride === true) {
         await assertDisabledSkillOverridesReadable()
         await writeDisabledSkillOverride(overrideKey, !active)
         emitSkillFilesystemReload(ctx, disabledOverridesPath())
@@ -1693,6 +1778,7 @@ function registerSkillActions(
       }
       await bump(domain, persistedRow.spaceId, SKILL_KIND, id)
       registrar.sync(persistedRow.spaceId, id)
+      registrar.invalidateGate?.()
       if (catalog !== undefined) await catalog.refresh()
       return {
         value: id,
@@ -1733,7 +1819,7 @@ function registerSkillActions(
           get target() { return target(minted.id, label[1]) },
           text: { key: 'people.skill-created', params: { name: label[1] } },
           apply: async () => {
-            const result = await write(minted.id, {
+            const createdRow: SkillRecord = {
               spaceId: actor.spaceId,
               name: label,
               desc: input.desc ?? ['', ''],
@@ -1741,24 +1827,15 @@ function registerSkillActions(
               scope: input.scope ?? 'space',
               on: input.on ?? true,
               agents: initialAgents,
+              registrySlug: minted.id,
               updatedAt: Date.now(),
               by: actor.id,
               ...input.from === undefined || input.from === '' ? {} : { from: input.from },
               ...input.draft === undefined ? {} : { draft: input.draft },
-            }, metaPatch)
+            }
+            const result = await write(minted.id, createdRow, metaPatch)
             for (const agentId of initialAgents) {
-              const registeredSlug = registrySkillSlug(domain, actor.spaceId, minted.id, {
-                spaceId: actor.spaceId,
-                name: label,
-                desc: input.desc ?? ['', ''],
-                body: fullBody,
-                scope: input.scope ?? 'space',
-                on: input.on ?? true,
-                agents: initialAgents,
-                updatedAt: 0,
-                by: actor.id,
-              })
-              await syncSkillToResidentCharter(env, actor, agentId, registeredSlug, true)
+              await syncSkillToResidentCharter(env, actor, agentId, minted.id, true)
             }
             return result
           },
@@ -1824,7 +1901,7 @@ function registerSkillActions(
           throw invalid('person.not-found', { id: input.agent })
         }
         const assign = input.assign !== false
-        const held = before.agents.includes(input.agent)
+        const wasEffective = effectiveAgentsForRow(ctx, actor.spaceId, before).includes(input.agent)
         const skillSlug = builtinOverride ? input.id : registrySkillSlug(domain, actor.spaceId, input.id, before)
         return {
           target: target(input.id, before.name[1]),
@@ -1833,21 +1910,43 @@ function registerSkillActions(
             const currentRow = rowOf(domain, actor, input.id)
             const latest = currentRow ?? before
             const latestBuiltin = currentRow === undefined ? builtinOverride : isBuiltinOverride(input.id, currentRow)
-            const nextAgents = assign
-              ? [...new Set([...latest.agents, input.agent])]
-              : latest.agents.filter(id => id !== input.agent)
+            const priorExcluded = latest.excludedAgents ?? []
+            let nextAgents: string[]
+            let nextExcluded: string[]
+            if (assign) {
+              nextExcluded = priorExcluded.filter(id => id !== input.agent)
+              nextAgents = latest.agents.length > 0
+                ? [...new Set([...latest.agents, input.agent])]
+                : []
+            } else {
+              nextAgents = latest.agents.filter(id => id !== input.agent)
+              if (latest.agents.length > 0 && nextAgents.length === 0) {
+                const others = activeResidentIdsInSpace(ctx, actor.spaceId).filter(id => !latest.agents.includes(id))
+                nextExcluded = [...new Set([...priorExcluded, input.agent, ...others])]
+              } else {
+                nextExcluded = [...new Set([...priorExcluded, input.agent])]
+              }
+            }
             const nextBy = latestBuiltin ? 'system' : actor.id
+            const nextRow: SkillRecord = {
+              ...latest,
+              agents: nextAgents,
+              updatedAt: Date.now(),
+              by: nextBy,
+            }
+            if (nextExcluded.length > 0) nextRow.excludedAgents = nextExcluded
+            else delete nextRow.excludedAgents
             const res = await write(
               input.id,
-              { ...latest, agents: nextAgents, updatedAt: Date.now(), by: nextBy },
+              nextRow,
               undefined,
               [],
-              { builtinOverride: latestBuiltin },
+              { builtinOverride: latestBuiltin, assignmentOnly: true },
             )
             await syncSkillToResidentCharter(env, actor, input.agent, skillSlug, assign)
             return res
           },
-          inverse: () => ({ action: 'assignSkill', input: { id: input.id, agent: input.agent, assign: held } }),
+          inverse: () => ({ action: 'assignSkill', input: { id: input.id, agent: input.agent, assign: wasEffective } }),
         }
       },
     }),
@@ -1970,7 +2069,7 @@ export async function loadSkillCatalog({ ctx }: PeopleEnv): Promise<SkillCatalog
         const viewOpts = scopeKey === undefined ? {} : { scope: scopeKey as never }
         const listed = await skills.list(viewOpts)
         return await Promise.all(listed
-          .filter(summary => summary.provider !== PROVIDER)
+          .filter(summary => summary.provider !== PROVIDER && summary.provider !== SPACES_PROVIDER)
           .map(async (summary): Promise<WorkspaceEntity> => {
             // Ephemeral runtime and project-cwd skills are never shared across Spaces.
             const mayShareBody = shareableSources.has(summary.source)
@@ -2056,9 +2155,118 @@ export async function loadSkillCatalog({ ctx }: PeopleEnv): Promise<SkillCatalog
   return catalog
 }
 
+function resolveScopeResident(
+  ctx: PeopleEnv['ctx'],
+  scope: unknown,
+): { readonly id: string; readonly spaceId: string } | undefined {
+  if (typeof scope !== 'object' || scope === null) return undefined
+  if ('residentId' in scope && typeof scope.residentId === 'string' && scope.residentId !== '') {
+    const directResident = ctx.residents.get(ResidentId(scope.residentId))
+    if (directResident !== undefined) {
+      return { id: directResident.id, spaceId: directResident.charter.personaPage.spaceId }
+    }
+  }
+  const rawSessionId = 'id' in scope && typeof scope.id === 'string'
+    ? scope.id
+    : ('session' in scope && typeof scope.session === 'object' && scope.session !== null
+      && 'id' in scope.session && typeof scope.session.id === 'string'
+      ? scope.session.id
+      : undefined)
+  if (rawSessionId === undefined || rawSessionId === '') return undefined
+
+  const rawBindings: unknown = ctx.get('residentBindings' as string)
+  const rawSessions: unknown = ctx.get('sessions' as string)
+  const boundResidentId = typeof rawBindings === 'object' && rawBindings !== null
+    && 'boundResidentId' in rawBindings && typeof rawBindings.boundResidentId === 'function'
+    ? (sessionId: string): string | undefined => {
+      const res: unknown = Reflect.apply(rawBindings.boundResidentId as (...args: unknown[]) => unknown, rawBindings, [sessionId])
+      return typeof res === 'string' && res !== '' ? res : undefined
+    }
+    : undefined
+  const parentSessionId = typeof rawSessions === 'object' && rawSessions !== null
+    && 'get' in rawSessions && typeof rawSessions.get === 'function'
+    ? (sessionId: string): string | undefined => {
+      const sess: unknown = Reflect.apply(rawSessions.get as (...args: unknown[]) => unknown, rawSessions, [sessionId])
+      if (typeof sess !== 'object' || sess === null) return undefined
+      const header = 'header' in sess && typeof sess.header === 'object' && sess.header !== null ? sess.header : undefined
+      const parent = header !== undefined && 'parentSessionId' in header && typeof header.parentSessionId === 'string'
+        ? header.parentSessionId
+        : ('parentSessionId' in sess && typeof sess.parentSessionId === 'string' ? sess.parentSessionId : undefined)
+      return parent !== undefined && parent !== '' ? parent : undefined
+    }
+    : undefined
+
+  let cursor: string | undefined = rawSessionId
+  const visited = new Set<string>()
+  for (let depth = 0; cursor !== undefined && depth < 16 && !visited.has(cursor); depth += 1) {
+    visited.add(cursor)
+    const directId = boundResidentId?.(cursor)
+    if (directId !== undefined) {
+      const resident = ctx.residents.get(ResidentId(directId))
+      if (resident !== undefined) return { id: resident.id, spaceId: resident.charter.personaPage.spaceId }
+    }
+    cursor = parentSessionId?.(cursor)
+  }
+
+  const residentsSvc: unknown = ctx.get('residents' as string)
+  if (typeof residentsSvc === 'object' && residentsSvc !== null
+    && 'threads' in residentsSvc && typeof residentsSvc.threads === 'function') {
+    for (const resident of ctx.residents.list()) {
+      const threads: unknown = Reflect.apply(residentsSvc.threads as (...args: unknown[]) => unknown, residentsSvc, [resident.id])
+      if (!Array.isArray(threads)) continue
+      const threadEntries: readonly unknown[] = threads
+      const matched = threadEntries.some(
+        item => typeof item === 'object' && item !== null && 'sessionId' in item && item.sessionId === rawSessionId,
+      )
+      if (matched) {
+        return { id: resident.id, spaceId: resident.charter.personaPage.spaceId }
+      }
+    }
+  }
+  return undefined
+}
+
+function resolveScopeSpaceId(scope: unknown): string | undefined {
+  if (typeof scope !== 'object' || scope === null) return undefined
+  if ('spaceId' in scope && typeof scope.spaceId === 'string' && scope.spaceId !== '') return scope.spaceId
+  if ('session' in scope && typeof scope.session === 'object' && scope.session !== null) {
+    const header = 'header' in scope.session && typeof scope.session.header === 'object' && scope.session.header !== null
+      ? scope.session.header
+      : undefined
+    if (header !== undefined && 'spaceId' in header && typeof header.spaceId === 'string' && header.spaceId !== '') {
+      return header.spaceId
+    }
+  }
+  return undefined
+}
+
+function findMatchingSkillRow(domain: PeopleDomain, spaceId: string, skillName: string): SkillRecord | undefined {
+  const table = scopedTable(domain.table('skill'), spaceId)
+  const direct = table.get(skillName)
+  if (direct !== undefined && direct.trashed !== true) return direct
+  for (const [id, row] of table.entries()) {
+    if (row.trashed === true) continue
+    if (id === skillName || row.registrySlug === skillName) return row
+  }
+  return undefined
+}
+
+function ownedByAnotherSpace(domain: PeopleDomain, skillName: string, viewingSpaceId: string): boolean {
+  let foreignOwned = false
+  for (const [physicalKey, row] of domain.table('skill').entries()) {
+    if (row.trashed === true) continue
+    const id = unscopeKey(row.spaceId, physicalKey) ?? physicalKey
+    if (id !== skillName && row.registrySlug !== skillName) continue
+    if (isBuiltinOverride(id, row)) continue
+    if (row.spaceId === viewingSpaceId) return false
+    foreignOwned = true
+  }
+  return foreignOwned
+}
+
 /**
- * Register the `skill` kind with `createSkill`, `updateSkill`, `assignSkill`, `deleteSkill`, and `restoreSkill`, and
- * register the stored skills with the skill registry.
+ * Register the `skill` kind with `createSkill`, `updateSkill`, `assignSkill`, `deleteSkill`, and `restoreSkill`,
+ * register the stored skills with the skill registry, and install the authoritative global `SkillGate`.
  * @param env - services and revision counters.
  * @param catalog - optional built-in/plugin skill catalog from {@link loadSkillCatalog}.
  * @param sharedRegistrar - optional pre-created registrar shared with `extension-normalizer.ts`.
@@ -2088,9 +2296,181 @@ export function registerSkills(
         void catalog.refresh().catch(() => undefined)
       })
     })
+  const gateMount = ctx.inject(['skills'], (skillCtx) => {
+    if (typeof skillCtx.skills.registerGate === 'function') {
+      skillCtx.skills.registerGate((control) => {
+        const stopRegistrar = registrar.onGateInvalidate?.(() => { control.invalidate() }) ?? (() => undefined)
+        const stopReload = (skillCtx as { on(name: string, listener: () => void): () => void }).on(
+          'skill-filesystem/reload',
+          () => { control.invalidate() },
+        )
+        const stopDisabled = skillCtx.on('skill/disabled-change', () => { control.invalidate() })
+        const stopDomain = skillCtx.on('domain/changed', (change) => {
+          if (change.domain === 'workspace_people' && change.table === 'skill') control.invalidate()
+        })
+        control.signal.addEventListener('abort', () => {
+          stopRegistrar()
+          stopReload()
+          stopDisabled()
+          stopDomain()
+        }, { once: true })
+        return {
+          name: 'workspace-people-skills',
+          admits(candidate: SkillCandidate, options: SkillViewOptions): boolean {
+            // 1. Global disable gate for ALL providers (filesystem, bundled, office, render, packs, runtime).
+            let disabled: Set<string>
+            try {
+              disabled = readDisabledSkillOverridesStrict()
+            } catch (_err: unknown) {
+              return false
+            }
+            if (disabled.has(candidate.name)) return false
+
+            const scopedResident = resolveScopeResident(ctx, options.scope)
+            const scopeSpaceId = scopedResident?.spaceId ?? resolveScopeSpaceId(options.scope)
+            const candidateSpaceId = typeof candidate.metadata?.['orsusSpaceId'] === 'string'
+              ? candidate.metadata['orsusSpaceId']
+              : undefined
+
+            // 2. Multi-Space isolation for Space-owned custom skills.
+            if (candidateSpaceId !== undefined && scopeSpaceId !== undefined && candidateSpaceId !== scopeSpaceId) {
+              return false
+            }
+            if (candidate.source === 'user-orsus' && scopeSpaceId !== undefined
+              && ownedByAnotherSpace(domain, candidate.name, scopeSpaceId)) {
+              return false
+            }
+
+            // 3. Per-Resident opt-out / explicit allowlist and Space-level on/off gate.
+            if (scopedResident !== undefined) {
+              const row = findMatchingSkillRow(domain, scopedResident.spaceId, candidate.name)
+              if (row !== undefined) {
+                if (!row.on || row.draft === true) return false
+                if ((row.excludedAgents ?? []).includes(scopedResident.id)) return false
+                if (row.agents.length > 0 && !row.agents.includes(scopedResident.id)) return false
+              }
+              return true
+            }
+
+            if (scopeSpaceId !== undefined) {
+              const row = findMatchingSkillRow(domain, scopeSpaceId, candidate.name)
+              if (row !== undefined && (!row.on || row.draft === true)) return false
+              return true
+            }
+
+            if (candidateSpaceId !== undefined) {
+              const row = findMatchingSkillRow(domain, candidateSpaceId, candidate.name)
+              if (row !== undefined && (!row.on || row.draft === true)) return false
+              return true
+            }
+
+            const activeSpaces = ctx.spaceRegistry.listSpaces().filter(space => space.deleted == null)
+            if (activeSpaces.length === 1) {
+              const onlySpace = activeSpaces[0]
+              if (onlySpace !== undefined) {
+                const row = findMatchingSkillRow(domain, onlySpace.id, candidate.name)
+                if (row !== undefined && (!row.on || row.draft === true)) return false
+              }
+            } else if (activeSpaces.length > 1) {
+              let foundAny = false
+              let allDisabled = true
+              for (const space of activeSpaces) {
+                const row = findMatchingSkillRow(domain, space.id, candidate.name)
+                if (row === undefined) continue
+                foundAny = true
+                if (row.on && row.draft !== true) allDisabled = false
+              }
+              if (foundAny && allDisabled) return false
+            }
+            return true
+          },
+        }
+      })
+    }
+    if (typeof skillCtx.skills.registerProvider === 'function') {
+      skillCtx.skills.registerProvider((control) => {
+        const stopRegistrar = registrar.onGateInvalidate?.(() => { control.invalidate() }) ?? (() => undefined)
+        const stopDomain = skillCtx.on('domain/changed', (change) => {
+          if (change.domain === 'workspace_people' && change.table === 'skill') control.invalidate()
+        })
+        control.signal.addEventListener('abort', () => {
+          stopRegistrar()
+          stopDomain()
+        }, { once: true })
+        return {
+          name: SPACES_PROVIDER,
+          list: () => {
+            let disabled: Set<string>
+            try {
+              disabled = readDisabledSkillOverridesStrict()
+            } catch (_disabledErr: unknown) {
+              return Promise.resolve([])
+            }
+            const candidates: SkillCandidate[] = []
+            for (const [physicalKey, row] of domain.table('skill').entries()) {
+              if (row.trashed === true || !row.on || row.draft === true) continue
+              const id = unscopeKey(row.spaceId, physicalKey) ?? physicalKey
+              if (isBuiltinOverride(id, row)) continue
+              const skillName = registrySkillSlug(domain, row.spaceId, id, row)
+              if (disabled.has(id) || disabled.has(skillName)) continue
+              if (registrar.registeredSpaceFor?.(skillName) === row.spaceId) continue
+              const meta = registrar.getMeta(row.spaceId, id)
+              if (row.requiresManifest === true && readDiskRecordForSkill(id, meta?.filePath) === undefined) continue
+              const description = row.desc[1].trim() || row.desc[0].trim() || row.name[1].trim() || row.name[0].trim() || id
+              candidates.push({
+                name: skillName,
+                description,
+                invocation: { modelInvocable: true, userInvocable: true },
+                source: PROVIDER,
+                provider: SPACES_PROVIDER,
+                rank: 250,
+                locator: { spaceId: row.spaceId, id },
+                metadata: {
+                  orsusSpaceId: row.spaceId,
+                  ...(meta?.category === undefined ? {} : { category: meta.category }),
+                  ...(meta?.source === undefined ? {} : { source: meta.source }),
+                  ...(meta?.version === undefined ? {} : { version: meta.version }),
+                  ...(meta?.digest === undefined ? {} : { digest: meta.digest }),
+                },
+              })
+            }
+            return Promise.resolve(candidates)
+          },
+          get: (candidate) => {
+            const loc = candidate.locator
+            if (typeof loc !== 'object' || loc === null || !('spaceId' in loc) || !('id' in loc)) {
+              return Promise.resolve(undefined)
+            }
+            const spaceId = String(loc.spaceId)
+            const id = String(loc.id)
+            const row = scopedTable(domain.table('skill'), spaceId).get(id)
+            if (row === undefined || row.trashed === true || !row.on || row.draft === true) {
+              return Promise.resolve(undefined)
+            }
+            const meta = registrar.getMeta(spaceId, id)
+            const fullBody = resolveFullBody(id, row, meta)
+            return Promise.resolve({
+              name: candidate.name,
+              description: candidate.description,
+              invocation: candidate.invocation,
+              source: candidate.source,
+              provider: candidate.provider,
+              content: fullBody,
+              ...(candidate.metadata === undefined ? {} : { metadata: candidate.metadata }),
+            })
+          },
+        }
+      })
+    }
+  })
+  const projectBuiltin = (entity: WorkspaceEntity, spaceId: string): WorkspaceEntity => ({
+    ...entity,
+    agents: entity['on'] === false ? [] : activeResidentIdsInSpace(ctx, spaceId),
+  })
   const disposers = [
     () => { disposed = true },
     stopSkillsWatch,
+    () => { void gateMount.dispose() },
     ctx.workspaceDomain.registerKind(SKILL_KIND, {
       descriptor: {
         summary: 'Workspace or plugin skill providing reusable instructions to agents.',
@@ -2100,7 +2480,9 @@ export function registerSkills(
           const stored = [...scopedTable(domain.table('skill'), actor.spaceId).entries()]
             .map(([id, row]) => storedSkillView(registrar, catalog, id, row))
           const storedIds = new Set(stored.map(row => row.id))
-          const builtin = (catalog?.rows() ?? []).filter(row => !storedIds.has(row.id))
+          const builtin = (catalog?.rows() ?? [])
+            .filter(row => !storedIds.has(row.id))
+            .map(row => projectBuiltin(row, actor.spaceId))
           return resolveFromEntities(SKILL_KIND, [...stored, ...builtin], summarizeSkill, query, {
             extraKeys: (entity) => {
               const rawName = entity['name']
@@ -2115,13 +2497,16 @@ export function registerSkills(
         const stored = [...scopedTable(domain.table('skill'), actor.spaceId).entries()]
           .map(([id, row]) => storedSkillView(registrar, catalog, id, row))
         const storedIds = new Set(stored.map(row => row.id))
-        const builtin = (catalog?.rows() ?? []).filter(row => !storedIds.has(row.id))
+        const builtin = (catalog?.rows() ?? [])
+          .filter(row => !storedIds.has(row.id))
+          .map(row => projectBuiltin(row, actor.spaceId))
         return pageOf([...stored, ...builtin], filter)
       },
       get(id, actor) {
         const row = rowOf(domain, actor, id)
         if (row !== undefined) return storedSkillView(registrar, catalog, id, row)
-        return catalog?.rows().find(item => item.id === id)
+        const found = catalog?.rows().find(item => item.id === id)
+        return found === undefined ? undefined : projectBuiltin(found, actor.spaceId)
       },
     }),
     ...registerSkillActions(env, registrar, catalog),

@@ -154,7 +154,7 @@ button.project {
 
 @container session-composer (max-width: 469px) {
   .statusline { --seat-gap: 1px; gap: 4px; }
-  .statusline :global([data-session-seat=context]) button > span:last-child { display: none; }
+  .statusline :global([data-session-seat=context]) { display: none; }
   /* Room for a model family with its version number. */
   .statusline :global([data-session-seat=model]) { max-width: 96px; }
 }

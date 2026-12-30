@@ -41,14 +41,38 @@ export function estimateTokens(text: string, charsPerToken: number): number {
 
 const RECALL_SIZE_TOKENS = { small: 800, medium: 2000, large: 6000 } as const
 
+/** Minimum custom recall token budget accepted by {@link RecallSize}. */
+export const RECALL_SIZE_MIN_TOKENS = 64
+
+/** Maximum custom recall token budget accepted by {@link RecallSize}. */
+export const RECALL_SIZE_MAX_TOKENS = 128_000
+
+/**
+ * Validate whether an untrusted value is a supported {@link RecallSize} preset or custom token integer.
+ * @param value - candidate recall size.
+ * @returns true when `value` is a known preset or a safe integer in `[64, 128000]`.
+ */
+export function isValidRecallSize(value: unknown): value is RecallSize {
+  if (value === 'auto' || value === 'small' || value === 'medium' || value === 'large') return true
+  return typeof value === 'number'
+    && Number.isSafeInteger(value)
+    && value >= RECALL_SIZE_MIN_TOKENS
+    && value <= RECALL_SIZE_MAX_TOKENS
+}
+
 /**
  * Most tokens a recalled memory block may use. A block holds only what matched, so a simple question stays
  * small under any ceiling.
- * @param size - the person's choice.
+ * @param size - the person's choice (`'auto'`, named preset, or custom token budget).
  * @param contextWindow - the answering model's context window, when known.
- * @returns the ceiling in estimated tokens: `auto` is one percent of the window, between 1500 and 6000.
+ * @returns the ceiling in estimated tokens: `'auto'` is one percent of the window (between 1500 and 6000),
+ * named presets return fixed ceilings, and numeric values are rounded and clamped to `[64, 128000]`.
  */
 export function recallTokenCeiling(size: RecallSize, contextWindow?: number): number {
+  if (typeof size === 'number') {
+    if (!Number.isFinite(size)) return RECALL_SIZE_TOKENS.medium
+    return Math.min(RECALL_SIZE_MAX_TOKENS, Math.max(RECALL_SIZE_MIN_TOKENS, Math.round(size)))
+  }
   if (size !== 'auto') return RECALL_SIZE_TOKENS[size]
   if (contextWindow === undefined || contextWindow <= 0) return RECALL_SIZE_TOKENS.medium
   return Math.min(RECALL_SIZE_TOKENS.large, Math.max(1500, Math.round(contextWindow / 100)))

@@ -539,20 +539,16 @@ describe('ConversationRoot resident composer', () => {
     expect(seat('conversation.input.plan')).toEqual({ locked: true })
   })
 
-  it('lets the no-workspace posture win over a block', () => {
-    // Picking a workspace is the earlier prerequisite; naming a model first
-    // would send the user somewhere they cannot act yet.
+  it('keeps a blank session without a host workspace non-inert so blocks apply normally', () => {
     const b = mount(sessionSnapshotOf({ blank: true }), [], undefined, {
       summaryBlank: true,
       composerBlock: { reason: 'select a model first' },
     })
     const box = b.view.getByRole('textbox')
-    expect(box.getAttribute('aria-disabled')).not.toBe('true')
-    expect(box.getAttribute('contenteditable')).not.toBe('true')
-    expect(box.getAttribute('aria-haspopup')).toBe('menu')
-    expect(box.getAttribute('data-placeholder')).not.toBe('select a model first')
+    expect(box.getAttribute('aria-disabled')).toBe('true')
+    expect(box.getAttribute('data-placeholder')).toBe('select a model first')
     const modelSeat = b.seatOwners.filter(call => call.key === 'conversation.input.model').at(-1)?.owner
-    expect(modelSeat).toEqual({ locked: true })
+    expect(modelSeat).toEqual({ locked: false })
   })
 
   it('keeps composer text in the machine, mirrors to the Conversation store, and submits through the sink', () => {
@@ -590,15 +586,14 @@ describe('ConversationRoot resident composer', () => {
     expect(readProjectGit).toHaveBeenCalledWith(wid('one'), expect.any(AbortSignal))
   })
 
-  it('puts the blank-session workspace picker above the card, outside the composer', () => {
+  it('renders hero agent preset and options above the composer card without a centered workspace chip', () => {
     const b = mount(sessionSnapshotOf({ blank: true }), undefined, undefined, { summaryBlank: true })
-    const chip = b.view.getByRole('button', { name: '选择工作区' })
-    expect(chip.closest('[data-composer-footer]')).toBeNull()
+    expect(b.view.queryByRole('button', { name: '选择工作区' })).toBeNull()
+    expect(b.slotCalls).not.toContain('conversation.hero.workspace')
+    const preset = b.view.getByTestId('view-conversation.hero.agentPreset')
     const card = b.view.container.querySelector('[data-composer-card]')!
-    expect(card.contains(chip)).toBe(false)
-    expect(chip.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
-    fireEvent.click(chip)
-    expect(b.pickerOwner()).toMatchObject({ open: true })
+    expect(card.contains(preset)).toBe(false)
+    expect(preset.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
   })
 
   it('shows hierarchy only for subagents and opens their ordinary owner', () => {
@@ -750,14 +745,6 @@ describe('ConversationRoot resident composer', () => {
     expect(b.wiring.snapshot.draft).toBe(zh['hero.idea1'])
     act(() => { b.wiring.setDraft('draft in hero') })
     expect(b.store.store.getSnapshot().draft).toEqual({ text: 'draft in hero', references: [] })
-    // Picker: open through the chip; a pick switches to the other
-    // workspace's blank session (draft carry is apply-layer wiring).
-    fireEvent.click(b.view.getByRole('button', { name: '选择工作区' }))
-    const owner = b.pickerOwner() as { open: boolean; onPick(id: WorkspaceId): void }
-    expect(owner.open).toBe(true)
-    act(() => { owner.onPick(wid('second')) })
-    expect(b.retargetWorkspace).toHaveBeenCalledWith(wid('second'), undefined)
-    expect(b.view.getByText('Selected Folder')).toBeTruthy()
   })
 
   it('keeps a rejected first prompt engaging instead of returning to the Hero', () => {
@@ -869,57 +856,17 @@ describe('ConversationRoot resident composer', () => {
     expect(b.view.getByRole('tablist').hasAttribute('data-conversation-tabs')).toBe(true)
   })
 
-  it('rolls the pending workspace label back when switching fails', async () => {
-    const selectWorkspace = vi.fn(async () => { throw new Error('connect failed') })
-    const b = mount(
-      sessionSnapshotOf({ blank: true }),
-      [
-        { ...workspace('one'), sessionIds: [SID] },
-        { ...workspace('second'), title: 'Selected Folder' },
-      ],
-      selectWorkspace,
-    )
-    fireEvent.click(b.view.getByRole('button', { name: '选择工作区' }))
-    const owner = b.pickerOwner() as { onPick(id: WorkspaceId): void }
-    await act(async () => { owner.onPick(wid('second')); await Promise.resolve() })
-    expect(selectWorkspace).toHaveBeenCalledWith(wid('second'), undefined)
-    expect(b.view.queryByText('Selected Folder')).toBeNull()
-    expect(within(b.view.getByRole('button', { name: '选择工作区' })).getByText('one')).toBeTruthy()
-  })
-
-  it('names a blank Session started without a Workspace and keeps its composer usable', () => {
+  it('keeps a blank Session started without a Workspace usable in the composer', () => {
     const b = mount(sessionSnapshotOf({ blank: true }), [workspace('one')], undefined, { unfiledSessionId: SID })
-    const chip = b.view.getByRole('button', { name: '选择工作区' })
-    expect(within(chip).getByText('无工作区')).toBeTruthy()
-    fireEvent.click(chip)
-    expect(b.pickerOwner()).toMatchObject({ noneSelected: true })
+    const box = b.view.getByRole('textbox')
+    expect(box.getAttribute('aria-disabled')).not.toBe('true')
+    expect(b.view.queryByRole('button', { name: '选择工作区' })).toBeNull()
   })
 
-  it('starts without a Workspace from the picker and reports a refused creation', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const selectNoWorkspace = vi.fn(async () => { throw new Error('refused') })
-    const b = mount(sessionSnapshotOf({ blank: true }), [workspace('one')], undefined, { selectNoWorkspace })
-    fireEvent.click(b.view.getByRole('button', { name: '选择工作区' }))
-    const owner = b.pickerOwner() as { onPickNone(): void }
-    act(() => { owner.onPickNone() })
-    expect(selectNoWorkspace).toHaveBeenCalledOnce()
-    expect(b.pickerOwner()).toMatchObject({ open: false })
-    await vi.waitFor(() => { expect(warn).toHaveBeenCalledWith('new session failed:', expect.any(Error)) })
-    warn.mockRestore()
-  })
-
-  it('offers no start without a Workspace when navigation cannot open one', () => {
-    const b = mount(sessionSnapshotOf({ blank: true }), [workspace('one')])
-    expect(b.pickerOwner()).toMatchObject({ onPickNone: undefined, noneSelected: false })
-  })
-
-  it('blank session keeps the interactive picker chip (workspace switchable until the first message)', () => {
+  it('blank session seats agent-preset and options in the hero row without a centered workspace chip', () => {
     const b = mount(sessionSnapshotOf({ blank: true }))
-    const chip = b.view.getByRole('button', { name: '选择工作区' })
-    expect((chip as HTMLButtonElement).disabled).toBe(false)
-    expect(b.slotCalls).toContain('conversation.hero.workspace')
-    // The agent-preset chip sits in the same row, for the same reason: both
-    // choices are only open before the first message.
+    expect(b.view.queryByRole('button', { name: '选择工作区' })).toBeNull()
+    expect(b.slotCalls).not.toContain('conversation.hero.workspace')
     expect(b.slotCalls).toContain('conversation.hero.agentPreset')
     expect(b.slotCalls).toContain('conversation.hero.options')
   })

@@ -5,6 +5,54 @@
 
 import { realpath } from 'node:fs/promises'
 import { posix, win32 } from 'node:path'
+import type { WorkspaceLocation } from './types.ts'
+
+/**
+ * Determine the path-semantics platform for a {@link WorkspaceLocation}.
+ * Only `{ kind: 'host' }` on Windows uses `win32` semantics; SSH and container
+ * environments always use POSIX semantics.
+ * @param location - target Workspace location (defaults to `{ kind: 'host' }`).
+ * @param hostPlatform - Host platform; injectable for deterministic tests.
+ * @returns `'win32'` only for a Windows Host location, otherwise a POSIX platform.
+ */
+export function platformForLocation(
+  location?: WorkspaceLocation,
+  hostPlatform: NodeJS.Platform = process.platform,
+): NodeJS.Platform {
+  if (location === undefined || location.kind === 'host') return hostPlatform
+  return 'linux'
+}
+
+/**
+ * Normalize a Workspace path according to its target location's platform semantics.
+ * @param path - candidate Workspace path.
+ * @param location - target Workspace location (defaults to `{ kind: 'host' }`).
+ * @param hostPlatform - Host platform; injectable for deterministic tests.
+ * @returns normalized path using `win32` for Windows Host or `posix` for remote/POSIX targets.
+ */
+export function normalizeWorkspacePath(
+  path: string,
+  location?: WorkspaceLocation,
+  hostPlatform: NodeJS.Platform = process.platform,
+): string {
+  const platform = platformForLocation(location, hostPlatform)
+  if (platform === 'win32') return win32.normalize(path)
+  const normalized = posix.normalize(path)
+  return normalized.length > 1 && normalized.endsWith('/') ? normalized.slice(0, -1) : normalized
+}
+
+/**
+ * Build a stable uniqueness key for a `(location, canonicalPath)` pair so remote
+ * `/workspace` paths on distinct SSH hosts or containers never collide with each other or Host.
+ * @param path - canonical path.
+ * @param location - target Workspace location.
+ * @returns deterministic composite key.
+ */
+export function workspaceLocationKey(path: string, location?: WorkspaceLocation): string {
+  if (location === undefined || location.kind === 'host') return `host:${path}`
+  if (location.kind === 'ssh') return `ssh:${location.profileId}:${path}`
+  return `environment:${location.environmentId}:${path}`
+}
 
 /**
  * Check whether a path names one fixed Host location without process cwd or

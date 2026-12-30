@@ -204,6 +204,13 @@ export interface ISidebarRight {
    * @returns completion of Session selection; rejects when the assistant provider is unavailable.
    */
   openAssistant(sessionId?: SessionId, onSelected?: (sessionId: SessionId) => void): Promise<void>
+  /** Close the independent Assistant sidebar if open. */
+  closeAssistant(): void
+  /**
+   * Whether the independent Assistant sidebar is currently open.
+   * @returns `true` while open; `false` otherwise.
+   */
+  isAssistantOpen(): boolean
   /**
    * The Session on screen, or `undefined` while none is (a global panel fills
    * the main column, or no Session is selected). It changes before React
@@ -302,18 +309,34 @@ export class SidebarRightController implements ISidebarRight {
   private readonly adopted: ReadonlyMap<SessionId, Adoption>
   private readonly rooms: ReadonlyMap<SessionId, RoomRule>
   private assistantOpener: ((sessionId?: SessionId) => Promise<SessionId | undefined>) | undefined
+  private assistantCloser: (() => void) | undefined
+  private assistantOpenReader: (() => boolean) | undefined
   private sessionTabOpener: ((sessionId: SessionId, open: () => void) => void) | undefined
   private readonly closeHandlers = new Map<string, SidebarRightCloseHandler>()
 
   /**
    * Bind the assistant owner for this controller's plugin lifetime.
    * @param opener - operation that selects and reveals an ordinary Session.
+   * @param closer - optional operation that closes the independent Assistant sidebar.
+   * @param isOpen - optional reader reporting whether the independent Assistant sidebar is open.
    * @returns the disposer removing only this registration.
    */
-  registerAssistantOpener(opener: (sessionId?: SessionId) => Promise<SessionId | undefined>): () => void {
+  registerAssistantOpener(
+    opener: (sessionId?: SessionId) => Promise<SessionId | undefined>,
+    closer?: () => void,
+    isOpen?: () => boolean,
+  ): () => void {
     if (this.assistantOpener !== undefined) throw new Error('sidebarRight: assistant opener already registered')
     this.assistantOpener = opener
-    return () => { if (this.assistantOpener === opener) this.assistantOpener = undefined }
+    this.assistantCloser = closer
+    this.assistantOpenReader = isOpen
+    return () => {
+      if (this.assistantOpener === opener) {
+        this.assistantOpener = undefined
+        this.assistantCloser = undefined
+        this.assistantOpenReader = undefined
+      }
+    }
   }
 
   /**
@@ -350,6 +373,19 @@ export class SidebarRightController implements ISidebarRight {
     if (this.assistantOpener === undefined) throw new Error('sidebarRight: assistant provider is unavailable')
     const selected = await this.assistantOpener(sessionId)
     if (selected !== undefined) onSelected?.(selected)
+  }
+
+  /** Close the independent Assistant sidebar if open. */
+  closeAssistant(): void {
+    this.assistantCloser?.()
+  }
+
+  /**
+   * Whether the independent Assistant sidebar is currently open.
+   * @returns `true` while open; `false` otherwise.
+   */
+  isAssistantOpen(): boolean {
+    return this.assistantOpenReader?.() ?? false
   }
 
   /**

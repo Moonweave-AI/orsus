@@ -77,7 +77,8 @@
     "@moonweaveai/orsus-terminal": "workspace:*",
     "@moonweaveai/orsus-terminal-bash": "workspace:*",
     "@moonweaveai/orsus-tools": "workspace:*",
-    "@moonweaveai/orsus-working-directory": "workspace:*"
+    "@moonweaveai/orsus-working-directory": "workspace:*",
+    "@moonweaveai/orsus-workspace": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@moonweaveai/orsus-agent-preset-registry": {
@@ -129,6 +130,9 @@
       "optional": true
     },
     "@moonweaveai/orsus-working-directory": {
+      "optional": true
+    },
+    "@moonweaveai/orsus-workspace": {
       "optional": true
     }
   },

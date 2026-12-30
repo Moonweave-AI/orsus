@@ -9,11 +9,49 @@ import type { Branded } from '@moonweaveai/orsus-brand'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { TypertResource } from '@moonweaveai/orsus-typert-protocol'
 
-/**
- * Identifies one workspace record. A generated uuid, never the path: path
+/** Identifies one workspace record. A generated uuid, never the path: path
  * normalization rewrites paths, and a reference anchor must stay stable.
  */
 export type WorkspaceId = Branded<'WorkspaceId'>
+
+/**
+ * Target execution location backing a Workspace: the local Host computer, a saved
+ * remote SSH profile, or an isolated Agent Computer environment.
+ */
+export type WorkspaceLocation =
+  | { readonly kind: 'host' }
+  | { readonly kind: 'ssh'; readonly profileId: string; readonly hostLabel?: string | undefined }
+  | { readonly kind: 'environment'; readonly environmentId: string; readonly label?: string | undefined }
+
+/** Input accepted when creating a Workspace with an explicit location. */
+export interface WorkspaceCreateInput {
+  /** Existing directory path in the target location's path semantics. */
+  readonly path: string
+  /** Optional display title used only when a new record is created. */
+  readonly title?: string
+  /** Target execution location; defaults to `{ kind: 'host' }`. */
+  readonly location?: WorkspaceLocation
+}
+
+/** One browseable target computer/location surfaced by the directory picker. */
+export interface WorkspaceLocationTarget {
+  /** Target location descriptor. */
+  readonly location: WorkspaceLocation
+  /** Human-readable target label (for example `This Computer`, SSH alias, or Agent Computer name). */
+  readonly label: string
+  /** Optional secondary detail such as host address or provider name. */
+  readonly description?: string
+  /** Whether the target is currently online/reachable when known. */
+  readonly online?: boolean
+  /** Optional Tailscale or NetBird overlay badge metadata for SSH hosts. */
+  readonly overlay?: {
+    readonly provider: 'tailscale' | 'netbird'
+    readonly peerName?: string
+    readonly ip?: string
+    readonly online?: boolean
+    readonly daemonConnected?: boolean
+  }
+}
 
 declare module '@moonweaveai/orsus-typert-protocol' {
   interface TypertResourceMap {
@@ -76,6 +114,9 @@ export interface Workspace {
    * afterwards, even when the directory disappears (see {@link status}).
    */
   readonly path: string
+
+  /** Execution location backing this Workspace (Host, SSH host, or Agent Computer). */
+  readonly location: WorkspaceLocation
 
   /** Display title. Defaults to the final path segment, or a filesystem root's own spelling; duplicates are allowed. */
   readonly title: string

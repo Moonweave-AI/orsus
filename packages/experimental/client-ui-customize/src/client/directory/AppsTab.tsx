@@ -7,6 +7,7 @@
 import { useMemo, type ReactNode } from 'react'
 import { ArrowUpRight, Plus } from 'lucide-react'
 import { Button, EmptyState, IconButton, Tag, relativeTime } from '@moonweaveai/orsus-client-ui-primitives'
+import type { ConnectionView } from '@moonweaveai/orsus-experimental-integrations/types'
 import type { CustomizeT } from '../locales.ts'
 import {
   effectiveRowState, featuredRankOf, filterRows, lastSuccessAtOf, matchesQuery, PURPOSE_GROUPS, purposeKey,
@@ -29,6 +30,8 @@ export interface AppsTabActions {
   readonly onToggle: (row: AppRow, on: boolean) => void
   /** Remove an MCP server after a confirmation. */
   readonly onRemove: (row: AppRow) => void
+  /** Disconnect a connected native app account after confirmation. */
+  readonly onDisconnect?: ((connection: ConnectionView) => void) | undefined
 }
 
 /** Props of {@link AppsTab}. */
@@ -107,6 +110,30 @@ export function AppsTab(props: AppsTabProps): ReactNode {
           else props.onSignIn(targetRow)
         },
       })
+    }
+    if (row.connections.length > 0 && props.onDisconnect !== undefined) {
+      if (row.connections.length === 1) {
+        const [only] = row.connections
+        if (only !== undefined) {
+          items.push({
+            id: 'disconnect',
+            label: t('disconnect'),
+            danger: true,
+            disabled: viewOnly !== undefined || !only.editable,
+            onSelect: () => { props.onDisconnect?.(only) },
+          })
+        }
+      } else {
+        for (const conn of row.connections) {
+          items.push({
+            id: `disconnect-${conn.id}`,
+            label: t('dir.disconnectNamed', { name: conn.label }),
+            danger: true,
+            disabled: viewOnly !== undefined || !conn.editable,
+            onSelect: () => { props.onDisconnect?.(conn) },
+          })
+        }
+      }
     }
     if (mcpRow !== undefined && row.connections.length === 0) {
       const on = mcpRow.state !== 'off'

@@ -2,6 +2,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import yaml from 'js-yaml'
 import { afterEach, describe, expect, it } from 'vitest'
 import { convergeDevelopmentHome, detectHistoricalDevelopmentHomes, prepareDevelopmentLocations } from '../scripts/dev.ts'
@@ -167,5 +168,138 @@ describe('convergeDevelopmentHome', () => {
     expect(second.copiedStorageJson).toEqual([])
     expect(second.mergedCredentialKeys).toEqual([])
     expect(second.credentialsBackupPath).toBeUndefined()
+  })
+
+  it('converges storages/orsus.sqlite, memory files, and desktop cordis.patch.yml without overwriting existing data', () => {
+    const root = makeTempDir('orsus-dev-sqlite-repo-')
+    const source = makeTempDir('orsus-dev-sqlite-src-')
+    const target = makeTempDir('orsus-dev-sqlite-dst-')
+    mkdirSync(join(source, 'storages'), { recursive: true })
+    writeFileSync(join(source, 'storages', 'orsus.sqlite'), 'sqlite-bytes')
+    mkdirSync(join(source, 'memory'), { recursive: true })
+    writeFileSync(join(source, 'memory', 'agent-memory.sqlite'), 'mem-bytes')
+    mkdirSync(join(source, 'profiles', 'desktop'), { recursive: true })
+    writeFileSync(join(source, 'profiles', 'desktop', 'cordis.patch.yml'), [
+      '- id: locale',
+      '  name: "@moonweaveai/orsus-client-locale"',
+      '  config:',
+      '    preference: en',
+      '- id: memory-pipeline',
+      '  name: "@moonweaveai/orsus-experimental-memory-pipeline"',
+      '  config:',
+      "    path: !!js orsusHomePath('memory', 'agent-memory.sqlite')",
+      '- id: client-ui-messages',
+      '  name: "@moonweaveai/orsus-experimental-client-ui-messages"',
+      '',
+    ].join('\n'))
+    mkdirSync(join(target, 'profiles', 'desktop'), { recursive: true })
+    writeFileSync(join(target, 'profiles', 'desktop', 'cordis.patch.yml'), [
+      '- id: locale',
+      '  name: "@moonweaveai/orsus-client-locale"',
+      '  config:',
+      '    preference: zh',
+      '',
+    ].join('\n'))
+
+    const first = convergeDevelopmentHome(target, { repositoryRoot: root, candidateHomes: [source] })
+    expect(first.copiedStorageSqlite).toBe(true)
+    expect(first.copiedDataFiles).toContain('memory/agent-memory.sqlite')
+    expect(first.mergedPatchEntryIds).toEqual(['memory-pipeline'])
+    expect(readFileSync(join(target, 'storages', 'orsus.sqlite'), 'utf8')).toBe('sqlite-bytes')
+    expect(readFileSync(join(target, 'memory', 'agent-memory.sqlite'), 'utf8')).toBe('mem-bytes')
+    const mergedPatch = readFileSync(join(target, 'profiles', 'desktop', 'cordis.patch.yml'), 'utf8')
+    expect(mergedPatch).toContain('preference: zh')
+    expect(mergedPatch).toContain('!!js')
+    expect(mergedPatch).not.toContain('client-ui-messages')
+
+    const second = convergeDevelopmentHome(target, { repositoryRoot: root, candidateHomes: [source] })
+    expect(second.copiedStorageSqlite).toBe(false)
+    expect(second.copiedDataFiles).toEqual([])
+    expect(second.mergedPatchEntryIds).toEqual([])
+  })
+
+  it('recovers real SQLite stub databases via online backup, backs up originals, copies models/settings, and stays idempotent', () => {
+    const root = makeTempDir('orsus-dev-real-sqlite-repo-')
+    const source = makeTempDir('orsus-dev-real-sqlite-src-')
+    const target = makeTempDir('orsus-dev-real-sqlite-dst-')
+
+    mkdirSync(join(source, 'memory'), { recursive: true })
+    mkdirSync(join(target, 'memory'), { recursive: true })
+    mkdirSync(join(source, 'storages'), { recursive: true })
+    mkdirSync(join(target, 'storages'), { recursive: true })
+    mkdirSync(join(source, 'models'), { recursive: true })
+    mkdirSync(join(source, 'settings'), { recursive: true })
+
+    // Create a populated WAL-mode source agent-memory.sqlite with 60 fact_versions rows.
+    const srcMemPath = join(source, 'memory', 'agent-memory.sqlite')
+    const srcMemDb = new DatabaseSync(srcMemPath)
+    srcMemDb.exec('PRAGMA journal_mode=WAL; CREATE TABLE fact_versions (id INTEGER PRIMARY KEY, statement TEXT);')
+    const insertSrcFact = srcMemDb.prepare('INSERT INTO fact_versions (id, statement) VALUES (?, ?)')
+    for (let i = 1; i <= 60; i += 1) insertSrcFact.run(i, `fact-${String(i)}`)
+    srcMemDb.close()
+
+    // Create a stub target agent-memory.sqlite with only 2 fact_versions rows.
+    const dstMemPath = join(target, 'memory', 'agent-memory.sqlite')
+    const dstMemDb = new DatabaseSync(dstMemPath)
+    dstMemDb.exec('CREATE TABLE fact_versions (id INTEGER PRIMARY KEY, statement TEXT);')
+    dstMemDb.exec("INSERT INTO fact_versions VALUES (1, 'stub-1'), (2, 'stub-2');")
+    dstMemDb.close()
+
+    // Create a stray memory.sqlite-wal in source that MUST NOT be raw-copied by copyTreeMissingFiles.
+    writeFileSync(join(source, 'memory', 'memory.sqlite-wal'), 'stale-wal-bytes')
+    writeFileSync(join(source, 'models', 'catalog.json'), '{"models":[]}')
+    writeFileSync(join(source, 'settings', 'prefs.json'), '{"theme":"dark"}')
+
+    // Create source storages/orsus.sqlite with an account-owned space and target stub with 0 account-owned spaces.
+    const srcStoragePath = join(source, 'storages', 'orsus.sqlite')
+    const srcStorageDb = new DatabaseSync(srcStoragePath)
+    srcStorageDb.exec('PRAGMA journal_mode=WAL; CREATE TABLE u_space_spaces (key TEXT PRIMARY KEY, value TEXT NOT NULL);')
+    srcStorageDb.prepare('INSERT INTO u_space_spaces (key, value) VALUES (?, ?)').run(
+      'space-1',
+      JSON.stringify({ id: 'space-1', createdBy: 'account-u1', deleted: false }),
+    )
+    srcStorageDb.close()
+
+    const dstStoragePath = join(target, 'storages', 'orsus.sqlite')
+    const dstStorageDb = new DatabaseSync(dstStoragePath)
+    dstStorageDb.exec('CREATE TABLE u_space_spaces (key TEXT PRIMARY KEY, value TEXT NOT NULL);')
+    dstStorageDb.prepare('INSERT INTO u_space_spaces (key, value) VALUES (?, ?)').run(
+      'space-stub',
+      JSON.stringify({ id: 'space-stub', createdBy: null, deleted: false }),
+    )
+    dstStorageDb.close()
+
+    const first = convergeDevelopmentHome(target, { repositoryRoot: root, candidateHomes: [source] })
+    expect(first.copiedStorageSqlite).toBe(true)
+    expect(first.copiedDataFiles).toContain('memory/agent-memory.sqlite')
+    expect(first.copiedDataFiles).toContain('models/catalog.json')
+    expect(first.copiedDataFiles).toContain('settings/prefs.json')
+    expect(first.copiedDataFiles).not.toContain('memory/memory.sqlite-wal')
+    expect(existsSync(join(target, 'memory', 'memory.sqlite-wal'))).toBe(false)
+    expect(existsSync(`${dstMemPath}.pre-converge.bak`)).toBe(true)
+    expect(existsSync(`${dstStoragePath}.pre-converge.bak`)).toBe(true)
+    expect(existsSync(join(target, 'memory', '.converged-agent-memory.sqlite'))).toBe(true)
+    expect(existsSync(join(target, 'storages', '.converged-orsus.sqlite'))).toBe(true)
+
+    const verifyMem = new DatabaseSync(dstMemPath, { readOnly: true })
+    try {
+      const row = verifyMem.prepare('SELECT COUNT(*) AS cnt FROM fact_versions').get() as { cnt: number }
+      expect(row.cnt).toBe(60)
+    } finally {
+      verifyMem.close()
+    }
+
+    const verifyStorage = new DatabaseSync(dstStoragePath, { readOnly: true })
+    try {
+      const row = verifyStorage.prepare('SELECT value FROM u_space_spaces WHERE key = ?').get('space-1') as { value: string } | undefined
+      expect(row?.value).toContain('account-u1')
+    } finally {
+      verifyStorage.close()
+    }
+
+    // Second run is idempotent because convergence markers exist.
+    const second = convergeDevelopmentHome(target, { repositoryRoot: root, candidateHomes: [source] })
+    expect(second.copiedStorageSqlite).toBe(false)
+    expect(second.copiedDataFiles).toEqual([])
   })
 })

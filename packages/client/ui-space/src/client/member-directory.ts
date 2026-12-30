@@ -134,6 +134,15 @@ export interface UiSpaceMembers {
    */
   refresh(): Promise<void>
   /**
+   * Attach a Workspace directory to the active Space, optionally promote it as primary,
+   * and refresh the Space snapshot so `uiWorkspace.spaceScope` admits it immediately.
+   * @param directoryWorkspaceId - Workspace identifier to mount.
+   * @param label - Optional display label for the mount.
+   * @param makePrimary - When `true`, promotes the mounted folder to the Space's primary mount.
+   * @returns whether the mount is active in the refreshed Space snapshot.
+   */
+  mountWorkspace?(directoryWorkspaceId: string, label: string | null, makePrimary?: boolean): Promise<boolean>
+  /**
    * Invite a person into the active Space.
    * @param invitation - name, email, temporary password and Space role.
    * @returns whether the invitation was committed.
@@ -222,7 +231,11 @@ function directoryOf(screen: SpaceScreen, viewer: SpaceMemberViewer): SpaceMembe
 export function createSpaceMemberDirectory(
   store: Pick<SpaceScreenStore,
     'getSnapshot' | 'subscribe' | 'refresh' | 'invite' | 'setRole' | 'setDisplayName' | 'resetPassword' | 'removeMember' | 'adoptMemberPage'>,
-  actions: { readonly saveDescription: SaveMemberDescription; readonly openSignIn: () => void },
+  actions: {
+    readonly saveDescription: SaveMemberDescription
+    readonly openSignIn: () => void
+    readonly mountWorkspace?: (directoryWorkspaceId: string, label: string | null, makePrimary?: boolean) => Promise<boolean>
+  },
   localOwner?: Pick<SpaceLocalOwnerBinding, 'getPrincipalId' | 'getSnapshot' | 'subscribe'> & { readonly isAttached?: () => boolean },
 ): UiSpaceMembers {
   let source: SpaceScreen | undefined
@@ -249,6 +262,7 @@ export function createSpaceMemberDirectory(
       return () => { for (const stop of stops) stop?.() }
     },
     refresh: () => store.refresh(),
+    ...(actions.mountWorkspace === undefined ? {} : { mountWorkspace: actions.mountWorkspace }),
     invite: async (invitation) => {
       const before = getSnapshot()
       if (!before.canInvite || !before.invitableRoles.includes(invitation.role)) return { ok: false, error: null }

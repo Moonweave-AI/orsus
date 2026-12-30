@@ -620,8 +620,9 @@ export class AgentLifecycle {
   }
 
   /**
-   * A permission is accepted when the catalog offers it for that plugin, or when the agent already holds the plugin
-   * at that level or higher, so saving other fields keeps a disconnected plugin without raising it.
+   * A permission is accepted when the catalog offers the plugin (clamping above-max levels downward and accepting
+   * lower levels such as `'read'` on write-only plugins), when it is a configured MCP server, an installed
+   * skill/prompt bundle, or when the agent already holds the plugin at that level or higher.
    * Capability aliases (`files`, `shell`, `web`, etc.) expand to their matching catalog plugins.
    */
   private async requireGrantable(
@@ -632,16 +633,64 @@ export class AgentLifecycle {
     const expanded = expandCapabilityPermissions(requested, catalog)
     const offered = new Map(catalog.plugins.map(plugin => [plugin.id, plugin.permissions]))
     const configuredMcp = configuredMcpServers(this.ctx)
+    const nonToolBundles = new Set<string>(
+      catalog.unavailable
+        .filter(item => item.kind === 'preset' && item.reason === 'no-attested-tools')
+        .map(item => item.id),
+    )
+    const rawPluginManager: unknown = this.ctx.get('pluginManager' as string)
+    if (typeof rawPluginManager === 'object' && rawPluginManager !== null
+      && 'listBundles' in rawPluginManager && typeof rawPluginManager.listBundles === 'function') {
+      const bundles = await Promise.resolve(
+        Reflect.apply(rawPluginManager.listBundles, rawPluginManager, []) as readonly {
+          readonly name?: unknown
+          readonly installed?: unknown
+          readonly enabled?: unknown
+          readonly rows?: readonly { readonly moduleName?: unknown }[]
+        }[],
+      )
+      for (const bundle of bundles) {
+        if (typeof bundle.name !== 'string' || bundle.name === '') continue
+        if (bundle.installed !== true && bundle.enabled !== true) continue
+        const rows: readonly unknown[] = Array.isArray(bundle.rows) ? bundle.rows : []
+        const uiOnly = rows.length > 0 && rows.every((row) => {
+          if (typeof row !== 'object' || row === null || !('moduleName' in row)) return false
+          return typeof row.moduleName === 'string' && row.moduleName.includes('client-ui')
+        })
+        if (!uiOnly) nonToolBundles.add(bundle.name)
+      }
+    }
     const held = current === undefined ? {} : resolvePluginPermissions(current)
     const level = (permission: AgentPluginPermission): number => PLUGIN_PERMISSIONS.indexOf(permission)
+    const normalized: Record<string, AgentPluginPermission> = {}
     for (const [id, permission] of Object.entries(expanded)) {
-      if (offered.get(id)?.includes(permission) === true) continue
-      if (id.startsWith(MCP_PLUGIN_PREFIX) && configuredMcp.has(id.slice(MCP_PLUGIN_PREFIX.length))) continue
+      const available = offered.get(id)
+      if (available !== undefined) {
+        if (available.includes(permission)) {
+          normalized[id] = permission
+        } else {
+          const maxRank = level(permission)
+          const fitting = available.filter(candidate => level(candidate) <= maxRank)
+          normalized[id] = fitting.sort((left, right) => level(right) - level(left))[0] ?? permission
+        }
+        continue
+      }
+      if (id.startsWith(MCP_PLUGIN_PREFIX) && configuredMcp.has(id.slice(MCP_PLUGIN_PREFIX.length))) {
+        normalized[id] = permission
+        continue
+      }
       const kept = Object.hasOwn(held, id) ? held[id] : undefined
-      if (kept !== undefined && level(permission) <= level(kept)) continue
+      if (kept !== undefined && level(permission) <= level(kept)) {
+        normalized[id] = permission
+        continue
+      }
+      if (nonToolBundles.has(id)) {
+        normalized[id] = permission
+        continue
+      }
       throw invalidAgent('pluginPermissions', `'${id}' cannot be granted '${permission}' on this Host`, id)
     }
-    return expanded
+    return normalized
   }
 
   private requireModel(model: string): void {
@@ -666,18 +715,21 @@ export class AgentLifecycle {
     }
     const edited = { ...current, ...model === undefined ? {} : { model }, ...systemPrompt === undefined ? {} : { systemPrompt } }
     return pluginPermissions === undefined ? edited
-      : this.capabilities(edited.model, edited.systemPrompt, pluginPermissions)
+      : this.capabilities(edited.model, edited.systemPrompt, pluginPermissions, current.skills)
   }
 
   /** Plugin permissions are the whole selection; an empty skill list then admits every skill the skill plugin sees. */
   private capabilities(
-    model: string, systemPrompt: string, pluginPermissions: Readonly<Record<string, AgentPluginPermission>>,
+    model: string,
+    systemPrompt: string,
+    pluginPermissions: Readonly<Record<string, AgentPluginPermission>>,
+    skills: readonly string[] = [],
   ): AgentCapabilityConfig {
     const ids = Object.keys(pluginPermissions).sort()
     return {
       model,
       systemPrompt,
-      skills: [],
+      skills: [...skills],
       mcpServers: ids.filter(id => id.startsWith(MCP_PLUGIN_PREFIX)).map(id => id.slice(MCP_PLUGIN_PREFIX.length)),
       plugins: [...new Set([
         ...this.defaults.supportPlugins, ...ids.filter(id => !id.startsWith(MCP_PLUGIN_PREFIX)),

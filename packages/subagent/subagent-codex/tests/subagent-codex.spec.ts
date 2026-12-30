@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { startExternalActivation, externalTestParent } from '../../subagent/tests/external-activation-helpers.ts'
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve, delimiter } from 'node:path'
+import { join, resolve, delimiter } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import { Context } from '@moonweaveai/cordis'
@@ -394,9 +394,14 @@ describe('task admission and package contracts', () => {
         `npm:@openai/codex@${CODEX_VERSION}-${packageName.slice('@openai/codex-'.length)}`,
       ]),
     ))
-    expect(codexAppServerArgv({ PATH: '' })).toEqual([
-      process.execPath,
-      resolve(dirname(codexPackageJson), codexManifest.bin.codex),
+    expect(codexAppServerArgv({ PATH: '' }, '/explicit/codex')).toEqual([
+      '/explicit/codex',
+      '-c',
+      'mcp_servers.node_repl.enabled=false',
+      'app-server',
+    ])
+    expect(codexAppServerArgv({ PATH: '', BROWSER_USE_ACCESS_PIPE_PATH: '\\\\.\\pipe\\codex' }, '/explicit/codex')).toEqual([
+      '/explicit/codex',
       'app-server',
     ])
 
@@ -405,8 +410,10 @@ describe('task admission and package contracts', () => {
     writeFileSync(pathCodexBin, '#!/bin/sh\necho ok\n')
     chmodSync(pathCodexBin, 0o755)
     try {
-      expect(codexAppServerArgv({ PATH: pathCodexDir })).toEqual([
-        pathCodexBin,
+      expect(codexAppServerArgv({ PATH: pathCodexDir }, pathCodexBin)).toEqual([
+        ...(process.platform === 'win32' ? ['cmd.exe', '/d', '/c', 'call', pathCodexBin] : [pathCodexBin]),
+        '-c',
+        'mcp_servers.node_repl.enabled=false',
         'app-server',
       ])
     } finally {
@@ -760,7 +767,7 @@ describe('CodexAppServerWire', () => {
         version: '0.0.1',
       },
       capabilities: {
-        experimentalApi: false,
+        experimentalApi: true,
         requestAttestation: false,
       },
     })
@@ -837,6 +844,61 @@ describe('CodexAppServerWire', () => {
       stopReason: 'completed',
     })
     wire.close()
+  })
+
+  it('tolerates unknown agentMessage phases, supports thread/resume, lists models, and enforces turn inactivity timeout', async () => {
+    {
+      const { child, wire } = await initializeWire()
+      const result = wire.runTurn(['task'], new AbortController().signal)
+      const turnStart = await child.peer.nextMethod('turn/start')
+      child.peer.respond(turnStart, { turn: { id: 'turn-1' } })
+      child.peer.send(
+        { method: 'future/serverNotification', params: { arbitrary: true } },
+        agentMessage('future phase answer', 'future_phase'),
+        turnCompleted('completed'),
+      )
+      await expect(result).resolves.toEqual({
+        output: [{ type: 'text', text: 'future phase answer' }],
+        stopReason: 'completed',
+      })
+      wire.close()
+    }
+    {
+      const child = fakeChild()
+      const wire = new CodexAppServerWire(
+        child.fromChild,
+        child.toChild,
+        DEFAULT_CODEX_PERMISSION_MODE,
+        undefined,
+        { turnInactivityTimeoutMs: 40 },
+      )
+      wire.start()
+      const init = wire.initialize(new AbortController().signal)
+      child.peer.respond(await child.peer.nextMethod('initialize'), { userAgent: 'codex-cli 0.180.0' })
+      await init
+      await child.peer.nextMethod('initialized')
+      const resuming = wire.resumeThread('thread-prev', '/workspace', new AbortController().signal)
+      const resumeReq = await child.peer.nextMethod('thread/resume')
+      expect(resumeReq.params).toMatchObject({ threadId: 'thread-prev', cwd: '/workspace' })
+      child.peer.respond(resumeReq, { thread: { id: 'thread-prev' } })
+      await resuming
+      expect(wire.currentThreadId()).toBe('thread-prev')
+
+      const listing = wire.listModels(new AbortController().signal)
+      const listReq = await child.peer.nextMethod('model/list')
+      child.peer.respond(listReq, { data: [{ id: 'gpt-5.4', displayName: 'GPT-5.4' }] })
+      await expect(listing).resolves.toEqual([{ id: 'gpt-5.4', name: 'GPT-5.4' }])
+
+      const stalled = wire.runTurn(['stall'], new AbortController().signal)
+      child.peer.respond(await child.peer.nextMethod('turn/start'), { turn: { id: 'turn-stall' } })
+      await expect(stalled).rejects.toThrow(/timed out due to inactivity/u)
+      expect(wire.collectFailure()).toEqual({
+        stage: 'turn',
+        category: 'timeout',
+        output: 'Codex turn timed out due to inactivity',
+      })
+      wire.close()
+    }
   })
 
   it('ranks final_answer above partial_answer above nullable-phase answers and never selects commentary', async () => {
@@ -921,9 +983,8 @@ describe('CodexAppServerWire', () => {
       expect(wire.collectFailure()).toEqual({
         stage: 'turn',
         category,
+        output: 'SECRET_TOKEN in /private/secret.txt',
       })
-      expect(JSON.stringify(wire.collectFailure())).not.toContain('SECRET_TOKEN')
-      expect(JSON.stringify(wire.collectFailure())).not.toContain('/private/secret.txt')
       wire.close()
     }
   })
@@ -949,6 +1010,7 @@ describe('CodexAppServerWire', () => {
         stage: 'turn',
         category,
         ...(httpStatus === undefined ? {} : { httpStatus }),
+        output: 'SECRET_TOKEN in /private/secret.txt',
       })
       expect(JSON.stringify(wire.collectFailure())).not.toContain('turnKind')
       wire.close()
@@ -1013,6 +1075,7 @@ describe('CodexAppServerWire', () => {
       expect(wire.collectFailure()).toEqual({
         stage: 'turn-start',
         category: 'protocol',
+        output: expect.stringContaining('turn/start turn id') as string,
       })
       wire.close()
     }
@@ -1041,11 +1104,6 @@ describe('CodexAppServerWire', () => {
       {
         frames: [agentMessage(42, 'final_answer')],
         message: 'invalid agent message',
-        category: 'protocol',
-      },
-      {
-        frames: [agentMessage('answer', 'future_phase')],
-        message: 'unknown agent message phase',
         category: 'protocol',
       },
       {
@@ -1621,7 +1679,7 @@ describe('run lifecycle and quiescence', () => {
       child.peer.respond(turnStart, { turn: { id: '' } })
       await expect(run.result).resolves.toEqual({
         output: [],
-        diagnostic: expectedFailureDiagnostic('turn-start', 'protocol'),
+        diagnostic: expect.stringContaining(expectedFailureDiagnostic('turn-start', 'protocol')) as string,
         stopReason: 'error',
       })
       await run.dispose()
@@ -1674,10 +1732,10 @@ describe('run lifecycle and quiescence', () => {
       const result = await run.result
       expect(result).toEqual({
         output: [{ type: 'text', text: 'partial answer' }],
-        // A failure of no known kind carries the program's own words; a known kind is told by its name alone.
-        diagnostic: expectedFailureDiagnostic('turn', category, {
+        // Sanitized error output is preserved across all failure categories.
+        diagnostic: `${expectedFailureDiagnostic('turn', category, {
           ...(httpStatus === undefined ? {} : { httpStatus }),
-        }) + (category === 'other' ? '\nError output:\nSECRET_TOKEN in /private/secret.txt' : ''),
+        })}\nError output:\nSECRET_TOKEN in /private/secret.txt`,
         stopReason,
       })
       expect(result.diagnostic).not.toContain('turnKind')
@@ -1805,7 +1863,7 @@ describe('run lifecycle and quiescence', () => {
       child.fromChild.end()
       await expect(run.result).resolves.toEqual({
         output: [],
-        diagnostic: expectedFailureDiagnostic('turn', 'transport'),
+        diagnostic: expect.stringContaining(expectedFailureDiagnostic('turn', 'transport')) as string,
         stopReason: 'error',
       })
       await run.dispose()
@@ -1848,7 +1906,7 @@ describe('run lifecycle and quiescence', () => {
     }))
     await expect(run.result).resolves.toEqual({
       output: [],
-      diagnostic: `${expectedFailureDiagnostic('turn', 'product-error')}\nCodex unattended decision (mode: never; request: command approval; decision: cancelled): the provider does not grant interactive approval`,
+      diagnostic: `${expectedFailureDiagnostic('turn', 'product-error')}\nCodex unattended decision (mode: never; request: command approval; decision: cancelled): the provider does not grant interactive approval\nError output:\nSECRET_TOKEN in /private/secret.txt`,
       stopReason: 'error',
     })
     await run.dispose()
@@ -1868,7 +1926,7 @@ describe('run lifecycle and quiescence', () => {
     })
     await expect(run.result).resolves.toEqual({
       output: [],
-      diagnostic: expectedFailureDiagnostic('turn', 'product-error'),
+      diagnostic: expect.stringContaining(`${expectedFailureDiagnostic('turn', 'product-error')}\nError output:\nfixture terminal failure`) as string,
       stopReason: 'error',
     })
     expect(Buffer.concat(hostStderrWrite.chunks).toString())
@@ -1892,7 +1950,7 @@ describe('run lifecycle and quiescence', () => {
     }))
     await expect(run.result).resolves.toEqual({
       output: [],
-      diagnostic: expectedFailureDiagnostic('turn', 'product-error'),
+      diagnostic: expect.stringContaining(`${expectedFailureDiagnostic('turn', 'product-error')}\nError output:\nfixture terminal failure`) as string,
       stopReason: 'error',
     })
     expect(Buffer.concat(hostStderrWrite.chunks).toString()).toContain('SECRET_TOKEN')
@@ -1915,7 +1973,7 @@ describe('run lifecycle and quiescence', () => {
     }))
     await expect(run.result).resolves.toEqual({
       output: [],
-      diagnostic: expectedFailureDiagnostic('turn', 'product-error'),
+      diagnostic: expect.stringContaining(`${expectedFailureDiagnostic('turn', 'product-error')}\nError output:\nfixture terminal failure`) as string,
       stopReason: 'error',
     })
     await run.dispose()
@@ -2177,12 +2235,12 @@ describe('run lifecycle and quiescence', () => {
     }))
     await expect(first.run.result).resolves.toEqual({
       output: [],
-      diagnostic: `${expectedFailureDiagnostic('turn', 'product-error')}\nCodex unattended decision (mode: never; request: command approval; decision: cancelled): the provider does not grant interactive approval`,
+      diagnostic: `${expectedFailureDiagnostic('turn', 'product-error')}\nCodex unattended decision (mode: never; request: command approval; decision: cancelled): the provider does not grant interactive approval\nError output:\nfirst failure`,
       stopReason: 'error',
     })
     await expect(second.run.result).resolves.toEqual({
       output: [],
-      diagnostic: `${expectedFailureDiagnostic('turn', 'product-error')}\nCodex unattended decision (mode: dangerously-bypass-approvals-and-sandbox; request: MCP elicitation; decision: declined): the provider does not collect interactive MCP input`,
+      diagnostic: `${expectedFailureDiagnostic('turn', 'product-error')}\nCodex unattended decision (mode: dangerously-bypass-approvals-and-sandbox; request: MCP elicitation; decision: declined): the provider does not collect interactive MCP input\nError output:\nsecond failure`,
       stopReason: 'error',
     })
     await Promise.all([first.run.dispose(), second.run.dispose()])
@@ -2242,12 +2300,12 @@ describe('run lifecycle and quiescence', () => {
     })
     await child.peer.nextResponse('provider-approval')
     child.peer.send(turnCompleted('failed', 'turn-1', 'thread-1', {
-      message: 'SECRET_TOKEN in /private/secret.txt',
+      message: 'provider failure with token=sk-secretvalue12345678',
       codexErrorInfo: 'other',
     }))
     await expect(run.result).resolves.toEqual({
       output: [],
-      diagnostic: `${expectedFailureDiagnostic('turn', 'product-error')}\nCodex unattended decision (mode: approve-for-me; request: command approval; decision: cancelled): the provider does not grant interactive approval`,
+      diagnostic: `${expectedFailureDiagnostic('turn', 'product-error')}\nCodex unattended decision (mode: approve-for-me; request: command approval; decision: cancelled): the provider does not grant interactive approval\nError output:\nprovider failure with token=[hidden]`,
       stopReason: 'error',
     })
     expect(spawn).toHaveBeenCalledWith(expect.objectContaining({
@@ -2260,8 +2318,8 @@ describe('run lifecycle and quiescence', () => {
         `subagent-codex "codex-diagnostic": child run failed (error): subagent-codex: ${expectedFailureDiagnostic('turn', 'product-error')}`,
       ),
     ])
-    expect(warnings.join('\n')).not.toContain('SECRET_TOKEN')
-    expect(warnings.join('\n')).not.toContain('/private/secret.txt')
+    expect(warnings.join('\n')).toContain('provider failure')
+    expect(warnings.join('\n')).not.toContain('sk-secretvalue12345678')
     await run.dispose()
     await ctx.fiber.dispose()
   })

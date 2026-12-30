@@ -10,7 +10,7 @@ import { en, zh } from '../src/client/locales.ts'
 import { AgentsSection } from '../src/client/workers/AgentsSection.tsx'
 import { ModelChoice } from '../src/client/workers/ModelChoice.tsx'
 import { WorkerDock } from '../src/client/workers/WorkerDock.tsx'
-import { WorkerTab } from '../src/client/workers/WorkerTab.tsx'
+import { WorkerTab, WorkerTabTitle } from '../src/client/workers/WorkerTab.tsx'
 import { cliMentionRows } from '../src/client/workers/mentions.ts'
 
 afterEach(cleanup)
@@ -122,14 +122,16 @@ describe('CLI worker dock, plain failure copy, and IME 229', () => {
     expect(screen.queryByRole('button', { name: en['worker.signIn'] })).toBeNull()
     cleanup()
     const unknownAlert = show('STDERR: unhandled EPIPE stack trace')
-    expect(unknownAlert.childNodes[0]?.textContent).toContain('Antigravity')
-    expect(unknownAlert.childNodes[0]?.textContent).not.toContain('STDERR')
+    const summaryText = unknownAlert.textContent?.replace(unknownAlert.querySelector('details')?.textContent ?? '', '') ?? ''
+    expect(summaryText).toContain('Antigravity')
+    expect(summaryText).not.toContain('STDERR')
     expect(unknownAlert.querySelector('details')?.textContent).toContain('STDERR: unhandled EPIPE stack trace')
   })
 
   it('ignores IME keyCode 229 on Enter in WorkerTab composer and ModelChoice text input', () => {
     const onChange = vi.fn()
     render(<ModelChoice value="" models={undefined} label="Model" defaultLabel="Default" onChange={onChange} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Model' }))
     const modelInput = screen.getByRole('textbox', { name: 'Model' })
     fireEvent.change(modelInput, { target: { value: 'gpt-5' } })
     fireEvent.keyDown(modelInput, { key: 'Enter', keyCode: 229 })
@@ -255,5 +257,58 @@ describe('CLI worker dock, plain failure copy, and IME 229', () => {
     } as never))
     fireEvent.click(screen.getByRole('button', { name: 'Update in terminal' }))
     expect(signIn).toHaveBeenCalledTimes(2)
+  })
+
+  it('renders product title in WorkerTabTitle, hides raw UUID paths, and toggles context pill without keep-open header', () => {
+    const allowConversation = vi.fn(async () => true)
+    const run = {
+      runId: 'hrun-5',
+      harnessId: 'codex',
+      status: 'running',
+      label: 'Refactor',
+      createdAt: Date.now() - 5_000,
+      cwd: '/tmp/9c858698-1234-4567-89ab-cdef01234567',
+      conversation: 'session:s-1',
+      readConversation: false,
+    } as HarnessRunRecord
+    const state = {
+      agents: [agent('codex', { displayName: 'Codex' })],
+      runs: [run],
+      approvals: [],
+      transcripts: { 'hrun-5': [{ kind: 'user', text: 'Fix bug' }, { kind: 'text', text: '**Done**' }] },
+      checking: false,
+      error: undefined,
+      kept: [],
+      cleared: [],
+    }
+    const { container: titleContainer } = render(createElement(WorkerTabTitle, {
+      useResource: () => ({ value: { runId: 'hrun-5' } }),
+      useTabInfo: () => ({ tab: { contentId: 'x', title: 'Worker' } }),
+      useWorkers: <T,>(select: (v: typeof state) => T) => select(state),
+      t: tZh,
+    } as never))
+    expect(titleContainer.textContent).toContain('Codex')
+    cleanup()
+
+    const { container } = render(createElement(WorkerTab, {
+      useResource: () => ({ value: { runId: 'hrun-5' } }),
+      useTabInfo: () => ({ tab: { contentId: 'x' } }),
+      useWorkers: <T,>(select: (v: typeof state) => T) => select(state),
+      watchTranscript: () => () => {},
+      send: async () => true,
+      stop: async () => true,
+      answer: async () => true,
+      keep: vi.fn(),
+      chooseModel: async () => true,
+      allowConversation,
+      dismissError: vi.fn(),
+      t: tZh,
+    } as never))
+    expect(screen.queryByRole('button', { name: zh['worker.keepOpen'] })).toBeNull()
+    expect(container.textContent).toContain(zh['worker.workspace.temp'])
+    expect(container.textContent).not.toContain('9c858698')
+    const contextPill = screen.getByRole('button', { name: zh['worker.read.isolated'] })
+    fireEvent.click(contextPill)
+    expect(allowConversation).toHaveBeenCalledWith('hrun-5', true)
   })
 })

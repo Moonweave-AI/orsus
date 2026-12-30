@@ -31,7 +31,7 @@ export async function createRig(overrides: Partial<Config> = {}): Promise<Rig> {
   const dir = await mkdtemp(join(tmpdir(), 'browser-env-'))
   const config = resolveConfig(Config({
     chromiumCommand: 'fake-chromium', cdpPort: port, pollIntervalMs: 5, startTimeoutMs: 2000, stopGraceMs: 500,
-    profileDir: join(dir, 'profile'), ...overrides,
+    profileDir: '/tmp/browser-profile', ...overrides,
   }))
   // The image carries the policy; the runtime only reads it.
   const policyDir = join(dir, 'policies')
@@ -41,7 +41,7 @@ export async function createRig(overrides: Partial<Config> = {}): Promise<Rig> {
   const world = fakeWorld(dir)
   return {
     browser, dir, config, policyPath, world,
-    dispose: async () => { await browser.close(); await rm(dir, { recursive: true, force: true }) },
+    dispose: async () => { await browser.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }) },
   }
 }
 

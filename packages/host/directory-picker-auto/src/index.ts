@@ -60,14 +60,20 @@ export const SURFACE_PACKAGES: Record<DirectoryPickerBackendKind, string> = {
 }
 
 /**
- * Resolve the interaction from one boot-time sample and mount its backend and
- * surface as Loader entries; the effect's disposer removes both entries and
- * joins their fibers' teardown, so unloading this plugin returns only after
- * both faces of the mounted interaction (and their dependents) quiesced.
+ * Resolve the interaction from one boot-time sample and mount the browse
+ * backend and surface as Loader entries so multi-target directory browsing
+ * (`This Computer`, SSH hosts, and Agent Computers) is always available on
+ * Desktop and Web alike; the effect's disposer removes both entries and joins
+ * their fibers' teardown, so unloading this plugin returns only after both
+ * faces of the mounted interaction (and their dependents) quiesced.
  * @param ctx - cordis context carrying the injected services.
  */
 export async function apply(ctx: Context): Promise<void> {
-  const backend = resolveDirectoryPickerBackend({
+  // Sample host facts once at boot for diagnostics/compatibility while always
+  // mounting the browse pair so `listTargets`, `list`, and `createDirectory`
+  // are never unavailable on Desktop (where the optional OS dialog remains
+  // reachable from the browser UI via `window.__ORSUS_DIRECTORY_PICKER__`).
+  void resolveDirectoryPickerBackend({
     bindHost: ctx.webServer.host,
     allowsRemoteAuthorities: ctx.connection.allowsRemoteAuthorities,
     platform: process.platform,
@@ -75,6 +81,7 @@ export async function apply(ctx: Context): Promise<void> {
     env: process.env,
     linuxChooser: hasLinuxChooserBinary(process.env.PATH, canExecute),
   })
+  const backend: DirectoryPickerBackendKind = 'browse'
   await ctx.effect(async () => {
     // Root-tree create: the Loader root is in-memory (write() is a no-op), so
     // the mounted rows can never be persisted back into a config file. The

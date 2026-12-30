@@ -421,29 +421,31 @@ export function AgentProfile({
             />
           )}
         </SettingCard>
-        <section className={css.dangerZone} aria-label={t('profile.danger.title')}>
-          <h4 className={css.dangerHeading}>{t('profile.danger.title')}</h4>
-          <SettingCard>
-            {retired ? (
+        {agent.self !== true && (
+          <section className={css.dangerZone} aria-label={t('profile.danger.title')}>
+            <h4 className={css.dangerHeading}>{t('profile.danger.title')}</h4>
+            <SettingCard>
+              {retired ? (
+                <SettingItem
+                  label={t('profile.danger.restore')}
+                  description={t('profile.danger.restoreDesc')}
+                  control={<Button size="sm" variant="secondary" disabled={saving} onClick={triggerRestore}>{t('profile.danger.restore')}</Button>}
+                />
+              ) : (
+                <SettingItem
+                  label={t('profile.danger.deactivate')}
+                  description={t('profile.danger.deactivateDesc')}
+                  control={<Button size="sm" variant="secondary" disabled={saving} onClick={triggerRetire}>{t('profile.danger.deactivate')}</Button>}
+                />
+              )}
               <SettingItem
-                label={t('profile.danger.restore')}
-                description={t('profile.danger.restoreDesc')}
-                control={<Button size="sm" variant="secondary" disabled={saving} onClick={triggerRestore}>{t('profile.danger.restore')}</Button>}
+                label={t('profile.danger.delete')}
+                description={t('profile.danger.deleteDesc')}
+                control={<Button size="sm" variant="danger" disabled={saving} onClick={triggerPurge}>{t('profile.danger.delete')}</Button>}
               />
-            ) : (
-              <SettingItem
-                label={t('profile.danger.deactivate')}
-                description={t('profile.danger.deactivateDesc')}
-                control={<Button size="sm" variant="secondary" disabled={saving} onClick={triggerRetire}>{t('profile.danger.deactivate')}</Button>}
-              />
-            )}
-            <SettingItem
-              label={t('profile.danger.delete')}
-              description={t('profile.danger.deleteDesc')}
-              control={<Button size="sm" variant="danger" disabled={saving} onClick={triggerPurge}>{t('profile.danger.delete')}</Button>}
-            />
-          </SettingCard>
-        </section>
+            </SettingCard>
+          </section>
+        )}
       </div>
     )
   } else if (tab === 'permissions') {

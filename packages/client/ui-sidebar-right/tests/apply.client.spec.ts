@@ -17,7 +17,7 @@ import { WorkspaceSpaceScopeRegistry, type WorkspaceSpaceScope } from '@moonweav
 import type { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { Shortcuts, ShortcutCommand } from '@moonweaveai/orsus-client-shortcuts/client'
-import { AssistantConversation, AssistantLauncher, AssistantTitle, type AssistantConversationInjected, type AssistantLauncherInjected } from '../src/client/assistant.tsx'
+import { AssistantLauncher, AssistantSidebar, type AssistantLauncherInjected, type AssistantSidebarInjected } from '../src/client/assistant.tsx'
 import { apply, inject } from '../src/client/index.ts'
 import type { GuideInjected, SidebarRightInjected } from '../src/client/index.ts'
 import { apply as hostApply } from '../src/index.ts'
@@ -158,13 +158,12 @@ describe('ui-sidebar-right apply', () => {
     expect(h.ctx.sidebarRight.mounted.getSnapshot()).toBeUndefined()
   })
 
-  it('opens a requested Session tab after its first seat commits without changing the main page', async () => {
+  it('opens a requested Session tab after its first seat commits on workspace route without changing main selection', async () => {
     const h = await boot()
     onTestFinished(async () => { await h.ctx.fiber.dispose() })
     vi.stubGlobal('document', { activeElement: null, querySelectorAll: () => [] })
     onTestFinished(() => { vi.unstubAllGlobals() })
     h.current.set({ key: SESSION })
-    h.layout.panelInfo.set({ activePanelId: 'teams' })
     const target = 'agent-workstation' as SessionId
     h.ctx.sidebarRightTabs.register({ id: 'test/environment', kind: 'environment', title: () => 'Environment' })
     h.ctx.sidebarRight.openSessionTab(target, 'environment')
@@ -178,7 +177,6 @@ describe('ui-sidebar-right apply', () => {
     expect(h.ctx.sidebarRight.active()?.kind).toBe('environment')
     expect(h.ctx.sidebarRight.isExpanded()).toBe(true)
     expect(h.current.getSnapshot().key).toBe(SESSION)
-    expect(h.layout.panelInfo.getSnapshot().activePanelId).toBe('teams')
     h.ctx.sidebarRight.openTab('guide')
     injected.commitAssistantOpen?.()
     expect(h.ctx.sidebarRight.active()?.kind).toBe('guide')
@@ -236,7 +234,9 @@ describe('ui-sidebar-right apply', () => {
     }
     else h.ctx.sidebarRight.openSessionTab(newer, 'environment')
     scope.set({ ...scope.getSnapshot(), boundSessionIds: new Set([SESSION, nextMain, target, newer]) })
-    expect(h.ctx.sidebarRight.mounted.getSnapshot()).toBe(selection === 'main' ? nextMain : selection === 'newer tool' ? newer : SESSION)
+    expect(h.ctx.sidebarRight.mounted.getSnapshot()).toBe(
+      selection === 'main' ? nextMain : selection === 'newer tool' ? newer : selection === 'assistant' ? undefined : SESSION,
+    )
     const abandoned = (seat.store as ReturnType<typeof createSidebarRightStore>).create(target)
     ;(seat.inject!(target) as SidebarRightInjected).commitAssistantOpen?.()
     expect(abandoned.getSnapshot().bySession[target]).toBeUndefined()
@@ -329,24 +329,38 @@ describe('ui-sidebar-right apply', () => {
     expect(h.layout.openRightbar).toHaveBeenCalledExactlyOnceWith(false)
   })
 
-  it('keeps an explicit assistant conversation through panel changes until the main conversation is changed', async () => {
+  it('opens Assistant in its independent sidebar without touching workspace dock views and restores on close', async () => {
     const h = await boot()
     onTestFinished(async () => { await h.ctx.fiber.dispose() })
     const assistantSession = 'assistant-choice' as SessionId
-    const nextMain = 'main-choice' as SessionId
     const root = h.injectedOf(h.seat('rightbar')) as RightbarRootInjected
-    const selected = () => root.hooks.views.getSnapshot().find(view => view.selected)?.sessionId
+    const selectedWorkspace = () => root.hooks.views.getSnapshot().find(view => view.selected)?.sessionId
+    const selectedAssistant = () => root.hooks.assistantViews.getSnapshot().find(view => view.selected)?.sessionId
     h.current.set({ key: SESSION })
-    await h.ctx.sidebarRight.openAssistant()
-    expect(selected()).toBe(SESSION)
+    const seat = h.seat('rightbar.session')
+    const injected = h.injectedOf(seat) as SidebarRightInjected
+    injected.syncPresentation({ shown: true, wide: false })
+    expect(h.layout.openRightbar).toHaveBeenLastCalledWith(false)
+
+    // Opening Assistant uses assistantViews without touching workspace views or dock tabs.
     await h.ctx.sidebarRight.openAssistant(assistantSession)
-    expect(selected()).toBe(assistantSession)
+    expect(h.ctx.sidebarRightTabs.get('assistant')).toBeUndefined()
+    expect(selectedWorkspace()).toBe(SESSION)
+    expect(selectedAssistant()).toBe(assistantSession)
+    expect(h.ctx.sidebarRight.isAssistantOpen()).toBe(true)
+    expect(h.ctx.sidebarRight.mounted.getSnapshot()).toBeUndefined()
+
+    // Assistant stays open across panel switches, while workspace right sidebar stays hidden on non-workspace pages.
     h.layout.panelInfo.set({ activePanelId: 'teams' })
-    expect(selected()).toBe(assistantSession)
+    expect(selectedAssistant()).toBe(assistantSession)
+    h.ctx.sidebarRight.closeAssistant()
+    expect(h.ctx.sidebarRight.isAssistantOpen()).toBe(false)
+    expect(h.layout.closeRightbar).toHaveBeenCalled()
+
+    // Returning to workspace route restores mounted session and its expanded right sidebar.
     h.layout.panelInfo.set({ activePanelId: null })
-    expect(selected()).toBe(assistantSession)
-    h.current.set({ key: nextMain })
-    expect(selected()).toBe(nextMain)
+    expect(h.ctx.sidebarRight.mounted.getSnapshot()).toBe(SESSION)
+    expect(selectedWorkspace()).toBe(SESSION)
   })
 
   it('awaits assistant selection preparation and preserves the previous conversation on rejection', async () => {
@@ -355,7 +369,7 @@ describe('ui-sidebar-right apply', () => {
     h.current.set({ key: SESSION })
     await h.ctx.sidebarRight.openAssistant(SESSION)
     const root = h.injectedOf(h.seat('rightbar')) as RightbarRootInjected
-    const selected = () => root.hooks.views.getSnapshot().find(view => view.selected)?.sessionId
+    const selectedAssistant = () => root.hooks.assistantViews.getSnapshot().find(view => view.selected)?.sessionId
     const ready = Promise.withResolvers<undefined>()
     const entered = Promise.withResolvers<undefined>()
     const target = 'selected-assistant' as SessionId
@@ -369,13 +383,13 @@ describe('ui-sidebar-right apply', () => {
     await owner.await()
     const opening = h.ctx.sidebarRight.openAssistant(target)
     await entered.promise
-    expect(selected()).toBe(SESSION)
+    expect(selectedAssistant()).toBe(SESSION)
     ready.reject(new Error('Location unavailable'))
     await expect(opening).rejects.toThrow('Location unavailable')
-    expect(selected()).toBe(SESSION)
+    expect(selectedAssistant()).toBe(SESSION)
     await owner.dispose()
     await h.ctx.sidebarRight.openAssistant(target)
-    expect(selected()).toBe(target)
+    expect(selectedAssistant()).toBe(target)
   })
 
   it('prepares a newly created Workspace assistant before moving its composer', async () => {
@@ -384,14 +398,10 @@ describe('ui-sidebar-right apply', () => {
     onTestFinished(async () => { ready.resolve(undefined); await h.ctx.fiber.dispose() })
     h.layout.panelInfo.set({ activePanelId: 'teams' })
     await h.ctx.sidebarRight.openAssistant(SESSION)
-    const seat = h.seat('rightbar.session')
-    const handle = seat.store as ReturnType<typeof createSidebarRightStore>
-    handle.create(SESSION)
-    ;(h.injectedOf(seat) as SidebarRightInjected).commitAssistantOpen?.()
     const target = 'workspace-assistant' as SessionId
     Object.assign(h.ctx.sessions, { create: vi.fn(async () => target) })
-    const entry = h.registered.find(item => item.component === AssistantConversation)!
-    const assistant = h.injectedOf(entry) as AssistantConversationInjected
+    const entry = h.registered.find(item => item.component === AssistantSidebar)!
+    const assistant = h.injectedOf(entry) as AssistantSidebarInjected
     const entered = Promise.withResolvers<undefined>()
     h.ctx.on('sidebar-right/assistant-selecting', async (sessionId) => {
       expect(sessionId).toBe(target)
@@ -399,7 +409,7 @@ describe('ui-sidebar-right apply', () => {
       await ready.promise
     })
     const prepare = vi.fn()
-    const opening = assistant.openWorkspace('workspace' as Parameters<AssistantConversationInjected['openWorkspace']>[0], prepare)
+    const opening = assistant.openWorkspace('workspace' as Parameters<AssistantSidebarInjected['openWorkspace']>[0], prepare)
     await entered.promise
     expect(prepare).not.toHaveBeenCalled()
     ready.resolve(undefined)
@@ -407,32 +417,26 @@ describe('ui-sidebar-right apply', () => {
     expect(prepare).toHaveBeenCalledExactlyOnceWith(target)
   })
 
-  it('reveals a pending assistant on seat commit and preserves a user tab selection through later adoptions', async () => {
+  it('keeps workspace dock tabs untouched when opening and closing the independent Assistant sidebar', async () => {
     const h = await boot()
     onTestFinished(async () => { await h.ctx.fiber.dispose() })
-    h.layout.panelInfo.set({ activePanelId: 'teams' })
-    await h.ctx.sidebarRight.openAssistant(SESSION)
+    h.current.set({ key: SESSION })
     const seat = h.seat('rightbar.session')
     const handle = seat.store as ReturnType<typeof createSidebarRightStore>
-    const { commitAssistantOpen } = h.injectedOf(seat) as SidebarRightInjected
     handle.create(SESSION)
-    expect(h.ctx.sidebarRight.active()).toBeUndefined()
-    commitAssistantOpen?.()
-    expect(h.ctx.sidebarRight.active()?.kind).toBe('assistant')
     h.ctx.sidebarRight.openTab('guide')
     expect(h.ctx.sidebarRight.active()?.kind).toBe('guide')
-    const remounted = handle.create(SESSION)
-    remounted.actions.setExpanded(SESSION, true)
-    commitAssistantOpen?.()
-    expect(h.ctx.sidebarRight.active()?.kind).toBe('guide')
     await h.ctx.sidebarRight.openAssistant(SESSION)
-    expect(h.ctx.sidebarRight.active()?.kind).toBe('assistant')
+    expect(h.ctx.sidebarRight.isAssistantOpen()).toBe(true)
+    h.ctx.sidebarRight.closeAssistant()
+    expect(h.ctx.sidebarRight.isAssistantOpen()).toBe(false)
+    expect(h.ctx.sidebarRight.active()?.kind).toBe('guide')
   })
 
   it('withdraws assistant seats with the Conversation provider and registers them against its replacement', async () => {
     const h = await boot()
     onTestFinished(async () => { await h.ctx.fiber.dispose() })
-    expect(h.registered.some(entry => entry.component === AssistantConversation)).toBe(true)
+    expect(h.registered.some(entry => entry.component === AssistantSidebar)).toBe(true)
     await h.conversationProvider.dispose()
     expect(h.registered).toEqual([])
     expect(h.ctx.get('sidebarRight')).toBeUndefined()
@@ -442,7 +446,7 @@ describe('ui-sidebar-right apply', () => {
     })
     await replacement.await()
     await h.fiber.await()
-    expect(h.registered.filter(entry => entry.component === AssistantConversation)).toHaveLength(1)
+    expect(h.registered.filter(entry => entry.component === AssistantSidebar)).toHaveLength(1)
     expect(h.ctx.sidebarRight).toBeInstanceOf(SidebarRightController)
   })
 
@@ -487,10 +491,9 @@ describe('ui-sidebar-right apply', () => {
     expect(registered.map(entry => [entry.name, entry.key, entry.locale, entry.component])).toEqual([
       ['rightbar', undefined, undefined, RightbarRoot],
       ['rightbar.session', undefined, 'sidebarRight', RightbarSeat],
+      ['rightbar.assistant', undefined, 'sidebarRight', AssistantSidebar],
       ['shell.overlay', undefined, 'sidebarRight', SidebarRightChrome],
       ['sidebar.right.pane.tab', GUIDE_ID, undefined, GuideBody],
-      ['sidebar.right.pane.tab', '@moonweaveai/orsus-client-ui-sidebar-right/assistant', 'sidebarRight', AssistantConversation],
-      ['sidebar.right.pane.tab.title', '@moonweaveai/orsus-client-ui-sidebar-right/assistant', undefined, AssistantTitle],
       ['sidebar.right.chrome.leading', undefined, 'sidebarRight', AssistantLauncher],
       ['sidebar.right.pane.tab.title', GUIDE_ID, undefined, GuideTitle],
     ])
@@ -520,13 +523,13 @@ describe('ui-sidebar-right apply', () => {
     expect(h.ctx.sidebarRight.mounted.getSnapshot()).toBe(target === 'active' ? SESSION : target === 'known' ? 'known' : 'created')
   })
 
-  it('keeps the selected Session mounted across workspace panels so the right sidebar works on every page', async () => {
+  it('scopes the workspace right sidebar strictly to workspace routes and restores it on return', async () => {
     const { ctx, layout, current } = await boot()
     expect(ctx.sidebarRight.mounted.getSnapshot()).toBeUndefined()
     current.set({ key: SESSION })
     expect(ctx.sidebarRight.mounted.getSnapshot()).toBe(SESSION)
     layout.panelInfo.set({ activePanelId: 'plugins' })
-    expect(ctx.sidebarRight.mounted.getSnapshot()).toBe(SESSION)
+    expect(ctx.sidebarRight.mounted.getSnapshot()).toBeUndefined()
     layout.panelInfo.set({ activePanelId: null })
     expect(ctx.sidebarRight.mounted.getSnapshot()).toBe(SESSION)
     current.set({ key: undefined })
@@ -589,8 +592,11 @@ describe('ui-sidebar-right apply', () => {
     expect(layoutOf()?.mode).toBe('fullscreen')
     injected.toggleFullscreen()
     expect(layoutOf()?.mode).toBe('push')
-    // Switching to another panel keeps the Session surface mounted; clearing selection unmounts it.
+    // Switching to a non-workspace panel hides the workspace Session surface; returning restores it.
     layout.panelInfo.set({ activePanelId: 'plugins' })
+    expect(ctx.sidebarRight.mounted.getSnapshot()).toBeUndefined()
+    expect(() => { ctx.sidebarRight.toggleExpanded() }).toThrow('no session surface is mounted')
+    layout.panelInfo.set({ activePanelId: null })
     expect(ctx.sidebarRight.mounted.getSnapshot()).toBe(SESSION)
     current.set({ key: undefined })
     expect(() => { ctx.sidebarRight.toggleExpanded() }).toThrow('no session surface is mounted')
@@ -727,7 +733,7 @@ describe('ui-sidebar-right apply', () => {
     expect(dictionaries.size).toBe(0)
     await ctx.plugin({ inject: [...inject], apply }).await()
     expect(ctx.sidebarRightTabs.get('guide')?.id).toBe(GUIDE_ID)
-    expect(registered).toHaveLength(8)
+    expect(registered).toHaveLength(7)
   })
 
   it('isolates assistant sessions per Space, resets views on Space switch, uses Space defaultWorkspaceId, and reuses blanks', async () => {
@@ -788,26 +794,26 @@ describe('ui-sidebar-right apply', () => {
     onTestFinished(async () => { await reloaded.dispose() })
 
     const root = h.injectedOf(h.seat('rightbar')) as RightbarRootInjected
-    const selected = () => root.hooks.views.getSnapshot().find(view => view.selected)?.sessionId
+    const selectedAssistant = () => root.hooks.assistantViews.getSnapshot().find(view => view.selected)?.sessionId
 
     // Open Space A's session in the assistant.
     h.current.set({ key: sessA })
     await h.ctx.sidebarRight.openAssistant(sessA)
-    expect(selected()).toBe(sessA)
+    expect(selectedAssistant()).toBe(sessA)
     expect(root.hooks.assistant.getSnapshot()).toEqual({ open: true, sessionId: sessA })
 
     // Switching to Space B atomically clears Space A's assistant session and view selection.
     scopeStore.set(spaceB)
     expect(root.hooks.assistant.getSnapshot()).toEqual({ open: false })
-    expect(selected()).toBeUndefined()
+    expect(selectedAssistant()).toBeUndefined()
 
     // Foreign Space A session cannot be opened in Space B.
     await h.ctx.sidebarRight.openAssistant(sessA)
-    expect(selected()).toBeUndefined()
+    expect(selectedAssistant()).toBeUndefined()
 
     // Opening assistant in Space B reuses Space B's existing blank without minting a duplicate.
     await h.ctx.sidebarRight.openAssistant()
-    expect(selected()).toBe(blankB)
+    expect(selectedAssistant()).toBe(blankB)
     expect(createSession).not.toHaveBeenCalled()
 
     // Removing the blank and resolving creates in Space B's defaultWorkspaceId (wsB), never wsA.
@@ -822,6 +828,6 @@ describe('ui-sidebar-right apply', () => {
     // Switching back to Space A restores Space A's remembered assistant session cleanly.
     scopeStore.set(spaceA)
     expect(root.hooks.assistant.getSnapshot()).toMatchObject({ sessionId: sessA })
-    expect(selected()).toBe(sessA)
+    expect(selectedAssistant()).toBe(sessA)
   })
 })

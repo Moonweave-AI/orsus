@@ -11,7 +11,8 @@ import type {
 } from '@moonweaveai/orsus-host-directory-picker'
 // The seam owns the listing declaration; the generator requires the reference
 // site to name that package rather than this package's re-export of it.
-import type { DirectoryListing } from '@moonweaveai/orsus-host-directory-picker/types'
+import type { DirectoryListing, DirectoryPickerTarget } from '@moonweaveai/orsus-host-directory-picker/types'
+import type { WorkspaceLocation } from '@moonweaveai/orsus-workspace/types'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/orsus-typert-protocol'
 import type { RemoteErrorCode } from '@moonweaveai/orsus-typert-protocol'
 
@@ -62,17 +63,36 @@ export class DirectoryPickerController extends TypertRemoteService {
   }
 
   /**
+   * List available browse targets (`This Computer`, SSH hosts, Agent Computers) for a Remote caller.
+   * @param signal - caller lifetime; abort stops target discovery.
+   * @returns ordered target descriptors.
+   */
+  @Remote('listTargets')
+  async listTargets(signal: AbortSignal): Promise<readonly DirectoryPickerTarget[]> {
+    const capability = this.requireCapability('browse', 'listTargets')
+    if (capability.listTargets === undefined) {
+      return [{ location: { kind: 'host' }, label: 'This Computer', online: true }]
+    }
+    try {
+      return await capability.listTargets(signal)
+    } catch (error: unknown) {
+      throw cancellableFailure(error, signal, 'directory target listing was aborted')
+    }
+  }
+
+  /**
    * List one directory level for a Remote caller's in-app browser.
-   * @param path - absolute directory to list; absent lists the home directory.
+   * @param path - absolute directory to list; absent lists the target's home/default root directory.
+   * @param location - optional target location (Host, SSH host, or Agent Computer).
    * @param signal - caller lifetime; abort stops the backend's scan instead of
    *   letting it outlive a disconnected caller.
    * @returns the level's listing with its ancestry.
    */
   @Remote('list')
-  async list(path: string | undefined, signal: AbortSignal): Promise<DirectoryListing> {
+  async list(path: string | undefined, location: WorkspaceLocation | undefined, signal: AbortSignal): Promise<DirectoryListing> {
     const capability = this.requireCapability('browse', 'list')
     try {
-      return await capability.list(path, signal)
+      return await capability.list(path, signal, location)
     } catch (error: unknown) {
       throw cancellableFailure(error, signal, 'directory listing was aborted')
     }
@@ -82,10 +102,11 @@ export class DirectoryPickerController extends TypertRemoteService {
    * Create one child directory for a Remote caller's in-app browser.
    * @param path - absolute existing parent directory.
    * @param name - single non-blank path segment.
+   * @param location - optional target location (Host, SSH host, or Agent Computer).
    * @returns the created directory's absolute path.
    */
   @Remote('createDirectory')
-  async createDirectory(path: string, name: string): Promise<string> {
+  async createDirectory(path: string, name: string, location?: WorkspaceLocation): Promise<string> {
     const request = createDirectoryRequestSchema.safeParse({ path, name })
     if (!request.success) {
       throw new RemoteError(
@@ -96,7 +117,7 @@ export class DirectoryPickerController extends TypertRemoteService {
     }
     const capability = this.requireCapability('browse', 'createDirectory')
     try {
-      return await capability.createDirectory(request.data.path, request.data.name)
+      return await capability.createDirectory(request.data.path, request.data.name, location)
     } catch (error: unknown) {
       throw browseFailure(error)
     }

@@ -6,6 +6,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react'
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
+import type { WorkspaceLocation } from '@moonweaveai/orsus-api-remotes/client'
 import type { I18nText } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { DocumentPreviewSheet, DocumentPreviewSlide, DocumentPreviewView, WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { FilesKey } from './locales.ts'
@@ -57,6 +58,8 @@ export interface MountedLocalFolder {
   readonly id: string
   readonly title: string
   readonly path: string
+  /** Optional remote execution location backing this mounted folder (SSH host or Agent Computer). */
+  readonly location?: WorkspaceLocation | undefined
 }
 
 /** Host-authorized directory links, scoped to the current Space member. */

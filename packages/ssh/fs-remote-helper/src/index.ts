@@ -126,6 +126,66 @@ export class RemoteHelperFileSystem extends FileSystem {
     return await this.call('fs.list', { target }, entriesSchema, signal) as FsDirEntry[]
   }
 
+  /**
+   * Lightweight polling watcher fallback for remote-helper filesystems where native `fs.watch`
+   * is not exposed over RPC. Polls `stat` (and child names for directories) on a short interval
+   * and invokes `onChange()` whenever the observed fingerprint changes.
+   * @param target - resolved remote file or directory target.
+   * @param onChange - callback invoked on change or fatal poll error.
+   * @param signal - optional cancellation signal stopping the watcher.
+   * @returns async disposer that stops polling.
+   */
+  override async watch(
+    target: FsTarget,
+    onChange: (error?: Error) => void,
+    signal?: AbortSignal,
+  ): Promise<() => Promise<void>> {
+    signal?.throwIfAborted()
+    const snapshot = async (): Promise<string> => {
+      const info = await this.stat(target, signal)
+      if (info === undefined) return 'absent'
+      if (info.type === 'directory') {
+        const entries = await this.listDir(target, signal)
+        return `dir:${info.version}:${entries.map(entry => `${entry.name}:${entry.type}:${entry.size ?? ''}`).join('\0')}`
+      }
+      return `file:${info.version}:${info.size}`
+    }
+    let last = await snapshot()
+    let stopped = false
+    let inFlight = false
+    const timer = setInterval(() => {
+      if (stopped || inFlight || signal?.aborted === true) return
+      inFlight = true
+      void snapshot().then(
+        (current) => {
+          inFlight = false
+          if (stopped) return
+          if (current !== last) {
+            last = current
+            onChange()
+          }
+        },
+        (error: unknown) => {
+          inFlight = false
+          if (stopped || signal?.aborted === true) return
+          onChange(error instanceof Error ? error : new Error(String(error)))
+        },
+      )
+    }, 1500)
+    timer.unref?.()
+    const stop = async (): Promise<void> => {
+      if (stopped) return
+      stopped = true
+      clearInterval(timer)
+      signal?.removeEventListener('abort', onAbort)
+    }
+    const onAbort = (): void => {
+      void stop()
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+    return stop
+  }
+
   override async writeText(
     target: FsTarget, content: string, expected?: FsWriteIntent, signal?: AbortSignal, sandboxPolicy?: SandboxExecutionPolicy,
   ): Promise<FsWriteOutcome> {

@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
 import SubprocessLocal from '@moonweaveai/orsus-subprocess-local'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolveRecordedSessionCwd, resolveSessionCwd } from '../src/cwd.ts'
 import {
   apply,
@@ -27,6 +27,8 @@ import {
   type WorkbenchGitStatusResponse,
 } from '../src/index.ts'
 
+if (process.platform === 'win32') vi.setConfig({ testTimeout: 30_000 })
+
 const tempDirs: string[] = []
 
 function makeTempDir(prefix: string): string {
@@ -38,7 +40,7 @@ function makeTempDir(prefix: string): string {
 afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()
-    if (dir !== undefined) rmSync(dir, { recursive: true, force: true })
+    if (dir !== undefined) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
   }
 })
 
@@ -183,6 +185,7 @@ describe('Git HTTP handlers on a real temporary repository', () => {
       },
     })
     git(['init'])
+    git(['config', 'core.autocrlf', 'false'])
     git(['checkout', '-B', 'main'])
     git(['add', '-A'])
     git(['commit', '-m', 'init'])
@@ -264,6 +267,7 @@ describe('Git HTTP handlers on a real temporary repository', () => {
       '-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args,
     ], { cwd: repo, encoding: 'utf8' })
     git('init')
+    git('config', 'core.autocrlf', 'false')
     // `web/web/[id].ts` is what the repository path of `web/[id].ts` would name from inside the folder.
     for (const path of ['web/[id].ts', 'web/i.ts', 'web/web/[id].ts', 'web/old.ts', 'root.ts']) write(path, `${path}\n`)
     git('add', '-A')
@@ -381,7 +385,7 @@ describe('Git status when the workspace prefix cannot be read', () => {
       ctx.provide('subprocess', {
         resolveExecutable: (name: string) => real.resolveExecutable(name),
         spawn: (request: Parameters<typeof real.spawn>[0]) => real.spawn(request.argv.includes('--show-prefix')
-          ? { ...request, argv: ['/bin/sh', '-c', `printf %s "${stderr}" >&2; exit 1`] }
+          ? { ...request, argv: [process.execPath, '-e', 'process.stderr.write(process.argv[1]); process.exit(1)', stderr] }
           : request),
       } as never)
       const response = await handleWorkbenchGitStatus(new Request('http://host/api/workbench.git.status?sessionId=s'), ctx)

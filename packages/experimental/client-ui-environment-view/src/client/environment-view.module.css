@@ -161,6 +161,7 @@
 .deviceItem[aria-disabled='true'] { cursor: default; }
 .deviceItem[aria-disabled='true']:not([aria-busy='true']) { opacity: 0.5; }
 .deviceItemText { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.overlayBadge { display: inline-flex; flex: none; align-items: center; padding: 1px 6px; border-radius: var(--dsw-radius-full); background: var(--dsw-control-fill); color: var(--dsw-text-2); font-size: var(--dsw-font-size-11); font-weight: 500; line-height: var(--dsw-leading-11); white-space: nowrap; }
 .deviceItemDetail { flex: 1; min-width: 0; overflow: hidden; color: var(--dsw-text-3); text-overflow: ellipsis; white-space: nowrap; }
 .deviceItemText + .deviceItemDetail { flex: none; font-size: var(--dsw-font-size-11); }
 .deviceSeparator { height: 1px; margin: 4px 6px; background: var(--dsw-border-subtle); }
@@ -256,7 +257,7 @@
 /* BT-2 Browser tab sign-in handoff banner */
 .deskPreview { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 12px; color: var(--dsw-text-2); font-size: var(--dsw-font-size-13); text-align: center; }
 .stage[data-native-signin] { display: none; }
-.tab:has([data-native-signin]) .signInShell { display: flex; flex-direction: column; }
+.tab:has([data-native-signin]) .signInShell { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .signInCard { width: 100%; }
 .signInCard > div { border: 1px solid var(--dsw-border-subtle); border-radius: var(--dsw-radius-12); box-shadow: initial; }
 /* The card's last row holds its buttons. */
@@ -264,8 +265,7 @@
 .signInCard div > button { height: 30px; min-height: 30px; margin: 0; padding-block: 0; }
 /* The card draws no key hints; each hint is the first element of its button, before the label text. */
 .signInCard button > span:first-child { display: none; }
-.signInReparentSlot { flex: 1; min-height: 0; overflow: hidden; }
-.signInShell { display: flex; flex-direction: column; border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle); }
+.signInShell { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle); }
 .signInHead { display: flex; align-items: flex-start; gap: 8px; min-width: 0; flex: 1; }
 .signInIcon { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: var(--dsw-radius-full); background: var(--dsw-control-fill); color: var(--dsw-warn-fg); flex-shrink: 0; }
 .signInCopy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -274,7 +274,7 @@
 .signInKindBadge { padding: 1px 6px; border-radius: var(--dsw-radius-full); border: 0; background: var(--dsw-control-fill); font-size: var(--dsw-font-size-11); font-weight: 500; color: var(--dsw-text-2); }
 .signInElapsed { font-size: var(--dsw-font-size-11); color: var(--dsw-text-3); }
 .signInBody { overflow-wrap: anywhere; margin: 0; font-size: var(--dsw-font-size-12); color: var(--dsw-text-2); line-height: 1.4; }
-.signInReparentSlot { display: flex; align-items: center; justify-content: center; min-height: 180px; margin: 0 10px 10px; border-radius: var(--dsw-radius-8); border: 1px dashed var(--dsw-border-default); background: var(--dsw-bg-canvas); }
+.signInReparentSlot { flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; margin: 0 10px 10px; border-radius: var(--dsw-radius-8); border: 1px dashed var(--dsw-border-default); background: var(--dsw-bg-canvas); overflow: hidden; }
 .signInReparentNote { padding: 8px 12px; font-size: var(--dsw-font-size-12); color: var(--dsw-text-3); text-align: center; }
 
 /* CU-11 / BT-3 / DK-7 Settings -> Computer use */

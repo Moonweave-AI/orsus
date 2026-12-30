@@ -5,7 +5,7 @@
  */
 import { useState, type ReactNode } from 'react'
 import type { ShortcutCatalogEntry } from '@moonweaveai/orsus-client-shortcuts/client'
-import { ErrorBar, IconPanelRightOutlineRegular, Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconPanelRightOutlineRegular, Toast, Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime,
 } from '@moonweaveai/orsus-client-ui-slots'
@@ -32,8 +32,8 @@ export type SidebarRightChromeProps =
   & InjectFace<SidebarRightChromeInjected>
 
 /**
- * Render the invariant top-right chrome cluster: workbench triggers and right-sidebar toggle.
- * Pages other than the Conversation show the toggle only while the right sidebar is open, so it can be closed there.
+ * Render the invariant top-right chrome cluster: workbench triggers and workspace right-sidebar toggle.
+ * Non-workspace pages (`activePanelId !== null`) hide the workspace dock toggle while keeping leading controls accessible.
  * @param props - injected expansion hook, shortcut catalog, toggle callback, child slot renderer, and copy.
  * @returns the fixed-position top-right chrome container.
  */
@@ -48,13 +48,13 @@ export function SidebarRightChrome({
 }: SidebarRightChromeProps): ReactNode {
   const expanded = useExpanded(value => value)
   const onPage = usePanelInfo(info => info.activePanelId !== null)
-  const showToggle = expanded || !onPage
+  const showToggle = !onPage
   // The panel belongs to a Session. Until the first Session list arrives, the Session a reload restores is unknown, and
   // opening the panel would create an empty one.
   const listPending = useSessions(sessions => sessions.phase === 'pending')
   const shortcut = useShortcuts(entries => entries.find(entry => entry.id === 'sidebar.right.toggle'))
   const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<{ readonly seq: number; readonly text: string } | null>(null)
   const tooltipLabel = expanded ? t('chrome.collapse') : t('chrome.expand')
   const ariaLabel = expanded ? t('chrome.collapseAria') : t('chrome.expandAria')
 
@@ -66,7 +66,7 @@ export function SidebarRightChrome({
         await toggleSidebar()
       } catch (cause: unknown) {
         console.error('Right sidebar toggle failed:', cause)
-        setError(t('chrome.failed'))
+        setError({ seq: Date.now(), text: t('chrome.failed') })
       } finally {
         setPending(false)
       }
@@ -76,7 +76,7 @@ export function SidebarRightChrome({
   return (
     <div className={css.chrome} data-sidebar-right-chrome="" data-toggle-hidden={showToggle ? undefined : ''}>
       {error !== null && (
-        <ErrorBar className={css.errorPopover} onDismiss={() => { setError(null) }}>{error}</ErrorBar>
+        <Toast key={error.seq} text={error.text} onDone={() => { setError(null) }} />
       )}
       <div className={css.leading} data-sidebar-right-chrome-leading="">
         {renderSlot('sidebar.right.chrome.leading', {})}

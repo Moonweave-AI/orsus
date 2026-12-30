@@ -13,6 +13,7 @@ import {
   spacePeerProofHeader,
   spacePeerProofPattern,
   spacePeerSelectSpaceRoute,
+  spacePeerTokenStorageKey,
   spacePeerUnbindRoute,
 } from '../protocol.ts'
 import type { SpaceLocalOwnerResult } from '../protocol.ts'
@@ -118,6 +119,31 @@ export async function bindSpacePeer(connection: ConnectionHandle, token: string,
   return bindSpacePeerUntil(connection, token, AbortSignal.any([signal, lifetime.signal]), lifetime)
 }
 
+function persistMemberToken(token: string | null): void {
+  try {
+    if (typeof globalThis.localStorage === 'undefined') return
+    if (token === null) globalThis.localStorage.removeItem(spacePeerTokenStorageKey)
+    else globalThis.localStorage.setItem(spacePeerTokenStorageKey, token)
+  } catch {
+    // Storage may be unavailable in private browsing or non-DOM test environments.
+  }
+}
+
+/**
+ * Read a previously persisted Space member session token from browser storage for reload restoration.
+ * @returns the stored member token, or null when absent or unavailable.
+ */
+export function readPersistedSpacePeerToken(): string | null {
+  try {
+    if (typeof globalThis.localStorage === 'undefined') return null
+    const value = globalThis.localStorage.getItem(spacePeerTokenStorageKey)
+    return value !== null && value.trim() !== '' ? value : null
+  } catch {
+    // Storage may be unavailable in private browsing or non-DOM test environments.
+    return null
+  }
+}
+
 async function bindSpacePeerUntil(
   connection: ConnectionHandle, token: string, signal: AbortSignal, lifetime: AbortController,
 ): Promise<() => Promise<void>> {
@@ -126,7 +152,10 @@ async function bindSpacePeerUntil(
   if (http === undefined) throw new SpacePeerBindError('unsupported-carrier')
   const started = performance.now()
   const { proof, leaseMs } = await exchange(http, token)
-  if (leaseMs === undefined || signal.aborted) return authorize(http, proof, signal)
+  if (leaseMs === undefined || signal.aborted) {
+    if (!signal.aborted) persistMemberToken(token)
+    return authorize(http, proof, signal)
+  }
 
   const remaining = Math.floor(leaseMs - (performance.now() - started))
   if (remaining <= 0) {
@@ -138,7 +167,9 @@ async function bindSpacePeerUntil(
   signal.addEventListener('abort', stop, { once: true })
   try {
     const close = await authorize(http, proof, signal)
+    persistMemberToken(token)
     return () => {
+      persistMemberToken(null)
       signal.removeEventListener('abort', stop)
       stop()
       return close()
@@ -225,6 +256,7 @@ function ownedBinding(
     const proof = headers.get(spacePeerProofHeader)
     if (proof === null) return completion
     headers.delete(spacePeerProofHeader)
+    persistMemberToken(null)
     scope.removeEventListener('abort', onAbort)
     release()
     completion = unbind(http, proof)

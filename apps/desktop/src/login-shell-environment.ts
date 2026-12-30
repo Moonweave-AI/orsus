@@ -1,9 +1,12 @@
-/** Login-shell environment for POSIX Desktop launches that inherit only the session manager's environment. */
+/** Login-shell environment for POSIX Desktop launches and Windows Registry PATH merging. */
 
-import { spawn, type ChildProcessByStdio } from 'node:child_process'
+import { execFile, spawn, type ChildProcessByStdio } from 'node:child_process'
 import { homedir, userInfo } from 'node:os'
 import type { Readable } from 'node:stream'
 import { resolveDurationMs } from './duration-env.ts'
+
+const WINDOWS_USER_ENV_KEY = 'HKCU\\Environment'
+const WINDOWS_MACHINE_ENV_KEY = 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment'
 
 const DELIMITER = '_ORSUS_SHELL_ENV_DELIMITER_'
 const MARKER = Buffer.from(`\0${DELIMITER}\0`)
@@ -47,6 +50,8 @@ export interface DesktopLoginShellReadOptions {
   readonly shells?: readonly string[]
   /** Aborting kills the running candidate's process group and skips the remaining candidates. */
   readonly signal?: AbortSignal
+  /** Test override reading a Windows Registry `Path` value for a given registry key. */
+  readonly readWindowsRegistryPath?: (key: string, timeoutMs: number, signal: AbortSignal | undefined) => Promise<string | undefined>
 }
 
 /**
@@ -161,9 +166,93 @@ function readShell(
 }
 
 /**
- * Read the user's login-shell environment once; Windows GUI launches already inherit the registry
- * environment, so `win32` returns `base` unchanged. Never rejects: each failing candidate is
- * recorded and the next one tried, and `base` is returned when all fail or the read is aborted.
+ * Parse a `reg.exe query <key> /v Path` stdout payload.
+ * @param stdout - Raw output printed by `reg.exe`.
+ * @returns The raw `Path` registry value, or `undefined` when absent.
+ */
+export function parseWindowsRegistryPathOutput(stdout: string): string | undefined {
+  for (const line of stdout.split(/\r?\n/u)) {
+    const match = /^\s*Path\s+REG_(?:EXPAND_)?SZ\s+(.+)$/iu.exec(line)
+    if (match?.[1] !== undefined) {
+      const value = match[1].trim()
+      if (value.length > 0) return value
+    }
+  }
+  return undefined
+}
+
+function expandWindowsEnvVars(value: string, env: NodeJS.ProcessEnv): string {
+  return value.replaceAll(/%([^%]+)%/gu, (whole, name: string) => {
+    const key = Object.keys(env).find(candidate => candidate.toUpperCase() === name.toUpperCase())
+    const resolved = key === undefined ? undefined : env[key]
+    return resolved === undefined || resolved.length === 0 ? whole : resolved
+  })
+}
+
+function normalizeWindowsPathKey(entry: string): string {
+  return entry.trim().replace(/^"|"$/gu, '').replace(/\\+$/u, '').toLowerCase()
+}
+
+/**
+ * Merge missing Windows Registry `Path` entries (User and Machine) into `base` without mutating `base`.
+ * @param base - Environment Desktop inherited.
+ * @param registryPaths - Raw `Path` values read from Windows Registry keys.
+ * @returns A new environment with missing entries appended, or `base` when nothing changed.
+ */
+export function mergeWindowsRegistryPath(
+  base: NodeJS.ProcessEnv,
+  registryPaths: readonly (string | undefined)[],
+): NodeJS.ProcessEnv {
+  const pathKey = Object.keys(base).find(key => key.toUpperCase() === 'PATH') ?? 'PATH'
+  const existingRaw = base[pathKey] ?? ''
+  const entries = existingRaw.split(';').map(entry => entry.trim()).filter(entry => entry.length > 0)
+  const seen = new Set(entries.map(normalizeWindowsPathKey))
+  let added = false
+  for (const raw of registryPaths) {
+    if (raw === undefined || raw.trim().length === 0) continue
+    const expanded = expandWindowsEnvVars(raw, base)
+    for (const part of expanded.split(';')) {
+      const trimmed = part.trim()
+      if (trimmed.length === 0) continue
+      const key = normalizeWindowsPathKey(trimmed)
+      if (key.length === 0 || seen.has(key)) continue
+      seen.add(key)
+      entries.push(trimmed)
+      added = true
+    }
+  }
+  if (!added) return base
+  return { ...base, [pathKey]: entries.join(';') }
+}
+
+function queryWindowsRegistryPath(
+  key: string,
+  timeoutMs: number,
+  signal: AbortSignal | undefined,
+): Promise<string | undefined> {
+  if (signal?.aborted === true) return Promise.resolve(undefined)
+  return new Promise((resolve) => {
+    execFile(
+      'reg.exe',
+      ['query', key, '/v', 'Path'],
+      { timeout: timeoutMs, windowsHide: true, ...(signal === undefined ? {} : { signal }) },
+      (error, stdout) => {
+        if (error !== null) {
+          resolve(undefined)
+          return
+        }
+        resolve(parseWindowsRegistryPathOutput(stdout))
+      },
+    )
+  })
+}
+
+/**
+ * Read the user's login-shell environment once; on `win32`, merge missing User and Machine `PATH`
+ * entries from the Windows Registry (`HKCU\\Environment` and
+ * `HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment`) so packaged launches
+ * find installed CLIs. Never rejects: each failing candidate is recorded and the next one tried,
+ * and `base` is returned when all fail or the read is aborted.
  * @param base - Environment Desktop inherited.
  * @param config - Validated read settings.
  * @param options - Platform, candidates, and cancellation.
@@ -172,8 +261,18 @@ function readShell(
 export async function readDesktopLoginShellEnvironment(
   base: NodeJS.ProcessEnv, config: DesktopLoginShellConfig, options: DesktopLoginShellReadOptions = {},
 ): Promise<DesktopLoginShellResult> {
-  const { platform = process.platform, shells = loginShellCandidates(), signal } = options
-  if (platform === 'win32') return { environment: base, failures: [] }
+  const { platform = process.platform, shells = loginShellCandidates(), signal, readWindowsRegistryPath } = options
+  if (platform === 'win32') {
+    if (signal?.aborted === true || (readWindowsRegistryPath === undefined && process.platform !== 'win32')) {
+      return { environment: base, failures: [] }
+    }
+    const readKey = readWindowsRegistryPath ?? queryWindowsRegistryPath
+    const [userPath, machinePath] = await Promise.all([
+      readKey(WINDOWS_USER_ENV_KEY, config.timeoutMs, signal),
+      readKey(WINDOWS_MACHINE_ENV_KEY, config.timeoutMs, signal),
+    ])
+    return { environment: mergeWindowsRegistryPath(base, [userPath, machinePath]), failures: [] }
+  }
   const failures: DesktopLoginShellFailure[] = []
   for (const shell of shells) {
     const result = await readShell(shell, base, homedir(), config.timeoutMs, signal)

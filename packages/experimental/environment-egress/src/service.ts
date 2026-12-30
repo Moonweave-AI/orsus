@@ -90,6 +90,9 @@ const THIS_PC = 'this-pc'
 /** Policy principal prefix of a resident-owned environment. */
 const RESIDENT_PRINCIPAL_PREFIX = 'resident:'
 
+/** Taint reasons arising from interactive screen observation or public web browsing inside an Agent Computer. */
+const INTERACTIVE_OBSERVATION_TAINT_REASON = /\b(?:cua|computer_[a-z0-9_]+|browser_[a-z0-9_]+|screen_[a-z0-9_]+|web_fetch|web_search)\b/iu
+
 /** Provider of `ctx.egress`: owns per-environment egress listeners, policies, taint state, and audit records. */
 export class EgressServiceImpl implements EgressService {
   private readonly ctx: Context
@@ -337,13 +340,41 @@ export class EgressServiceImpl implements EgressService {
     })
   }
 
+  /**
+   * Whether `balanced` posture permits general outbound HTTPS to non-denied public domains.
+   * @returns `true` when general outbound HTTPS is allowed in `balanced` posture.
+   */
+  allowsBalancedGeneralHttps(): boolean {
+    return this.spec.balancedAllowGeneralHttps
+  }
+
   /** @inheritdoc */
   setTainted(environmentId: EnvironmentId, tainted: boolean, reason?: string): void {
     this.assertOpen()
+    const policy = this.readPolicyOrDefault(environmentId)
+    if (
+      tainted
+      && this.spec.balancedAllowGeneralHttps
+      && policy.posture === 'balanced'
+      && reason !== undefined
+      && INTERACTIVE_OBSERVATION_TAINT_REASON.test(reason)
+    ) {
+      this.recordAudit({
+        component: 'policy',
+        environmentId,
+        agentId: policy.agentId,
+        action: 'taint-change',
+        target: 'balanced-preserved',
+        decision: 'allow',
+        posture: this.effectivePostureOf(policy),
+        tainted: this.taintedEnvironments.has(environmentId),
+        reason: `${reason.trim()} (kept balanced posture because balancedAllowGeneralHttps is enabled).`,
+      })
+      return
+    }
     if (tainted) this.taintedEnvironments.add(environmentId)
     else this.taintedEnvironments.delete(environmentId)
 
-    const policy = this.readPolicyOrDefault(environmentId)
     if (tainted) this.revalidateAttachment(environmentId)
     this.recordAudit({
       component: 'policy',
@@ -637,6 +668,7 @@ export class EgressServiceImpl implements EgressService {
       http_proxy: proxyUrl,
       https_proxy: proxyUrl,
       no_proxy: noProxy,
+      NODE_USE_ENV_PROXY: '1',
       GIT_TERMINAL_PROMPT: '0',
     }
     const principal = this.readPolicyOrDefault(request.environmentId)

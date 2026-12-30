@@ -10,7 +10,7 @@ import type { Context } from '@moonweaveai/cordis'
 import { DEFAULT_SCREEN_BAR_CONFIG } from './config.ts'
 import { screenBarNoticeOf, type ScreenBarNoticeCode } from './notices.ts'
 import { ScreenVoiceStreamBridge, type ScreenBarSpeechServiceFacade } from './voice-bridge.ts'
-import type { PendingApprovalSnapshot } from '@moonweaveai/orsus-user-approval/types'
+import type { ApprovalOutcome, ApprovalRequestEvent, PendingApprovalSnapshot } from '@moonweaveai/orsus-user-approval/types'
 import { parentIpcChannel, type ParentIpcChannel } from '@moonweaveai/orsus-native-command'
 import type {
   ScreenBarLiveActivity,
@@ -71,7 +71,15 @@ interface ScreenSessionServiceLike {
   clearTeachingMarks?(id: string): void
   pin(id: string, pinned: boolean): void
   setHidden(id: string, hidden: boolean): void
+  reveal?(id: string): void
   escPress(id: string, actor?: { readonly kind: 'human'; readonly id: string }): Promise<string>
+  enterReview?(id: string, approval: string): void
+  resolveReview?(
+    id: string,
+    approval: string,
+    outcome: ApprovalOutcome,
+    options?: { readonly handControlToPerson?: boolean },
+  ): void
   finish(id: string, outcome: 'done' | 'failed'): void
   stop(id: string, actor: { readonly kind: 'human'; readonly id: string }, reason: { readonly kind: 'user' }): Promise<void>
   close(id: string): Promise<void>
@@ -227,6 +235,52 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+function readOptionalNonEmptyString(record: Record<string, unknown>, key: string): string | undefined {
+  const value = record[key]
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.trim()
+  return trimmed.length > 0 ? trimmed : undefined
+}
+
+function buildReviewCardData(request: ApprovalRequestEvent, approvalId: string, maxChars: number): ScreenBarReviewCardData {
+  if (request.computerAct !== undefined) {
+    const act = request.computerAct
+    return {
+      approvalId,
+      question: request.reason ?? act.action,
+      appName: act.app.name,
+      targetLabel: act.targetLabel,
+      whatGoesOut: act.whatGoesOut,
+      canDecide: true,
+    }
+  }
+  const raw: Record<string, unknown> = isRecord(request) ? request : {}
+  const title = readOptionalNonEmptyString(raw, 'title')
+  const description = readOptionalNonEmptyString(raw, 'description')
+  const localizedReason = request.displayReason?.en?.trim()
+  const question = title
+    ?? description
+    ?? (request.reason !== undefined && request.reason.trim().length > 0 ? request.reason.trim() : undefined)
+    ?? (localizedReason !== undefined && localizedReason.length > 0 ? localizedReason : undefined)
+    ?? request.toolName
+  const summarySource = description
+    ?? request.reason
+    ?? request.riskReason
+    ?? request.capability
+    ?? request.impactScope
+    ?? question
+  const summary = clipTail(summarySource, maxChars) ?? request.toolName
+  const targetLabel = request.capability ?? request.impactScope
+  return {
+    approvalId,
+    question,
+    appName: request.toolName,
+    ...(targetLabel !== undefined && targetLabel !== request.toolName ? { targetLabel } : {}),
+    whatGoesOut: { summary },
+    canDecide: true,
+  }
+}
+
 function overlayKindFromMethod(method: unknown): 'move' | 'click' | 'type' | 'drag' | 'scroll' | 'annotate' | 'capture' | 'read' | 'idle' {
   if (typeof method !== 'string') return 'idle'
   const lower = method.toLowerCase()
@@ -343,7 +397,6 @@ export class DesktopScreenHostBridge {
     this.cleanups.push(rootBus.on('session/event', (session, event) => {
       if (this.disposed) return
       if (event.type === 'turn/start') {
-        this.showThinking(session.id)
         const live = this.liveBySession.get(session.id)
         if (live?.thought !== undefined || live?.operation !== undefined) {
           this.updateLive(session.id, () => live.task === undefined ? {} : { task: live.task })
@@ -372,7 +425,6 @@ export class DesktopScreenHostBridge {
           this.updateLive(session.id, ({ operation: _operation, ...live }) => live)
           return
         }
-        this.showThinking(session.id)
         this.publishStepPicture(session.id, event.data.message)
         return
       }
@@ -394,25 +446,60 @@ export class DesktopScreenHostBridge {
       })
     }))
 
-    this.cleanups.push(this.ctx.on('approval/request', (request, next) => {
-      const active = this.resolveScreenSession()?.list()[0]
-      if (this.disposed || !active || active.state.kind !== 'review' || active.state.approval !== request.requestId
-        || active.spec.session !== request.agent.id || request.toolName !== 'cua' || !request.requestId
-        || request.sourceSessionId !== undefined || request.signal?.aborted || !request.computerAct) return next()
-      const act = request.computerAct
-      this.review = {
-        approvalId: request.requestId,
-        question: request.reason ?? act.action,
-        appName: act.app.name,
-        targetLabel: act.targetLabel,
-        whatGoesOut: act.whatGoesOut,
-        canDecide: this.ownedSession === active.spec.session && request.agentId === undefined,
+    this.cleanups.push(this.ctx.on('approval/request', async (request, next) => {
+      const screenSession = this.resolveScreenSession()
+      const active = screenSession?.findBySession?.(request.agent.id)
+        ?? screenSession?.list().find(item => item.spec.session === request.agent.id)
+      if (this.disposed || !screenSession || !active || active.state.kind === 'finished'
+        || !request.requestId || request.sourceSessionId !== undefined || request.signal?.aborted) {
+        return next()
       }
+      const approvalId = request.requestId
+      this.review = buildReviewCardData(request, approvalId, this.liveTextMaxChars)
+      let enteredReview = false
+      if (active.state.kind !== 'review' || active.state.approval !== approvalId) {
+        if (screenSession.enterReview !== undefined && (active.state.kind === 'working' || active.state.kind === 'paused')) {
+          try {
+            screenSession.enterReview(active.id, approvalId)
+            enteredReview = true
+          } catch (error) {
+            this.ctx.logger.warn('screen host bridge: failed to enter review state', error)
+          }
+        }
+      }
+      screenSession.setHidden(active.id, false)
       this.send({
-        type: 'screen.state', sessionId: active.spec.session, state: { ...active.state, review: this.review },
-        barVisible: true, orbMode: false, agentName: request.actorName ?? this.defaultAgentName,
+        type: 'screen.state',
+        sessionId: active.spec.session,
+        state: { kind: 'review', approval: approvalId, review: this.review },
+        barVisible: true,
+        orbMode: false,
+        agentName: request.actorName ?? this.defaultAgentName,
       })
-      return next()
+      let outcome: ApprovalOutcome = 'unavailable'
+      try {
+        outcome = await next()
+        return outcome
+      } finally {
+        if (enteredReview) {
+          if (this.review?.approvalId === approvalId) this.review = undefined
+          if (!this.disposed) {
+            const current = screenSession.list().find(item => item.id === active.id)
+            if (current?.state.kind === 'review' && current.state.approval === approvalId) {
+              try {
+                screenSession.resolveReview?.(
+                  active.id,
+                  approvalId,
+                  outcome,
+                  outcome === 'cancelled' ? { handControlToPerson: true } : undefined,
+                )
+              } catch (error) {
+                this.ctx.logger.warn('screen host bridge: failed to resolve review state', error)
+              }
+            }
+          }
+        }
+      }
     }, { prepend: true }))
 
     this.cleanups.push(rootBus.on('cua/activity', (raw) => {
@@ -474,6 +561,18 @@ export class DesktopScreenHostBridge {
       if (stepLabel !== undefined) screenSession?.updateStep?.(active.id, { label: stepLabel })
     }))
 
+    this.cleanups.push(rootBus.on('screen/reveal', (raw) => {
+      if (this.disposed || !isRecord(raw) || typeof raw.id !== 'string') return
+      const active = this.resolveScreenSession()?.list().find(item => item.id === raw.id)
+      if (active === undefined) return
+      this.publishState({
+        sessionId: active.spec.session,
+        state: active.state,
+        hidden: false,
+        stopHint: active.stopHint === true,
+      })
+    }))
+
     this.cleanups.push(rootBus.on('screen/protect-windows', (raw) => {
       if (this.disposed || !isRecord(raw)) return
       this.send({ type: 'screen.protect-windows', stepAside: raw.stepAside === true })
@@ -527,7 +626,18 @@ export class DesktopScreenHostBridge {
     const active = this.findLiveSession(screenSession)
     if (message.id === 'toggle-bar') {
       if (active === undefined) {
-        await this.openOrReuseSession(screenSession, undefined)
+        const target = await this.openOrReuseSession(screenSession, undefined)
+        if (target !== undefined) {
+          screenSession.setHidden(target.id, false)
+          this.send({
+            type: 'screen.state',
+            sessionId: target.spec.session,
+            state: target.state,
+            barVisible: true,
+            orbMode: false,
+            agentName: this.defaultAgentName,
+          })
+        }
       } else if (active.state.kind === 'ready' && !active.hidden) {
         await this.handleCommand({ action: 'hide' })
       } else if (active.state.kind !== 'review') {
@@ -713,17 +823,7 @@ export class DesktopScreenHostBridge {
       }
       case 'openConversation': {
         const sessionId = typeof command.sessionId === 'string' ? command.sessionId : active?.spec.session
-        // A running or finished session keeps its bar on screen in front of the Orsus window.
-        if (active !== undefined && active.state.kind === 'ready') {
-          await this.closeSessionQuietly(screenSession, active.id)
-          this.send({
-            type: 'screen.state',
-            state: { kind: 'idle' },
-            barVisible: false,
-            orbMode: false,
-            agentName: this.defaultAgentName,
-          })
-        }
+        // Keep the floating bar open until the person explicitly toggles CUA off or closes it.
         this.send({
           type: 'screen.open-conversation',
           ...(sessionId === undefined ? {} : { sessionId }),
@@ -946,13 +1046,13 @@ export class DesktopScreenHostBridge {
 
   private decide(active: ScreenSessionSnapshotLike | undefined, id: string, outcome: 'allowed-once' | 'rejected' | 'cancelled'): void {
     if (!active || active.state.kind !== 'review' || active.state.approval !== id || !this.review?.canDecide
-      || this.review.approvalId !== id || active.spec.session !== this.ownedSession) {
+      || this.review.approvalId !== id) {
       this.report('review-unavailable')
       return
     }
     const service = this.resolveApproval()
     const live = service?.listPending(active.spec.session).find(item => item.sessionId === active.spec.session
-      && item.requestId === id && item.toolName === 'cua' && item.agentId === undefined && item.computerAct !== undefined)
+      && item.requestId === id)
     this.review = undefined
     if (!live || !service?.resolvePending(live.requestId, outcome)) this.report('review-unavailable')
   }
@@ -1003,13 +1103,6 @@ export class DesktopScreenHostBridge {
       hidden: active.hidden,
       stopHint: active.stopHint === true,
     })
-  }
-
-  /** Between a result and the next action the overlay shows that the agent is thinking. */
-  private showThinking(sessionId: string): void {
-    const active = this.resolveScreenSession()?.list().find(item => item.spec.session === sessionId)
-    if (active?.state.kind !== 'working') return
-    this.send({ type: 'screen.overlay', activity: { kind: 'think' } })
   }
 
   /** Attach a small copy of a screenshot result to the latest step; the step stays without one when that fails. */

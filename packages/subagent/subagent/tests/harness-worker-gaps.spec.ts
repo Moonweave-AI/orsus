@@ -41,8 +41,14 @@ describe('a worker’s model and permission', () => {
     onTestFinished(() => ctx.fiber.dispose())
     await ctx.plugin(HarnessRegistry, {
       persistencePath: join(home, 'harnesses.json'),
-      probeDeps: { env: { ORSUS_HOME: home }, homeDir: home, resolveBinary: () => Promise.resolve(undefined) },
+      probeDeps: {
+        env: { ORSUS_HOME: home },
+        homeDir: home,
+        resolveBinary: (cmd: string) => Promise.resolve(cmd === 'codex' ? '/usr/local/bin/codex' : undefined),
+        execCommand: () => Promise.resolve({ exitCode: 0, stdout: '0.180.0', stderr: '' }),
+      },
     })
+    await ctx.harnessRegistry.probeHarness('codex')
     await ctx.plugin(HarnessScheduler, { orsusHome: home, defaultCwd: home })
     const requests: HarnessExecutionRequest[] = []
     ctx.harnessRegistry.registerAdapter({

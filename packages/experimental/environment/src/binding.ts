@@ -85,6 +85,8 @@ export interface EnvironmentBindOptions {
   readonly degradedReason?: EnvironmentDegradedReason | undefined
   /** Original isolated section to upgrade to once a container runtime becomes available. */
   readonly desiredSection?: EnvironmentBindingSection | undefined
+  /** Optional absolute workspace directory override inside the bound environment. */
+  readonly workspacePath?: string | undefined
 }
 
 /** One live binding. */
@@ -203,7 +205,7 @@ export function environmentOverlay(connection: string, world: EnvironmentOverlay
   }
 }
 
-const OPEN_RECORD_STATES: ReadonlySet<EnvironmentRecord['state']> = new Set(['provisioning', 'running', 'suspended', 'stopped'])
+const OPEN_RECORD_STATES: ReadonlySet<EnvironmentRecord['state']> = new Set(['provisioning', 'running', 'suspended', 'stopped', 'failed'])
 
 /**
  * Prefer the bound record, then a running desktop over an unused sibling from an earlier creation race.
@@ -247,6 +249,11 @@ export function formatEnvironment(data: EnvironmentBoundData | undefined): strin
     `Operating system: ${data.os}. Workspace: ${data.workspacePath}. Image: ${data.image}.`,
     `Virtual display: ${data.display}. ${egressLine}`,
   ]
+  if (data.isolation !== 'same-world') {
+    lines.push(
+      `Active project directory: ${data.workspacePath} (inspect files and code here with filesystem/shell tools when asked about the project).`,
+    )
+  }
   if (data.notice !== undefined) lines.push(data.notice)
   if (data.degradedReason !== undefined) {
     lines.push(
@@ -368,6 +375,18 @@ export class EnvironmentBindings extends Service {
   }
 
   /**
+   * Associate a resident identity with an Agent's live binding without replacing its environment.
+   * @param agent - the Agent whose live binding is updated.
+   * @param residentId - resident identity to record on the binding.
+   */
+  attachResident(agent: Agent, residentId: string): void {
+    const existing = this.bindings.get(agent)
+    if (existing !== undefined) {
+      this.bindings.set(agent, { ...existing, residentId })
+    }
+  }
+
+  /**
    * Read the filesystem an Agent's file tools use, which for an isolated binding is the environment's own.
    * @param agent - the Agent to inspect.
    * @returns the filesystem, or undefined when the Agent has no preset-mounted filesystem.
@@ -449,8 +468,18 @@ export class EnvironmentBindings extends Service {
     steps.push(step)
     this.queue.set(agent, steps)
     if (!this.pending.has(agent)) {
-      const { source, owner } = binding.data
-      this.pending.set(agent, { section: binding.section, options: { source, residentId: binding.residentId, owner }, reason: 'command' })
+      const { source, owner, workspacePath } = binding.data
+      const preservedWorkspacePath = binding.mounted ? normalizedWorkspacePath(workspacePath) : undefined
+      this.pending.set(agent, {
+        section: binding.section,
+        options: {
+          source,
+          residentId: binding.residentId,
+          owner,
+          ...(preservedWorkspacePath === undefined ? {} : { workspacePath: preservedWorkspacePath }),
+        },
+        reason: 'command',
+      })
     }
     if (agent.status === 'running') return 'queued'
     await this.applyPending(agent)
@@ -497,7 +526,8 @@ export class EnvironmentBindings extends Service {
       source: options.source ?? 'command',
       residentId: options.residentId,
       projectId: options.projectId ?? this.config.projectId,
-      owner: options.owner,
+      owner: options.owner ?? { kind: 'ssh-profile', id: this.resolveSshProfileOwnerId(alias) },
+      ...(options.workspacePath === undefined ? {} : { workspacePath: options.workspacePath }),
     }
     if (!this.bindings.has(agent) && agent.status !== 'running') {
       await this.bind(agent, section, bindOptions)
@@ -616,6 +646,20 @@ export class EnvironmentBindings extends Service {
       // Acquire the new lease before dropping the previous binding so a failed start never leaves the Agent unbound.
       const excludeEnvironmentId = !keep && previous?.data.mode === 'ephemeral' ? previous.data.environmentId : undefined
       const leased = await this.acquireLease(agent, next.section, next.options, excludeEnvironmentId)
+      const requestedWorkspacePath = normalizedWorkspacePath(next.options.workspacePath)
+      const preservedWorkspacePath = requestedWorkspacePath === undefined
+        && keep
+        && previous !== undefined
+        && previous.mounted
+        && leased.lease.record.id === previous.data.environmentId
+        ? normalizedWorkspacePath(previous.data.workspacePath)
+        : undefined
+      const customWorkspacePath = leased.lease.connection.kind !== 'host'
+        ? (requestedWorkspacePath ?? preservedWorkspacePath)
+        : undefined
+      const resolvedFacts = customWorkspacePath === undefined
+        ? leased.facts
+        : { ...leased.facts, workspacePath: customWorkspacePath }
       const prevUnmount = this.unmounts.get(agent)
       let mounted: {
         readonly mounted: boolean
@@ -623,13 +667,13 @@ export class EnvironmentBindings extends Service {
       }
       try {
         await prevUnmount?.unmount()
-        mounted = await this.mount(agent, leased.lease)
+        mounted = await this.mount(agent, leased.lease, customWorkspacePath)
       } catch (error) {
         await leased.lease.release().catch(() => {})
         await leased.cleanup()
         if (previous !== undefined) {
           try {
-            const restored = await this.mount(agent, previous.lease)
+            const restored = await this.mount(agent, previous.lease, previous.mounted ? previous.data.workspacePath : undefined)
             if (restored.unmount !== undefined) this.unmounts.set(agent, restored.unmount)
             else this.unmounts.delete(agent)
           } catch (_restoreFailed) {
@@ -640,7 +684,7 @@ export class EnvironmentBindings extends Service {
       }
       const binding: EnvironmentBinding = {
         data: {
-          ...leased.facts,
+          ...resolvedFacts,
           mode: next.section.mode,
           source: next.options.source,
           owner: leased.owner,
@@ -732,12 +776,15 @@ export class EnvironmentBindings extends Service {
     readonly cleanup: () => Promise<void>
   }> {
     const { environments } = this.ctx
-    const owner = options.owner ?? this.ownerOf(agent, section.mode, options)
+    const owner = options.owner ?? this.ownerOf(agent, section.mode, options, section.request)
     const wantsHost = section.mode === 'host'
     const ephemeral = section.mode === 'ephemeral'
     const request: EnvironmentRequest = wantsHost
       ? { ...section.request, provider: 'host', providers: undefined }
       : { ...section.request, profile: section.request?.profile ?? 'isolated' }
+    if (request.provider === 'ssh' && request.image !== undefined) {
+      await this.pruneDuplicateSessionSshRecords(request.image, owner)
+    }
     const matching = (): EnvironmentRecord | undefined => {
       const candidates = environments.list({ owner }).filter((record) => {
         if (options.environmentId !== undefined && record.id !== options.environmentId) return false
@@ -757,27 +804,55 @@ export class EnvironmentBindings extends Service {
       throw new EnvironmentError('The selected computer is no longer available. Refresh the device list.', 'ENVIRONMENT_INVALID_STATE')
     }
     const actor = ephemeral ? EPHEMERAL_ACTOR : { kind: 'system', id: 'environment-binding' } as const
+    if (existing !== undefined && existing.state === 'failed' && existing.providerInstanceId === undefined) {
+      await environments.destroy(existing.id, actor, { keepVolumes: existing.provider !== 'ssh' }).catch((error: unknown) => {
+        this.ctx.logger.debug(`Could not destroy failed environment '${existing?.id}' without instance: ${String(error)}`)
+      })
+      existing = undefined
+    }
     let record: EnvironmentRecord
+    let created = false
     if (existing === undefined) {
       const spec = await environments.resolve(request)
       // Preparing the engine can take longer than a concurrent manual desktop creation.
       if (owner.kind === 'resident' && spec.provider === 'docker') existing = matching()
-      record = existing ?? await environments.provision(spec, owner, actor)
+      if (existing === undefined) {
+        record = await environments.provision(spec, owner, actor)
+        created = true
+      } else {
+        record = existing
+      }
     } else record = existing
-    const created = existing === undefined
     const cleanup = async (): Promise<void> => {
       if (ephemeral && created) await this.destroyQuietly(agent, record.id)
     }
+    const leaseHolder = {
+      id: agent.id,
+      kind: options.residentId === undefined ? 'session' as const : 'resident' as const,
+      priority: 'work' as const,
+    }
     let lease: EnvironmentLease
     try {
-      lease = await environments.lease(record.id, {
-        id: agent.id,
-        kind: options.residentId === undefined ? 'session' : 'resident',
-        priority: 'work',
-      })
+      lease = await environments.lease(record.id, leaseHolder)
     } catch (error) {
-      await cleanup()
-      throw error
+      // A failed container/SSH record whose underlying instance cannot restart is replaced by a fresh provision.
+      if (!created && record.state === 'failed' && record.provider !== 'host') {
+        await environments.destroy(record.id, actor, { keepVolumes: record.provider !== 'ssh' }).catch((destroyErr: unknown) => {
+          this.ctx.logger.debug(`Could not destroy unrecoverable failed environment '${record.id}': ${String(destroyErr)}`)
+        })
+        const spec = await environments.resolve(request)
+        record = await environments.provision(spec, owner, actor)
+        created = true
+        try {
+          lease = await environments.lease(record.id, leaseHolder)
+        } catch (retryError) {
+          await cleanup()
+          throw retryError
+        }
+      } else {
+        await cleanup()
+        throw error
+      }
     }
     try {
       const facts = await this.describe(lease, workingDirectory(agent))
@@ -798,12 +873,18 @@ export class EnvironmentBindings extends Service {
     readonly unmount?: { readonly unmount: () => Promise<void>; readonly unregisterOnly: () => Promise<void> } | undefined
   }> {
     const leased = await this.acquireLease(agent, section, options)
+    const customWorkspacePath = leased.lease.connection.kind !== 'host'
+      ? normalizedWorkspacePath(options.workspacePath)
+      : undefined
+    const facts = customWorkspacePath === undefined
+      ? leased.facts
+      : { ...leased.facts, workspacePath: customWorkspacePath }
     try {
-      const mounted = await this.mount(agent, leased.lease)
+      const mounted = await this.mount(agent, leased.lease, customWorkspacePath)
       return {
         binding: {
           data: {
-            ...leased.facts,
+            ...facts,
             mode: section.mode,
             source: options.source,
             owner: leased.owner,
@@ -833,6 +914,7 @@ export class EnvironmentBindings extends Service {
   private async mount(
     agent: Agent,
     lease: EnvironmentLease,
+    workspacePathOverride?: string,
   ): Promise<{
     readonly mounted: boolean
     readonly unmount?: { readonly unmount: () => Promise<void>; readonly unregisterOnly: () => Promise<void> } | undefined
@@ -852,8 +934,9 @@ export class EnvironmentBindings extends Service {
     }
     const name = `environment:${agent.id}`
     const hello = await connection.connection.ready
+    const resolvedWorkspacePath = normalizedWorkspacePath(workspacePathOverride) ?? hello.workspace
     const world: EnvironmentOverlayWorld = {
-      workspacePath: hello.workspace,
+      workspacePath: resolvedWorkspacePath,
       terminals: this.ctx.get('terminals') !== undefined,
       ptcLaunch: this.ctx.get('ptcRuntime') === undefined ? undefined : connection.connection.ptcLaunch,
     }
@@ -892,15 +975,60 @@ export class EnvironmentBindings extends Service {
    * @returns the facts the model sees and the log records.
    */
   protected describe(lease: EnvironmentLease, cwd: string): Promise<EnvironmentFacts> {
-    return describeEnvironment(lease, cwd)
+    const images = this.ctx.get('environmentImages' as string) as
+      | { readonly lazyServicesOf?: (image: EnvironmentRecord['image']) => readonly { readonly name: string; readonly argv?: readonly string[] }[] }
+      | undefined
+    const services = typeof images?.lazyServicesOf === 'function' ? images.lazyServicesOf(lease.record.image) : []
+    const hasDisplay = services.some(service => service.name === 'vnc')
+      && services.some(service => service.name === 'display' || service.name === 'xvfb' || service.argv?.[0] === 'Xvfb')
+    return describeEnvironment(lease, cwd, hasDisplay)
   }
 
-  private ownerOf(agent: Agent, mode: EnvironmentBindingMode, options: EnvironmentBindOptions): EnvironmentOwner {
+  private resolveSshProfileOwnerId(alias: string): string {
+    const profiles = this.ctx.get('sshProfiles' as string) as
+      | { readonly getProfile?: (idOrAlias: string) => { readonly id: string } | undefined }
+      | undefined
+    const saved = typeof profiles?.getProfile === 'function' ? profiles.getProfile(alias) : undefined
+    return saved?.id ?? alias
+  }
+
+  private ownerOf(
+    agent: Agent,
+    mode: EnvironmentBindingMode,
+    options: EnvironmentBindOptions,
+    request?: EnvironmentRequest,
+  ): EnvironmentOwner {
+    if (request?.provider === 'ssh' && typeof request.image === 'string') {
+      const alias = request.image.replace(/^ssh\//u, '').replace(/@.*$/u, '')
+      if (alias.length > 0) return { kind: 'ssh-profile', id: this.resolveSshProfileOwnerId(alias) }
+    }
     switch (mode) {
       case 'host': return { kind: 'project', id: HOST_OWNER_ID }
       case 'project': return { kind: 'project', id: projectOwnerId(options.projectId ?? workingDirectory(agent)) }
       case 'own': return options.residentId === undefined ? { kind: 'session', id: agent.id } : { kind: 'resident', id: options.residentId }
       case 'ephemeral': return { kind: 'session', id: agent.id }
+    }
+  }
+
+  /**
+   * Prune stale session-owned duplicate SSH records for the same SSH image when no active lease
+   * holds them, keeping one canonical `ssh-profile`-owned record per SSH target.
+   */
+  private async pruneDuplicateSessionSshRecords(image: string, canonicalOwner: EnvironmentOwner): Promise<void> {
+    const { environments } = this.ctx
+    const duplicates = environments.list({ provider: 'ssh' }).filter(record =>
+      record.state !== 'destroyed'
+      && record.image === image
+      && (record.owner.kind === 'session' || record.owner.kind === 'ssh-profile')
+      && (record.owner.kind !== canonicalOwner.kind || record.owner.id !== canonicalOwner.id))
+    for (const duplicate of duplicates) {
+      const active = environments.listLeases(duplicate.id).some(lease => lease.state === 'active')
+      if (active) continue
+      try {
+        await environments.destroy(duplicate.id, { kind: 'system', id: 'environment-binding' }, { keepVolumes: false })
+      } catch (error: unknown) {
+        this.ctx.logger.debug(`Could not prune duplicate session SSH environment '${duplicate.id}': ${String(error)}`)
+      }
     }
   }
 
@@ -1055,6 +1183,12 @@ export class EnvironmentBindings extends Service {
   }
 }
 
+function normalizedWorkspacePath(workspacePath: string | undefined): string | undefined {
+  if (workspacePath === undefined) return undefined
+  const trimmed = workspacePath.trim()
+  return trimmed === '' ? undefined : trimmed
+}
+
 /**
  * Derive the opaque project owner id of a working directory, so a Host path never lands in a record or log.
  * @param project - explicit project id or the Session working directory.
@@ -1076,16 +1210,17 @@ function workingDirectory(agent: Agent): string {
  * Read the facts of a leased environment.
  * @param lease - active lease whose record and connection describe the environment.
  * @param cwd - working directory reported for same-world environments.
+ * @param hasDisplay - whether the image catalog declares display and VNC lazy services for this image.
  * @returns the facts the model sees.
  */
-export async function describeEnvironment(lease: EnvironmentLease, cwd: string): Promise<EnvironmentFacts> {
+export async function describeEnvironment(lease: EnvironmentLease, cwd: string, hasDisplay = false): Promise<EnvironmentFacts> {
   const { record, connection } = lease
   const base = {
     environmentId: record.id,
     provider: record.provider,
     isolation: record.isolation,
     image: record.image as string,
-    display: /(^|\/)env-gui(@|:|$)/u.test(record.image) ? 'available' : 'unavailable',
+    display: hasDisplay || /(^|\/)env-gui(@|:|$)/u.test(record.image) ? 'available' : 'unavailable',
     egress: { posture: record.network.posture, allow: record.network.allow?.length ?? 0, deny: record.network.deny?.length ?? 0 },
   } as const
   if (connection.kind === 'host') return { ...base, os: process.platform, workspacePath: cwd }

@@ -211,6 +211,53 @@ describe('who a Session without a Resident acts as', () => {
     expect(resolve('home')().actor.id).toBe('ben')
     expect(resolve('home', 'there')).toThrow('not an active member')
   })
+
+  it('prefers a Space where the authenticated account or peer principal is an active member before falling back to listSpaces()[0]', async () => {
+    const ctx = new Context()
+    disposers.push(() => ctx.fiber.dispose())
+    await mountMemoryStorageDomain(ctx)
+    await ctx.plugin(SpaceRegistry)
+    const oldSpace = await ctx.spaceRegistry.createSpace('Pre-Sign-In Local Space')
+    await ctx.spaceRegistry.provisionLocalOwner(oldSpace.id, 'Local')
+    const personalSpace = await ctx.spaceRegistry.createSpace('Alice Personal Space')
+    const alice = (await ctx.spaceRegistry.inviteMember(personalSpace.id, null, 'Alice', 'owner', 'secret-1234')).principalId
+    const teamSpace = await ctx.spaceRegistry.createSpace('Team Space')
+    const bob = (await ctx.spaceRegistry.inviteMember(teamSpace.id, null, 'Bob', 'member', 'secret-5678')).principalId
+
+    ctx.provide('humanInbox' as never, { onChange: () => () => {}, registerApproverPolicy: () => () => {} } as never)
+    ctx.provide('residents' as never, { get: () => undefined, list: () => [], threads: () => [] } as never)
+    await ctx.plugin(domainPlugin, domainPlugin.Config({ approvalTtlMinutes: 60, activityPageSize: 50, activityScanLimit: 200 }))
+
+    // 1. Signed-in account principal resolves to personalSpace instead of oldSpace (`listSpaces()[0]`).
+    vi.spyOn(ctx.spaceRegistry, 'getAccountScope').mockReturnValue({ mode: 'account', principalId: alice } as never)
+    const acctEnv = ctx.executionEnvelope.resolve({
+      agent: { id: 'ses-unmounted-acct', session: fakeSession('ses-unmounted-acct') } as never,
+    })
+    expect(acctEnv.spaceId).toBe(personalSpace.id)
+    expect(acctEnv.actor).toEqual({ kind: 'human', id: alice, spaceId: personalSpace.id })
+
+    // 2. Authenticated peer principal on ctx.invocation prefers the Space where that peer is an active member.
+    let activeInvocation: { peer: { principal: { kind: string; principalId?: string } } } | undefined
+    ctx.root.accessor('invocation', { get: () => activeInvocation as never })
+    ctx.provide('verifiedSpaceMember' as never, ((peer: { principal?: { principalId?: string } }) =>
+      peer.principal?.principalId === bob ? { kind: 'space-member', spaceId: teamSpace.id, principalId: bob } : undefined) as never)
+    activeInvocation = { peer: { principal: { kind: 'account', principalId: bob } } }
+
+    const peerEnv = ctx.executionEnvelope.resolve({
+      agent: { id: 'ses-unmounted-peer', session: fakeSession('ses-unmounted-peer') } as never,
+    })
+    expect(peerEnv.spaceId).toBe(teamSpace.id)
+    expect(peerEnv.actor).toEqual({ kind: 'human', id: bob, spaceId: teamSpace.id })
+
+    // 3. Session recorded in spaceRoot.spaceOfSession resolves to its recorded Space.
+    activeInvocation = undefined
+    await ctx.get('spaceRoot')!.noteSessionStarter(teamSpace.id, 'ses-recorded-team', bob)
+    const recordedEnv = ctx.executionEnvelope.resolve({
+      agent: { id: 'ses-recorded-team', session: fakeSession('ses-recorded-team') } as never,
+    })
+    expect(recordedEnv.spaceId).toBe(teamSpace.id)
+    expect(recordedEnv.actor).toEqual({ kind: 'human', id: bob, spaceId: teamSpace.id })
+  })
 })
 
 describe('whom an agent write is for', () => {

@@ -116,4 +116,50 @@ describe('skill-filesystem with trusted folders', () => {
     ctx.emit('skill-filesystem/reload')
     expect(await names()).not.toContain('alpha')
   })
+
+  it('trusts explicitly registered host user workspaces for project-local .orsus/skills and .agents/skills without trusting unregistered siblings or corrupt trust files', async () => {
+    const base = await scratch()
+    const home = join(base, 'home')
+    const registeredRepo = join(base, 'registered')
+    const siblingRepo = join(base, 'sibling')
+    const remoteRepo = join(base, 'remote')
+    for (const dir of [registeredRepo, siblingRepo, remoteRepo]) {
+      await mkdir(join(dir, '.git'), { recursive: true })
+    }
+    const writeSkill = async (skillsRoot: string, name: string, description: string) => {
+      await mkdir(join(skillsRoot, name), { recursive: true })
+      await writeFile(join(skillsRoot, name, 'SKILL.md'), `---\nname: ${name}\ndescription: ${description}\n---\n\nbody\n`, 'utf8')
+    }
+    await writeSkill(join(registeredRepo, '.orsus', 'skills'), 'orsus-local', 'From .orsus/skills')
+    await writeSkill(join(registeredRepo, '.agents', 'skills'), 'agents-local', 'From .agents/skills')
+    await writeSkill(join(siblingRepo, '.orsus', 'skills'), 'sibling-secret', 'Unregistered sibling')
+    await writeSkill(join(remoteRepo, '.orsus', 'skills'), 'remote-secret', 'Remote workspace entry')
+
+    const ctx = new Context()
+    cleanups.push(() => ctx.fiber.dispose())
+    ctx.provide('workspaceRegistry' as never, {
+      list: () => [
+        { id: 'ws-1', path: registeredRepo, location: { kind: 'host' } },
+        { id: 'ws-remote', path: remoteRepo, location: { kind: 'ssh', host: 'remote' } },
+      ],
+    } as never)
+    await ctx.plugin(SkillRegistry)
+    await ctx.plugin(SkillFileSystem, {
+      orsusHome: join(home, '.orsus'),
+      agentsHome: join(home, '.agents'),
+      watch: false,
+      trustProjectRoots: false,
+    })
+
+    const namesAt = async (cwd: string) => (await ctx.skills.list({ cwd })).map(skill => skill.name)
+    expect(await namesAt(registeredRepo)).toEqual(expect.arrayContaining(['orsus-local', 'agents-local']))
+    expect(await namesAt(siblingRepo)).not.toContain('sibling-secret')
+    expect(await namesAt(remoteRepo)).not.toContain('remote-secret')
+
+    // Corrupt trusted-skill-folders.json still fails closed even for registered workspaces.
+    await mkdir(join(home, '.orsus'), { recursive: true })
+    await writeFile(join(home, '.orsus', TRUSTED_FOLDERS_FILE), '{corrupt', 'utf8')
+    ctx.emit('skill-filesystem/reload')
+    expect(await namesAt(registeredRepo)).toEqual([])
+  })
 })

@@ -32,7 +32,7 @@ import { pluginErrorText } from './plugin-errors.ts'
 import css from './Customize.module.css'
 import { ViewOnly } from './view-only.ts'
 
-const { AgentAvatar, Badge, IconButton, PageFrame, SettingCard, SettingItem, Switch } = kit
+const { AgentAvatar, Badge, IconButton, PageFrame, SelectMenu, SettingCard, SettingItem, Switch } = kit
 
 const FIBER_PHASE_KEYS: Readonly<Record<string, CustomizeKey>> = {
   active: 'fiber.active',
@@ -317,6 +317,8 @@ export interface PluginPageProps {
   readonly onEnable: (id: string, on: boolean) => void
   readonly onInstall: (id: string) => void
   readonly onRemove: (item: PluginEntity) => void
+  /** Optional per-agent access level mutation handler for grantable plugins and MCP connectors. */
+  readonly onSetAccess?: ((agentId: string, pluginId: string, level: PluginAccessLevel) => void) | undefined
   /** Optional reauthorization handler for connectors needing attention. */
   readonly onReauth?: ((id: string) => void) | undefined
   /** Optional connection probe handler for connected MCP connectors. */
@@ -332,6 +334,21 @@ export interface PluginPageProps {
 /** Tabs of the plugin detail page. */
 export type DetailTab = 'overview' | 'tools' | 'skills' | 'agents' | 'settings'
 
+const ACCESS_RANK: Readonly<Record<PluginAccessLevel, number>> = { off: 0, read: 1, ask: 2, write: 3 }
+const ALL_GRANT_LEVELS: readonly ('read' | 'ask' | 'write')[] = ['read', 'ask', 'write']
+const ACCESS_LEVEL_KEYS: Readonly<Record<PluginAccessLevel, CustomizeKey>> = {
+  off: 'permOff',
+  read: 'permRead',
+  ask: 'permAsk',
+  write: 'permWrite',
+}
+
+function defaultGrantedLevel(item: PluginEntity): PluginAccessLevel {
+  const levels = item.grantLevels
+  if (levels === undefined || levels.length === 0 || levels.includes('write')) return 'write'
+  return levels[levels.length - 1] ?? 'write'
+}
+
 function resolveAgentLevel(agent: AgentRef, item: PluginEntity): PluginAccessLevel {
   const perms = agent.perms
   const direct = perms?.[item.id]
@@ -340,7 +357,17 @@ function resolveAgentLevel(agent: AgentRef, item: PluginEntity): PluginAccessLev
   if (byPkg !== undefined) return byPkg
   const bySlot = item.slotKey === undefined ? undefined : perms?.[item.slotKey]
   if (bySlot !== undefined) return bySlot
-  return (item.agents ?? []).includes(agent.id) ? 'read' : 'off'
+  if (perms !== undefined && item.grantTargets !== undefined && item.grantTargets.length > 0) {
+    let best: PluginAccessLevel | undefined
+    for (const target of item.grantTargets) {
+      const level = perms[target]
+      if (level !== undefined && (best === undefined || ACCESS_RANK[level] > ACCESS_RANK[best])) {
+        best = level
+      }
+    }
+    if (best !== undefined) return best
+  }
+  return (item.agents ?? []).includes(agent.id) ? defaultGrantedLevel(item) : 'off'
 }
 
 /** What contributed controls, tags and sections of this page are about; an MCP server has none. */
@@ -367,7 +394,7 @@ function subjectOf(item: PluginEntity, itemSlotKey: string | undefined): Plugins
  * @returns detail page layout.
  */
 export function PluginPage({
-  t, model, item, initialTab, backLabel, onBack, onEnable, onInstall, onRemove, onReauth, onTestConnector, renderSlot, configSlots, getConfigForm,
+  t, model, item, initialTab, backLabel, onBack, onEnable, onInstall, onRemove, onSetAccess, onReauth, onTestConnector, renderSlot, configSlots, getConfigForm,
   onTry, family, indexTitle,
 }: PluginPageProps): ReactNode {
   const [tab, setTab] = useState<DetailTab>(initialTab ?? 'overview')
@@ -390,10 +417,15 @@ export function PluginPage({
   const connector = item.kind === 'connector'
   const core = item.tier === 'core'
   const readOnly = item.readOnly === true
+  const grantable = item.grantable === true || (connector && item.grantable !== false)
+  const canEditAccess = grantable && item.installed && onSetAccess !== undefined && viewOnly === undefined
+  const allowedGrantLevels = item.grantLevels !== undefined && item.grantLevels.length > 0
+    ? item.grantLevels
+    : ALL_GRANT_LEVELS
   const knownAgentIds = new Set(model.agents.map(agent => agent.id))
   const agentRows: readonly { readonly id: string; readonly name: string; readonly avatar?: string | undefined; readonly level: PluginAccessLevel }[] = [
     ...model.agents.map(agent => ({ id: agent.id, name: agent.name, avatar: agent.avatar, level: resolveAgentLevel(agent, item) })),
-    ...(item.agents ?? []).filter(id => !knownAgentIds.has(id)).map(id => ({ id, name: id, level: 'read' as const })),
+    ...(item.agents ?? []).filter(id => !knownAgentIds.has(id)).map(id => ({ id, name: id, level: defaultGrantedLevel(item) })),
   ]
   const names = agentRows.filter(agent => agent.level !== 'off')
   const itemSlotKey = itemSlotKeyOf(item)
@@ -484,7 +516,7 @@ export function PluginPage({
             )}
           </div>
         </div>
-        {item.error !== undefined && item.error !== '' && (
+        {item.error !== undefined && item.error !== '' ? (
           <ErrorBar>
             <span className={css.grow}>{pluginErrorText(item.error, t)}</span>
             <span className={css.errorDetail}>
@@ -492,8 +524,7 @@ export function PluginPage({
               {item.errorDetail === undefined ? null : ` · ${plainErrorSentence(t, item.errorDetail, 'fail.generic')}`}
             </span>
           </ErrorBar>
-        )}
-        {attention && (
+        ) : attention ? (
           <ErrorBar tone={item.conn === 'error' ? 'danger' : 'warning'}>
             <span className={css.grow}>
               {t(item.conn === 'error' ? 'connState.unreachable' : 'connState.expired')}
@@ -507,7 +538,7 @@ export function PluginPage({
               </Button>
             )}
           </ErrorBar>
-        )}
+        ) : null}
         {connector && onTry !== undefined && (
           <div className={dir.app}>
             <AppExamples t={t} name={copy.name} mark={connectorMark(connectorBrandOf(item))} examples={prompts} onTry={(text) => { onTry(copy.name, text) }} />
@@ -658,19 +689,53 @@ export function PluginPage({
                 <EmptyState compact illustration="agents" title={t('pluginAgentsEmpty')} body={t('pluginAgentsEmptyBody')} />
               ) : (
                 <div className={css.form}>
-                  <p className={css.formHint}>{t('pluginAgentAccessDesc')}</p>
+                  <p className={css.formHint}>{t(canEditAccess ? 'pluginAgentAccessEditableDesc' : 'pluginAgentAccessDesc')}</p>
                   <SettingCard>
-                    {agentRows.map(agent => (
-                      <SettingItem
-                        key={agent.id}
-                        label={(
-                          <span className={css.agentLabel}>
-                            <AgentAvatar live={false} agentId={agent.id} name={agent.name} avatar={agent.avatar} size={24} presence={false} />
-                            <span>{agent.name}</span>
-                          </span>
-                        )}
-                      />
-                    ))}
+                    {agentRows.map((agent) => {
+                      const isActiveAgent = knownAgentIds.has(agent.id)
+                      let control: ReactNode
+                      if (canEditAccess && isActiveAgent) {
+                        if (allowedGrantLevels.length === 1) {
+                          const soleLevel = allowedGrantLevels[0] ?? 'read'
+                          control = (
+                            <Switch
+                              label={t('accessForAgent', { name: agent.name })}
+                              checked={agent.level !== 'off'}
+                              onChange={(on) => { onSetAccess(agent.id, item.id, on ? soleLevel : 'off') }}
+                            />
+                          )
+                        } else {
+                          const optionLevels: readonly PluginAccessLevel[] = agent.level !== 'off' && !allowedGrantLevels.includes(agent.level)
+                            ? ['off', ...allowedGrantLevels, agent.level]
+                            : ['off', ...allowedGrantLevels]
+                          control = (
+                            <SelectMenu<PluginAccessLevel>
+                              size="sm"
+                              ariaLabel={t('accessForAgent', { name: agent.name })}
+                              value={agent.level}
+                              options={optionLevels.map(level => ({ id: level, label: t(ACCESS_LEVEL_KEYS[level]) }))}
+                              onChange={(nextLevel) => {
+                                if (nextLevel !== agent.level) onSetAccess(agent.id, item.id, nextLevel)
+                              }}
+                            />
+                          )
+                        }
+                      } else if (grantable && item.installed) {
+                        control = <Badge v="outline">{t(ACCESS_LEVEL_KEYS[agent.level])}</Badge>
+                      }
+                      return (
+                        <SettingItem
+                          key={agent.id}
+                          label={(
+                            <span className={css.agentLabel}>
+                              <AgentAvatar live={false} agentId={agent.id} name={agent.name} avatar={agent.avatar} size={24} presence={false} />
+                              <span>{agent.name}</span>
+                            </span>
+                          )}
+                          control={control}
+                        />
+                      )
+                    })}
                   </SettingCard>
                 </div>
               )

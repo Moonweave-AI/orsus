@@ -107,15 +107,15 @@ describe('directoryPicker browse Remotes', () => {
   it('serves listings and creation, defaulting to the home directory', async () => {
     const picker = await harness(BROWSE_STUB)
     const signal = new AbortController().signal
-    expect(await picker.list(undefined, signal)).toMatchObject({ path: '/home/user', home: '/home/user' })
-    expect(await picker.list('/home/user/projects', signal))
+    expect(await picker.list(undefined, undefined, signal)).toMatchObject({ path: '/home/user', home: '/home/user' })
+    expect(await picker.list('/home/user/projects', undefined, signal))
       .toMatchObject({ path: '/home/user/projects' })
     expect(await picker.createDirectory('/home/user', 'fresh')).toBe('/home/user/fresh')
   })
 
   it('maps the seam\'s typed failures and folds unknown throws to internal', async () => {
     const picker = await harness(BROWSE_STUB)
-    expect(await refused(picker.list('/denied', new AbortController().signal)))
+    expect(await refused(picker.list('/denied', undefined, new AbortController().signal)))
       .toMatchObject({ code: 'directory-picker/unreadable', details: { path: '/denied' } })
     expect((await refused(picker.createDirectory('/home/user', 'taken'))).code).toBe('directory-picker/exists')
     expect((await refused(picker.createDirectory('/home/user', 'unwritable'))).code).toBe('gateway/internal')
@@ -152,14 +152,14 @@ describe('directoryPicker browse Remotes', () => {
       createDirectory: async () => '/never',
     })
     const abort = new AbortController()
-    const pending = refused(picker.list(undefined, abort.signal))
+    const pending = refused(picker.list(undefined, undefined, abort.signal))
     abort.abort()
     expect((await pending).code).toBe('gateway/cancelled')
   })
 
   it('refuses the browse verbs under a native composition', async () => {
     const picker = await harness()
-    expect(await refused(picker.list(undefined, new AbortController().signal)))
+    expect(await refused(picker.list(undefined, undefined, new AbortController().signal)))
       .toMatchObject({ code: 'directory-picker/unavailable', details: { capability: 'native' } })
     expect(await refused(picker.createDirectory('/x', 'y')))
       .toMatchObject({ code: 'directory-picker/unavailable', details: { capability: 'native' } })

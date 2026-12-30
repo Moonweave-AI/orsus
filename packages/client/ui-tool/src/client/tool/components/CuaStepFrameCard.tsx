@@ -7,11 +7,10 @@ import { Button, ImageLightbox,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { MessageImageLoader } from '@moonweaveai/orsus-client-ui-conversation/client'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
-import type { CuaToolKey } from '../../locales.ts'
 import {
   buildFocusFrameDetail, COMPUTER_DOCK_BACK_TO_LIVE_EVENT, COMPUTER_DOCK_FOCUS_FRAME_EVENT,
-  resolveFrameAttachmentRef, type ComputerDockBackToLiveDetail, type ComputerDockFocusFrameDetail,
-  type CuaStepFrameModel,
+  localizedCuaActionLabel, resolveFrameAttachmentRef, type ComputerDockBackToLiveDetail,
+  type ComputerDockFocusFrameDetail, type CuaStepFrameModel,
 } from '../models/cua-step-frame-model.ts'
 import css from './CuaStepFrameCard.module.css'
 
@@ -27,32 +26,14 @@ export interface CuaStepFrameCardProps {
   readonly loadImage?: MessageImageLoader | undefined
   /** Whether this step frame is currently focused in the Computer Dock side panel. */
   readonly focusedInPanel?: boolean | undefined
+  /** Suppress rendering the frame preview when a consecutive keyboard/wait step repeats an identical unannotated frame. */
+  readonly hideFramePreview?: boolean | undefined
+  /** Whether a live side-panel viewport is available for `[View in the side panel]` / `[Back to live]` controls. */
+  readonly showDockControls?: boolean | undefined
   /** Invoked when the user clicks "View in the side panel". */
   readonly onFocusInSidePanel?: ((detail: ComputerDockFocusFrameDetail) => void) | undefined
   /** Invoked when the user clicks "Back to live". */
   readonly onBackToLive?: ((detail: ComputerDockBackToLiveDetail) => void) | undefined
-}
-
-const KNOWN_ACTION_KEYS: Readonly<Record<string, CuaToolKey>> = {
-  click: 'step.action.click',
-  double_click: 'step.action.double_click',
-  right_click: 'step.action.right_click',
-  type: 'step.action.type',
-  key: 'step.action.key',
-  press_key: 'step.action.press_key',
-  scroll: 'step.action.scroll',
-  drag: 'step.action.drag',
-  screenshot: 'step.action.screenshot',
-  snapshot: 'step.action.snapshot',
-  navigate: 'step.action.navigate',
-  wait: 'step.action.wait',
-  back: 'step.action.back',
-  tabs: 'step.action.tabs',
-}
-
-function localizedActionLabel(method: string, tc: TranslateNS<'toolCua'>): string {
-  const key = KNOWN_ACTION_KEYS[method.toLowerCase()]
-  return key === undefined ? method : tc(key)
 }
 
 function localizedTierLabel(tier: 1 | 2 | 3, tc: TranslateNS<'toolCua'>): string {
@@ -90,13 +71,14 @@ function dispatchWindowEvent(name: string, detail: unknown): void {
  * @returns The step frame card element.
  */
 export function CuaStepFrameCard({
-  model, tc, sessionId, loadImage, focusedInPanel, onFocusInSidePanel, onBackToLive,
+  model, tc, sessionId, loadImage, focusedInPanel, hideFramePreview = false, showDockControls = true,
+  onFocusInSidePanel, onBackToLive,
 }: CuaStepFrameCardProps) {
   const [localFocused, setLocalFocused] = useState(false)
   const [enlarged, setEnlarged] = useState(false)
   const isFocused = focusedInPanel ?? localFocused
 
-  const attachmentRef = resolveFrameAttachmentRef(model)
+  const attachmentRef = hideFramePreview ? null : resolveFrameAttachmentRef(model)
   const attachmentId = attachmentRef?.attachmentId
   const [frameSrc, setFrameSrc] = useState<string | null>(() => {
     if (attachmentRef === null || loadImage?.peek === undefined) return null
@@ -140,7 +122,7 @@ export function CuaStepFrameCard({
     return () => { cancelled = true }
   }, [attachmentId, loadImage, model])
 
-  const actionLabel = localizedActionLabel(model.method, tc)
+  const actionLabel = localizedCuaActionLabel(model.method, tc)
   const intentLabel = model.intent === undefined ? null : localizedIntentLabel(model.intent, tc)
   const timeText = model.timestamp === undefined ? '' : formatStepTime(model.timestamp)
 
@@ -255,21 +237,23 @@ export function CuaStepFrameCard({
         <p className={css.unverifiedCue} data-cua-unverified>{tc('step.unverified')}</p>
       )}
 
-      <div className={css.actions}>
-        <Button variant="secondary" size="xs" icon={<IconRightUpOutlineRegular size={14} aria-hidden="true" />}
-          data-cua-view-in-panel
-          data-active={isFocused ? 'true' : 'false'}
-          onClick={handleFocusInPanel}
-        >
-          <span>{isFocused ? tc('step.viewingInPanel') : tc('step.viewInSidePanel')}</span>
-        </Button>
-        <Button variant="ghost" size="xs" icon={<IconPlayOutlineRegular size={14} aria-hidden="true" />}
-          data-cua-back-to-live
-          onClick={handleBackToLive}
-        >
-          <span>{tc('step.backToLive')}</span>
-        </Button>
-      </div>
+      {showDockControls && (
+        <div className={css.actions}>
+          <Button variant="secondary" size="xs" icon={<IconRightUpOutlineRegular size={14} aria-hidden="true" />}
+            data-cua-view-in-panel
+            data-active={isFocused ? 'true' : 'false'}
+            onClick={handleFocusInPanel}
+          >
+            <span>{isFocused ? tc('step.viewingInPanel') : tc('step.viewInSidePanel')}</span>
+          </Button>
+          <Button variant="ghost" size="xs" icon={<IconPlayOutlineRegular size={14} aria-hidden="true" />}
+            data-cua-back-to-live
+            onClick={handleBackToLive}
+          >
+            <span>{tc('step.backToLive')}</span>
+          </Button>
+        </div>
+      )}
     </article>
   )
 }

@@ -233,6 +233,8 @@ const RETIRED_BUNDLES: ReadonlySet<string> = new Set([
   // The Web composition mounts Schedule itself
   // ([upgrade guide](../../../../docs/upgrade-guide/v0.2.0-rc.2/schedule-bundle-retired/guide.md)).
   '@moonweaveai/orsus-experimental-schedule-bundle',
+  // Local WeChat/QQ runtime is embedded directly in org-system-profile and configured via App dialogs.
+  '@moonweaveai/orsus-experimental-messages-profile',
 ])
 
 /**
@@ -267,7 +269,6 @@ export const OPTIONAL_BUNDLES: readonly string[] = [
   '@moonweaveai/orsus-experimental-voice-input-bundle',
   '@moonweaveai/orsus-experimental-cot-translation-bundle',
   '@moonweaveai/orsus-experimental-inspector-profile',
-  '@moonweaveai/orsus-experimental-messages-profile',
   '@moonweaveai/orsus-experimental-tool-worktree',
 ]
 

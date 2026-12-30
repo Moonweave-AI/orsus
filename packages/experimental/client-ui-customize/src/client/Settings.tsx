@@ -167,10 +167,10 @@ function AgentsSection({
               <SettingItem
                 className={css.flatRow}
                 key={human.id}
-                lead={<PersonAvatar id={human.id} kind="human" name={human.name} size={24} />}
+                lead={<PersonAvatar id={human.id} kind="human" name={human.name} avatar={human.avatar} size={24} />}
                 label={human.name}
                 description={human.role === 'admin' ? t('adminDecidesDesc') : t('memberDecidesDesc')}
-                control={<Badge v={human.role === 'admin' ? 'accent' : 'outline'}>{human.role === 'admin' ? t('roleAdmin') : human.role === 'viewer' ? t('roleViewer') : t('roleMember')}</Badge>}
+                control={<Badge v={human.role === 'admin' ? 'accent' : 'outline'}>{human.spaceRole === 'owner' ? t('roleOwner') : human.role === 'admin' ? t('roleAdmin') : human.role === 'viewer' ? t('roleViewer') : t('roleMember')}</Badge>}
               />
             ))}
           </SettingCard>
@@ -479,7 +479,17 @@ export function WorkspaceSettings({ t, useModel, commands, loadModels }: Setting
                   <SettingItem
                     className={css.flatRow}
                     label={t('yourRole')}
-                    control={<Badge v={admin ? 'accent' : 'outline'}>{t(model.viewerRole === 'viewer' ? 'roleViewer' : admin ? 'roleAdmin' : 'roleMember')}</Badge>}
+                    control={(
+                      <Badge v={admin ? 'accent' : 'outline'}>
+                        {t(model.viewerSpaceRole === 'owner'
+                          ? 'roleOwner'
+                          : model.viewerRole === 'viewer'
+                            ? 'roleViewer'
+                            : admin
+                              ? 'roleAdmin'
+                              : 'roleMember')}
+                      </Badge>
+                    )}
                   />
                 )}
               </SettingCard>
@@ -506,36 +516,56 @@ export function WorkspaceSettings({ t, useModel, commands, loadModels }: Setting
             </div>
             {filteredMembers.length === 0 ? <p className={css.muted}>{t('noMembersMatch')}</p> : (
               <SettingCard className={css.flat}>
-                {filteredMembers.map(member => (
-                  <SettingItem
-                    className={css.flatRow}
-                    key={member.id}
-                    lead={<PersonAvatar id={member.id} kind={member.kind} name={member.name} avatar={member.avatar} size={28} />}
-                    label={(
-                      <span className={css.badges}>
-                        <span>{member.name}</span>
-                        {member.kind === 'agent' && <Badge>{t('agentLabel')}</Badge>}
-                        {member.status === 'invited' && <Badge dot="warning">{t('invitePending')}</Badge>}
-                      </span>
-                    )}
-                    description={member.email}
-                    control={!admin ? (member.kind === 'human' ? <Badge>{roleOptions.find(option => option.id === member.role)?.label}</Badge> : undefined) : (
-                      <div className={css.ctl}>
-                        {member.kind === 'human' && member.status !== 'retired' && (
-                          <SelectMenu
-                            ariaLabel={member.name}
-                            value={member.role}
-                            options={roleOptions}
-                            onChange={(role) => { void run(commands.setMemberRole(member.id, role as 'admin' | 'member' | 'viewer'), t('roleUpdated')) }}
-                          />
-                        )}
-                        {member.status === 'retired'
-                          ? <Button variant="secondary" size="md" icon={<RotateCcw size={16} />} onClick={() => { void (member.kind === 'agent' ? run(commands.restoreAgent(member.id), t('agentRestored')) : run(commands.restoreMember(member.id), t('memberRestored'))) }}>{t('restore')}</Button>
-                          : <Button size="md" variant="ghost" icon={<Trash2 size={16} />} aria-label={t('delete2', { name: member.name })} onClick={() => { setDialogError(null); setDialog({ kind: 'removeMember', member }) }} />}
-                      </div>
-                    )}
-                  />
-                ))}
+                {filteredMembers.map((member) => {
+                  const lockedHuman = member.kind === 'human' && (member.self === true || member.spaceRole === 'owner')
+                  const staticRoleLabel = member.self === true
+                    ? t(member.spaceRole === 'owner'
+                      ? 'roleYou.owner'
+                      : member.role === 'admin'
+                        ? 'roleYou.admin'
+                        : member.role === 'viewer'
+                          ? 'roleYou.viewer'
+                          : 'roleYou.member')
+                    : member.spaceRole === 'owner'
+                      ? t('roleOwner')
+                      : roleOptions.find(option => option.id === member.role)?.label
+                  return (
+                    <SettingItem
+                      className={css.flatRow}
+                      key={member.id}
+                      lead={<PersonAvatar id={member.id} kind={member.kind} name={member.name} avatar={member.avatar} size={28} />}
+                      label={(
+                        <span className={css.badges}>
+                          <span>{member.name}</span>
+                          {member.kind === 'agent' && <Badge>{t('agentLabel')}</Badge>}
+                          {member.status === 'invited' && <Badge dot="warning">{t('invitePending')}</Badge>}
+                        </span>
+                      )}
+                      description={member.email}
+                      control={lockedHuman ? (
+                        <Badge v={member.spaceRole === 'owner' || member.role === 'admin' ? 'accent' : 'outline'}>
+                          {staticRoleLabel}
+                        </Badge>
+                      ) : !admin ? (
+                        member.kind === 'human' ? <Badge>{staticRoleLabel}</Badge> : undefined
+                      ) : (
+                        <div className={css.ctl}>
+                          {member.kind === 'human' && member.status !== 'retired' && (
+                            <SelectMenu
+                              ariaLabel={member.name}
+                              value={member.role}
+                              options={roleOptions}
+                              onChange={(role) => { void run(commands.setMemberRole(member.id, role as 'admin' | 'member' | 'viewer'), t('roleUpdated')) }}
+                            />
+                          )}
+                          {member.status === 'retired'
+                            ? <Button variant="secondary" size="md" icon={<RotateCcw size={16} />} onClick={() => { void (member.kind === 'agent' ? run(commands.restoreAgent(member.id), t('agentRestored')) : run(commands.restoreMember(member.id), t('memberRestored'))) }}>{t('restore')}</Button>
+                            : <Button size="md" variant="ghost" icon={<Trash2 size={16} />} aria-label={t('delete2', { name: member.name })} onClick={() => { setDialogError(null); setDialog({ kind: 'removeMember', member }) }} />}
+                        </div>
+                      )}
+                    />
+                  )
+                })}
               </SettingCard>
             )}
           </SettingSection>

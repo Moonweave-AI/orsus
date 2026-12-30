@@ -17,6 +17,7 @@ import { SessionId } from '@moonweaveai/orsus-session'
 import { describe, expect, it, vi } from 'vitest'
 import { MockAdapter } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import * as IntegrationApps from '../src/index.ts'
+import type { WechatautoEventEntry } from '../src/apps/wechatauto-bridge.ts'
 import { chatApps } from '../src/apps/chat-services.ts'
 import { compileDeclarativeApp, declarativeApps } from '../src/apps/declarative.ts'
 import { knowledgeApps } from '../src/apps/knowledge-services.ts'
@@ -93,7 +94,7 @@ describe('declarative adapter compiler & VS Code bridge', () => {
 })
 
 describe('chat inbound webhooks & featured polling triggers', () => {
-  it('verifies and parses QQ Official Bot JSON, WeChat XML, Feishu v2 JSON, and Slack event_callback deliveries', () => {
+  it('verifies and parses QQ Official Bot JSON, Feishu v2 JSON, and Slack event_callback deliveries', () => {
     const secret = 'chat-hook-secret'
     const qq = chatApps.find(a => a.id === 'qq')!
     const qqBody = JSON.stringify({
@@ -107,15 +108,6 @@ describe('chat inbound webhooks & featured polling triggers', () => {
       trigger: 'message.received',
       subject: 'openid-u1',
       data: { chat: 'openid-u1', text: '你好 Orsus', messageId: 'msg-99' },
-    }])
-
-    const wechat = chatApps.find(a => a.id === 'wechat')!
-    const wxXml = '<xml><ToUserName>gh_bot</ToUserName><FromUserName>wx_user_1</FromUserName><CreateTime>1735171200</CreateTime><MsgType>text</MsgType><Content>微信消息测试</Content><MsgId>8801</MsgId></xml>'
-    const wxBytes = new TextEncoder().encode(wxXml)
-    expect(wechat.events!.webhook!.verify({ headers: { 'x-wechat-signature': sign(secret, wxXml) }, body: wxBytes }, secret)).toBe(true)
-    expect(wechat.events!.webhook!.read({ headers: {}, body: wxBytes })).toMatchObject([{
-      trigger: 'message.received',
-      data: { chat: 'wx_user_1', text: '微信消息测试', messageId: '8801' },
     }])
 
     const feishu = chatApps.find(a => a.id === 'feishu')!
@@ -275,6 +267,73 @@ describe('full N2.2 end-to-end stand-in verification across all 11 featured apps
         },
       } as never)
 
+      let wxSeq = 0
+      const wxEvents: WechatautoEventEntry[] = []
+      const wxObservers = new Set<() => void>()
+      let wxPolledSeed = false
+      const mockWechatauto: IntegrationApps.WechatautoClient = {
+        discover: async () => ({
+          dbDir: null, accounts: ['wxid_self_fbcf'], activeAccount: 'wxid_self_fbcf', selfInfo: {},
+          weixinRunning: true, weixinPids: [100], keysLoaded: 20, dbTotal: 20,
+        }),
+        status: async () => ({
+          account: 'OrsusOwner (wxid_self)', accountDir: 'wxid_self_fbcf', wxid: 'wxid_self', nickname: 'OrsusOwner',
+          keysLoaded: 20, dbTotal: 20, unkeyed: [], weixinRunning: true, listening: true, latestMessageAt: '2026-12-26T00:00:00Z',
+        }),
+        listChats: async () => [],
+        listGroups: async () => [],
+        listContacts: async () => [],
+        readGroup: async () => [],
+        listMessages: async chat => ({ chat, items: [] }),
+        downloadMedia: async () => ({ path: null, exists: false, bytes: 0 }),
+        listRecalled: async () => [],
+        listMoments: async () => [],
+        listLabels: async () => ({ items: [] }),
+        sendMessage: async ({ chat, text }) => {
+          outboundChat.push({ app: 'wechat', path: 'wechatauto:messages.send', body: text })
+          return { chat, target: chat, receipt: 'wx-sent-1' }
+        },
+        sendMedia: async ({ chat, paths }) => ({ chat, target: chat, files: paths, receipt: 'wx-media-1' }),
+        forwardMessage: async ({ to }) => ({ to, receipt: 'forwarded' }),
+        pat: async ({ chat }) => ({ chat, target: chat, receipt: 'patted' }),
+        recallLast: async ({ chat }) => ({ chat, target: chat, receipt: 'recalled' }),
+        interactMoment: async ({ action }) => ({ action, receipt: 'ok' }),
+        renameContact: async ({ who, remark }) => ({ who, remark, receipt: 'updated' }),
+        pollEvents: async ({ sinceSeq } = {}) => {
+          if (sinceSeq === undefined) wxPolledSeed = true
+          return {
+            seq: wxSeq,
+            events: sinceSeq === undefined ? [] : wxEvents.filter(e => e.seq > sinceSeq),
+            directory: { digest: 'd1', groupCount: 0, friendCount: 0 },
+          }
+        },
+        observe: (_account, onChanged) => {
+          wxObservers.add(onChanged)
+          return () => { wxObservers.delete(onChanged) }
+        },
+        discoveredAccounts: () => ['wxid_self_fbcf'],
+        warmup: async () => undefined,
+        dispose: () => undefined,
+      }
+      ctx.provide('wechatautoClient' as never, mockWechatauto as never)
+      ctx.provide('qqautoClient' as never, {
+        isSupportedPlatform: () => false,
+        discover: async () => ({ accounts: [], activeAccount: null, qqRunning: false, qqPids: [], keysLoaded: 0, dbTotal: 0 }),
+        status: async () => ({ account: '', uin: '', uid: '', nickname: '', display: '', qqRunning: false, keysLoaded: 0, dbTotal: 0, listening: false, liveSync: 'locked', latestMessageAt: null }),
+        listChats: async () => [],
+        listGroups: async () => [],
+        listContacts: async () => [],
+        listGroupMembers: async () => [],
+        listMessages: async (chat: string) => ({ chat, items: [] }),
+        startListening: async () => ({ listening: false, seq: 0 }),
+        pollEvents: async () => ({ seq: 0, events: [], directory: { digest: '', groupCount: 0, friendCount: 0 } }),
+        observe: () => () => undefined,
+        discovered: () => undefined,
+        discoveredAccounts: () => [],
+        warmup: async () => undefined,
+        dispose: () => undefined,
+      } as never)
+
       await ctx.plugin(Integrations, { startDelayMs: 10 })
       await ctx.plugin(IntegrationApps)
 
@@ -285,7 +344,7 @@ describe('full N2.2 end-to-end stand-in verification across all 11 featured apps
 
       const specs = [
         { app: 'qq', method: 'bot', baseUrl: `${standIn}/qq`, values: { appId: '101', appSecret: 'qq-sec' }, readOp: 'account.get', webhook: JSON.stringify({ id: 'ev-qq', t: 'C2C_MESSAGE_CREATE', d: { id: 'm-qq', content: 'QQ inbound hi', author: { user_openid: 'u_qq' } } }), chat: 'u_qq' },
-        { app: 'wechat', method: 'token', baseUrl: `${standIn}/wechat`, values: { token: 'wx-tok' }, readOp: 'account.get', webhook: '<xml><ToUserName>gh</ToUserName><FromUserName>u_wx</FromUserName><MsgType>text</MsgType><Content>WeChat inbound hi</Content><MsgId>91</MsgId></xml>', chat: 'u_wx' },
+        { app: 'wechat', method: 'wechatauto', baseUrl: 'https://local.wechat.orsus', values: { account: '' }, readOp: 'account.get', pollWechat: true, chat: 'u_wx' },
         { app: 'feishu', method: 'token', baseUrl: `${standIn}/feishu`, values: { token: 'fs-tok' }, readOp: 'chats.list', webhook: JSON.stringify({ header: { event_id: 'ev-fs', event_type: 'im.message.receive_v1' }, event: { sender: { sender_id: { open_id: 'ou_1' } }, message: { message_id: 'om_1', chat_id: 'oc_team', chat_type: 'group', content: JSON.stringify({ text: 'Feishu inbound hi' }) } } }), chat: 'oc_team' },
         { app: 'wecom', method: 'token', baseUrl: `${standIn}/wecom`, values: { token: 'wc-tok', agentId: '10002' }, readOp: 'account.get', webhook: '<xml><ToUserName>ww</ToUserName><FromUserName>u_wc</FromUserName><MsgType>text</MsgType><Content>WeCom inbound hi</Content><MsgId>92</MsgId></xml>', chat: 'u_wc' },
         { app: 'slack', method: 'token', baseUrl: `${standIn}/slack`, values: { token: 'xoxb-1' }, readOp: 'chats.list', webhook: JSON.stringify({ id: 'ev-sl', chat: 'C_ENG', author: 'U1', text: 'Slack inbound hi' }), chat: 'C_ENG' },
@@ -314,8 +373,8 @@ describe('full N2.2 end-to-end stand-in verification across all 11 featured apps
           access: 'space',
         }, sig())
         expect(conn.status).toBe('ready')
-        const secretValue = 'appSecret' in item.values ? item.values.appSecret : item.values.token
-        expect(JSON.stringify(conn)).not.toContain(secretValue)
+        const secretValue = 'appSecret' in item.values ? item.values.appSecret : ('token' in item.values ? item.values.token : undefined)
+        if (secretValue !== undefined) expect(JSON.stringify(conn)).not.toContain(secretValue)
 
         // 3: Agent tools (`connector_find` + `connector_call`) execute against local stand-in and update `lastUsedAt`
         const found = await ctx.tools.execute({
@@ -337,7 +396,32 @@ describe('full N2.2 end-to-end stand-in verification across all 11 featured apps
         const refreshed = ctx.integrations.connections(owner).find(c => c.id === conn.id)
         expect(refreshed?.lastUsedAt).toBeTypeOf('number')
 
-        // 4: Signed webhook delivery starts event processing (and 5: bridges in & out of Messages for all 5 chat apps!)
+        // 4: Signed webhook or live observer push starts event processing (and 5: bridges in & out of Messages for all 5 chat apps!)
+        if ('pollWechat' in item && item.pollWechat) {
+          await vi.waitFor(() => { expect(wxPolledSeed).toBe(true) })
+          wxSeq += 1
+          wxEvents.push({
+            seq: wxSeq,
+            kind: 'message',
+            data: {
+              id: 'wx-in-91',
+              localId: 91,
+              shard: 'message_0.db',
+              chat: 'u_wx',
+              chatName: 'WeChat Peer',
+              group: false,
+              senderId: 'u_wx',
+              senderName: 'WeChat Peer',
+              fromSelf: false,
+              text: 'WeChat inbound hi',
+              rawType: '文本',
+              messageType: 'text',
+              occurredAt: '2026-12-26T00:01:00Z',
+              sortSeq: 91,
+            },
+          })
+          for (const notify of wxObservers) notify()
+        }
         if ('webhook' in item && item.webhook !== undefined) {
           const { integrations } = ctx
           if (!('webhook' in integrations) || typeof integrations.webhook !== 'function') throw new Error('no webhook set-up on the service')
@@ -366,26 +450,27 @@ describe('full N2.2 end-to-end stand-in verification across all 11 featured apps
         }
 
         if ('chat' in item && item.chat !== undefined) {
-          const scopeRef = `integration:${conn.id}:${item.chat}`
           await vi.waitFor(() => {
-            expect(channels.some(c => c.scope.ref === scopeRef)).toBe(true)
+            expect(observedEvents).toContain(`${item.app}:message.received`)
           })
-          const bridged = channels.find(c => c.scope.ref === scopeRef)!
-          // Post outbound human message in the Messages channel -> delivered to stand-in!
-          ctx.emit('domain/changed', {
-            domain: 'chat_message',
-            table: 'message',
-            operation: 'put',
-            value: {
-              id: `human-reply-${item.app}`,
-              channelId: bridged.id,
-              author: { kind: 'human', principal: 'owner-1' },
-              content: `Outbound reply for ${item.app}`,
-            },
-          } as never)
-          await vi.waitFor(() => {
-            expect(outboundChat.some(d => d.app === item.app && d.body.includes(`Outbound reply for ${item.app}`))).toBe(true)
+          // Inbound messaging events must NEVER auto-create Space group channels.
+          expect(channels).toEqual([])
+          const sendOp = ctx.integrations.apps().find(a => a.id === item.app)?.operations.some(op => op.id === 'messages.send')
+            ? 'messages.send'
+            : 'messages.reply'
+          const sendInput = sendOp === 'messages.send'
+            ? { chat: item.chat, text: `Outbound reply for ${item.app}` }
+            : { chat: item.chat, messageId: 'inbound-1', text: `Outbound reply for ${item.app}` }
+          const prepared = ctx.integrations.prepare({ actor: owner, connection: conn.id, operation: sendOp, input: sendInput })
+          await ctx.integrations.call({
+            actor: owner,
+            connection: conn.id,
+            operation: sendOp,
+            input: sendInput,
+            approval: { digest: prepared.digest, by: owner.id },
+            signal: sig(),
           })
+          expect(outboundChat.some(d => d.app === item.app && d.body.includes(`Outbound reply for ${item.app}`))).toBe(true)
         }
 
         // 6: Disconnect removes connection and stored credentials

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
+import { assembleContextFor } from '@moonweaveai/orsus-agent'
 import { ToolCallId } from '@moonweaveai/orsus-llm'
 import { registerIntegrationTools } from '../src/tools.ts'
 import { ada, boot, demoApp, signal, type World } from './harness.ts'
@@ -199,5 +200,59 @@ describe('connector_call', () => {
     restarted.onSession(sessionStub, { type: 'approval/decided', data: { id: 'req-2', outcome: 'allowed-once', by: 'ada' } })
     await restarted.callTool.execute(args, restartExec)
     expect(posts(world)).toBe(0)
+  })
+})
+
+describe('dynamic connected apps prompt injection and caller fallback', () => {
+  it('omits <connected_apps> when zero apps are connected, injects it when ready apps exist, and omits it when tools are restricted', async () => {
+    world = await boot()
+
+    // 1. Zero connected apps -> no <connected_apps> section (zero prompt noise).
+    const emptyAssembly = await world.ctx.systemPrompt.assemble(assembleContextFor(world.agent))
+    expect(emptyAssembly.sections.some(section => section.name === 'integrations:connected-apps')).toBe(false)
+
+    // 2. Connect a ready app -> injects <connected_apps> with app id, name, label, and tool instructions.
+    const conn = await world.connect(ada, { label: 'My Forge {{literal}}' })
+    const readyAssembly = await world.ctx.systemPrompt.assemble(assembleContextFor(world.agent))
+    const section = readyAssembly.sections.find(entry => entry.name === 'integrations:connected-apps')
+    expect(section).toBeDefined()
+    expect(section?.interpolate).toBe(false)
+    expect(section?.text).toContain('<connected_apps>')
+    expect(section?.text).toContain('demo (Demo)')
+    expect(section?.text).toContain('My Forge {{literal}}')
+    expect(section?.text).toContain(conn.id)
+    expect(section?.text).toContain('connector_find({ app: "<appId>" })')
+    expect(section?.text).toContain('connector_call({ connection, operation, input })')
+
+    // 3. When connector_find/connector_call are restricted out of the agent's tools, nothing is injected.
+    const unrestrict = world.agent.ctx.tools.restrict({ deny: ['connector_find', 'connector_call'] })
+    try {
+      const restrictedAssembly = await world.ctx.systemPrompt.assemble(assembleContextFor(world.agent))
+      expect(restrictedAssembly.sections.some(entry => entry.name === 'integrations:connected-apps')).toBe(false)
+    } finally {
+      unrestrict()
+    }
+  })
+
+  it('falls back to spaceRoot.spaceOfSession / single local Space when executionEnvelope.resolve throws', async () => {
+    world = await boot()
+    const conn = await world.connect()
+    world.ctx.provide('executionEnvelope' as never, {
+      resolve: () => { throw new Error('simulated envelope failure') },
+    } as never)
+
+    const found = await world.tool('connector_find', { app: 'demo' })
+    expect(found.isError).toBe(false)
+    expect(found.text).toContain(conn.id)
+
+    // Even when spaceRoot.spaceOfSession returns undefined, falls back to the single active local Space.
+    vi.spyOn(world.ctx.get('spaceRoot')!, 'spaceOfSession').mockReturnValue(undefined)
+    Object.assign(world.ctx.spaceRegistry, {
+      listSpaces: () => [{ id: 's1', archived: false, deleted: false }],
+    })
+
+    const foundViaSingleSpace = await world.tool('connector_find', { app: 'demo' })
+    expect(foundViaSingleSpace.isError).toBe(false)
+    expect(foundViaSingleSpace.text).toContain(conn.id)
   })
 })

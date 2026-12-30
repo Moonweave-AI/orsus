@@ -178,7 +178,9 @@ describe('standalone first-party Orsus PKCE browser auth', () => {
         id: active!.userId,
         name: 'Alice Chen',
         contact: 'alice@orsus.app',
+        handle: 'alice',
         avatarUrl: null,
+        providers: ['email'],
       },
     })
 

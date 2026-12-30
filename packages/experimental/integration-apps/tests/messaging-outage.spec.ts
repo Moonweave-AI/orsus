@@ -2,28 +2,80 @@
 import { describe, expect, it } from 'vitest'
 import { createChatApps } from '../src/apps/chat-services.ts'
 import { resolveLocalWechatAccount, type LocalMessageHost, type LocalWechatAccount } from '../src/apps/local-message-bridge.ts'
+import type { WechatautoClient, WechatautoEventEntry } from '../src/apps/wechatauto-bridge.ts'
 import { appContext, appServer, run } from './support/app-server.ts'
 
 const app = (id: string) => createChatApps().find(item => item.id === id)!
-const second = 1_766_797_200
 
-describe('WeChat Hook bridge that drops out', () => {
-  const bridge = async () => {
-    const state = { down: false, directory: true, messages: [{ msgId: 'h1', roomid: '9@chatroom', sender: 'u1', msgType: 1, content: 'old', timestamp: second }] }
-    const server = await appServer((req) => {
-      if (state.down) return { status: 503, json: { error: 'starting' } }
-      if (req.path === '/GetRecentMsgs') return { json: { data: state.messages } }
-      if (!state.directory && /List$/u.test(req.path)) return { status: 503, json: { error: 'starting' } }
-      if (req.path === '/GetChatRoomList') return { json: { data: [{ chatroomId: '9@chatroom', nickName: 'Product' }] } }
-      if (req.path === '/GetContactList') return { json: { data: [{ wxid: 'u1', nickName: 'Lina' }] } }
-      return undefined
-    })
-    const wechat = app('wechat')
-    return { state, wechat, context: appContext(wechat, { method: 'hook', baseUrl: server.url, values: { hookToken: 'made-up' } }) }
+describe('WeChat wechatauto worker that drops out', () => {
+  const bridge = () => {
+    const state = {
+      down: false,
+      directoryDigest: 'd1',
+      seq: 1,
+      events: [{
+        seq: 1,
+        kind: 'message' as const,
+        data: {
+          id: 'h1', localId: 1, shard: 'message_0.db', chat: '9@chatroom', chatName: 'Product', group: true,
+          senderId: 'u1', senderName: 'Lina', fromSelf: false, text: 'old', rawType: '文本', messageType: 'text',
+          occurredAt: '2026-12-27T01:00:00Z', sortSeq: 1,
+        },
+      }] as WechatautoEventEntry[],
+    }
+    const failIfDown = () => {
+      if (state.down) throw new Error('WeChat worker unavailable')
+    }
+    const client: WechatautoClient = {
+      discover: async () => {
+        failIfDown()
+        return {
+          dbDir: null, accounts: [], activeAccount: null, selfInfo: {},
+          weixinRunning: true, weixinPids: [1], keysLoaded: 1, dbTotal: 1,
+        }
+      },
+      status: async () => {
+        failIfDown()
+        return {
+          account: 'Me (wxid_me)', accountDir: 'wxid_me', wxid: 'wxid_me', nickname: 'Me',
+          keysLoaded: 1, dbTotal: 1, unkeyed: [], weixinRunning: true, listening: true, latestMessageAt: null,
+        }
+      },
+      listChats: async () => { failIfDown(); return [] },
+      listGroups: async () => { failIfDown(); return [{ id: '9@chatroom', name: 'Product', owner: 'u1', memberCount: 2, kind: 'group' }] },
+      listContacts: async () => { failIfDown(); return [] },
+      readGroup: async () => { failIfDown(); return [] },
+      listMessages: async (chat) => { failIfDown(); return { chat, items: [] } },
+      downloadMedia: async () => { failIfDown(); return { path: null, exists: false, bytes: 0 } },
+      listRecalled: async () => { failIfDown(); return [] },
+      listMoments: async () => { failIfDown(); return [] },
+      listLabels: async () => { failIfDown(); return { items: [] } },
+      sendMessage: async ({ chat }) => { failIfDown(); return { chat, target: chat, receipt: 'sent' } },
+      sendMedia: async ({ chat, paths }) => { failIfDown(); return { chat, target: chat, files: paths, receipt: 'sent' } },
+      forwardMessage: async ({ to }) => { failIfDown(); return { to, receipt: 'forwarded' } },
+      pat: async ({ chat }) => { failIfDown(); return { chat, target: chat, receipt: 'patted' } },
+      recallLast: async ({ chat }) => { failIfDown(); return { chat, target: chat, receipt: 'recalled' } },
+      interactMoment: async ({ action }) => { failIfDown(); return { action, receipt: 'ok' } },
+      renameContact: async ({ who, remark }) => { failIfDown(); return { who, remark, receipt: 'updated' } },
+      pollEvents: async ({ sinceSeq } = {}) => {
+        failIfDown()
+        return {
+          seq: state.seq,
+          events: sinceSeq === undefined ? [] : state.events.filter(entry => entry.seq > sinceSeq),
+          directory: { digest: state.directoryDigest, groupCount: 1, friendCount: 1 },
+        }
+      },
+      observe: () => () => undefined,
+      discoveredAccounts: () => [],
+      warmup: async () => undefined,
+      dispose: () => undefined,
+    }
+    const wechat = createChatApps(undefined, { wechatauto: client }).find(item => item.id === 'wechat')!
+    return { state, wechat, context: appContext(wechat, { method: 'wechatauto', baseUrl: 'https://local.wechat.orsus', values: {} }) }
   }
 
   it('reports the outage and afterwards only what is new', async () => {
-    const { state, wechat, context } = await bridge()
+    const { state, wechat, context } = bridge()
     state.down = true
     await expect(wechat.events!.poll!(context, undefined)).rejects.toThrow()
     await expect(run(wechat, 'groups.list', {}, context)).rejects.toThrow()
@@ -33,19 +85,28 @@ describe('WeChat Hook bridge that drops out', () => {
     state.down = true
     await expect(wechat.events!.poll!(context, first.cursor)).rejects.toThrow()
     state.down = false
-    state.messages.push({ msgId: 'h2', roomid: '9@chatroom', sender: 'u1', msgType: 1, content: 'new', timestamp: second + 60 })
+    state.seq = 2
+    state.events.push({
+      seq: 2,
+      kind: 'message',
+      data: {
+        id: 'h2', localId: 2, shard: 'message_0.db', chat: '9@chatroom', chatName: 'Product', group: true,
+        senderId: 'u1', senderName: 'Lina', fromSelf: false, text: 'new', rawType: '文本', messageType: 'text',
+        occurredAt: '2026-12-27T01:01:00Z', sortSeq: 2,
+      },
+    })
     const next = await wechat.events!.poll!(context, first.cursor)
     expect(next.events.map(event => event.trigger)).toEqual(['message.received'])
     expect(JSON.stringify(next.events)).toContain('"new"')
   })
 
-  it('does not take a missing directory for a changed one', async () => {
-    const { state, wechat, context } = await bridge()
+  it('does not treat an empty directory digest as a directory change', async () => {
+    const { state, wechat, context } = bridge()
     const first = await wechat.events!.poll!(context, undefined)
-    state.directory = false
+    state.directoryDigest = ''
     const second = await wechat.events!.poll!(context, first.cursor)
     expect(second.events).toEqual([])
-    state.directory = true
+    state.directoryDigest = 'd1'
     expect((await wechat.events!.poll!(context, second.cursor)).events).toEqual([])
   })
 })

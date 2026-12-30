@@ -70,7 +70,6 @@
   font-size: var(--dsw-font-size-12);
   overflow-x: auto;
   overscroll-behavior-x: contain;
-  scrollbar-width: thin;
   border-block: var(--dsw-border-width) solid var(--dsw-border-subtle);
 }
 .line[data-anchor] { box-shadow: inset 3px 0 var(--dsw-alias-link); }

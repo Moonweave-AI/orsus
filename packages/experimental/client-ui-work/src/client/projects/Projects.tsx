@@ -1,7 +1,7 @@
 /** Projects & tasks page: Tasks and Projects tabs, Project page, saved views, filters, layouts, and create dialogs. */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Bookmark, LogOut, RotateCcw, Save, Diamond, Download, History, Search, Tags, Trash2, Upload } from 'lucide-react'
+import { Bookmark, LogOut, Plus, RotateCcw, Save, Diamond, Download, History, Search, Tags, Trash2, Upload } from 'lucide-react'
 import { kit, Button, Dialog, EmptyState, ErrorState, isComposingKey, modalSelector } from '@moonweaveai/orsus-client-ui-primitives'
 import { CalendarPage } from '../calendar/Calendar.tsx'
 import { BoardView } from './BoardView.tsx'
@@ -533,6 +533,7 @@ function ProjectsWorkspaceBody({
                 onEditProject={setEditProj}
                 onMilestones={(p) => { setMsProject(p.id); setMore('milestones') }}
                 onOpenTask={revealTask}
+                {...(work.readOnly ? {} : { onNewProject: () => { setDlg('project') } })}
                 moreMenu={moreMenu}
               />
             )}
@@ -571,7 +572,16 @@ function ProjectsWorkspaceBody({
                 : phase === 'error' ? (
                   <ErrorState title={t('tasks.loadFailed')} desc={t('error.safeDesc')} retryLabel={t('retry')} onRetry={() => { onRetry(); if (pager.active) pager.retry() }} />
                 ) : empty ? (
-                  <EmptyState compact title={t('noTasksYet')} />
+                  <EmptyState
+                    illustration="tasks"
+                    title={t('noTasksYet')}
+                    body={t('noTasksYetDesc')}
+                    action={work.readOnly ? undefined : (
+                      <Button variant="primary" size="md" icon={<Plus size={16} />} onClick={() => { setTaskPreset(undefined); setDlg('task') }}>
+                        {t('task.new')}
+                      </Button>
+                    )}
+                  />
                 ) : visibleEmpty ? (
                   <EmptyState illustration="search-none" title={t('noTasksMatch')} filtered={{ count: t(totalTaskCount === 1 ? 'tasks.one' : 'tasks', { n: totalTaskCount }), text: t('hiddenByFiltersText'), action: t('clearFilters'), onAction: () => { setFilters(emptyFilters()); setQ('') } }} />
                 ) : view === 'list' ? <ListView tasks={visible} by={by} ops={ops} peekId={peekId} sel={sel} setSel={setSel} composing={work.readOnly ? null : composing} setComposing={setComposing} total={tasks.length} onManageLabels={() => { setMore('labels') }} />

@@ -163,6 +163,8 @@ export interface EgressSpec {
   readonly denyDomains: readonly string[]
   /** Whether untainted `'balanced'` posture allows plain HTTP `GET`, `HEAD`, and `OPTIONS` to non-denied public domains. */
   readonly balancedAllowGeneralHttpRead: boolean
+  /** Whether untainted `'balanced'` posture allows general outbound HTTPS (`CONNECT`/`tls-sni`) and DNS to non-denied public domains. */
+  readonly balancedAllowGeneralHttps: boolean
   /** TCP destination ports permitted through the forward proxy. */
   readonly allowedPorts: readonly number[]
   /** Deadline in milliseconds for upstream gateway and forward-proxy connections. */
@@ -299,6 +301,7 @@ export type EgressDecisionReasonCode =
   | 'allowed-balanced'
   | 'allowed-env-allow'
   | 'allowed-general-http-read'
+  | 'allowed-general-https'
   | 'allowed-web-browsing'
   | 'denied-disabled'
   | 'denied-invalid-host'

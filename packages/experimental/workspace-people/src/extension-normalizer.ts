@@ -13,13 +13,13 @@ import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import {
   EntityId, type EntityPatch, type WorkspaceActor, type WorkspaceEntity,
 } from '@moonweaveai/orsus-experimental-workspace-domain'
-import type { RestartReason } from '@moonweaveai/orsus-plugin-manager'
+import type { PluginInfo, RestartReason } from '@moonweaveai/orsus-plugin-manager'
 import { scopedTable, scopedTxTable } from '@moonweaveai/orsus-storage-domain'
 import {
   CONNECTOR_PREFIX, EXTENSION_DOMAIN_CATEGORIES, MCP_CLIENT_PLUGIN, SERVER_NAME_PATTERN,
-  buildMcpClientConfig, classifyExtensionCategory, deriveExtensionTags, findMcpEntry,
-  grantMcpServerToActiveResidents, mcpEntryId, normalizeExtensionCategory, pluginOutcome, readConfigEditor,
-  settled, stringRecordField, type Catalog, type ExtensionDomainCategory,
+  buildMcpClientConfig, classifyExtensionCategory, deleteConnectorSecrets, deriveExtensionTags, findMcpEntry,
+  grantMcpServerToActiveResidents, hasConfigEditorEdit, mcpEntryId, normalizeExtensionCategory, pluginOutcome, readConfigEditor,
+  readConnectorSecrets, saveConnectorSecrets, settled, stringRecordField, type Catalog, type ExtensionDomainCategory,
 } from './plugins.ts'
 import {
   KV_SKILL_BODY_MAX, SKILL_BODY_MAX, canonicalSkillDir,
@@ -1871,12 +1871,22 @@ async function installNormalizedMcpServers(
   const receipts: InstalledMcpServerReceipt[] = []
   const patches: EntityPatch[] = []
   const editor = readConfigEditor(ctx)
+  const pm = ctx.get('pluginManager')
   const runtime = ctx.get('mcpResources')
 
   for (const item of servers) {
-    const { serverName, connectorId, transport, auth, mergedEnv, mergedHeaders, cwd, category, displayTarget, mcpConfig, plan } = item
+    const {
+      serverName, connectorId, transport, auth, mergedEnv, mergedHeaders,
+      cwd, category, target, displayTarget, mcpConfig, plan,
+    } = item
     const addedEntryId = mcpEntryId(serverName)
+    const priorSecrets = await readConnectorSecrets(ctx, actor.spaceId, serverName)
     let addedEntry = false
+    let editedEntryId: string | undefined
+    let toggledLiveEntryId: PluginInfo['entryId'] | undefined
+    let priorLiveEnabled: boolean | undefined
+    let mountedDynamic = false
+    let secretsWritten = false
     let pushedUndo = false
     const registerConnectorUndo = (): void => {
       if (pushedUndo) return
@@ -1885,14 +1895,50 @@ async function installNormalizedMcpServers(
         id: connectorId,
         run: async () => {
           if (editor !== undefined) {
+            if (editedEntryId !== undefined) {
+              const currentEntry = editor.entries().find(entry => entry.options.id === editedEntryId)
+              if (currentEntry !== undefined && item.priorEditorEntry?.config !== undefined && hasConfigEditorEdit(editor)) {
+                const priorCfg = item.priorEditorEntry.config
+                await translate(() => editor.edit(currentEntry, () => priorCfg))
+              }
+            }
             if (addedEntry) {
               const currentEntry = editor.entries().find(entry => entry.options.id === addedEntryId)
               if (currentEntry !== undefined) await translate(() => editor.removeEntry(currentEntry.options.id))
             }
-            if (!item.hadUnownedEditorEntry && item.priorEditorEntry !== undefined) {
+            if (editedEntryId === undefined && !item.hadUnownedEditorEntry && item.priorEditorEntry !== undefined) {
               const prior = item.priorEditorEntry
               await translate(() => editor.addEntry(prior))
             }
+            if (
+              toggledLiveEntryId !== undefined
+              && priorLiveEnabled !== undefined
+              && pm !== undefined
+              && typeof pm.setPluginEnabled === 'function'
+            ) {
+              const entryIdToRestore = toggledLiveEntryId
+              const enabledToRestore = priorLiveEnabled
+              await translate(() => pm.setPluginEnabled(entryIdToRestore, enabledToRestore))
+            }
+          }
+          if (mountedDynamic) {
+            await catalog.unmountDynamicMcp(serverName)
+            if (item.priorConfigRow !== undefined && item.priorConfigRow.enabled && item.priorConfigRow.target !== undefined) {
+              const priorMcpConfig = buildMcpClientConfig(ctx, serverName, {
+                auth: item.priorConfigRow.auth,
+                transport: item.priorConfigRow.transport,
+                target: item.priorConfigRow.target,
+                args: item.priorConfigRow.args,
+                headers: priorSecrets?.headers ?? item.priorMeta?.headers,
+                env: priorSecrets?.env ?? item.priorMeta?.env,
+                cwd: item.priorConfigRow.cwd ?? item.priorMeta?.cwd,
+              })
+              await catalog.mountDynamicMcp(serverName, priorMcpConfig)
+            }
+          }
+          if (secretsWritten) {
+            if (priorSecrets !== undefined) await saveConnectorSecrets(ctx, actor.spaceId, serverName, priorSecrets)
+            else await deleteConnectorSecrets(ctx, actor.spaceId, serverName)
           }
           if (item.priorMeta !== undefined) catalog.setConnectorMeta(actor.spaceId, serverName, item.priorMeta)
           else catalog.clearConnectorMeta(actor.spaceId, serverName)
@@ -1913,17 +1959,74 @@ async function installNormalizedMcpServers(
       const existing = findMcpEntry(editor, serverName)
       if (existing !== undefined) {
         const owned = editor.describe?.(existing).profileOwned ?? true
-        if (owned) {
-          await translate(() => editor.removeEntry(existing.options.id))
+        const liveEntry = catalog.pluginEntryOf(existing.options.id) ?? catalog.pluginEntryOf(addedEntryId)
+        if (hasConfigEditorEdit(editor)) {
+          if (
+            liveEntry !== undefined
+            && (!liveEntry.enabled || existing.options.disabled === true)
+            && liveEntry.readOnlyReason === undefined
+            && pm !== undefined
+            && typeof pm.setPluginEnabled === 'function'
+          ) {
+            priorLiveEnabled = liveEntry.enabled
+            toggledLiveEntryId = liveEntry.entryId
+            registerConnectorUndo()
+            await translate(() => pm.setPluginEnabled(liveEntry.entryId, true))
+          }
+          const currentEntry = findMcpEntry(editor, serverName) ?? existing
+          try {
+            await translate(() => editor.edit(currentEntry, () => mcpConfig))
+            editedEntryId = currentEntry.options.id
+            registerConnectorUndo()
+          } catch (editError: unknown) {
+            if (!owned) throw editError
+            await translate(() => editor.removeEntry(currentEntry.options.id))
+            registerConnectorUndo()
+            await translate(() => editor.addEntry({ id: addedEntryId, name: MCP_CLIENT_PLUGIN, config: mcpConfig }))
+            addedEntry = true
+            registerConnectorUndo()
+          }
+        } else {
+          if (owned) {
+            await translate(() => editor.removeEntry(existing.options.id))
+            registerConnectorUndo()
+          } else if (existing.options.id === addedEntryId) {
+            throw invalid('plugin.entry-unowned', { id: connectorId })
+          }
+          await translate(() => editor.addEntry({ id: addedEntryId, name: MCP_CLIENT_PLUGIN, config: mcpConfig }))
+          addedEntry = true
           registerConnectorUndo()
-        } else if (existing.options.id === addedEntryId) {
-          throw invalid('plugin.entry-unowned', { id: connectorId })
+          if (
+            liveEntry !== undefined
+            && (!liveEntry.enabled || existing.options.disabled === true)
+            && liveEntry.readOnlyReason === undefined
+            && pm !== undefined
+            && typeof pm.setPluginEnabled === 'function'
+          ) {
+            priorLiveEnabled = liveEntry.enabled
+            toggledLiveEntryId = liveEntry.entryId
+            await translate(() => pm.setPluginEnabled(liveEntry.entryId, true))
+          }
         }
+      } else {
+        await translate(() => editor.addEntry({ id: addedEntryId, name: MCP_CLIENT_PLUGIN, config: mcpConfig }))
+        addedEntry = true
+        registerConnectorUndo()
       }
-      await translate(() => editor.addEntry({ id: addedEntryId, name: MCP_CLIENT_PLUGIN, config: mcpConfig }))
-      addedEntry = true
-      registerConnectorUndo()
+    } else {
+      const mounted = await catalog.mountDynamicMcp(serverName, mcpConfig)
+      if (mounted) {
+        mountedDynamic = true
+        registerConnectorUndo()
+      }
     }
+
+    await saveConnectorSecrets(ctx, actor.spaceId, serverName, {
+      ...(Object.keys(mergedHeaders).length === 0 ? {} : { headers: mergedHeaders }),
+      ...(Object.keys(mergedEnv).length === 0 ? {} : { env: mergedEnv }),
+    })
+    secretsWritten = true
+    registerConnectorUndo()
 
     catalog.setConnectorMeta(actor.spaceId, serverName, {
       category,
@@ -1934,12 +2037,18 @@ async function installNormalizedMcpServers(
     })
     registerConnectorUndo()
 
+    const storedArgs = transport === 'stdio' && plan.args !== undefined ? [...plan.args] : undefined
+    const storedTarget = storedArgs !== undefined ? target : displayTarget
     await domain.transaction((tx) => {
       scopedTxTable(tx.table('connector_config'), actor.spaceId).put(serverName, {
         spaceId: actor.spaceId,
         name: serverName,
         auth,
-        target: displayTarget,
+        transport,
+        target: storedTarget,
+        ...(storedArgs === undefined ? {} : { args: storedArgs }),
+        ...(cwd === undefined ? {} : { cwd }),
+        category,
         enabled: true,
         updatedAt: Date.now(),
       })
@@ -2181,6 +2290,7 @@ async function installNormalizedSkills(
       from: plan.source.slice(0, 200),
       on: true,
       agents,
+      registrySlug: plan.slug,
       requiresManifest: true,
       updatedAt: Date.now(),
       by: actor.id,
@@ -2198,6 +2308,9 @@ async function installNormalizedSkills(
       scopedTxTable(tx.table('skill'), actor.spaceId).put(plan.slug, record)
     })
     await bump(domain, actor.spaceId, SKILL_KIND, plan.slug)
+    if (hostState?.disposed === true) {
+      throw new Error('workspace-people was disposed during extension installation; rolling back.')
+    }
     skillRegistrar.sync(actor.spaceId, plan.slug)
 
     if (explicitAgents.length > 0) {

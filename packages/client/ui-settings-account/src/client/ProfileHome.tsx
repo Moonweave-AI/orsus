@@ -1,6 +1,7 @@
 /** Centered account identity, lifetime totals, and the token activity heatmap. */
 import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { Avatar, Button, IconEditOutlineRegular, Modal, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import type { AccountAuthProvider, AccountCoordinationProbeResult, AccountCoordinationServerView, SetCoordinationServerInput } from '@moonweaveai/orsus-account/types'
 import type { AccountKey } from './locales.ts'
 import type { AccountAvatarSnapshot } from './account-avatar.ts'
 import { AccountAvatar } from './AccountAvatar.tsx'
@@ -112,16 +113,35 @@ export function SpaceMemberProfileCard({ member, t }: {
 }
 
 /** @param props - profile, picture, optional Space member card, and the usage report loader. @returns the account home. */
-export function ProfileHome({ loadUsage, name, contact, avatar, avatarFailed, updateProfile, spaceMember, t }: {
+export function ProfileHome({
+  loadUsage, name, contact, handle: profileHandle, providers, avatar, avatarFailed, updateProfile, spaceMember,
+  onSwitchAccount, onSignOut, actionBusy = false, coordination, setCoordinationServer, probeCoordinationServer, t,
+}: {
   loadUsage: () => Promise<UsageReport>
   name: string | null
   contact: string | null
+  /** Optional explicit account handle (such as GitHub login). */
+  handle?: string | null
+  /** Optional linked authentication providers to display as badges. */
+  providers?: readonly AccountAuthProvider[]
   avatar: AccountAvatarSnapshot | undefined
   avatarFailed: (snapshot: AccountAvatarSnapshot) => void
   /** Local Orsus name and picture. Undefined leaves that field unchanged. */
   updateProfile?: (change: { name?: string | null; avatar?: string | null }) => Promise<void>
   /** Optional Space member identity card rendered above usage stats. */
   spaceMember?: SpaceMemberProfile
+  /** Optional top-right switch-account action rendered inside the unified account card. */
+  onSwitchAccount?: () => void
+  /** Optional top-right sign-out action rendered inside the unified account card. */
+  onSignOut?: () => void
+  /** Disable account actions while a sign-out check is pending. */
+  actionBusy?: boolean
+  /** Active Coordination Hub server view shown in the unified account card. */
+  coordination?: AccountCoordinationServerView | undefined
+  /** Persist Coordination Hub mode and optional custom origin. */
+  setCoordinationServer?: (input: SetCoordinationServerInput) => Promise<void>
+  /** Probe Coordination Hub server connectivity. */
+  probeCoordinationServer?: (origin?: string) => Promise<AccountCoordinationProbeResult>
   t: (key: AccountKey) => string
 }) {
   const { report, reading, failed: usageFailed, retry } = useUsage(loadUsage)
@@ -131,7 +151,56 @@ export function ProfileHome({ loadUsage, name, contact, avatar, avatarFailed, up
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(name ?? '')
   const [crop, setCrop] = useState<string | null>(null)
+  const [coordOpen, setCoordOpen] = useState(false)
+  const [coordMode, setCoordMode] = useState<'official' | 'self-hosted'>(coordination?.mode ?? 'official')
+  const [coordCustomOrigin, setCoordCustomOrigin] = useState(coordination?.customOrigin ?? '')
+  const [coordBusy, setCoordBusy] = useState(false)
+  const [coordProbe, setCoordProbe] = useState<AccountCoordinationProbeResult | null>(null)
+  const [coordNotice, setCoordNotice] = useState<{ kind: 'ok' | 'error'; key: AccountKey } | null>(null)
   useEffect(() => { setDraft(name ?? '') }, [name])
+  useEffect(() => {
+    if (coordination === undefined) return
+    setCoordMode(coordination.mode)
+    setCoordCustomOrigin(coordination.customOrigin)
+  }, [coordination?.mode, coordination?.customOrigin])
+  const runCoordProbe = async () => {
+    if (probeCoordinationServer === undefined) return
+    const target = coordMode === 'self-hosted' ? coordCustomOrigin.trim() : coordination?.officialOrigin
+    if (coordMode === 'self-hosted' && (target === undefined || target === '')) {
+      setCoordNotice({ kind: 'error', key: 'coordServerInvalidUrl' })
+      return
+    }
+    setCoordBusy(true)
+    setCoordNotice(null)
+    try {
+      const result = await probeCoordinationServer(target)
+      setCoordProbe(result)
+      if (!result.ok) setCoordNotice({ kind: 'error', key: 'coordServerUnreachable' })
+    } catch {
+      setCoordProbe({ ok: false, origin: target ?? effectiveOrigin, error: 'Unreachable' })
+      setCoordNotice({ kind: 'error', key: 'coordServerUnreachable' })
+    } finally {
+      setCoordBusy(false)
+    }
+  }
+  const runCoordSave = async () => {
+    if (setCoordinationServer === undefined) return
+    const trimmed = coordCustomOrigin.trim()
+    if (coordMode === 'self-hosted' && !/^https?:\/\/[^/\s]+$/iu.test(trimmed)) {
+      setCoordNotice({ kind: 'error', key: 'coordServerInvalidUrl' })
+      return
+    }
+    setCoordBusy(true)
+    setCoordNotice(null)
+    try {
+      await setCoordinationServer({ mode: coordMode, ...(trimmed === '' ? {} : { customOrigin: trimmed }) })
+      setCoordNotice({ kind: 'ok', key: 'coordServerSaved' })
+    } catch {
+      setCoordNotice({ kind: 'error', key: 'coordServerSaveFailed' })
+    } finally {
+      setCoordBusy(false)
+    }
+  }
   const save = (change: { name?: string; avatar?: string }) => {
     setSaved(undefined)
     void updateProfile?.(change).then(
@@ -141,7 +210,15 @@ export function ProfileHome({ loadUsage, name, contact, avatar, avatarFailed, up
   }
   const stats = lifetimeStats(report?.days ?? [], report?.longestTaskMs ?? 0, Date.now())
   const at = contact?.indexOf('@') ?? -1
-  const handle = contact === null || contact === '' ? '' : at === -1 ? contact : `@${contact.slice(0, at)}`
+  const cleanHandle = profileHandle?.trim().replace(/^@+/u, '') ?? ''
+  const handle = cleanHandle !== ''
+    ? `@${cleanHandle}`
+    : contact === null || contact === '' ? '' : at === -1 ? contact : `@${contact.slice(0, at)}`
+  const providerLabel = (provider: AccountAuthProvider): string =>
+    provider === 'github' ? t('providerNameGitHub')
+      : provider === 'google' ? t('providerNameGoogle')
+        : provider === 'apple' ? t('providerBadgeApple')
+          : t('providerBadgeEmail')
   const saveName = () => {
     setEditing(false)
     const next = draft.trim()
@@ -162,27 +239,125 @@ export function ProfileHome({ loadUsage, name, contact, avatar, avatarFailed, up
     }
     reader.readAsDataURL(file)
   }
+  const showCoord = coordination !== undefined || setCoordinationServer !== undefined || probeCoordinationServer !== undefined
+  const effectiveOrigin = coordination?.effectiveOrigin ?? 'https://auth.moonweaveai.org'
+  const secondaryEmail = contact !== null && contact !== '' && contact !== handle ? contact : ''
   return <div className={css.home}>
     {spaceMember !== undefined && <SpaceMemberProfileCard member={spaceMember} t={t} />}
-    <div className={css.identity}>
-      <label className={css.avatarButton}>
-        <span className={css.avatar} data-avatar-status={avatar?.status}>
-          <AccountAvatar avatar={avatar} avatarFailed={avatarFailed} />
-        </span>
-        <span className={css.avatarMark} aria-hidden="true">
-          <IconEditOutlineRegular size={12} />
-        </span>
-        <input className={css.file} type="file" accept="image/*" aria-label={t('usageEditAvatar')} onChange={saveAvatar} />
-      </label>
-      {editing
-        ? <input className={css.nameInput} aria-label={t('usageEditName')} value={draft} autoFocus
-          onChange={(event) => { setDraft(event.target.value) }}
-          onBlur={saveName}
-          onKeyDown={(event) => { if (event.key === 'Enter') saveName(); if (event.key === 'Escape') { setDraft(name ?? ''); setEditing(false) } }} />
-        : <button type="button" className={css.name} onClick={() => { setEditing(true) }}>{name || t('signedIn')}</button>}
-      {handle !== '' && <span className={css.handle}>{handle}</span>}
-      {saved === 'name' && <span role="status" className={css.handle}>{t('nameUpdated')}</span>}
-      {saved === 'failed' && <span role="alert" className={css.handle}>{t('profileSaveFailed')}</span>}
+    <div className={css.accountCard}>
+      <div className={css.accountCardTop}>
+        <div className={css.accountLead}>
+          <label className={css.avatarButton}>
+            <span className={css.avatar} data-avatar-status={avatar?.status}>
+              <AccountAvatar avatar={avatar} avatarFailed={avatarFailed} />
+            </span>
+            <span className={css.avatarMark} aria-hidden="true">
+              <IconEditOutlineRegular size={12} />
+            </span>
+            <input className={css.file} type="file" accept="image/*" aria-label={t('usageEditAvatar')} onChange={saveAvatar} />
+          </label>
+          <div className={css.accountMeta}>
+            {editing
+              ? <input className={css.nameInput} aria-label={t('usageEditName')} value={draft} autoFocus
+                onChange={(event) => { setDraft(event.target.value) }}
+                onBlur={saveName}
+                onKeyDown={(event) => { if (event.key === 'Enter') saveName(); if (event.key === 'Escape') { setDraft(name ?? ''); setEditing(false) } }} />
+              : <button type="button" className={css.name} onClick={() => { setEditing(true) }}>{name || t('signedIn')}</button>}
+            <div className={css.accountSubline}>
+              {handle !== '' && <span className={css.handle}>{handle}</span>}
+              {secondaryEmail !== '' && <span className={css.emailText}>{secondaryEmail}</span>}
+            </div>
+            {providers !== undefined && providers.length > 0 && (
+              <div className={css.providerBadges}>
+                {providers.map(provider => <kit.Badge key={provider}>{providerLabel(provider)}</kit.Badge>)}
+              </div>
+            )}
+            {saved === 'name' && <span role="status" className={css.handle}>{t('nameUpdated')}</span>}
+            {saved === 'failed' && <span role="alert" className={css.handle}>{t('profileSaveFailed')}</span>}
+          </div>
+        </div>
+        {(onSwitchAccount !== undefined || onSignOut !== undefined) && (
+          <div className={css.accountActions}>
+            {onSwitchAccount !== undefined && (
+              <Button variant="secondary" size="sm" disabled={actionBusy} onClick={onSwitchAccount}>
+                {t('switchAccount')}
+              </Button>
+            )}
+            {onSignOut !== undefined && (
+              <Button variant="secondary" size="sm" disabled={actionBusy} onClick={onSignOut}>
+                {t('signOut')}
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+      {showCoord && (
+        <div className={css.coordFooter}>
+          <div className={css.coordSummaryRow}>
+            <span className={css.coordSummaryText}>
+              {t('coordServerToggle').replace('{origin}', effectiveOrigin)}
+            </span>
+            <div className={css.coordSummaryActions}>
+              <kit.Badge>{t(coordination?.mode === 'self-hosted' ? 'coordServerModeSelfHosted' : 'coordServerModeOfficial')}</kit.Badge>
+              {coordProbe !== null && (
+                <kit.Badge v={coordProbe.ok ? 'success' : 'danger'}>
+                  {t(coordProbe.ok ? 'coordServerReachable' : 'coordServerUnreachable')}
+                </kit.Badge>
+              )}
+              {(setCoordinationServer !== undefined || probeCoordinationServer !== undefined) && (
+                <Button size="xs" variant="ghost" type="button" aria-expanded={coordOpen}
+                  onClick={() => { setCoordOpen(open => !open); setCoordNotice(null) }}>
+                  {t(coordOpen ? 'coordServerCollapse' : 'coordServerConfigure')}
+                </Button>
+              )}
+            </div>
+          </div>
+          {coordOpen && (
+            <div className={css.coordDrawer}>
+              <div className={css.coordModes} role="group" aria-label={t('coordServerTitle')}>
+                <Button size="sm" type="button" variant={coordMode === 'official' ? 'secondary' : 'ghost'}
+                  aria-pressed={coordMode === 'official'} disabled={coordBusy}
+                  onClick={() => { setCoordMode('official'); setCoordProbe(null); setCoordNotice(null) }}>
+                  {t('coordServerModeOfficial')}
+                </Button>
+                <Button size="sm" type="button" variant={coordMode === 'self-hosted' ? 'secondary' : 'ghost'}
+                  aria-pressed={coordMode === 'self-hosted'} disabled={coordBusy}
+                  onClick={() => { setCoordMode('self-hosted'); setCoordProbe(null); setCoordNotice(null) }}>
+                  {t('coordServerModeSelfHosted')}
+                </Button>
+              </div>
+              {coordMode === 'self-hosted' && (
+                <input
+                  type="url"
+                  className={css.coordInput}
+                  aria-label={t('coordServerUrlLabel')}
+                  value={coordCustomOrigin}
+                  disabled={coordBusy}
+                  placeholder={t('coordServerUrlPlaceholder')}
+                  onChange={(event) => { setCoordCustomOrigin(event.target.value); setCoordProbe(null); setCoordNotice(null) }}
+                />
+              )}
+              <div className={css.coordDrawerActions}>
+                {probeCoordinationServer !== undefined && (
+                  <Button size="sm" variant="secondary" type="button" disabled={coordBusy} onClick={() => { void runCoordProbe() }}>
+                    {t(coordBusy ? 'coordServerTesting' : 'coordServerTest')}
+                  </Button>
+                )}
+                {setCoordinationServer !== undefined && (
+                  <Button size="sm" variant="primary" type="button" disabled={coordBusy} onClick={() => { void runCoordSave() }}>
+                    {t('coordServerSave')}
+                  </Button>
+                )}
+                {coordNotice !== null && (
+                  <span className={coordNotice.kind === 'ok' ? css.coordOk : css.coordErr} role="status">
+                    {t(coordNotice.key)}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </div>
     <div className={css.stats}>
       <Stat value={compact(stats.total, t)} label={t('usageStatTotal')} />

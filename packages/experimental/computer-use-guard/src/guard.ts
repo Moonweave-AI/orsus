@@ -58,16 +58,24 @@ function isSessionTainted(ctx: Context, action: CuaBeforeAction): boolean {
 async function resolveCropAttachmentId(ctx: Context, action: CuaBeforeAction): Promise<string | undefined> {
   const rawHostScreen: unknown = ctx.get('hostScreen' as string)
   if (isHostScreenCropService(rawHostScreen) && rawHostScreen.cropLatestFrame !== undefined) {
-    const request: HostScreenCropRequest = {
-      sessionId: action.agent.session.id,
-      ...(action.target.bounds === undefined ? {} : { bounds: action.target.bounds }),
-      ...(action.frameAttachmentId === undefined ? {} : { frameAttachmentId: action.frameAttachmentId }),
-      ...(action.target.app.displayId === undefined ? {} : { displayId: action.target.app.displayId }),
-    }
     try {
-      const cropped = await rawHostScreen.cropLatestFrame(request)
+      let cropped: string | { readonly attachmentId?: string } | undefined
+      if (rawHostScreen.cropLatestFrame.length >= 2 && action.target.bounds !== undefined) {
+        const cropFn: (...args: readonly unknown[]) => Promise<string | { readonly attachmentId?: string } | undefined> =
+          rawHostScreen.cropLatestFrame as (...args: readonly unknown[]) => Promise<string | { readonly attachmentId?: string } | undefined>
+        const key = action.target.app.displayId ?? action.agent.session.id
+        cropped = await cropFn.call(rawHostScreen, key, action.target.bounds, { signal: action.signal })
+      } else {
+        const request: HostScreenCropRequest = {
+          sessionId: action.agent.session.id,
+          ...(action.target.bounds === undefined ? {} : { bounds: action.target.bounds }),
+          ...(action.frameAttachmentId === undefined ? {} : { frameAttachmentId: action.frameAttachmentId }),
+          ...(action.target.app.displayId === undefined ? {} : { displayId: action.target.app.displayId }),
+        }
+        cropped = await rawHostScreen.cropLatestFrame(request)
+      }
       if (typeof cropped === 'string' && cropped.trim().length > 0) return cropped
-      if (typeof cropped === 'object' && cropped.attachmentId.trim().length > 0) {
+      if (typeof cropped === 'object' && typeof cropped.attachmentId === 'string' && cropped.attachmentId.trim().length > 0) {
         return cropped.attachmentId
       }
     } catch (error: unknown) {

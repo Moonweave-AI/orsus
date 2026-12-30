@@ -33,6 +33,8 @@
   transition: transform var(--dsw-dur-move) var(--dsw-ease-out);
   will-change: transform;
   box-sizing: border-box;
+  --dsw-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsw-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
 }
 
 .container[data-pos='left'] {
@@ -103,16 +105,6 @@
 
 .grip:active {
   cursor: grabbing;
-}
-
-.grip[data-working='true']::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border: 1.5px solid var(--dsw-accent);
-  border-radius: var(--dsw-radius-full);
-  opacity: 0.7;
-  animation: screen-bar-pulse 1.5s var(--dsw-ease-standard) infinite;
 }
 
 .avatar {
@@ -509,44 +501,82 @@
 }
 
 .reviewCard {
-  width: calc(100% - 18px);
-  max-height: 367px;
-  overflow-y: auto;
+  width: calc(100% - 16px);
+  max-height: 360px;
   display: flex;
   flex-direction: column;
   gap: var(--dsw-space-2);
-  padding: var(--dsw-space-2) 6px 13px;
+  padding: var(--dsw-space-3) var(--dsw-space-2) var(--dsw-space-3);
   font-size: var(--dsw-font-size-12);
+  background: color-mix(in oklch, var(--dsw-bg-float) 94%, transparent);
+  backdrop-filter: blur(16px);
+  border-top: var(--dsw-border-width) solid var(--dsw-border-subtle);
   box-sizing: border-box;
   animation: dsw-enter var(--dsw-dur-move) var(--dsw-ease-out) both;
-  border-top: var(--dsw-border-width) solid var(--dsw-border-subtle);
 }
 
 .reviewHeader {
+  flex: none;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: var(--dsw-space-2);
 }
 
+.reviewTitleGroup {
+  display: flex;
+  align-items: center;
+  gap: var(--dsw-space-2);
+  min-width: 0;
+}
+
+.reviewBadgeIcon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--dsw-radius-6);
+  background: var(--dsw-warn-bg);
+  color: var(--dsw-warn-fg);
+}
+
 .reviewQuestion {
   margin: 0;
-  font-size: var(--dsw-font-size-14);
-  line-height: var(--dsw-leading-14);
+  min-width: 0;
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
   font-weight: var(--dsw-font-weight-medium);
   color: var(--dsw-text-1);
+  overflow-wrap: anywhere;
 }
 
 .reviewTarget {
   flex: none;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   padding: 2px var(--dsw-space-2);
-  border-radius: var(--dsw-radius-6);
+  border-radius: var(--dsw-radius-full);
+  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
   background: var(--dsw-bg-subtle);
   color: var(--dsw-text-2);
-  font-size: var(--dsw-font-size-12);
+  font-size: var(--dsw-font-size-11);
+  font-weight: var(--dsw-font-weight-medium);
+}
+
+.reviewBody {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: var(--dsw-space-2);
 }
 
 .reviewCropFrame {
+  flex: none;
   width: 100%;
   max-height: 112px;
   overflow: hidden;
@@ -568,20 +598,24 @@
   gap: var(--dsw-space-1);
   padding: var(--dsw-space-2) var(--dsw-space-3);
   border-radius: var(--dsw-radius-8);
+  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
   background: var(--dsw-bg-subtle);
 }
 
 .whatGoesOutLabel {
-  font-size: var(--dsw-font-size-12);
+  font-size: var(--dsw-font-size-11);
   font-weight: var(--dsw-font-weight-medium);
   color: var(--dsw-text-3);
 }
 
 .whatGoesOutSummary {
   margin: 0;
+  max-height: 120px;
+  overflow-y: auto;
   font-size: var(--dsw-font-size-13);
   line-height: var(--dsw-leading-13);
   color: var(--dsw-text-1);
+  overflow-wrap: anywhere;
 }
 
 .whatGoesOutMeta {
@@ -590,6 +624,16 @@
   gap: var(--dsw-space-2);
   font-size: var(--dsw-font-size-12);
   color: var(--dsw-text-2);
+}
+
+.reviewCard > .actionRow {
+  flex: none;
+  padding-top: var(--dsw-space-1);
+}
+
+.reviewCard > .hint {
+  flex: none;
+  padding: 0;
 }
 
 .untrustedNotice {

@@ -204,6 +204,7 @@ function validateOwner(owner: EnvironmentOwner): void {
     case 'session':
     case 'project':
     case 'human':
+    case 'ssh-profile':
       validateNonEmptyId(owner.id, `owner (${owner.kind}) id`)
       return
     /* v8 ignore next -- closed EnvironmentOwner union. */
@@ -1106,7 +1107,7 @@ export class EnvironmentServiceImpl implements EnvironmentService {
       const instanceId = this.requireInstanceId(current)
       try {
         await provider.start(instanceId)
-        await this.casRecord(id, undefined, latest => ({ ...latest, state: 'running', suspendedAt: undefined }))
+        await this.casRecord(id, undefined, latest => ({ ...latest, state: 'running', suspendedAt: undefined, failureReason: undefined }))
       } catch (error: unknown) {
         if (!this.disposed) await this.markFailed(id, errorSummary(error))
         throw error
@@ -1230,9 +1231,24 @@ export class EnvironmentServiceImpl implements EnvironmentService {
           )
         }
         return
+      case 'failed':
+        if (record.providerInstanceId !== undefined) {
+          if (record.hold !== undefined) {
+            throw new EnvironmentError(
+              `Environment '${record.id}' is held suspended by ${record.hold.by} until a human releases it.`,
+              'ENVIRONMENT_INVALID_STATE',
+              { environmentId: record.id, state: record.state },
+            )
+          }
+          return
+        }
+        throw new EnvironmentError(
+          `Environment '${record.id}' is in state '${record.state}' and cannot be leased.`,
+          'ENVIRONMENT_INVALID_STATE',
+          { environmentId: record.id, state: record.state },
+        )
       case 'provisioning':
       case 'destroyed':
-      case 'failed':
         throw new EnvironmentError(
           `Environment '${record.id}' is in state '${record.state}' and cannot be leased.`,
           'ENVIRONMENT_INVALID_STATE',

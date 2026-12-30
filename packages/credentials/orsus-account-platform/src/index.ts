@@ -9,14 +9,14 @@ import { promises as streamPromises } from 'node:stream'
 import { Context, Service } from '@moonweaveai/cordis'
 import Schema from '@moonweaveai/schemastery'
 import { z } from 'zod'
-import { OrsusAccount, installAccountTaskCancellation, mergePlatformCookies, platformClientHeaders, platformWireLocale, type AccountAuthIntent, type AccountBonusBatch, type AccountBonusOrderId, type AccountClientMetadata, type AccountDetails, type AccountOAuthProvider, type AccountProviderCapability, type AccountUserId, type AccountView, type ActiveAccountIdentity, type ConfigureOAuthClientInput, type PlatformSession, type SignInAttemptId, type SignInAttemptView } from '@moonweaveai/orsus-account'
+import { OrsusAccount, installAccountTaskCancellation, mergePlatformCookies, platformClientHeaders, platformWireLocale, type AccountAuthIntent, type AccountBonusBatch, type AccountBonusOrderId, type AccountClientMetadata, type AccountCoordinationProbeResult, type AccountCoordinationServerView, type AccountDetails, type AccountOAuthProvider, type AccountProviderCapability, type AccountUserId, type AccountView, type ActiveAccountIdentity, type ConfigureOAuthClientInput, type PlatformSession, type SetCoordinationServerInput, type SignInAttemptId, type SignInAttemptView } from '@moonweaveai/orsus-account'
 import { credentialKey } from '@moonweaveai/orsus-credentials'
 import type { AuthorizationSession } from '@moonweaveai/orsus-authorization'
 import { profile, readAccountDetail, readUnnotifiedBonuses, sendBonusNotified } from './details.ts'
 import { revokeAccount, type LogoutRetryPolicy } from './logout.ts'
 import { PasswordThrottle, LocalPasswordLimit } from './password-throttle.ts'
 import { AccountDirectory, DirectoryError } from './directory.ts'
-import { brokerEmailAccount, redeemBrokerTicket, type BrokerIdentity } from './auth-broker.ts'
+import { brokerEmailAccount, redeemBrokerSession, type BrokerEmailAccount, type BrokerIdentity } from './auth-broker.ts'
 import { authorizationUrl, pollGitHubDeviceToken, redeemOAuth, requestGitHubDeviceCode, verifyProviderToken, type GitHubDeviceCode, type OAuthClient, type OAuthIdentity, type OAuthProvider } from './oauth.ts'
 import { pollRelayOAuth, prepareRelayOAuth, RelayOAuthError, type PreparedRelayOAuth } from './oauth-relay.ts'
 import { AccountUnauthorizedError, PlatformAuthError, platformHeaders, platformOrigin, browserUrl, requestPlatform, initialization, exchange, loginOrigin } from './protocol.ts'
@@ -32,6 +32,20 @@ import {
 const KEY = credentialKey('orsus-account-platform', 'default')
 const DEVICE = credentialKey('orsus-account-platform', 'device')
 const OAUTH_CLIENTS_KEY = credentialKey('orsus-account-platform', 'oauth-clients')
+const COORDINATION_SERVER_KEY = credentialKey('orsus-account-platform', 'coordination-server')
+const HUB_SESSION_KEY = credentialKey('orsus-account-platform', 'hub-session')
+const DEFAULT_OFFICIAL_COORDINATION_HUB_ORIGIN = 'https://auth.moonweaveai.org'
+const storedCoordinationServer = z.object({
+  version: z.literal(1),
+  mode: z.enum(['official', 'self-hosted']),
+  customOrigin: z.string(),
+})
+const storedHubSession = z.object({
+  version: z.literal(1),
+  origin: z.string().min(1),
+  hubToken: z.string().min(1),
+  userId: z.string().min(1),
+})
 const LEGACY_CREDENTIAL_SLOTS = [
   [credentialKey('cantilune-account-platform', 'identity'), credentialKey('orsus-account-platform', 'identity')],
   [credentialKey('cantilune-account-platform', 'default'), KEY],
@@ -88,6 +102,8 @@ export interface Config {
   passwordWindowMs?: number
   /** Maximum addresses tracked by the local password throttle. */
   passwordTrackedAddresses?: number
+  /** Official Coordination Hub origin for account auth and Space sync. Empty keeps local-only defaults in tests. */
+  coordinationHubOrigin?: string
   /** HTTPS origin that holds Google and GitHub client secrets. Empty keeps provider proof on this Host. */
   authBrokerOrigin?: string
   /** First-party HTTPS OAuth relay origin for one-click Google and GitHub sign-in. Empty disables the relay. */
@@ -127,6 +143,7 @@ export const Config = Schema.object({
   passwordMaxFailures: Schema.number().min(1).max(50).step(1).default(5),
   passwordWindowMs: Schema.number().min(1_000).max(3_600_000).step(1).default(30_000),
   passwordTrackedAddresses: Schema.number().min(1).max(10_000).step(1).default(256),
+  coordinationHubOrigin: Schema.string().default(''),
   authBrokerOrigin: Schema.string().default(''),
   oauthRelayOrigin: Schema.string().default(''),
   googleClientId: Schema.string().default(''),
@@ -180,6 +197,7 @@ export class PlatformAccount extends OrsusAccount {
   private readonly requestTimeout: number
   private readonly balanceTimeout: number
   private readonly attemptTimeout: number
+  private readonly officialHubOrigin: string
   private readonly authBrokerOrigin: string
   private readonly oauthRelayOrigin: string
   private readonly logoutPolicy: LogoutRetryPolicy
@@ -242,6 +260,9 @@ export class PlatformAccount extends OrsusAccount {
     this.balanceTimeout = resolved.balanceTimeoutMs
     this.attemptTimeout = resolved.attemptTimeoutMs
     this.authBrokerOrigin = httpsOrigin(resolved.authBrokerOrigin, 'authBrokerOrigin')
+    this.officialHubOrigin = resolved.coordinationHubOrigin !== ''
+      ? coordinationOrigin(resolved.coordinationHubOrigin, 'coordinationHubOrigin')
+      : this.authBrokerOrigin
     this.oauthRelayOrigin = httpsOrigin(resolved.oauthRelayOrigin, 'oauthRelayOrigin')
     this.logoutPolicy = {
       maxRetries: resolved.logoutMaxRetries, delayMs: resolved.logoutRetryDelayMs, requestTimeoutMs: this.requestTimeout,
@@ -305,10 +326,11 @@ export class PlatformAccount extends OrsusAccount {
     if (record !== undefined && (record.kind !== 'grant' || !parsed?.success)) {
       throw new PlatformAuthError('storage')
     }
-    const [google, github, apple] = await Promise.all([
+    const [google, github, apple, coordinationServer] = await Promise.all([
       this.providerCapability('google'),
       this.providerCapability('github'),
       this.providerCapability('apple'),
+      this.getCoordinationServerView(),
     ])
     const attempt = this.attempt?.view ?? null
     return {
@@ -316,6 +338,7 @@ export class PlatformAccount extends OrsusAccount {
       ...(record === undefined && this.expired ? { expired: true } : {}),
       ...(parsed?.success && this.inferenceToken(parsed.data) !== undefined ? { hasPlatformGrant: true } : {}),
       providers: { google, github, apple },
+      coordinationServer,
       // Credential removal can notify watchers before sign-out finishes clearing the attempt.
       attempt: record === undefined && attempt?.phase === 'succeeded' ? null : attempt,
       links: this.origin === ''
@@ -334,7 +357,9 @@ export class PlatformAccount extends OrsusAccount {
           id: person.id as AccountUserId,
           name: person.displayName || person.name,
           contact: person.email,
+          handle: person.handle,
           avatarUrl: person.displayAvatar || person.picture || null,
+          providers: person.providers,
         },
       }
       if (stored !== null) this.cacheProfile(stored.token, value)
@@ -377,6 +402,7 @@ export class PlatformAccount extends OrsusAccount {
         userId: person.id as AccountUserId,
         email: person.email,
         name: person.displayName || person.name,
+        handle: person.handle,
         avatarUrl: person.displayAvatar || person.picture || null,
         providers: person.providers,
         verified: true,
@@ -442,7 +468,7 @@ export class PlatformAccount extends OrsusAccount {
       throw new PlatformAuthError('protocol')
     }
     const user = await this.directoryUser(() =>
-      this.users.admitProvider(provider, identity.subject, identity.email, identity.name, identity.picture ?? ''),
+      this.users.admitProvider(provider, identity.subject, identity.email, identity.name, identity.picture ?? '', identity.handle ?? ''),
     )
     return this.commitIdentity(user.id)
   }
@@ -486,8 +512,104 @@ export class PlatformAccount extends OrsusAccount {
         id: updated.id as AccountUserId,
         name: updated.displayName || updated.name,
         contact: updated.email,
+        handle: updated.handle,
         avatarUrl: updated.displayAvatar || updated.picture,
+        providers: updated.providers,
       },
+    }
+  }
+
+  override async setCoordinationServer(input: SetCoordinationServerInput): Promise<AccountView> {
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote arguments come from the wire, not the static type.
+    if (input.mode !== 'official' && input.mode !== 'self-hosted') throw new PlatformAuthError('protocol')
+    const existing = await this.readCoordinationServer()
+    const rawCustom = input.customOrigin !== undefined ? input.customOrigin.trim() : (existing?.customOrigin ?? '')
+    let normalizedCustom = ''
+    if (rawCustom !== '') {
+      try {
+        normalizedCustom = coordinationOrigin(rawCustom, 'customOrigin')
+      } catch {
+        throw new PlatformAuthError('protocol')
+      }
+    }
+    if (input.mode === 'self-hosted' && normalizedCustom === '') {
+      throw new PlatformAuthError('protocol')
+    }
+    await this.ctx.credentials.modifyRecord(COORDINATION_SERVER_KEY, () => Promise.resolve({
+      kind: 'grant',
+      payload: { version: 1 as const, mode: input.mode, customOrigin: normalizedCustom },
+    }))
+    this.changed()
+    return this.getState()
+  }
+
+  override async probeCoordinationServer(origin?: string): Promise<AccountCoordinationProbeResult> {
+    let targetOrigin: string
+    if (origin !== undefined && origin.trim() !== '') {
+      try {
+        targetOrigin = coordinationOrigin(origin.trim(), 'origin')
+      } catch {
+        return { ok: false, origin: origin.trim(), error: 'Invalid coordination server URL' }
+      }
+    } else {
+      targetOrigin = (await this.getCoordinationServerView()).effectiveOrigin
+    }
+    const timeoutMs = Math.min(this.requestTimeout, 3_500)
+    const probeUrls = [
+      new URL('/.well-known/orsus-coordination', targetOrigin).href,
+      new URL('/health', targetOrigin).href,
+    ]
+    let lastError = 'Unreachable'
+    for (const probeUrl of probeUrls) {
+      try {
+        const response = await fetch(probeUrl, {
+          method: 'GET',
+          redirect: 'error',
+          headers: { accept: 'application/json' },
+          signal: AbortSignal.timeout(timeoutMs),
+        })
+        if (response.status === 404) {
+          lastError = 'HTTP 404'
+          continue
+        }
+        if (!response.ok) {
+          return { ok: false, origin: targetOrigin, error: `HTTP ${response.status}` }
+        }
+        const payload: unknown = await response.json().catch(() => undefined)
+        if (typeof payload === 'object' && payload !== null && Reflect.get(payload, 'ok') === true) {
+          const version = Reflect.get(payload, 'version')
+          const rawFeatures = Reflect.get(payload, 'features')
+          const features = Array.isArray(rawFeatures)
+            ? rawFeatures.filter((item): item is string => typeof item === 'string')
+            : undefined
+          return {
+            ok: true,
+            origin: targetOrigin,
+            ...(typeof version === 'number' ? { version } : {}),
+            ...(features !== undefined ? { features } : {}),
+          }
+        }
+        return { ok: false, origin: targetOrigin, error: 'Invalid coordination hub response' }
+      } catch (error) {
+        lastError = error instanceof Error ? error.message : 'Network error'
+        break
+      }
+    }
+    return { ok: false, origin: targetOrigin, error: lastError }
+  }
+
+  override async getCoordinationSession(): Promise<{ readonly origin: string; readonly hubToken: string } | null> {
+    if (this.closed) return null
+    try {
+      const record = await this.ctx.credentials.readRecord(HUB_SESSION_KEY)
+      if (record?.kind !== 'grant') return null
+      const parsed = storedHubSession.safeParse(record.payload)
+      if (!parsed.success) return null
+      const active = await this.users.active()
+      if (active !== undefined && parsed.data.userId !== active.id) return null
+      return { origin: parsed.data.origin, hubToken: parsed.data.hubToken }
+    } catch {
+      return null
     }
   }
 
@@ -712,14 +834,16 @@ export class PlatformAccount extends OrsusAccount {
   }
 
   override async register(_client: AccountClientMetadata, _callbackOrigin: string, _loginSource: 'web' | 'desktop', email: string, password: string): Promise<AccountView> {
-    if (this.authBrokerOrigin !== '') return this.commitIdentity((await this.remoteAccount('register', email, password)).id)
+    const broker = await this.activeBrokerOrigin()
+    if (broker !== '') return this.commitIdentity((await this.remoteAccount(broker, 'register', email, password)).id)
     const user = await this.directoryUser(() => this.users.register(email, password))
     return this.commitIdentity(user.id)
   }
 
   override async requestPasswordReset(email: string): Promise<{ readonly sent: true; readonly cooldownSeconds: number }> {
-    if (this.authBrokerOrigin) {
-      await this.brokerReset('/email/request-reset', { email })
+    const broker = await this.activeBrokerOrigin()
+    if (broker !== '') {
+      await this.brokerReset(broker, '/email/request-reset', { email })
     } else {
       const key = process.env.ORSUS_RESET_EMAIL_API_KEY, from = process.env.ORSUS_RESET_EMAIL_FROM
       if (!key || !from) throw new Error('Password recovery email is not configured.')
@@ -733,13 +857,14 @@ export class PlatformAccount extends OrsusAccount {
   }
 
   override async resetPassword(token: string, password: string): Promise<{ readonly reset: true }> {
-    if (this.authBrokerOrigin) await this.brokerReset('/email/reset', { token: token.trim(), password })
+    const broker = await this.activeBrokerOrigin()
+    if (broker !== '') await this.brokerReset(broker, '/email/reset', { token: token.trim(), password })
     else await this.users.resetPassword(token, password)
     return { reset: true }
   }
 
-  private async brokerReset(path: '/email/request-reset' | '/email/reset', body: Record<string, string>): Promise<void> {
-    const response = await fetch(new URL(path, this.authBrokerOrigin), { method: 'POST', redirect: 'error',
+  private async brokerReset(brokerOrigin: string, path: '/email/request-reset' | '/email/reset', body: Record<string, string>): Promise<void> {
+    const response = await fetch(new URL(path, brokerOrigin), { method: 'POST', redirect: 'error',
       signal: AbortSignal.timeout(this.requestTimeout), headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
     if (!response.ok) throw new Error(response.status === 400 ? 'Invalid address, code or password.' : 'Password recovery is unavailable.')
     const receipt: unknown = await response.json()
@@ -748,7 +873,8 @@ export class PlatformAccount extends OrsusAccount {
   }
 
   override async signInWithPassword(_client: AccountClientMetadata, _callbackOrigin: string, _loginSource: 'web' | 'desktop', email: string, password: string): Promise<AccountView> {
-    if (this.authBrokerOrigin !== '') return this.commitIdentity((await this.remoteAccount('login', email, password)).id)
+    const broker = await this.activeBrokerOrigin()
+    if (broker !== '') return this.commitIdentity((await this.remoteAccount(broker, 'login', email, password)).id)
     try {
       const user = await this.directoryUser(() => this.localPassword(email, () => this.users.login(email, password)))
       return await this.commitIdentity(user.id)
@@ -760,7 +886,7 @@ export class PlatformAccount extends OrsusAccount {
 
   override async startOAuth(client: AccountClientMetadata, callbackOrigin: string, loginSource: 'web' | 'desktop', provider: AccountOAuthProvider, intent: AccountAuthIntent): Promise<AccountView> {
     loginOrigin(callbackOrigin)
-    if (!this.brokerProvider(provider) && !this.relayProvider(provider) && !(await this.oauthConfigured(provider))) {
+    if (!(await this.brokerProvider(provider)) && !this.relayProvider(provider) && !(await this.oauthConfigured(provider))) {
       if (provider === 'github' && (await this.resolveOAuthClient('github')).clientId !== '') {
         return this.startDeviceFlow('github')
       }
@@ -878,6 +1004,7 @@ export class PlatformAccount extends OrsusAccount {
         await this.ctx.credentials.deleteRecord(KEY)
         if (!local) this.revoke(parsed.data.token, platformClientHeaders(this.platform, client))
       }
+      await this.clearHubSession()
       this.attempt = undefined
       this.expired = false
       await this.syncPrincipalScope()
@@ -1131,10 +1258,11 @@ export class PlatformAccount extends OrsusAccount {
         res.writeHead(302, { location, 'cache-control': 'no-store' }).end()
         return true
       }
-      if (this.brokerProvider(provider)) {
+      if (await this.brokerProvider(provider)) {
+        const brokerOrigin = await this.activeBrokerOrigin()
         const brokerState = randomBytes(32).toString('base64url')
         pendingStandaloneOAuth = { kind: 'broker', provider, state: brokerState }
-        const location = new URL('/oauth/start', this.authBrokerOrigin)
+        const location = new URL('/oauth/start', brokerOrigin)
         location.searchParams.set('provider', provider)
         location.searchParams.set('state', brokerState)
         location.searchParams.set('return_origin', attempt.origin)
@@ -1330,8 +1458,9 @@ export class PlatformAccount extends OrsusAccount {
             return
           }
           try {
-            const user = this.authBrokerOrigin !== ''
-              ? await this.remoteAccount('register', trimmedEmail, password)
+            const broker = await this.activeBrokerOrigin()
+            const user = broker !== ''
+              ? await this.remoteAccount(broker, 'register', trimmedEmail, password)
               : await this.users.register(trimmedEmail, password, displayName)
             userId = user.id
           } catch (error) {
@@ -1378,8 +1507,9 @@ export class PlatformAccount extends OrsusAccount {
             return
           }
           try {
-            const user = this.authBrokerOrigin !== ''
-              ? await this.remoteAccount('login', trimmedEmail, password)
+            const broker = await this.activeBrokerOrigin()
+            const user = broker !== ''
+              ? await this.remoteAccount(broker, 'login', trimmedEmail, password)
               : await this.localPassword(trimmedEmail, () => this.users.login(trimmedEmail, password))
             userId = user.id
           } catch (error) {
@@ -1426,7 +1556,7 @@ export class PlatformAccount extends OrsusAccount {
           }
           try {
             const identity = await verifyProviderToken(provider, token, AbortSignal.any([signal, AbortSignal.timeout(this.requestTimeout)]))
-            const user = await this.users.admitProvider(provider, identity.subject, identity.email, identity.name, identity.picture ?? '')
+            const user = await this.users.admitProvider(provider, identity.subject, identity.email, identity.name, identity.picture ?? '', identity.handle ?? '')
             userId = user.id
           } catch {
             await sendStandaloneAuthorizePage(res, 401, {
@@ -1465,7 +1595,7 @@ export class PlatformAccount extends OrsusAccount {
       if (attempt.oauth !== undefined) {
         const oauth = attempt.oauth
         if (await this.oauthConfigured(oauth.provider)) await this.proveProvider(attempt, oauth, gate, signal)
-        else if (this.brokerProvider(oauth.provider)) await this.proveBroker(attempt, oauth, gate, signal)
+        else if (await this.brokerProvider(oauth.provider)) await this.proveBroker(attempt, oauth, gate, signal)
         else if (this.relayProvider(oauth.provider)) await this.proveRelay(attempt, oauth, signal)
         else throw new PlatformAuthError('oauth-not-configured')
         // All proof paths assign the directory user before they return.
@@ -1499,17 +1629,19 @@ export class PlatformAccount extends OrsusAccount {
               throw new PlatformAuthError('protocol')
             }
             const user = await this.directoryUser(() =>
-              this.users.admitProvider(oauthFlow.provider, identity.subject, identity.email, identity.name, identity.picture ?? ''),
+              this.users.admitProvider(oauthFlow.provider, identity.subject, identity.email, identity.name, identity.picture ?? '', identity.handle ?? ''),
             )
             userId = user.id
           } else if (oauthFlow.kind === 'broker') {
+            const brokerOrigin = await this.activeBrokerOrigin()
             let identity: BrokerIdentity
-            try { identity = await redeemBrokerTicket(this.authBrokerOrigin, receivedCode, oauthFlow.state, signal) }
+            try { identity = await redeemBrokerSession(brokerOrigin, receivedCode, oauthFlow.state, signal) }
             catch { throw new PlatformAuthError('protocol') }
             if (identity.provider !== oauthFlow.provider) throw new PlatformAuthError('protocol')
             const user = await this.directoryUser(() =>
-              this.users.admitProvider(oauthFlow.provider, identity.subject, identity.email, identity.name, identity.picture ?? ''),
+              this.users.admitProvider(oauthFlow.provider, identity.subject, identity.email, identity.name, identity.picture ?? '', identity.handle ?? ''),
             )
+            if (identity.hubToken !== undefined) await this.saveHubSession(brokerOrigin, identity.hubToken, user.id)
             userId = user.id
           } else {
             throw new PlatformAuthError('protocol')
@@ -1713,7 +1845,7 @@ export class PlatformAccount extends OrsusAccount {
       try { identity = await verifyProviderToken('github', accessToken, signal) }
       catch { throw new PlatformAuthError('protocol') }
       const user = await this.directoryUser(() =>
-        this.users.admitProvider('github', identity.subject, identity.email, identity.name, identity.picture ?? ''),
+        this.users.admitProvider('github', identity.subject, identity.email, identity.name, identity.picture ?? '', identity.handle ?? ''),
       )
       this.update(attempt, { phase: 'committing', provider: 'github' })
       clearTimeout(timer)
@@ -1724,15 +1856,70 @@ export class PlatformAccount extends OrsusAccount {
     }
   }
 
-  private async remoteAccount(action: 'register' | 'login', email: string, password: string): Promise<{ id: string }> {
-    let proved: { id: string; email: string; name: string }
-    try { proved = await brokerEmailAccount(this.authBrokerOrigin, action, email, password, AbortSignal.timeout(this.requestTimeout)) }
+  private async remoteAccount(brokerOrigin: string, action: 'register' | 'login', email: string, password: string): Promise<{ id: string }> {
+    let proved: BrokerEmailAccount
+    try { proved = await brokerEmailAccount(brokerOrigin, action, email, password, AbortSignal.timeout(this.requestTimeout)) }
     catch (error) { throw new PlatformAuthError(error instanceof Error && error.message === 'oauth: storage' ? 'storage' : 'protocol') }
-    return this.directoryUser(() => this.users.admitRemote(proved.id, proved.email, proved.name))
+    const user = await this.directoryUser(() =>
+      this.users.admitRemote(proved.id, proved.email, proved.name, proved.handle ?? '', proved.avatarUrl ?? ''),
+    )
+    if (proved.hubToken !== undefined) await this.saveHubSession(brokerOrigin, proved.hubToken, user.id)
+    return user
   }
 
-  private brokerProvider(provider: AccountOAuthProvider): boolean {
-    return this.authBrokerOrigin !== '' && provider !== 'apple'
+  private async readCoordinationServer(): Promise<z.infer<typeof storedCoordinationServer> | undefined> {
+    try {
+      const record = await this.ctx.credentials.readRecord(COORDINATION_SERVER_KEY)
+      if (record?.kind !== 'grant') return undefined
+      const parsed = storedCoordinationServer.safeParse(record.payload)
+      return parsed.success ? parsed.data : undefined
+    } catch {
+      return undefined
+    }
+  }
+
+  private async getCoordinationServerView(): Promise<AccountCoordinationServerView> {
+    const stored = await this.readCoordinationServer()
+    const officialOrigin = this.officialHubOrigin || DEFAULT_OFFICIAL_COORDINATION_HUB_ORIGIN
+    const mode = stored?.mode ?? 'official'
+    const customOrigin = stored?.customOrigin ?? ''
+    const effectiveOrigin = mode === 'self-hosted' && customOrigin !== '' ? customOrigin : officialOrigin
+    return { mode, effectiveOrigin, officialOrigin, customOrigin }
+  }
+
+  private async activeBrokerOrigin(): Promise<string> {
+    const stored = await this.readCoordinationServer()
+    if (stored?.mode === 'self-hosted' && stored.customOrigin !== '') return stored.customOrigin
+    if (this.authBrokerOrigin !== '') return this.authBrokerOrigin
+    if (this.officialHubOrigin !== '' && this.officialHubOrigin !== DEFAULT_OFFICIAL_COORDINATION_HUB_ORIGIN) {
+      return this.officialHubOrigin
+    }
+    return ''
+  }
+
+  private async saveHubSession(origin: string, hubToken: string, userId: string): Promise<void> {
+    try {
+      await this.ctx.credentials.modifyRecord(HUB_SESSION_KEY, () => Promise.resolve({
+        kind: 'grant',
+        payload: { version: 1 as const, origin, hubToken, userId },
+      }))
+    } catch {
+      // Hub session storage failure must not block sign-in completion.
+    }
+  }
+
+  private async clearHubSession(): Promise<void> {
+    try {
+      const existing = await this.ctx.credentials.readRecord(HUB_SESSION_KEY)
+      if (existing !== undefined) await this.ctx.credentials.deleteRecord(HUB_SESSION_KEY)
+    } catch {
+      // Ignore absent or unreadable hub session records during sign-out.
+    }
+  }
+
+  private async brokerProvider(provider: AccountOAuthProvider): Promise<boolean> {
+    if (provider === 'apple') return false
+    return (await this.activeBrokerOrigin()) !== ''
   }
 
   private relayProvider(provider: AccountOAuthProvider): boolean {
@@ -1774,13 +1961,13 @@ export class PlatformAccount extends OrsusAccount {
     const client = await this.resolveOAuthClient(provider)
     if (provider === 'google') {
       if (client.clientId !== '') return { mode: 'oauth-pkce', configured: true }
-      if (this.brokerProvider(provider) || this.relayProvider(provider)) return { mode: 'broker', configured: true }
+      if ((await this.brokerProvider(provider)) || this.relayProvider(provider)) return { mode: 'broker', configured: true }
       return { mode: 'unconfigured', configured: false }
     }
     if (client.clientId !== '' && client.clientSecret !== '') {
       return { mode: 'oauth-pkce', configured: true, supportsDeviceFlow: true }
     }
-    if (this.brokerProvider(provider) || this.relayProvider(provider)) return { mode: 'broker', configured: true, supportsDeviceFlow: true }
+    if ((await this.brokerProvider(provider)) || this.relayProvider(provider)) return { mode: 'broker', configured: true, supportsDeviceFlow: true }
     if (client.clientId !== '') {
       return { mode: 'device-flow', configured: true, supportsDeviceFlow: true }
     }
@@ -1790,7 +1977,8 @@ export class PlatformAccount extends OrsusAccount {
   private async proveBroker(attempt: Attempt, oauth: NonNullable<Attempt['oauth']>,
     gate: { state: string; code: ReturnType<typeof Promise.withResolvers<string>>; hold: boolean },
     signal: AbortSignal): Promise<void> {
-    const url = new URL('/oauth/start', this.authBrokerOrigin)
+    const brokerOrigin = await this.activeBrokerOrigin()
+    const url = new URL('/oauth/start', brokerOrigin)
     url.searchParams.set('provider', oauth.provider)
     url.searchParams.set('state', gate.state)
     url.searchParams.set('return_origin', attempt.origin)
@@ -1798,10 +1986,11 @@ export class PlatformAccount extends OrsusAccount {
     const ticket = await gate.code.promise
     signal.throwIfAborted()
     let identity: BrokerIdentity
-    try { identity = await redeemBrokerTicket(this.authBrokerOrigin, ticket, gate.state, signal) }
+    try { identity = await redeemBrokerSession(brokerOrigin, ticket, gate.state, signal) }
     catch { throw new PlatformAuthError('protocol') }
     if (identity.provider !== oauth.provider) throw new PlatformAuthError('protocol')
-    const user = await this.directoryUser(() => this.users.admitProvider(oauth.provider, identity.subject, identity.email, identity.name, identity.picture ?? ''))
+    const user = await this.directoryUser(() => this.users.admitProvider(oauth.provider, identity.subject, identity.email, identity.name, identity.picture ?? '', identity.handle ?? ''))
+    if (identity.hubToken !== undefined) await this.saveHubSession(brokerOrigin, identity.hubToken, user.id)
     attempt.pendingUserId = user.id
   }
 
@@ -1836,7 +2025,7 @@ export class PlatformAccount extends OrsusAccount {
     signal.throwIfAborted()
     this.update(attempt, { phase: 'exchanging', provider })
     const user = await this.directoryUser(() =>
-      this.users.admitProvider(provider, identity.subject, identity.email, identity.name, identity.picture ?? ''),
+      this.users.admitProvider(provider, identity.subject, identity.email, identity.name, identity.picture ?? '', identity.handle ?? ''),
     )
     attempt.pendingUserId = user.id
   }
@@ -1870,7 +2059,7 @@ export class PlatformAccount extends OrsusAccount {
     try { identity = await redeemOAuth(oauth.provider, client, redirectUri, providerCode, verifier, signal) }
     catch { throw new PlatformAuthError('protocol') }
     const user = await this.directoryUser(() =>
-      this.users.admitProvider(oauth.provider, identity.subject, identity.email, identity.name, identity.picture ?? ''),
+      this.users.admitProvider(oauth.provider, identity.subject, identity.email, identity.name, identity.picture ?? '', identity.handle ?? ''),
     )
     attempt.pendingUserId = user.id
   }
@@ -1918,6 +2107,16 @@ function httpsOrigin(value: string, field = 'authBrokerOrigin'): string {
   try { url = new URL(value) } catch { throw new Error(`account: ${field} must be an HTTPS origin`) }
   if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
     throw new Error(`account: ${field} must be an HTTPS origin`)
+  }
+  return url.origin
+}
+
+function coordinationOrigin(value: string, field = 'coordinationHubOrigin'): string {
+  if (value === '') return ''
+  let url: URL
+  try { url = new URL(value) } catch { throw new Error(`account: ${field} must be an HTTP(S) origin`) }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
+    throw new Error(`account: ${field} must be an HTTP(S) origin`)
   }
   return url.origin
 }

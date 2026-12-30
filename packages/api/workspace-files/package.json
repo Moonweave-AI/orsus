@@ -76,7 +76,8 @@
     "@moonweaveai/orsus-sandbox-policy": "workspace:*",
     "@moonweaveai/orsus-session": "workspace:*",
     "@moonweaveai/orsus-session-persistence": "workspace:*",
-    "@moonweaveai/orsus-util-workspace-path": "workspace:*"
+    "@moonweaveai/orsus-util-workspace-path": "workspace:*",
+    "@moonweaveai/orsus-workspace": "workspace:*"
   },
   "files": [
     "locale/*.json",

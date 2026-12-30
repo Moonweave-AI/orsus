@@ -212,12 +212,14 @@ describe('ScreenBar states and accessibility', () => {
     const view = render(<ScreenBar {...buildProps({ state: working, live })} />)
     expect(screen.getByPlaceholderText('Email Yuki the deck')).toBeTruthy()
     expect(view.container.querySelector('[data-activity="click"]')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Hide task details' }))
     expect(screen.queryByRole('group', { name: 'Latest progress' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Show task progress' }))
     const group = screen.getByRole('group', { name: 'Latest progress' })
     expect(group.querySelector('[data-live="thought"]')?.textContent).toBe('ThinkingSend is at the top right.')
     expect(group.querySelector('[data-live="operation"]')?.textContent).toBe('DoingClicking “Send”')
+    fireEvent.click(screen.getByRole('button', { name: 'Hide task details' }))
+    expect(screen.queryByRole('group', { name: 'Latest progress' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Show task progress' }))
 
     view.rerender(<ScreenBar {...buildProps({ state: working })} />)
     expect(screen.getByPlaceholderText('Send')).toBeTruthy()
@@ -307,7 +309,7 @@ describe('ScreenBar states and accessibility', () => {
   })
 
   it('hides the paused details on request', () => {
-    render(<ScreenBar {...buildProps({ state: { kind: 'paused', by: 'mouse', pinned: true, since: 0 } })} />)
+    render(<ScreenBar {...buildProps({ state: { kind: 'paused', by: 'mouse', pinned: true, since: 0 }, stepsFolded: false })} />)
     expect(screen.getByRole('group', { name: 'Latest progress' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Hide task details' }))
     expect(screen.queryByRole('group', { name: 'Latest progress' })).toBeNull()
@@ -349,7 +351,7 @@ describe('ScreenBar states and accessibility', () => {
     }
 
     const view = render(
-      <ScreenBar {...buildProps({ state: pausedUnpinned, now: () => clock, onPin })} />,
+      <ScreenBar {...buildProps({ state: pausedUnpinned, stepsFolded: false, now: () => clock, onPin })} />,
     )
     expect(document.activeElement).toBe(externalButton)
     expect(screen.getByText("You're in control · Ledger continues when the mouse stops")).toBeTruthy()
@@ -370,6 +372,7 @@ describe('ScreenBar states and accessibility', () => {
       <ScreenBar
         {...buildProps({
           state: { kind: 'paused', by: 'manual', pinned: true, since: 10_000, resumeAfterMs: 2500 },
+          stepsFolded: false,
           now: () => clock,
           onPin,
         })}
@@ -384,6 +387,7 @@ describe('ScreenBar states and accessibility', () => {
       <ScreenBar
         {...buildProps({
           state: pausedUnpinned,
+          stepsFolded: false,
           now: () => 11_000,
           reducedMotion: true,
           onPin,
@@ -584,7 +588,7 @@ describe('ScreenBar states and accessibility', () => {
     const onHoldChange = vi.fn()
     const view = render(<ScreenBar {...buildProps({ state: { kind: 'teaching', marks: [] }, onHoldChange })} />)
     for (const state of [{ kind: 'teaching', marks: [] }, { kind: 'working' }] as const) {
-      view.rerender(<ScreenBar {...buildProps({ state, inputMode: 'text', onHoldChange })} />)
+      view.rerender(<ScreenBar {...buildProps({ state, inputMode: 'text', stepsFolded: false, onHoldChange })} />)
       if (state.kind === 'working') {
         expect(onHoldChange).toHaveBeenLastCalledWith(true)
         fireEvent.click(screen.getByRole('button', { name: 'Hide task details' }))

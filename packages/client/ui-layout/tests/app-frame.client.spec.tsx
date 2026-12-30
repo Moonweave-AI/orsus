@@ -413,7 +413,7 @@ describe('AppFrame', () => {
     const { frame, rightOwner, sidebarOwner, slotCalls } = mountFrame()
     expect(tracks(frame)).toEqual([284, 0])
     expect(sidebarOwner()).toEqual({ collapsed: false, width: 284 })
-    expect(rightOwner()).toEqual({ width: 408, below: false })
+    expect(rightOwner()).toEqual({ width: 823, below: false })
     expect(slotCalls.find(c => c.key === 'main')).toEqual({ key: 'main', props: {}, options: { entryKey: 'conversation' } })
   })
 
@@ -521,18 +521,18 @@ describe('AppFrame', () => {
 })
 
 describe('AppFrame normal width concessions', () => {
-  it('opens at 408px in every frame that fits it', () => {
+  it('opens at 3/7 of the viewport when no custom width is set', () => {
     frameWidth = 1440
     const { frame, instance, rightOwner } = mountFrame(1920)
     expect(instance.getSnapshot().layoutInfo.viewportWidth).toBe(1440)
-    expect(rightOwner()).toEqual({ width: 408, below: false })
+    expect(rightOwner()).toEqual({ width: 617, below: false })
     act(() => { instance.actions.openRightbar(false) })
-    expect(tracks(frame)).toEqual([284, 408])
+    expect(tracks(frame)).toEqual([284, 617])
     expect(instance.getSnapshot().layoutInfo.rightbar).toBeNull()
     resize(1000)
-    expect(rightOwner().width).toBe(408)
+    expect(rightOwner().width).toBe(429)
     resize(1920)
-    expect(rightOwner().width).toBe(408)
+    expect(rightOwner().width).toBe(823)
   })
 
   it('uses both window edges when the macOS sidebar is closed', () => {
@@ -574,13 +574,13 @@ describe('AppFrame normal width concessions', () => {
     const { frame, instance, rightOwner } = mountFrame()
     act(() => { instance.actions.toggleSidebar() })
     expect(tracks(frame)).toEqual([0, 0])
-    expect(rightOwner()).toEqual({ width: 396, below: false })
+    expect(rightOwner()).toEqual({ width: 343, below: false })
     act(() => { instance.actions.openRightbar(false) })
-    expect(tracks(frame)).toEqual([0, 408])
+    expect(tracks(frame)).toEqual([0, 343])
     expect(instance.getSnapshot().layoutInfo).toMatchObject({ narrowExpanded: false, rightbar: null })
   })
 
-  it.each([[800, 396], [724, 320], [723, 0], [390, 0]] as const)('docks an open panel under the Session column below 724px at %ipx', (width, panel) => {
+  it.each([[800, 343], [724, 320], [723, 0], [390, 0]] as const)('docks an open panel under the Session column below 724px at %ipx', (width, panel) => {
     frameWidth = width
     const { frame, instance, rightOwner } = mountFrame()
     const below = panel === 0
@@ -739,8 +739,8 @@ describe('AppFrame right panel presentation', () => {
   it('covers the conversation and navigation without resizing or remounting their contents', () => {
     const { frame, instance, rightOwner } = mountFrame()
     act(() => { instance.actions.openRightbar(false) })
-    expect(tracks(frame)).toEqual([284, 408])
-    expect(handleFor(frame, 'rightbar').style.left).toBe('1504px')
+    expect(tracks(frame)).toEqual([284, 823])
+    expect(handleFor(frame, 'rightbar').style.left).toBe('1089px')
     act(() => { instance.actions.openRightbar(true) })
     expect(frame.dataset.rightbarFullscreen).toBe('true')
     expect(rightOwner()).toEqual({ width: 1920, below: false })
@@ -748,9 +748,9 @@ describe('AppFrame right panel presentation', () => {
     expect(frame.querySelector('[data-side="sidebar"]')).toBeNull()
     expect(frame.querySelector('[data-side="rightbar"]')).toBeNull()
     act(() => { instance.actions.openRightbar(false) })
-    expect(tracks(frame)).toEqual([284, 408])
-    expect(rightOwner().width).toBe(408)
-    expect(handleFor(frame, 'rightbar').style.left).toBe('1504px')
+    expect(tracks(frame)).toEqual([284, 823])
+    expect(rightOwner().width).toBe(823)
+    expect(handleFor(frame, 'rightbar').style.left).toBe('1089px')
     act(() => { instance.actions.closeRightbar() })
     expect(tracks(frame)).toEqual([284, 0])
     expect(frame.querySelector('[data-side="rightbar"]')).toBeNull()
@@ -854,7 +854,7 @@ describe('AppFrame pointer resizing', () => {
     fireEvent.keyDown(handleFor(frame, 'rightbar'), { key: 'Home' })
     expect(instance.getSnapshot().layoutInfo.rightbar).toBe(320)
     fireEvent.keyDown(handleFor(frame, 'rightbar'), { key: 'End' })
-    expect(instance.getSnapshot().layoutInfo.rightbar).toBe(720)
+    expect(instance.getSnapshot().layoutInfo.rightbar).toBe(1200)
     fireEvent.keyDown(handleFor(frame, 'rightbar'), { key: 'Enter' })
     expect(instance.getSnapshot().layoutInfo.rightbar).toBeNull()
   })
@@ -913,14 +913,14 @@ describe('AppFrame pointer resizing', () => {
     expect(handle.style.left).toBe('682px')
   })
 
-  it('widens to 720px and shrinks to 320px through pointer input', () => {
+  it('widens to rightbarMax and shrinks to 320px through pointer input', () => {
     frameWidth = 3000
     const { frame, instance, rightOwner } = mountFrame()
     act(() => { instance.actions.toggleSidebar(); instance.actions.openRightbar(false) })
-    drag(handleFor(frame, 'rightbar'), 2584, 0)
-    expect(rightOwner().width).toBe(720)
-    expect(tracks(frame)[1]).toBe(720)
-    drag(handleFor(frame, 'rightbar'), 2272, 3000)
+    drag(handleFor(frame, 'rightbar'), 1706, 0)
+    expect(rightOwner().width).toBe(1800)
+    expect(tracks(frame)[1]).toBe(1800)
+    drag(handleFor(frame, 'rightbar'), 1192, 3000)
     expect(rightOwner().width).toBe(320)
     expect(tracks(frame)[1]).toBe(320)
   })
@@ -973,8 +973,8 @@ describe('AppFrame pointer resizing', () => {
     const { frame, instance, unmount } = mountFrame()
     act(() => { instance.actions.openRightbar(false) })
     const handle = handleFor(frame, 'rightbar')
-    pointer(handle, 'pointerdown', 1504)
-    pointer(handle, 'pointermove', 1448)
+    pointer(handle, 'pointerdown', 1089)
+    pointer(handle, 'pointermove', 1033)
     act(() => {
       if (change === 'expand') instance.actions.openRightbar(true)
       else if (change === 'close') instance.actions.closeRightbar()

@@ -1,9 +1,10 @@
 /** The chat line of one worker: "[mark] Started <name> · <task>", with its live state; a click opens it. */
 import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
-import type { CliFailureWords } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, toolDisplayName, type CliFailureWords } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRenderFactories, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { ChatWorkerInput } from '@moonweaveai/orsus-client-ui-chat/client'
 import type {} from '@moonweaveai/orsus-client-ui-tool/client'
+import type { HarnessApprovalDecision, HarnessLocalizedText } from '@moonweaveai/orsus-subagent/harness-types'
 import type { WorkersState } from './store.ts'
 import { CliLogo, workerDot } from './CliLogo.tsx'
 import css from './workers.module.css'
@@ -17,6 +18,17 @@ export interface WorkerLineInjected {
   /** Plain localized fallback sentence when the CLI failure did not match a structured category. */
   readonly failedPlain?: ((name: string) => string) | undefined
   readonly detailsLabel: () => string
+  /** Answer a pending worker approval inline from the chat line. */
+  readonly answerApproval?: ((approvalId: string, decision: HarnessApprovalDecision) => Promise<boolean>) | undefined
+  /** Resolve a Host-supplied localized text for inline approval reasons. */
+  readonly resolveText?: ((text: HarnessLocalizedText) => string) | undefined
+  /** Localized labels for inline approval buttons. */
+  readonly approvalLabels?: (() => {
+    readonly asking: string
+    readonly question: (name: string, tool: string) => string
+    readonly allowOnce: string
+    readonly deny: string
+  }) | undefined
 }
 
 declare module '@moonweaveai/orsus-client-ui-chat/client' {
@@ -27,16 +39,21 @@ type LineProps = InjectFace<WorkerLineInjected> & PropsLocale<'chat'> & ChatWork
 
 /** One worker's line; also the `conversation.chat.worker` Factory. */
 export function WorkerLine(props: LineProps) {
-  const { runId, harnessId, task, event, useWorkers, openWorker, explain, failedPlain, detailsLabel, t } = props
+  const {
+    runId, harnessId, task, event, useWorkers, openWorker, explain, failedPlain, detailsLabel,
+    answerApproval, resolveText, approvalLabels, t,
+  } = props
   const run = useWorkers(state => state.runs.find(item => item.runId === runId))
   const id = run?.harnessId ?? harnessId
   const name = useWorkers(state => state.agents.find(agent => agent.id === id)?.displayName) ?? id
-  const asking = useWorkers(state => state.approvals.some(item => item.runId === runId))
+  const pendingApprovals = useWorkers(state => state.approvals.filter(item => item.runId === runId))
+  const asking = pendingApprovals.length > 0
   const dot = run === undefined ? event === 'unavailable' || event === 'failed' ? 'error' : undefined : workerDot(run.status, asking)
   const recorded = event === 'failed' ? run?.diagnostic : undefined
   const words = recorded === undefined
     ? undefined
     : explain(recorded, name) ?? (failedPlain === undefined ? undefined : { text: failedPlain(name), signIn: false })
+  const labels = asking && answerApproval !== undefined ? approvalLabels?.() : undefined
   return (
     <>
       <button type="button" className={css.line} disabled={runId === ''} onClick={() => { openWorker(runId) }} data-worker-line={event}>
@@ -45,6 +62,26 @@ export function WorkerLine(props: LineProps) {
         <span className={css.lineName}>{name}</span>
         <span className={css.lineTask}>{run?.label ?? task}</span>
       </button>
+      {labels !== undefined && answerApproval !== undefined && pendingApprovals.map(question => (
+        <div key={question.approvalId} className={css.lineApproval} role="group" aria-label={labels.asking}>
+          <div className={css.lineApprovalCopy}>
+            <span className={css.lineApprovalTitle}>{labels.question(name, toolDisplayName(question.toolName))}</span>
+            <span className={css.lineApprovalReason}>
+              {question.displayReason === undefined || resolveText === undefined
+                ? question.reason
+                : resolveText(question.displayReason)}
+            </span>
+          </div>
+          <div className={css.lineApprovalActions}>
+            <Button size="xs" variant="primary" onClick={() => { void answerApproval(question.approvalId, 'allow') }}>
+              {labels.allowOnce}
+            </Button>
+            <Button size="xs" variant="ghost" onClick={() => { void answerApproval(question.approvalId, 'deny') }}>
+              {labels.deny}
+            </Button>
+          </div>
+        </div>
+      ))}
       {words !== undefined && <Failure words={words} recorded={recorded} label={detailsLabel()} />}
     </>
   )

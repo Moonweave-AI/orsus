@@ -50,7 +50,7 @@ function isSkillEnabledForWindow(
   sessionNames: readonly string[] | undefined,
 ): boolean {
   if (!skill.on) return false
-  if (agentId !== undefined && skill.scope !== 'plugin') {
+  if (agentId !== undefined) {
     return skill.agents.includes(agentId)
   }
   if (sessionNames !== undefined) {
@@ -131,6 +131,7 @@ export function CustomizeTabView({
   }, [sessionId])
 
   const readOnly = model.viewer === true || !model.online
+  const residentAgentId = agent.isResident ? agent.agentId : undefined
   const isZh = customizeT('locale.code') === 'zh'
   const effectiveApproval = localApprovalOverride ?? projectedApproval
   const effectiveModelId = localModelOverride ?? modelSnap.currentId
@@ -182,7 +183,7 @@ export function CustomizeTabView({
   const handleToggleSkill = (skill: SkillEntity, nextOn: boolean): void => {
     setSkillBusyId(skill.id)
     void run(
-      bridge.toggleSkill(skill, agent.isResident ? agent.agentId : undefined, nextOn),
+      bridge.toggleSkill(skill, residentAgentId, nextOn),
       customizeT('skillSaved'),
     ).finally(() => {
       setSkillBusyId(current => (current === skill.id ? null : current))
@@ -382,7 +383,7 @@ export function CustomizeTabView({
                   const label = localizedSkillName(skill, isZh)
                   const active = isSkillEnabledForWindow(
                     skill,
-                    agent.isResident ? agent.agentId : undefined,
+                    residentAgentId,
                     sessionSkills.phase === 'ready' ? sessionSkills.names : undefined,
                   )
                   return (
@@ -395,7 +396,7 @@ export function CustomizeTabView({
                         size="sm"
                         checked={active}
                         label={label}
-                        disabled={readOnly || skill.scope === 'plugin' || skillBusyId === skill.id}
+                        disabled={readOnly || (residentAgentId === undefined && skill.scope === 'plugin') || skillBusyId === skill.id}
                         onChange={(next) => { handleToggleSkill(skill, next) }}
                       />
                     </li>
@@ -463,7 +464,7 @@ export function CustomizeTabView({
 
           {/* Session vs resident persistence footer */}
           <footer className={css.scopeFooter}>
-            <span>{t('cu.sessionOnly')}</span>
+            <span>{!agent.isResident && model.skills.length > 0 ? t('cu.sessionOnlyWithSpaceSkills') : t('cu.sessionOnly')}</span>
             {agent.isResident && agent.agentId !== undefined && model.viewer !== true && (
               <button
                 type="button"

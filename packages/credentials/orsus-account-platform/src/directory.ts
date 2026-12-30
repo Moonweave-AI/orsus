@@ -17,6 +17,8 @@ const userRecord = z.object({
   id: z.uuid(),
   email: z.string(),
   name: z.string(),
+  /** Account handle (such as GitHub login or email local-part). */
+  handle: z.string().optional(),
   /** Picture URL from the provider. A local avatar does not replace this. */
   picture: z.string().optional(),
   /** Name edited inside Orsus. Absent means the provider name is shown. */
@@ -25,7 +27,7 @@ const userRecord = z.object({
   displayAvatar: z.string().optional(),
   reset: z.object({ digest: z.string(), issued: z.number() }).optional(),
   password: z.object({ salt: z.string(), hash: z.string() }).optional(),
-  providers: z.object({ google: providerLink, github: providerLink, apple: providerLink }),
+  providers: z.object({ google: providerLink, github: providerLink, apple: providerLink, email: providerLink }),
 })
 const directoryRecord = z.object({
   version: z.literal(1),
@@ -44,14 +46,16 @@ export interface DirectoryUser {
   readonly id: string
   readonly email: string
   readonly name: string
+  /** Account handle (GitHub login or email local-part), null when unavailable. */
+  readonly handle: string | null
   /** Provider picture, null when that login had none. */
   readonly picture: string | null
   /** Orsus-only name, null when the provider name is shown. */
   readonly displayName: string | null
   /** Orsus-only picture, null when the provider picture is shown. */
   readonly displayAvatar: string | null
-  /** External providers linked to this account. */
-  readonly providers: readonly DirectoryProvider[]
+  /** External and email providers linked to this account. */
+  readonly providers: readonly DirectoryAuthProvider[]
 }
 
 /** Why a directory change was refused. */
@@ -65,8 +69,10 @@ export class DirectoryError extends Error {
   }
 }
 
-/** Provider subjects linked to one person. */
+/** External OAuth provider subjects linked to one person. */
 export type DirectoryProvider = 'google' | 'github' | 'apple'
+/** Authentication provider linked to one person, including email/password. */
+export type DirectoryAuthProvider = DirectoryProvider | 'email'
 
 /** Credential record access used by the directory. */
 export interface DirectoryStore {
@@ -104,7 +110,12 @@ export class AccountDirectory {
     return this.update((directory) => {
       if (directory.users.some(user => user.email === normalized)) throw new DirectoryError('conflict')
       const user: StoredUser = {
-        id: randomUUID(), email: normalized, name: display || nameFromEmail(normalized), password: passwordRecord, providers: {},
+        id: randomUUID(),
+        email: normalized,
+        name: display || nameFromEmail(normalized),
+        handle: nameFromEmail(normalized),
+        password: passwordRecord,
+        providers: { email: normalized },
       }
       directory.users.push(user)
       return publicUser(user)
@@ -160,16 +171,29 @@ export class AccountDirectory {
    * @param id - broker account id.
    * @param email - normalized address from the broker.
    * @param name - display name from the broker, or empty to derive one from the address.
+   * @param handle - optional account handle from the broker.
+   * @param picture - optional avatar URL from the broker.
    * @returns the local person for that address.
    */
-  async admitRemote(id: string, email: string, name: string): Promise<DirectoryUser> {
+  async admitRemote(id: string, email: string, name: string, handle = '', picture = ''): Promise<DirectoryUser> {
     const normalized = normalizeEmail(email)
     if (!z.uuid().safeParse(id).success) throw new DirectoryError('invalid')
     const display = name.trim().slice(0, 200) || nameFromEmail(normalized)
+    const syncedHandle = handle.trim().replace(/^@+/u, '').slice(0, 64) || nameFromEmail(normalized)
+    const syncedPicture = picture.trim().slice(0, 2_000)
     return this.update((directory) => {
       const existing = directory.users.find(user => user.email === normalized)
-      if (existing !== undefined) return publicUser(existing)
-      const user: StoredUser = { id, email: normalized, name: display, providers: {} }
+      if (existing !== undefined) {
+        if (existing.handle === undefined && syncedHandle !== '') existing.handle = syncedHandle
+        if (existing.picture === undefined && syncedPicture !== '') existing.picture = syncedPicture
+        if (existing.providers.email === undefined) existing.providers.email = normalized
+        return publicUser(existing)
+      }
+      const user: StoredUser = {
+        id, email: normalized, name: display, handle: syncedHandle,
+        ...(syncedPicture === '' ? {} : { picture: syncedPicture }),
+        providers: { email: normalized },
+      }
       directory.users.push(user)
       return publicUser(user)
     })
@@ -225,13 +249,15 @@ export class AccountDirectory {
    * @param email - verified address from that provider.
    * @param name - display name, or empty when the provider omitted one.
    * @param picture - provider avatar URL, or empty when unavailable.
+   * @param handle - provider handle (such as GitHub login), or empty when unavailable.
    * @returns the person who may now be signed in.
    */
-  async admitProvider(provider: DirectoryProvider, subject: string, email: string, name: string, picture = ''): Promise<DirectoryUser> {
+  async admitProvider(provider: DirectoryProvider, subject: string, email: string, name: string, picture = '', handle = ''): Promise<DirectoryUser> {
     const normalized = normalizeEmail(email)
     const providerSubject = requireSubject(subject)
     const syncedName = name.trim().slice(0, 200)
     const syncedPicture = picture.trim().slice(0, 2_000)
+    const syncedHandle = handle.trim().replace(/^@+/u, '').slice(0, 64)
     return this.update((directory) => {
       const linked = directory.users.find(user => user.providers[provider] === providerSubject)
       const byEmail = directory.users.find(user => user.email === normalized)
@@ -240,6 +266,7 @@ export class AccountDirectory {
       if (user === undefined) {
         const created: StoredUser = {
           id: randomUUID(), email: normalized, name: syncedName || nameFromEmail(normalized),
+          handle: syncedHandle || nameFromEmail(normalized),
           ...(syncedPicture === '' ? {} : { picture: syncedPicture }),
           providers: { [provider]: providerSubject },
         }
@@ -256,6 +283,8 @@ export class AccountDirectory {
       user.providers[provider] = providerSubject
       if (syncedName !== '') user.name = syncedName
       if (syncedPicture !== '') user.picture = syncedPicture
+      if (syncedHandle !== '') user.handle = syncedHandle
+      else if (user.handle === undefined) user.handle = nameFromEmail(normalized)
       return publicUser(user)
     })
   }
@@ -479,12 +508,14 @@ function parseStored(record: CredentialRecord): StoredDirectory {
 }
 
 function publicUser(user: StoredUser): DirectoryUser {
-  const providers: DirectoryProvider[] = []
+  const providers: DirectoryAuthProvider[] = []
   if (user.providers.google !== undefined) providers.push('google')
   if (user.providers.github !== undefined) providers.push('github')
   if (user.providers.apple !== undefined) providers.push('apple')
+  if (user.providers.email !== undefined || user.password !== undefined) providers.push('email')
   return {
     id: user.id, email: user.email, name: user.name,
+    handle: user.handle ?? nameFromEmail(user.email),
     picture: user.picture ?? null, displayName: user.displayName ?? null, displayAvatar: user.displayAvatar ?? null,
     providers,
   }

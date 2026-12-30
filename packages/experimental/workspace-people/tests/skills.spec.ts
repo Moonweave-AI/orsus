@@ -44,7 +44,7 @@ describe('createSkill', () => {
     const done = await act('createSkill', { name: ['写周报', 'Weekly report'], desc: ['每周', 'Weekly'], body: 'Write it.', scope: 'plugin', from: 'todo' }, human(owner))
     expect(done).toMatchObject({ ok: true, value: 'weekly-report' })
     expect(domain.get('skill', EntityId('weekly-report'), human(owner))).toMatchObject({
-      name: ['写周报', 'Weekly report'], desc: ['每周', 'Weekly'], body: 'Write it.', scope: 'plugin', from: 'todo', on: true, agents: [], by: owner, rev: 2,
+      name: ['写周报', 'Weekly report'], desc: ['每周', 'Weekly'], body: 'Write it.', scope: 'plugin', from: 'todo', on: true, agents: ['ask', 'full'], by: owner, rev: 2,
     })
     expect(registered.get('weekly-report')).toMatchObject({ description: 'Weekly', content: 'Write it.' })
     expect(changes.at(-1)?.patches.map(patch => patch.kind)).toEqual(['skill'])
@@ -62,9 +62,12 @@ describe('createSkill', () => {
     expect(registered.size).toBe(0)
   })
 
-  it('falls back to a plain id for a name without Latin letters', async () => {
+  it('derives a deterministic readable hash slug for a name without Latin letters', async () => {
     const { act, human, owner } = await fixture()
-    expect(await act('createSkill', { name: '周报' }, human(owner))).toMatchObject({ value: 'x' })
+    const created = await act('createSkill', { name: '周报' }, human(owner))
+    expect(created).toMatchObject({ ok: true, value: slug('周报') })
+    expect(slug('周报')).toMatch(/^skill-[0-9a-f]{8}$/)
+    expect(slug('周报')).not.toBe(slug('部署巡检'))
   })
 
   it('refuses an empty or taken name, and ignores a trashed skill when checking', async () => {
@@ -108,16 +111,15 @@ describe('updateSkill, assignSkill, deleteSkill, and restoreSkill', () => {
     expect(await act('updateSkill', { id: 'review', scope: 'team' }, human(owner))).toMatchObject({ ok: false, status: 'invalid' })
   })
 
-  it('assigns and unassigns an agent, and refuses an unknown or retired agent', async () => {
+  it('assigns and unassigns an agent using truthful effective agents, and refuses an unknown or retired agent', async () => {
     const { act, human, owner, domain, undo, resident } = await fixture()
     await act('createSkill', { name: 'Review' }, human(owner))
-    const assigned = await act('assignSkill', { id: 'review', agent: 'ask' }, human(owner))
-    expect(domain.get('skill', EntityId('review'), human(owner))).toMatchObject({ agents: ['ask'] })
-    expect(await undo(assigned, human(owner))).toMatchObject({ ok: true })
-    expect(domain.get('skill', EntityId('review'), human(owner))).toMatchObject({ agents: [] })
-    await act('assignSkill', { id: 'review', agent: 'ask' }, human(owner))
-    expect(await act('assignSkill', { id: 'review', agent: 'ask', assign: false }, human(owner))).toMatchObject({ ok: true })
-    expect(domain.get('skill', EntityId('review'), human(owner))).toMatchObject({ agents: [] })
+    expect(domain.get('skill', EntityId('review'), human(owner))).toMatchObject({ agents: ['ask', 'full'] })
+    const optedOut = await act('assignSkill', { id: 'review', agent: 'ask', assign: false }, human(owner))
+    expect(optedOut).toMatchObject({ ok: true })
+    expect(domain.get('skill', EntityId('review'), human(owner))).toMatchObject({ agents: ['full'] })
+    expect(await undo(optedOut, human(owner))).toMatchObject({ ok: true })
+    expect(domain.get('skill', EntityId('review'), human(owner))).toMatchObject({ agents: ['ask', 'full'] })
     resident('gone', 'Gone', 2, 'archived')
     expect(await act('assignSkill', { id: 'review', agent: 'gone' }, human(owner))).toMatchObject({ reason: { key: 'person.not-found' } })
     expect(await act('assignSkill', { id: 'review', agent: 'nobody' }, human(owner))).toMatchObject({ reason: { key: 'person.not-found' } })
@@ -173,19 +175,23 @@ describe('updateSkill, assignSkill, deleteSkill, and restoreSkill', () => {
       body: largeBody,
     })
     expect(registered.get('release-playbook')?.content).toBe(largeBody)
-    expect(residents.get('ask')?.charter.capabilities?.skills).toContain('release-playbook')
+    // Assigning a skill ensures SKILL_PLUGIN_ID without converting an empty `skills: []` charter into a 1-element allowlist.
+    expect(residents.get('ask')?.charter.capabilities?.skills).toEqual([])
     expect(residents.get('ask')?.charter.capabilities?.plugins).toContain('@moonweaveai/orsus-tool-skill')
 
     const assignedFull = await act('assignSkill', { id: 'release-playbook', agent: 'full' }, admin)
     expect(assignedFull).toMatchObject({ ok: true })
-    expect(residents.get('full')?.charter.capabilities?.skills).toContain('release-playbook')
+    expect(domain.get('skill', EntityId('release-playbook'), admin)).toMatchObject({ agents: ['ask', 'full'] })
+    expect(residents.get('full')?.charter.capabilities?.skills).toEqual([])
+    expect(residents.get('full')?.charter.capabilities?.plugins).toContain('@moonweaveai/orsus-tool-skill')
 
     expect(await undo(assignedFull, admin)).toMatchObject({ ok: true })
-    expect(residents.get('full')?.charter.capabilities?.skills).not.toContain('release-playbook')
+    expect(domain.get('skill', EntityId('release-playbook'), admin)).toMatchObject({ agents: ['ask'] })
 
     const unassignedAsk = await act('assignSkill', { id: 'release-playbook', agent: 'ask', assign: false }, admin)
     expect(unassignedAsk).toMatchObject({ ok: true })
-    expect(residents.get('ask')?.charter.capabilities?.skills).not.toContain('release-playbook')
+    // Removing the sole explicit agent must NOT flip the skill into broadcast mode for 'full'.
+    expect(domain.get('skill', EntityId('release-playbook'), admin)).toMatchObject({ agents: [] })
 
     const tooLarge = await act('createSkill', {
       name: 'oversized-skill',
@@ -353,27 +359,116 @@ describe('updateSkill, assignSkill, deleteSkill, and restoreSkill', () => {
 
   it('keeps multiple Chinese-named skills distinct in registry, .disabled.json, and agent charters, and avoids Windows reserved device slugs', async () => {
     const tempHome = process.env.ORSUS_HOME!
-    const { act, human, owner, registered, residents } = await fixture()
+    const { act, human, owner, registered, domain } = await fixture()
     const admin = human(owner)
+
+    const firstSlug = slug('周报助手')
+    const secondSlug = slug('代码审查')
+    expect(firstSlug).toMatch(/^skill-[0-9a-f]{8}$/)
+    expect(secondSlug).toMatch(/^skill-[0-9a-f]{8}$/)
+    expect(firstSlug).not.toBe(secondSlug)
 
     const first = await act('createSkill', { name: '周报助手', desc: ['周报', 'Weekly'], body: 'first zh' }, admin)
     const second = await act('createSkill', { name: '代码审查', desc: ['审查', 'Review'], body: 'second zh', agents: ['ask'] }, admin)
-    expect(first).toMatchObject({ ok: true, value: 'x' })
-    expect(second).toMatchObject({ ok: true, value: 'x-2' })
-    expect(registered.get('x')?.content).toBe('first zh')
-    expect(registered.get('x-2')?.content).toBe('second zh')
-    expect(residents.get('ask')?.charter.capabilities?.skills).toContain('x-2')
-    expect(residents.get('ask')?.charter.capabilities?.skills).not.toContain('x')
+    expect(first).toMatchObject({ ok: true, value: firstSlug })
+    expect(second).toMatchObject({ ok: true, value: secondSlug })
+    expect(registered.get(firstSlug)?.content).toBe('first zh')
+    expect(registered.get(secondSlug)?.content).toBe('second zh')
+    expect(domain.get('skill', EntityId(secondSlug), admin)).toMatchObject({ agents: ['ask'] })
 
     // Toggling the second Chinese skill OFF must not disable the first Chinese skill.
-    expect(await act('updateSkill', { id: 'x-2', on: false }, admin)).toMatchObject({ ok: true })
-    expect(registered.has('x')).toBe(true)
-    expect(registered.has('x-2')).toBe(false)
+    expect(await act('updateSkill', { id: secondSlug, on: false }, admin)).toMatchObject({ ok: true })
+    expect(registered.has(firstSlug)).toBe(true)
+    expect(registered.has(secondSlug)).toBe(false)
 
     // Windows reserved DOS device names never produce con/aux/nul/com1/lpt1 directories.
     const conSkill = await act('createSkill', { name: 'CON', body: 'safe on win32' }, admin)
     expect(conSkill).toMatchObject({ ok: true, value: 'con-skill' })
     expect(existsSync(join(tempHome, 'skills', 'con-skill', 'SKILL.md'))).toBe(true)
+  })
+
+  it('enforces global disable for non-filesystem providers (S2), per-agent opt-out via SkillGate (S1), unified recreate slug, and multi-space isolation (S4)', async () => {
+    const tempHome = process.env.ORSUS_HOME!
+    const host = await setup({
+      skills: false,
+      beforePlugin: async (ctx) => {
+        await ctx.plugin(SkillRegistry)
+        await ctx.plugin(SkillFileSystem, {
+          orsusHome: tempHome,
+          agentsHome: join(tempHome, 'agents'),
+          watch: false,
+        })
+        ctx.skills.registerProvider(() => ({
+          name: 'orsus-office',
+          list: () => Promise.resolve([{
+            name: 'office-docx',
+            description: 'Edit Word documents',
+            invocation: { modelInvocable: true, userInvocable: true },
+            source: 'bundled',
+            provider: 'orsus-office',
+            rank: 600,
+            locator: 'office-docx',
+          }]),
+          get: () => Promise.resolve({
+            name: 'office-docx',
+            description: 'Edit Word documents',
+            invocation: { modelInvocable: true, userInvocable: true },
+            source: 'bundled',
+            provider: 'orsus-office',
+            content: 'Use docx tools.',
+          }),
+        }))
+        ctx.provide('residentBindings' as never, {
+          boundResidentId: (sessionId: string) => (
+            sessionId === 'sess-ask' ? 'ask' : sessionId === 'sess-full' ? 'full' : undefined
+          ),
+        } as never)
+      },
+    })
+    hosts.push(host)
+    const admin = host.human(host.owner)
+    const askScope = { scope: { id: 'sess-ask' } as never }
+    const fullScope = { scope: { id: 'sess-full' } as never }
+
+    // Built-in non-filesystem provider skill starts enabled and shows all active Residents in `agents`.
+    await vi.waitFor(() => {
+      expect(host.domain.get('skill', EntityId('office-docx'), admin)).toMatchObject({ on: true, agents: ['ask', 'full'] })
+    })
+    expect((await host.ctx.skills.list(askScope)).map(s => s.name)).toContain('office-docx')
+    expect((await host.ctx.skills.list(fullScope)).map(s => s.name)).toContain('office-docx')
+
+    // S1: Opting out Resident 'ask' from built-in 'office-docx' blocks ONLY 'ask' without disabling globally or revoking other skills.
+    expect(await host.act('assignSkill', { id: 'office-docx', agent: 'ask', assign: false }, admin)).toMatchObject({ ok: true })
+    expect(host.domain.get('skill', EntityId('office-docx'), admin)).toMatchObject({ on: true, agents: ['full'] })
+    expect((await host.ctx.skills.list(askScope)).map(s => s.name)).not.toContain('office-docx')
+    expect(await host.ctx.skills.get('office-docx', askScope)).toBeUndefined()
+    expect((await host.ctx.skills.list(fullScope)).map(s => s.name)).toContain('office-docx')
+    expect(host.residents.get('ask')?.charter.capabilities?.skills).toEqual([])
+
+    // Re-enabling for 'ask' restores access immediately.
+    expect(await host.act('assignSkill', { id: 'office-docx', agent: 'ask', assign: true }, admin)).toMatchObject({ ok: true })
+    expect((await host.ctx.skills.list(askScope)).map(s => s.name)).toContain('office-docx')
+
+    // S2: Disabling a non-filesystem provider skill globally hides it from ALL scopes immediately.
+    expect(await host.act('updateSkill', { id: 'office-docx', on: false }, admin)).toMatchObject({ ok: true })
+    expect((await host.ctx.skills.list()).map(s => s.name)).not.toContain('office-docx')
+    expect((await host.ctx.skills.list(fullScope)).map(s => s.name)).not.toContain('office-docx')
+    expect(await host.ctx.skills.get('office-docx')).toBeUndefined()
+    expect(await host.act('updateSkill', { id: 'office-docx', on: true }, admin)).toMatchObject({ ok: true })
+    expect((await host.ctx.skills.list(fullScope)).map(s => s.name)).toContain('office-docx')
+
+    // S4: Recreating a trashed skill uses unified id === registrySlug ('alpha-2') with no duplicate 'alpha' entry.
+    expect(await host.act('createSkill', { name: 'Alpha', body: 'v1' }, admin)).toMatchObject({ ok: true, value: 'alpha' })
+    expect(await host.act('deleteSkill', { id: 'alpha' }, admin)).toMatchObject({ ok: true })
+    expect(await host.act('createSkill', { name: 'Alpha', body: 'v2' }, admin)).toMatchObject({ ok: true, value: 'alpha-2' })
+    const listedAfterRecreate = (await host.ctx.skills.list(fullScope)).map(s => s.name)
+    expect(listedAfterRecreate).toContain('alpha-2')
+    expect(listedAfterRecreate).not.toContain('alpha')
+
+    // S4: Multi-Space isolation keeps Space A custom skills hidden from Space B scopes.
+    const otherSpace = await host.registry.createSpace('Other Space')
+    const otherScope = { scope: { spaceId: otherSpace.id } as never }
+    expect((await host.ctx.skills.list(otherScope)).map(s => s.name)).not.toContain('alpha-2')
   })
 
   it('confines readSkillFile against symlinks, Windows device segments, and non-shareable runtime skills', async () => {

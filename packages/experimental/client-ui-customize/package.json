@@ -69,6 +69,7 @@
     "@moonweaveai/orsus-client-ui-slots": "workspace:*",
     "@moonweaveai/orsus-client-ui-space": "workspace:*",
     "@moonweaveai/orsus-client-ui-tool": "workspace:*",
+    "@moonweaveai/orsus-experimental-api-messages": "workspace:*",
     "@moonweaveai/orsus-experimental-automations": "workspace:*",
     "@moonweaveai/orsus-experimental-client-ui-comms": "workspace:*",
     "@moonweaveai/orsus-experimental-client-ui-people": "workspace:*",

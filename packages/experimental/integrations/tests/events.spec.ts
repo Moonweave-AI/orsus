@@ -9,7 +9,7 @@ import { basicAuth, defineApp, hmacMatches, noAuth } from '../src/define.ts'
 import { IntegrationError } from '../src/errors.ts'
 import { createEventHub, deliveryFetch, type EventHubControl, type EventHubDeps } from '../src/events.ts'
 import { createAppHttp } from '../src/http.ts'
-import type { AppEvent, AuthMethod, ConnectionId, IntegrationEvent } from '../src/types.ts'
+import type { AppEvent, AuthMethod, ConnectionId, EventSource, IntegrationEvent } from '../src/types.ts'
 import { connection, memoryStore, memoryVault } from './events-doubles.ts'
 
 const START = new Date('2026-12-24T10:00:00.000Z')
@@ -59,7 +59,7 @@ function provideSpaceResidents(
   } as never)
 }
 
-function boot(shared: { store?: ReturnType<typeof memoryStore> } = {}, limits: Partial<EventHubDeps> = {}) {
+function boot(shared: { store?: ReturnType<typeof memoryStore>; observe?: EventSource['observe'] } = {}, limits: Partial<EventHubDeps> = {}) {
   const ctx = new Context()
   contexts.push(ctx)
   vi.spyOn(ctx.logger, 'error').mockImplementation(() => undefined)
@@ -78,6 +78,7 @@ function boot(shared: { store?: ReturnType<typeof memoryStore> } = {}, limits: P
     auth: [noAuth()], operations: [], examples: [], tested: '1', check: async () => ({ account: 'orsus-bot' }),
     events: {
       triggers: [{ id: 'issue.opened', title: { en: 'i', zh: 'i' }, fields: {} }],
+      ...(shared.observe ? { observe: shared.observe } : {}),
       poll: async (_context, cursor) => { asked.push(cursor); return feed.next() },
       webhook: {
         setup: { en: 's', zh: 's' },
@@ -114,6 +115,52 @@ function listen(t: ReturnType<typeof boot>) {
 }
 
 describe('asking a watched server', () => {
+  it('uses one local change observer and coalesces hints arriving during a poll', async () => {
+    let notify: (() => void) | undefined
+    const stop = vi.fn()
+    const observe = vi.fn((_connection: { account: string }, changed: () => void) => {
+      notify = changed
+      return stop
+    })
+    const t = boot({ observe })
+    const release = t.hub.watch(ID)
+    const second = t.hub.watch(ID)
+    t.hub.refresh()
+    expect(observe).toHaveBeenCalledTimes(1)
+    notify?.()
+    notify?.()
+    await t.flush()
+    expect(t.asked).toEqual([undefined, 'a'])
+    release()
+    expect(stop).not.toHaveBeenCalled()
+    second()
+    expect(stop).toHaveBeenCalledTimes(1)
+    notify?.()
+    await t.flush()
+    expect(t.asked).toHaveLength(2)
+    t.hub.watch(ID)
+    await t.hub.forget(ID)
+    expect(stop).toHaveBeenCalledTimes(2)
+    t.hub.watch(ID)
+    await t.hub.close()
+    expect(stop).toHaveBeenCalledTimes(3)
+  })
+
+  it('keeps scheduled reads when local observation is unavailable and does not watch other accounts', async () => {
+    const observe = vi.fn(() => { throw new Error('unavailable') })
+    const t = boot({ observe })
+    const row = connection()
+    await t.store.connections.put({ ...row, principalScope: 'another' })
+    t.hub.watch(ID)
+    await t.flush()
+    expect(observe).not.toHaveBeenCalled()
+    await t.store.connections.put(row)
+    t.hub.refresh()
+    await t.flush()
+    expect(observe).toHaveBeenCalledTimes(1)
+    expect(t.asked).toEqual([undefined])
+  })
+
   it('marks the position first, then hands each new change on once', async () => {
     const t = boot()
     const seen = listen(t)

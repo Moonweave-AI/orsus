@@ -131,4 +131,56 @@ describe('bindResidentEnvironment', () => {
     expect(boundSections[0]?.request?.desktopProfile).toBe('gui')
     expect(boundSections[0]?.request?.volumes?.every(v => 'scope' in v && v.scope === 'owner')).toBe(true)
   })
+
+  it('preserves an existing command-sourced SSH binding on initial attach and calls attachResident', async () => {
+    const ctx = new Context()
+    const sshBinding = {
+      data: {
+        environmentId: 'env-ssh-1',
+        provider: 'ssh',
+        isolation: 'remote-ssh',
+        os: 'linux/amd64',
+        workspacePath: '/mnt/data2/liuzhh/aevetra',
+        image: 'ssh/gpu-1@sha256:0000000000000000000000000000000000000000000000000000000000000000',
+        display: 'none',
+        egress: { posture: 'disabled', allow: 0, deny: 0 },
+        mode: 'own',
+        source: 'command',
+        owner: { kind: 'ssh-profile', id: 'gpu-1' },
+      },
+      lease: {
+        environmentId: 'env-ssh-1',
+        release: async () => undefined,
+      },
+      section: { mode: 'own' },
+      residentId: undefined,
+      mounted: true,
+    } as never as EnvironmentBinding
+    const bind = vi.fn(() => Promise.resolve())
+    const rebind = vi.fn(() => Promise.resolve('applied'))
+    const attachResident = vi.fn()
+    const bindings: ResidentBindingTarget = {
+      decline: vi.fn(),
+      current: () => sshBinding,
+      bind,
+      rebind,
+      attachResident,
+    }
+    const charter = (): Charter => ({ residentId, revision: 1, environment: { mode: 'own' } } as Charter)
+    const resident = (): ResidentView => ({ id: residentId, name: 'Ada', state: 'active', charterRevision: 1, charter: charter(), createdAt: 0 })
+    await bindResidentEnvironment(bindings, {
+      ctx,
+      agent,
+      residentId,
+      charter,
+      resident,
+      attached: () => true,
+      claim: () => undefined,
+      onDispose: () => {},
+    })
+    expect(attachResident).toHaveBeenCalledOnce()
+    expect(attachResident).toHaveBeenCalledWith(agent, residentId)
+    expect(bind).not.toHaveBeenCalled()
+    expect(rebind).not.toHaveBeenCalled()
+  })
 })

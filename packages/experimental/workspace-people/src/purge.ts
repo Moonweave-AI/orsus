@@ -51,6 +51,7 @@ export function registerPurge(env: PeopleEnv): () => void {
           },
         }
       }
+      if (input.id === actor.id) throw invalid('person.cannot-remove-self', { id: input.id })
       if (scopedTable(domain.table('purged'), actor.spaceId).get(input.id) !== undefined) throw invalid('person.not-found', { id: input.id })
       const agent = ctx.residents.get(ResidentId(input.id))
       if (agent !== undefined && agent.charter.personaPage.spaceId === actor.spaceId) {

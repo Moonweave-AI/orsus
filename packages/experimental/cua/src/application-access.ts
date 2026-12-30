@@ -106,6 +106,19 @@ export class ApplicationAccess {
     ctx.effect(() => () => this.dispose(), 'cua-application-access.dispose')
   }
 
+  private hasActiveScreenSession(agent: Agent): boolean {
+    const screenSession = this.ctx.get('screenSession' as string) as {
+      readonly findBySession?: (id: string) => { readonly state?: { readonly kind?: string } } | undefined
+      readonly list?: () => readonly { readonly spec?: { readonly session?: string }; readonly state?: { readonly kind?: string } }[]
+    } | undefined
+    if (screenSession === undefined) return false
+    const direct = screenSession.findBySession?.(agent.id)
+    if (direct !== undefined) return direct.state?.kind !== 'finished'
+    return screenSession.list?.().some(
+      snapshot => snapshot.spec?.session === agent.id && snapshot.state?.kind !== 'finished',
+    ) === true
+  }
+
   /** Access given "for this task" ends when another job starts in the Session. A refusal stays until a person writes. */
   private endTaskAccess(session: Agent['session']): void {
     for (const state of this.clients.values()) {
@@ -174,6 +187,7 @@ export class ApplicationAccess {
       if (!saved && this.rejected.get(agent)?.has(identity.id)) throw this.denied(identity)
       if (client.disposed) throw new NativeError('NATIVE_CLOSED', 'Helper is closed; acquire fresh application handles')
       if (!saved && turn?.allowed === client) scope = 'turn'
+      else if (!saved && this.hasActiveScreenSession(agent)) scope = 'task'
       else if (!saved) {
         const questions = this.ctx.get('userQuestions')
         if (!questions) throw new NativeError('APP_APPROVAL_UNAVAILABLE', 'No human answerer is available for application access')

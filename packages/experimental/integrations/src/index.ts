@@ -15,7 +15,7 @@ import type {} from '@moonweaveai/orsus-space'
 import type {} from '@moonweaveai/orsus-storage-domain'
 import type {} from '@moonweaveai/orsus-tools'
 import { systemClock } from '@moonweaveai/orsus-util-time'
-import { hostDirectory, sessionMember, type Directory } from './access.ts'
+import { hostDirectory, inActivePrincipalScope, sessionMember, type Directory } from './access.ts'
 import { mountSignInCallback } from './callback.ts'
 import { readCatalogue } from './catalogue.ts'
 import type { Config } from './config.ts'
@@ -23,12 +23,12 @@ import { IntegrationsController } from './controller.ts'
 import { createEventHub, DELIVERY_PATH, mountDeliveryRoute } from './events.ts'
 import type { Vault } from './internal.ts'
 import { registerConnectionKind } from './kind.ts'
-import { mountChatMessagesBridge } from './messages-bridge.ts'
 import { createSignIn, OAUTH_CALLBACK_PATH } from './oauth.ts'
 import { IntegrationsServiceImpl } from './service.ts'
 import { createSettings } from './settings.ts'
 import { openIntegrationStore } from './store.ts'
-import { registerIntegrationTools, type Caller } from './tools.ts'
+import { CALL_TOOL, FIND_TOOL, registerIntegrationTools, type Caller } from './tools.ts'
+import type { ConnectionView } from './types.ts'
 import { createVault, vaultKey, VAULT_SCOPE } from './vault.ts'
 
 export { Config } from './config.ts'
@@ -52,6 +52,40 @@ export const name = 'integrations'
 export const inject = ['storageDomain', 'credentials', 'spaceRegistry', 'tools', 'agents']
 
 const MAX_SESSION_DEPTH = 16
+const CONNECTED_APPS_SECTION = 'integrations:connected-apps'
+
+function formatConnectedAppsSection(
+  service: IntegrationsServiceImpl,
+  connections: readonly ConnectionView[],
+): string {
+  const ready = connections.filter(row => row.status === 'ready')
+  if (ready.length === 0) return ''
+  const lines = ready.map((row) => {
+    const appName = service.app(row.app)?.name ?? row.app
+    const label = row.label !== '' && row.label !== appName ? ` — ${row.label}` : ''
+    const account = row.account !== '' && row.account !== row.label ? ` (${row.account})` : ''
+    return `- ${row.app} (${appName})${label}${account} [connection: ${row.id}]`
+  })
+  return [
+    '<connected_apps>',
+    'The following connected Apps are ready in this session:',
+    ...lines,
+    'When the user asks to read, search, or act on any of these apps, call `connector_find({ app: "<appId>" })` first to discover operations and input schemas, then call `connector_call({ connection, operation, input })`.',
+    '</connected_apps>',
+  ].join('\n')
+}
+
+function fallbackLocalSpaceId(ctx: Context): string | undefined {
+  const bound = ctx.get('localOrganizationSpace')?.readOwner()?.spaceId
+  if (bound !== undefined) return bound
+  const host: { get(key: 'resolveLocalSpaceOwner'): ((spaceId?: string) => { readonly spaceId: string } | undefined) | undefined } = ctx
+  const localOwnerSpace = host.get('resolveLocalSpaceOwner')?.()?.spaceId
+  if (localOwnerSpace !== undefined) return localOwnerSpace
+  const registry = ctx.get('spaceRegistry')
+  if (registry === undefined || typeof registry.listSpaces !== 'function') return undefined
+  const active = registry.listSpaces().filter(space => !space.archived && !space.deleted)
+  return active.length === 1 ? active[0]?.id : undefined
+}
 
 function createDirectory(ctx: Context): Directory {
   const base = hostDirectory(ctx)
@@ -93,12 +127,11 @@ function callerOf(ctx: Context, directory: Directory, agent: Agent): Caller | un
       if (envelope.actor.kind === 'agent') return { actor: envelope.actor, sessionId }
       spaceId = envelope.spaceId
     } catch (error: unknown) {
-      // The envelope throws when no Space or member exists; nothing is offered then.
-      ctx.logger.warn('integrations: the Space of a Session could not be resolved', error)
-      return undefined
+      // Fall back to direct Session Space and single local Space lookups before giving up.
+      ctx.logger.warn('integrations: executionEnvelope.resolve failed; falling back to direct Space lookup', error)
     }
   }
-  spaceId = directory.sessionSpace(sessionId) ?? spaceId
+  spaceId = directory.sessionSpace(sessionId) ?? spaceId ?? fallbackLocalSpaceId(ctx)
   if (spaceId === undefined) return undefined
   const member = sessionMember(directory, spaceId, sessionId)
   return member === undefined ? undefined : { actor: { kind: 'human', id: member, spaceId }, sessionId }
@@ -221,7 +254,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       const activeScope = vault.scope?.() ?? null
       if (activeScope === 'signed-out') return []
       return store.connections.all()
-        .filter(row => row.principalScope === undefined ? activeScope === null : row.principalScope === activeScope)
+        .filter(row => inActivePrincipalScope(row, activeScope, directory))
         .map(row => ({
           credential: vaultKey(row.id),
           consumer: { kind: VAULT_SCOPE, id: row.id, label: `${service.app(row.app)?.name ?? row.app} · ${row.label}` },
@@ -234,9 +267,23 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     resultChars: config.resultChars,
     approvalChars: config.approvalChars,
   })
+  ctx.on('system-prompt/assemble', async (_assembly, context, next) => {
+    const resolved = await next()
+    const agent = context.agent
+    if (agent === undefined) return resolved
+    const toolNames = new Set(resolved.tools.map(tool => tool.name))
+    if (!toolNames.has(FIND_TOOL) || !toolNames.has(CALL_TOOL)) return resolved
+    const caller = callerOf(ctx, directory, agent)
+    if (caller === undefined) return resolved
+    const text = formatConnectedAppsSection(service, service.connections(caller.actor, caller.sessionId))
+    if (text === '' || resolved.sections.some(section => section.name === CONNECTED_APPS_SECTION)) return resolved
+    return {
+      ...resolved,
+      sections: [...resolved.sections, { name: CONNECTED_APPS_SECTION, text, interpolate: false }],
+    }
+  })
   mountSignInCallback(ctx, signIn)
   mountDeliveryRoute(ctx, hub, config.maxDeliveryBytes)
-  ctx.effect(() => mountChatMessagesBridge(ctx, directory, service), 'integrations: chat messages bridge')
   ctx.inject(['workspaceDomain'], (scope) => { registerConnectionKind(scope, service) })
   // Members change the three settings on the Plugins page, so no generated settings page is offered.
   ctx.inject(['settings'], (scope) => {

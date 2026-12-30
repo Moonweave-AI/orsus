@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
+import { Config } from '../src/config.ts'
 import { configuredMcpServers, KNOWN_AGENT_CAPABILITY_PLUGINS, readPluginCatalog } from '../src/plugin-catalog.ts'
 import { dailySpend, visibleRoles } from '../src/roster.ts'
 import { KeyedSerializer } from '../src/keyed-serializer.ts'
@@ -112,6 +113,17 @@ describe('plugin catalog classification', () => {
 
     expect(KNOWN_AGENT_CAPABILITY_PLUGINS.has('@moonweaveai/orsus-experimental-pack-science')).toBe(true)
     expect(KNOWN_AGENT_CAPABILITY_PLUGINS.has('@moonweaveai/orsus-experimental-pack-finance')).toBe(true)
+    expect(KNOWN_AGENT_CAPABILITY_PLUGINS.has('@moonweaveai/orsus-experimental-integrations')).toBe(true)
+    expect(KNOWN_AGENT_CAPABILITY_PLUGINS.has('@moonweaveai/orsus-tool-workflow')).toBe(true)
+    expect(Config({}).agentDefaults.supportPlugins).toEqual([
+      '@moonweaveai/orsus-skill-filesystem',
+      '@moonweaveai/orsus-agent-instructions',
+      '@moonweaveai/orsus-time-context',
+      '@moonweaveai/orsus-tool-jobs',
+      '@moonweaveai/orsus-compaction-basic',
+      '@moonweaveai/orsus-compaction-tool-result-pruner',
+      '@moonweaveai/orsus-workflow-ptc',
+    ])
     expect(catalog.plugins.map(p => p.id)).toContain('@moonweaveai/orsus-experimental-pack-science')
     expect(catalog.plugins.map(p => p.id)).toContain('@moonweaveai/orsus-experimental-pack-finance')
     expect(configuredMcpServers(context({

@@ -31,6 +31,8 @@ export interface Directory {
   boundOwner(spaceId: string): string | undefined
   /** @returns the Host's own member in a Space: the single local owner or the signed-in account. */
   hostMember?(spaceId: string): string | undefined
+  /** @returns the currently signed-in account principal id when account-scoped mode is active. */
+  activeAccount?(): string | undefined
   /** @returns the Space a Session belongs to, when it is recorded. */
   sessionSpace(sessionId: string): string | undefined
   /** @returns the immediate parent Session id of a delegated child Session, when recorded. */
@@ -46,6 +48,12 @@ export function hostDirectory(ctx: Context): Directory {
   const host: { get(key: 'resolveLocalSpaceOwner'): ((spaceId?: string) => { readonly principalId: string } | undefined) | undefined } = ctx
   return {
     hostMember: spaceId => host.get('resolveLocalSpaceOwner')?.(spaceId)?.principalId,
+    activeAccount: () => {
+      const registry: { getAccountScope?(): { readonly mode: string; readonly principalId?: string } } | undefined =
+        ctx.get('spaceRegistry')
+      const scope = registry?.getAccountScope?.()
+      return scope?.mode === 'account' ? scope.principalId : undefined
+    },
     boundOwner: (spaceId) => {
       const bound = ctx.get('localOrganizationSpace')?.readOwner()
       return bound?.spaceId === spaceId ? bound.principalId : undefined
@@ -73,16 +81,60 @@ export function hostDirectory(ctx: Context): Directory {
 }
 
 /**
- * Find the one owner of a Space.
+ * Whether `ownerId` is the pre-sign-in local owner principal of `spaceId`.
+ * @param ownerId - stored connection or receipt owner principal id.
+ * @param spaceId - Space identifier.
+ * @returns true when `ownerId` matches `local-owner-<spaceId>`.
+ */
+export function isLocalOwnerForSpace(ownerId: string, spaceId: string): boolean {
+  return ownerId === `local-owner-${spaceId}`
+}
+
+/**
+ * Whether a connection row is visible under the active credential scope.
+ * Legacy pre-sign-in rows (`principalScope === undefined`) remain accessible after sign-in when owned by
+ * `local-owner-<spaceId>` or by an active member of `row.spaceId`.
+ * @param row - stored connection row.
+ * @param scope - active vault principal scope (`'account-<id>'`, `'signed-out'`, or `null`).
+ * @param directory - Host Space member lookup.
+ * @returns true when the connection belongs to the active scope.
+ */
+export function inActivePrincipalScope(
+  row: ConnectionRow,
+  scope: string | null,
+  directory: Pick<Directory, 'people'>,
+): boolean {
+  if (scope === 'signed-out') return false
+  if (row.principalScope !== undefined) return row.principalScope === scope
+  if (scope === null) return true
+  return isLocalOwnerForSpace(row.ownerId, row.spaceId)
+    || directory.people(row.spaceId).some(person => person.id === row.ownerId)
+}
+
+/**
+ * Find the active owner of a Space.
  * @param directory - Host facts.
  * @param spaceId - Space.
- * @returns the bound organization owner, else the only active owner; `undefined` when there are several or none.
+ * @returns the active owner matching the current authenticated account when identifiable, else the bound organization
+ * owner, else the Host member owner, else the first active owner; `undefined` when no owner exists.
  */
 export function ownerOf(directory: Directory, spaceId: string): string | undefined {
+  const owners = directory.people(spaceId).filter(person => person.role === 'owner')
+  const activeAccount = directory.activeAccount?.()
+  if (activeAccount !== undefined) {
+    const matchedAccount = owners.find(owner => owner.id === activeAccount)
+    if (matchedAccount !== undefined) return matchedAccount.id
+  }
   const bound = directory.boundOwner(spaceId)
   if (bound !== undefined) return bound
-  const owners = directory.people(spaceId).filter(person => person.role === 'owner')
-  return owners.length === 1 ? owners[0]?.id : undefined
+  if (owners.length === 0) return undefined
+  if (owners.length === 1) return owners[0]?.id
+  const hostMember = directory.hostMember?.(spaceId)
+  if (hostMember !== undefined) {
+    const matchedHost = owners.find(owner => owner.id === hostMember)
+    if (matchedHost !== undefined) return matchedHost.id
+  }
+  return owners[0]?.id
 }
 
 /**
@@ -98,7 +150,7 @@ export function sessionMember(directory: Directory, spaceId: string, sessionId: 
   const recorded = directory.starter(sessionId)
   if (recorded !== undefined) return recorded === 'owner' ? ownerOf(directory, spaceId) : recorded
   const people = directory.people(spaceId).filter(person => person.role !== 'guest')
-  const own = directory.hostMember?.(spaceId)
+  const own = directory.activeAccount?.() ?? directory.hostMember?.(spaceId)
   if (own !== undefined) return people.find(person => person.id === own)?.id
   return people.length === 1 ? people[0]?.id : undefined
 }
@@ -135,10 +187,13 @@ export function principalOf(directory: Directory, actor: WorkspaceActor, session
  * Whether a caller may use a connection.
  * @param row - connection.
  * @param principal - resolved caller.
- * @returns true for the owner's own connection and for a connection of the caller's Space that serves the Space.
+ * @returns true for the owner's own connection, for an adopted local-owner connection in the caller's Space, and for a
+ * connection of the caller's Space that serves the Space.
  */
 export function mayUse(row: ConnectionRow, principal: Principal): boolean {
-  return row.ownerId === principal.member || (row.access === 'space' && row.spaceId === principal.spaceId)
+  return row.ownerId === principal.member
+    || (row.spaceId === principal.spaceId
+      && (row.access === 'space' || isLocalOwnerForSpace(row.ownerId, row.spaceId)))
 }
 
 /**
@@ -176,7 +231,9 @@ export function isManager(directory: Directory, spaceId: string, member: string)
  * @returns whether it is readable.
  */
 export function mayReadReceipt(receipt: ReceiptRow, current: ConnectionRow | undefined, principal: Principal): boolean {
-  const then = receipt.ownerId === principal.member || (receipt.access === 'space' && receipt.spaceId === principal.spaceId)
+  const then = receipt.ownerId === principal.member
+    || (receipt.spaceId === principal.spaceId
+      && (receipt.access === 'space' || isLocalOwnerForSpace(receipt.ownerId, receipt.spaceId)))
   return then && (current === undefined || mayUse(current, principal))
 }
 

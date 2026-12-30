@@ -13,16 +13,6 @@
   -webkit-app-region: no-drag;
 }
 
-.errorPopover {
-  position: absolute;
-  top: calc(100% + 6px);
-  inset-inline-end: 0;
-  z-index: 40;
-  width: max-content;
-  max-width: min(280px, calc(100vw - 24px));
-  box-shadow: var(--dsw-elevation-sm);
-}
-
 /* macOS desktop aligns the 30px top-right chrome to y=9..39px (center y=24px),
    sharing one horizontal axis with the traffic lights and the left sidebar toggle. */
 /* Without the panel toggle the page-level actions need no divider. */

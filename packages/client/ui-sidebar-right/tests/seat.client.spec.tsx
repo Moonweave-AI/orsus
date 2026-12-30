@@ -439,19 +439,22 @@ describe('RightbarSeat presentation', () => {
     expect(input.closest<HTMLElement>('[data-dockkit-pane]')?.dataset.dockkitPane).toBe(h.layout().activePaneId)
   })
 
-  it('retains the Session sidebar state across global main panels', async () => {
+  it('hides the workspace right sidebar on global main panels and restores its state on return', async () => {
     const h = await mountSeat()
     h.open('retained.txt')
     const retained = h.layout()
     act(() => { h.runtime.panelInfo.set({ activePanelId: 'other-panel' as MainPanelId }) })
-    expect(element(h.view.container, '[data-sidebar-right-session]').hidden).toBe(false)
+    expect(element(h.view.container, '[data-sidebar-right-session]').hidden).toBe(true)
+    expect(h.frame.closeRightbar).toHaveBeenCalled()
     expect(h.layout()).toBe(retained)
     act(() => { h.runtime.panelInfo.set({ activePanelId: null }) })
+    expect(element(h.view.container, '[data-sidebar-right-session]').hidden).toBe(false)
     expect(h.view.container.querySelector('[data-sidebar-right-panel]')).not.toBeNull()
+    expect(h.frame.openRightbar).toHaveBeenLastCalledWith(false)
     expect(h.layout()).toBe(retained)
   })
 
-  it('keeps the on-screen Session mounted across global panel navigation so Conversation openers stay immediate', async () => {
+  it('unmounts on-screen Session on global panel navigation and restores it immediately on return', async () => {
     const h = await mountSeat({ opener: true })
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
     expect(h.controller.mounted.getSnapshot()).toBe(SESSION)
@@ -459,11 +462,11 @@ describe('RightbarSeat presentation', () => {
     act(() => { h.arm(true) })
     expect(h.opened).toHaveLength(1)
     expect(Object.values(h.layout().tabs).map(tab => tab.contentId)).toEqual(h.opened)
-    // Switching to another panel keeps the Session mounted so the right sidebar works everywhere.
+    // Switching to a non-workspace panel hides the workspace right sidebar.
     act(() => { h.runtime.panelInfo.set({ activePanelId: 'other-panel' as MainPanelId }) })
-    expect(element(h.view.container, '[data-sidebar-right-session]').hidden).toBe(false)
-    expect(h.controller.mounted.getSnapshot()).toBe(SESSION)
-    // Returning to Conversation lets the opener act in the same commit.
+    expect(element(h.view.container, '[data-sidebar-right-session]').hidden).toBe(true)
+    expect(h.controller.mounted.getSnapshot()).toBeUndefined()
+    // Returning to Conversation restores the Session and lets the opener act in the same commit.
     act(() => { h.runtime.panelInfo.set({ activePanelId: null }) })
     expect(h.controller.mounted.getSnapshot()).toBe(SESSION)
     expect(h.opened).toHaveLength(2)

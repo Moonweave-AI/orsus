@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from 'react'
 import type { Context } from '@moonweaveai/cordis'
+import type { WorkspaceLocation } from '@moonweaveai/orsus-api-remotes/client'
 import { createDerivedStore, createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type {} from '@moonweaveai/orsus-client-ui-space/client'
@@ -138,6 +139,17 @@ function normalizeComparablePath(dirPath: string): string {
     : trimmed.replace(/(?<!^)\/+$/u, '')
 }
 
+function sameWorkspaceDevice(a: WorkspaceLocation | undefined, b: WorkspaceLocation | undefined): boolean {
+  const kindA = a?.kind ?? 'host'
+  const kindB = b?.kind ?? 'host'
+  if (kindA !== kindB) return false
+  if (kindA === 'ssh' && a?.kind === 'ssh' && b?.kind === 'ssh') return a.profileId === b.profileId
+  if (kindA === 'environment' && a?.kind === 'environment' && b?.kind === 'environment') {
+    return a.environmentId === b.environmentId
+  }
+  return true
+}
+
 function joinMountedPath(rootPath: string, relativePath: string): string {
   const cleanRel = relativePath.replace(/^[/\\]+/u, '')
   if (cleanRel === '') return rootPath
@@ -241,6 +253,7 @@ export function registerFiles(ctx: Context): void {
       id: workspace.workspaceId, mountId: mount.id, secondary: workspace.workspaceId !== primary,
       title: mount.label?.trim() || workspace.title.trim() || folderBaseName(workspace.path),
       path: workspace.path, managedRoot: isManaged, access: storedAccess,
+      ...(workspace.location === undefined ? {} : { location: workspace.location }),
       ...(missing ? { missing: true } : {}),
     }
   }
@@ -617,12 +630,18 @@ export function registerFiles(ctx: Context): void {
         const result = await api.snapshot(identity)
         if (!result.ok) throw new Error(t('refreshFailed'))
         if (!live(identity) || result.value.space.id !== identity.spaceId) return []
+        const workspaceItems = ctx.get('workspaces')?.list.getSnapshot().items ?? []
+        const primaryWorkspace = workspaceItems.find(item => item.workspaceId === result.value.space.mountWorkspaceId)
         const activeSecondary = result.value.mounts.filter(
-          (mount: { status: string; directoryWorkspaceId: string }) =>
-            mount.status === 'active' && mount.directoryWorkspaceId !== result.value.space.mountWorkspaceId,
+          (mount: { status: string; directoryWorkspaceId: string }) => {
+            if (mount.status !== 'active' || mount.directoryWorkspaceId === result.value.space.mountWorkspaceId) return false
+            if (primaryWorkspace === undefined) return true
+            const ws = workspaceItems.find(item => item.workspaceId === mount.directoryWorkspaceId)
+            return sameWorkspaceDevice(ws?.location, primaryWorkspace.location)
+          },
         )
         return Promise.all(activeSecondary.map(async (mount: { status: string; directoryWorkspaceId: string; label: string | null; id: string; access?: 'read' | 'write' | undefined }) => {
-          const workspace = ctx.get('workspaces')?.list.getSnapshot().items.find(item => item.workspaceId === mount.directoryWorkspaceId)
+          const workspace = workspaceItems.find(item => item.workspaceId === mount.directoryWorkspaceId)
           const rawName = mount.label || workspace?.title || (workspace?.path ? folderBaseName(workspace.path) : '') || t('linked')
           const isManaged = managedRoot(workspace?.path ?? '', identity.spaceId)
           const missing = !isManaged ? await isMountMissing(api, identity, mount.id) : false

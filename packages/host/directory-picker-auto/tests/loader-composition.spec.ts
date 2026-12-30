@@ -182,7 +182,7 @@ function stubAttendedHost(): void {
 }
 
 describe('real Loader composition', () => {
-  it.each(['project-env', 'user-env'] as const)('keeps the native backend with materialized SSH markers from %s', async (source) => {
+  it.each(['project-env', 'user-env'] as const)('mounts the browse backend with materialized SSH markers from %s', async (source) => {
     stubAttendedHost()
     vi.stubEnv('SSH_CONNECTION', 'stale-connection')
     vi.stubEnv('SSH_TTY', '/dev/pts/stale')
@@ -190,15 +190,15 @@ describe('real Loader composition', () => {
       { source, values: { SSH_CONNECTION: 'stale-connection', SSH_TTY: '/dev/pts/stale' } },
     ])
     const { ctx } = await loadComposition('127.0.0.1', { launchEnvironment })
-    expect(ctx.get('directoryPicker')?.capability().kind).toBe('native')
-    expect(entryNames(ctx)).toContain(NATIVE_SURFACE)
-    expect(entryNames(ctx)).not.toContain(BROWSE_SURFACE)
+    expect(ctx.get('directoryPicker')?.capability().kind).toBe('browse')
+    expect(entryNames(ctx)).toContain(BROWSE_SURFACE)
+    expect(entryNames(ctx)).not.toContain(NATIVE_SURFACE)
   })
 
   // The 60s budget covers this file's static imports (webserver plus both
   // backend node halves through tsx), which dominate on cold caches; the
   // Loader itself resolves nothing here — `loader.internal` is a module map.
-  it('mounts the native backend for an attended loopback host and unmounts it on disposal', { timeout: 60_000 }, async () => {
+  it('mounts the browse backend for an attended loopback host and unmounts it on disposal', { timeout: 60_000 }, async () => {
     stubAttendedHost()
     const { ctx, configPath } = await loadComposition('127.0.0.1')
 
@@ -206,21 +206,21 @@ describe('real Loader composition', () => {
       .filter(entry => entry.fiber === undefined && !entry.disabled)
       .map(entry => entry.options.name)
     expect(unloaded).toEqual([])
-    expect(entryNames(ctx)).toContain(NATIVE)
-    expect(entryNames(ctx)).toContain(NATIVE_SURFACE)
-    expect(entryNames(ctx)).not.toContain(BROWSE)
-    expect(entryNames(ctx)).not.toContain(BROWSE_SURFACE)
+    expect(entryNames(ctx)).toContain(BROWSE)
+    expect(entryNames(ctx)).toContain(BROWSE_SURFACE)
+    expect(entryNames(ctx)).not.toContain(NATIVE)
+    expect(entryNames(ctx)).not.toContain(NATIVE_SURFACE)
     const picker = ctx.get('directoryPicker') as DirectoryPicker
-    expect(picker.capability().kind).toBe('native')
+    expect(picker.capability().kind).toBe('browse')
     // The mounted row lives in the Loader's in-memory root tree only — the
     // booted config file must never gain the resolved backend row.
-    expect(await readFile(configPath, 'utf8')).not.toContain(NATIVE)
+    expect(await readFile(configPath, 'utf8')).not.toContain(BROWSE)
 
     // HMR safety: disposing the chooser's fiber removes the entry it created,
     // and the disposer joins the backend's teardown — the service is gone the
     // moment dispose() settles, with no further loader await.
     const autoEntry = [...ctx.loader.entries()].find(entry => entry.options.name === AUTO)!
-    const backendEntry = [...ctx.loader.entries()].find(entry => entry.options.name === NATIVE)!
+    const backendEntry = [...ctx.loader.entries()].find(entry => entry.options.name === BROWSE)!
     const cleanupStarted = Promise.withResolvers<undefined>()
     const releaseCleanup = Promise.withResolvers<undefined>()
     onTestFinished(() => { releaseCleanup.resolve(undefined) })
@@ -235,8 +235,8 @@ describe('real Loader composition', () => {
     expect(disposed).toBe(false)
     releaseCleanup.resolve(undefined)
     await disposal
-    expect(entryNames(ctx)).not.toContain(NATIVE)
-    expect(entryNames(ctx)).not.toContain(NATIVE_SURFACE)
+    expect(entryNames(ctx)).not.toContain(BROWSE)
+    expect(entryNames(ctx)).not.toContain(BROWSE_SURFACE)
     expect(ctx.get('directoryPicker')).toBeUndefined()
     // Self-disposing an include-tree entry persists `disabled: true` (loader
     // behavior, not the chooser's); await that debounced write so it cannot
@@ -246,7 +246,7 @@ describe('real Loader composition', () => {
     // on the debounce timer racing Windows coverage load.
     await includeTree(ctx).stop()
     expect(await readFile(configPath, 'utf8')).toContain('disabled: true')
-    expect(await readFile(configPath, 'utf8')).not.toContain(NATIVE)
+    expect(await readFile(configPath, 'utf8')).not.toContain(BROWSE)
   })
 
   it.each([
@@ -284,7 +284,7 @@ describe('real Loader composition', () => {
     // Setup owns both entries until it returns its disposer, so a failed surface
     // must take the mounted backend with it: otherwise a retry collides with the
     // directoryPicker registration this backend already made.
-    expect(entryNames(context!)).not.toContain(NATIVE)
+    expect(entryNames(context!)).not.toContain(BROWSE)
     expect(context!.get('directoryPicker')).toBeUndefined()
   })
 
@@ -292,13 +292,13 @@ describe('real Loader composition', () => {
     stubAttendedHost()
     const { ctx, configPath } = await loadComposition('127.0.0.1')
 
-    const backendEntry = [...ctx.loader.entries()].find(entry => entry.options.name === NATIVE)!
+    const backendEntry = [...ctx.loader.entries()].find(entry => entry.options.name === BROWSE)!
     ctx.loader.remove(backendEntry.id)
     const autoEntry = [...ctx.loader.entries()].find(entry => entry.options.name === AUTO)!
     renameControl.remainingFailures = 1
     await expect(autoEntry.fiber!.dispose()).resolves.not.toThrow()
-    expect(entryNames(ctx)).not.toContain(NATIVE)
-    expect(entryNames(ctx)).not.toContain(NATIVE_SURFACE)
+    expect(entryNames(ctx)).not.toContain(BROWSE)
+    expect(entryNames(ctx)).not.toContain(BROWSE_SURFACE)
     // Same self-dispose persistence as above: drain the Include write queue
     // deterministically before asserting the persisted row.
     await includeTree(ctx).stop()

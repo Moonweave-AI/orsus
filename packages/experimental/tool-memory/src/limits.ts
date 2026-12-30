@@ -1,5 +1,6 @@
 /** Deployment limits of the memory tools and the argument checks that apply them. */
 
+import { RECALL_SIZE_MAX_TOKENS } from '@moonweaveai/orsus-experimental-memory'
 import { MemoryToolError } from './errors.ts'
 
 /** Limits as the memory tools apply them. */
@@ -99,12 +100,24 @@ export function checkRecallLimit(value: number | undefined, limits: MemoryToolLi
  * @param limits - default and maximum budget.
  * @param providerDefault - the memory provider's setting, used when the limits name no default.
  * @returns the budget to compile with.
- * @throws {MemoryToolError} `MEMORY_TOOL_INVALID_ARGUMENT` when `value` is outside 1 to `maxTokenBudget`.
+ * @throws {MemoryToolError} `MEMORY_TOOL_INVALID_ARGUMENT` when `value` is outside 1 to the effective maximum.
  */
 export function checkTokenBudget(value: number | undefined, limits: MemoryToolLimits, providerDefault?: number): number {
-  if (value === undefined) return limits.defaultTokenBudget ?? Math.min(providerDefault ?? 1500, limits.maxTokenBudget)
-  if (value < 1 || value > limits.maxTokenBudget) {
-    throw new MemoryToolError(`tokenBudget must be between 1 and ${limits.maxTokenBudget}, got ${value}`, 'MEMORY_TOOL_INVALID_ARGUMENT')
+  if (value === undefined) {
+    if (limits.defaultTokenBudget !== undefined) return limits.defaultTokenBudget
+    if (providerDefault !== undefined && Number.isFinite(providerDefault)) {
+      return Math.min(RECALL_SIZE_MAX_TOKENS, Math.max(1, Math.round(providerDefault)))
+    }
+    return Math.min(1500, limits.maxTokenBudget)
+  }
+  const effectiveMax = Math.max(
+    limits.maxTokenBudget,
+    providerDefault !== undefined && Number.isFinite(providerDefault)
+      ? Math.min(RECALL_SIZE_MAX_TOKENS, Math.max(1, Math.round(providerDefault)))
+      : 0,
+  )
+  if (value < 1 || value > effectiveMax) {
+    throw new MemoryToolError(`tokenBudget must be between 1 and ${effectiveMax}, got ${value}`, 'MEMORY_TOOL_INVALID_ARGUMENT')
   }
   return value
 }

@@ -370,6 +370,7 @@ describe('S1-10 adversarial security cases (ADV-15 to ADV-18)', () => {
       config: {
         strictAllowDomains: ['pypi.org'],
         balancedAllowDomains: [],
+        balancedAllowGeneralHttps: false,
         services: {
           partner: {
             upstream: 'https://partner-api.example.test/api',

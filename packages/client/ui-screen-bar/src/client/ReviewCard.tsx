@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useRef } from 'react'
-import { TriangleAlert, Hand } from 'lucide-react'
+import { ShieldAlert, TriangleAlert, Hand } from 'lucide-react'
 import type { ScreenBarReviewCardData } from '../types.ts'
 import type { ScreenBarTranslate } from './locales.ts'
 import css from './ScreenBar.module.css'
@@ -129,52 +129,59 @@ export function ReviewCard({
       data-screen-bar-review={approvalId}
     >
       <div className={css.reviewHeader}>
-        <h2 className={css.reviewQuestion}>{review.question}</h2>
+        <div className={css.reviewTitleGroup}>
+          <span className={css.reviewBadgeIcon} aria-hidden="true">
+            <ShieldAlert size={14} />
+          </span>
+          <h2 className={css.reviewQuestion}>{review.question}</h2>
+        </div>
         {targetDescriptor.length > 0 && <span className={css.reviewTarget}>{targetDescriptor}</span>}
       </div>
 
-      {review.cropImageUrl !== undefined && review.cropImageUrl.length > 0 && (
-        <div className={css.reviewCropFrame}>
-          <img
-            className={css.reviewCropImage}
-            src={review.cropImageUrl}
-            alt={t('bar.reviewCropAlt', { target: review.targetLabel ?? review.appName ?? agentName })}
-          />
-        </div>
-      )}
+      <div className={css.reviewBody}>
+        {review.cropImageUrl !== undefined && review.cropImageUrl.length > 0 && (
+          <div className={css.reviewCropFrame}>
+            <img
+              className={css.reviewCropImage}
+              src={review.cropImageUrl}
+              alt={t('bar.reviewCropAlt', { target: review.targetLabel ?? review.appName ?? agentName })}
+            />
+          </div>
+        )}
 
-      <div className={css.whatGoesOut}>
-        <span className={css.whatGoesOutLabel}>{t('bar.reviewWhatGoesOut')}</span>
-        <p className={css.whatGoesOutSummary}>{review.whatGoesOut.summary}</p>
-        {(recipients.length > 0 || review.whatGoesOut.fileName !== undefined) && (
-          <div className={css.whatGoesOutMeta}>
-            {recipients.length > 0 && (
-              <span>
-                {t('bar.reviewRecipients')}: {recipients.join(', ')}
-              </span>
-            )}
-            {review.whatGoesOut.fileName !== undefined && (
-              <span>
-                {t('bar.reviewAttachment')}: {review.whatGoesOut.fileName}
-              </span>
-            )}
+        <div className={css.whatGoesOut}>
+          <span className={css.whatGoesOutLabel}>{t('bar.reviewWhatGoesOut')}</span>
+          <p className={css.whatGoesOutSummary}>{review.whatGoesOut.summary}</p>
+          {(recipients.length > 0 || review.whatGoesOut.fileName !== undefined) && (
+            <div className={css.whatGoesOutMeta}>
+              {recipients.length > 0 && (
+                <span>
+                  {t('bar.reviewRecipients')}: {recipients.join(', ')}
+                </span>
+              )}
+              {review.whatGoesOut.fileName !== undefined && (
+                <span>
+                  {t('bar.reviewAttachment')}: {review.whatGoesOut.fileName}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
+        {review.whatGoesOut.recipientFromUntrustedPage === true && (
+          <div className={css.untrustedNotice} role="alert">
+            <TriangleAlert size={14} aria-hidden="true" />
+            <span>{t('bar.reviewUntrustedRecipient')}</span>
+          </div>
+        )}
+
+        {isTargetStale && (
+          <div className={css.untrustedNotice} role="alert" data-review-stale="true">
+            <TriangleAlert size={14} aria-hidden="true" />
+            <span>{t('bar.reviewTargetChanged')}</span>
           </div>
         )}
       </div>
-
-      {review.whatGoesOut.recipientFromUntrustedPage === true && (
-        <div className={css.untrustedNotice} role="alert">
-          <TriangleAlert size={14} aria-hidden="true" />
-          <span>{t('bar.reviewUntrustedRecipient')}</span>
-        </div>
-      )}
-
-      {isTargetStale && (
-        <div className={css.untrustedNotice} role="alert" data-review-stale="true">
-          <TriangleAlert size={14} aria-hidden="true" />
-          <span>{t('bar.reviewTargetChanged')}</span>
-        </div>
-      )}
 
       {review.canDecide && !pendingDetails ? (
         <div className={css.actionRow}>

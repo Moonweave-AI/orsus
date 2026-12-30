@@ -205,6 +205,35 @@ function earliestSpace(ctx: Context): string | undefined {
     .toSorted((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id))[0]?.id
 }
 
+/**
+ * Resolve the active Space for a caller: (1) localOrganizationSpace owner when the caller is an active member,
+ * (2) caller's visible active Spaces, (3) earliest active Space fallback for legacy/unrestricted Hosts.
+ */
+function resolveCallerSpace(ctx: Context, caller: SessionCaller): string | undefined {
+  const bound = (getOptional(ctx, 'localOrganizationSpace') as { readOwner?(): { readonly spaceId: string; readonly principalId: string } | undefined } | undefined)?.readOwner?.()
+  if (bound !== undefined) {
+    if (caller.kind === 'host') return bound.spaceId
+    if (caller.kind === 'person' && roleIn(ctx, bound.spaceId, caller.principalId) !== undefined) {
+      return bound.spaceId
+    }
+  }
+  const visible = (ctx.spaceRegistry as {
+    visibleSpaces?(actorId: string | null, includeArchived?: boolean): readonly {
+      readonly id: string
+      readonly createdAt: string
+      readonly archived: boolean
+      readonly lifecycle: string
+    }[]
+  }).visibleSpaces?.(caller.kind === 'person' ? caller.principalId : null)
+  if (visible !== undefined && visible.length > 0) {
+    const active = visible
+      .filter(space => !space.archived && space.lifecycle === 'active')
+      .toSorted((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id))
+    if (active[0] !== undefined) return active[0].id
+  }
+  return earliestSpace(ctx)
+}
+
 /** Name the person who answers an approval in the conversation: what follows the answer has to know who allowed it. */
 function noteAnsweringPerson(ctx: Context, call: RemoteCallAdmission, caller: SessionCaller): void {
   const requestId = call.args['requestId']
@@ -295,7 +324,7 @@ function forWorkRefusal(ctx: Context, call: RemoteCallAdmission, caller: Session
       // Non-JSON refs fall through to earliest Space lookup.
     }
   }
-  spaceId ??= earliestSpace(ctx)
+  spaceId ??= resolveCallerSpace(ctx, caller)
   if (spaceId === undefined) return undefined
   if (ctx.spaceRegistry.hasLeftSpace(spaceId, caller.principalId)) return 'space-not-a-member'
   const role = roleIn(ctx, spaceId, caller.principalId)
@@ -319,7 +348,7 @@ async function sessionRefusal(
   for (const sessionId of sessions) {
     const spaceId = root?.spaceOfSession(sessionId)
     if (spaceId === undefined) {
-      const shownIn = caller.kind === 'person' ? earliestSpace(ctx) : undefined
+      const shownIn = caller.kind === 'person' ? resolveCallerSpace(ctx, caller) : undefined
       if (caller.kind === 'person' && shownIn !== undefined && ctx.spaceRegistry.hasLeftSpace(shownIn, caller.principalId)) {
         return 'space-not-a-member'
       }

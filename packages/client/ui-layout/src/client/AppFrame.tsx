@@ -23,7 +23,7 @@ import type {
   PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore, SnapshotSelectorHook,
 } from '@moonweaveai/orsus-client-ui-slots'
 import {
-  CENTER_MIN, computeColumns, DRAWER_GUTTER, DRAWER_WIDTH, RAIL_MIN, RIGHTBAR_DEFAULT, RIGHTBAR_MAX, RIGHTBAR_MIN,
+  CENTER_MIN, computeColumns, defaultRightbarWidth, DRAWER_GUTTER, DRAWER_WIDTH, RAIL_MIN, rightbarMax, RIGHTBAR_MIN,
   SESSION_INSET, SIDEBAR_AUTO_COLLAPSE, SIDEBAR_COLLAPSED, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN,
 } from './columns.ts'
 import { DocumentTitle } from './DocumentTitle.tsx'
@@ -423,8 +423,10 @@ export function AppFrame({
   const normalSidebar = drawer ? 0 : sidebarPreference
   const trailingInset = darwin ? 0 : SESSION_INSET
   const leadingInset = leftTrack === 0 ? trailingInset : 0
+  const maxRightbar = rightbarMax(viewport)
+  const effectiveRightbar = layoutInfo.rightbar ?? defaultRightbarWidth(viewport)
   const normal = computeColumns(
-    viewport, normalSidebar, layoutInfo.rightbar ?? RIGHTBAR_DEFAULT, collapsedWidth, leadingInset, trailingInset,
+    viewport, normalSidebar, effectiveRightbar, collapsedWidth, leadingInset, trailingInset,
   )
   // A panel that cannot fit beside the Conversation docks in a row under it.
   const below = normal.rightbar === 0
@@ -501,7 +503,7 @@ export function AppFrame({
   // the discrete decisions (track present, collapse state) and the drag base.
   // Keep the covered conversation at its normal size so scroll anchors survive restoration.
   const panelTracks = dockedBeside
-    ? `minmax(${leadingInset + CENTER_MIN}px, 1fr) minmax(0px, ${(layoutInfo.rightbar ?? RIGHTBAR_DEFAULT) + trailingInset}px)`
+    ? `minmax(${leadingInset + CENTER_MIN}px, 1fr) minmax(0px, ${effectiveRightbar + trailingInset}px)`
     : 'minmax(0px, 1fr) minmax(0px, 0px)'
   const sidebarWidth = drawer ? Math.min(DRAWER_WIDTH, viewport - DRAWER_GUTTER) : cols.sidebar
   const sidebar = useMemo(() => renderSlot('sidebar', {
@@ -613,7 +615,7 @@ export function AppFrame({
       {dockedBeside && !wide && (
         <DragHandle side="rightbar" left={viewport - normal.rightbar - trailingInset} onStart={onRightbarStart} onDrag={onRightbarDrag} onEnd={onDragEnd}
           keyboard={{ label: trailText('rightbar.resize'), value: normal.rightbar, min: RIGHTBAR_MIN,
-            max: RIGHTBAR_MAX, resize: actions.setRightbar }} />
+            max: maxRightbar, resize: actions.setRightbar }} />
       )}
     </div>
   )

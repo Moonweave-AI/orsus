@@ -45,9 +45,24 @@ export interface GuiControllerDeps {
 
 /**
  * Services the screen works without: the browser (a person can close its last window, and a profile left behind by an
- * earlier computer refuses to start) and the web viewer, which the view does not use. Their exit leaves the screen up.
+ * earlier computer refuses to start), the web viewer, and the optional desktop-web helper. Their exit leaves the screen up.
  */
-const SPARE_SERVICES: ReadonlySet<string> = new Set(['browser', 'novnc'])
+const SPARE_SERVICES: ReadonlySet<string> = new Set(['browser', 'novnc', 'desktop-web'])
+
+const GUI_PROXY_ENV: readonly string[] = [
+  'HTTP_PROXY=http://127.0.0.1:3128',
+  'HTTPS_PROXY=http://127.0.0.1:3128',
+  'NO_PROXY=localhost,127.0.0.1',
+]
+
+function withGuiProxyEnv(argv: readonly string[]): readonly string[] {
+  if (argv[0] !== 'env') return argv
+  const missing = GUI_PROXY_ENV.filter((entry) => {
+    const prefix = entry.slice(0, entry.indexOf('=') + 1)
+    return !argv.some(arg => arg.startsWith(prefix))
+  })
+  return missing.length === 0 ? argv : ['env', ...missing, ...argv.slice(1)]
+}
 
 interface LaunchedService {
   readonly name: string
@@ -215,8 +230,9 @@ export class GuiController {
     signal: AbortSignal,
   ): Promise<void> {
     const attempts = this.deps.startAttempts ?? 1
+    const argv = withGuiProxyEnv(service.argv)
     for (let attempt = 1; ; attempt += 1) {
-      const handle = launcher.spawn({ name: service.name, argv: service.argv })
+      const handle = launcher.spawn({ name: service.name, argv })
       const launched = { name: service.name, handle }
       entry.launched.push(launched)
       try {

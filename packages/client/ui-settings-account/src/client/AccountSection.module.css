@@ -223,3 +223,67 @@
 
 .row.sessionRow { flex-wrap: wrap; gap: var(--dsw-space-3); border-top: var(--dsw-border-width) solid var(--dsw-border-subtle); border-bottom: 0; }
 .sessionRow .rowDescription { overflow-wrap: anywhere; }
+
+.coordInline {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: var(--dsw-border-width) solid var(--dsw-border-subtle);
+}
+.coordHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.coordBadges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.coordControls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.coordModes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.coordInput {
+  box-sizing: border-box;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  border-radius: var(--dsw-radius-8);
+  background: var(--dsw-field);
+  color: var(--dsw-text-1);
+  font: inherit;
+  font-weight: 400;
+}
+.coordInput:focus {
+  outline: none;
+  border-color: var(--dsw-border-strong);
+}
+.coordActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.coordNoticeOk {
+  font-size: var(--dsw-font-size-12);
+  color: var(--dsw-success-fg);
+  font-weight: 500;
+}
+.coordNoticeErr {
+  font-size: var(--dsw-font-size-12);
+  color: var(--dsw-danger-fg);
+  font-weight: 500;
+}

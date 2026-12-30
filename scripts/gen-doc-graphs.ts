@@ -220,7 +220,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'experimental-api-messages',
     title: 'Local message management Remote',
     mode: 'service',
-    consumers: ['experimental-client-ui-messages'],
+    consumers: ['experimental-client-ui-customize'],
     note: 'Delegates source authorization, capture control and history import, export and deletion to the optional message runtime.',
   },
   {

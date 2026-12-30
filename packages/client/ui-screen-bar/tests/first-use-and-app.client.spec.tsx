@@ -340,6 +340,8 @@ describe('Task progress in the floating bar', () => {
     const mock = createMockBridge(initial, READY_MACOS_PERMS)
     mock.pushFirstUse({ completed: true, show: false })
     render(<ScreenBarApp bridge={mock.bridge} disableAudioCapture />)
+    await screen.findByPlaceholderText('Sort files')
+    fireEvent.click(screen.getByRole('button', { name: 'Show task progress' }))
     await screen.findByText('Checking files')
     return mock
   }
@@ -410,6 +412,8 @@ describe('Steps, take-over and limits in the floating bar', () => {
     const mock = createMockBridge(working, permissions)
     mock.pushFirstUse({ completed: true, show: false })
     const view = render(<ScreenBarApp bridge={mock.bridge} disableAudioCapture />)
+    await screen.findByPlaceholderText('File the report')
+    fireEvent.click(screen.getByRole('button', { name: /Show task progress|展开任务进度/iu }))
     await screen.findByRole('group', { name: /progress|step/iu })
     return { mock, view }
   }

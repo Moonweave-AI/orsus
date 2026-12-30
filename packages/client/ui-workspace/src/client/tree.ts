@@ -6,7 +6,7 @@
 import {
   type SessionListState, type SessionSearchResultItem, type SessionSummary,
 } from '@moonweaveai/orsus-api-session-controller/client'
-import type { WorkspaceId, WorkspaceView } from '@moonweaveai/orsus-api-workspace-controller/client'
+import type { WorkspaceId, WorkspaceLocation, WorkspaceView } from '@moonweaveai/orsus-api-workspace-controller/client'
 import type {
   SessionStatusSnapshot,
 } from '@moonweaveai/orsus-client-ui-session/client'
@@ -218,6 +218,8 @@ export interface GroupNode {
   key: string
   /** Backing Workspace id; absent only for the ungrouped bucket. */
   workspaceId: WorkspaceId | undefined
+  /** Execution location backing this Workspace; absent for ungrouped or host-default groups. */
+  location?: WorkspaceLocation | undefined
   cwd: string | undefined
   /** Workspace creation time (epoch ms); absent only for the ungrouped bucket. */
   createdAt: number | undefined
@@ -265,6 +267,7 @@ export interface TreeView {
 interface Group {
   key: string
   workspaceId: WorkspaceId | undefined
+  location?: WorkspaceLocation | undefined
   cwd: string | undefined
   createdAt: number | undefined
   label: string
@@ -435,8 +438,9 @@ function buildGroup(
   createdAt: number | undefined,
   label: string,
   members: readonly SessionSummary[],
+  location?: WorkspaceLocation | undefined,
 ): Group {
-  return { key, workspaceId, cwd, createdAt, label, sessions: [...members] }
+  return { key, workspaceId, ...(location === undefined ? {} : { location }), cwd, createdAt, label, sessions: [...members] }
 }
 
 /** Apply a stored Ungrouped order and append newly loose Sessions by recency. */
@@ -503,7 +507,7 @@ function groupByWorkspace(
     if ((archivedFilter === 'only' || archivedFilter === 'pinned') && members.length === 0) continue
     groups.push(buildGroup(
       workspace.workspaceId, workspace.workspaceId, workspace.path,
-      Date.parse(workspace.createdAt), workspace.title, members,
+      Date.parse(workspace.createdAt), workspace.title, members, workspace.location,
     ))
   }
   const stray = list.ids
@@ -618,6 +622,7 @@ export function deriveGroups(
     groups.push({
       key: g.key,
       workspaceId: g.workspaceId,
+      ...(g.location === undefined ? {} : { location: g.location }),
       cwd: g.cwd,
       createdAt: g.createdAt,
       label: g.label,

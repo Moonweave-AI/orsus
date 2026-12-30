@@ -61,6 +61,10 @@ export interface TerminalCreateRequest {
   readonly id: WebTerminalId
   readonly cols: number
   readonly rows: number
+  /** Optional target isolated Agent Computer environment id; overrides the Session's default subprocess. */
+  readonly environmentId?: string
+  /** Optional target SSH profile id; overrides the Session's default subprocess. */
+  readonly sshProfileId?: string
 }
 
 /** Commands are numbered consecutively from one within each attachment; acknowledgements never authorize replay. */

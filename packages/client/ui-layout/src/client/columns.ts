@@ -30,12 +30,30 @@ export const RAIL_MIN = 860
 export const SIDEBAR_AUTO_COLLAPSE = 1024
 /** Frame inset beside the Session column and the right panel. */
 export const SESSION_INSET = 8
-/** Right panel width before any user drag. */
+/** Right panel width fallback when viewport width is unavailable. */
 export const RIGHTBAR_DEFAULT = 408
 /** Right panel drag clamp floor. */
 export const RIGHTBAR_MIN = 320
-/** Right panel drag clamp ceiling. */
-export const RIGHTBAR_MAX = 720
+/** Right panel drag clamp ceiling floor. */
+export const RIGHTBAR_MAX = 1200
+
+/**
+ * Compute the dynamic right panel width ceiling for a viewport.
+ * @param viewport - available frame width in px.
+ * @returns the upper clamp bound, at least {@link RIGHTBAR_MAX} and 60% of the viewport.
+ */
+export function rightbarMax(viewport: number): number {
+  return Math.max(RIGHTBAR_MAX, Math.round(viewport * 0.6))
+}
+
+/**
+ * Compute the default right panel width (3/7 of the viewport) clamped to the valid range.
+ * @param viewport - available frame width in px.
+ * @returns the default right panel width in px.
+ */
+export function defaultRightbarWidth(viewport: number): number {
+  return clampWidth((viewport * 3) / 7, RIGHTBAR_MIN, rightbarMax(viewport))
+}
 
 /**
  * Clamp a panel width into its contract range.
@@ -72,6 +90,6 @@ export function computeColumns(
   const available = viewport - s - leadingInset - CENTER_MIN - trailingInset
   const r = rightbar === 0 || available < RIGHTBAR_MIN
     ? 0
-    : Math.min(available, clampWidth(rightbar, RIGHTBAR_MIN, RIGHTBAR_MAX))
+    : Math.min(available, clampWidth(rightbar, RIGHTBAR_MIN, rightbarMax(viewport)))
   return { sidebar: s, center: Math.max(0, viewport - s - (r === 0 ? 0 : r + trailingInset)), rightbar: r }
 }

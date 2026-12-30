@@ -772,15 +772,10 @@ describe('DesktopScreenShell coordination', () => {
 
     shell.handleHostMessage({ type: 'screen.state', state: { kind: 'working' }, barVisible: true, displayId: 1 })
     expect(shell.status().barExpanded).toBe(true)
+    // A running bar stays visible until explicitly collapsed (no surprise auto-collapse on pointer away).
     tick(AWAY)
-    expect(shell.status().barExpanded).toBe(false)
-    expect(trayUpdates.at(-1)).toEqual({ active: true, barVisible: false })
-
-    // The shortcut opens a hover-docked icon without a Host message.
-    const sentBefore = sent.length
-    toggleShortcut()
     expect(shell.status().barExpanded).toBe(true)
-    expect(sent).toHaveLength(sentBefore)
+
     // On the full bar, the shortcut goes to the Host as before.
     toggleShortcut()
     expect(sent.at(-1)).toMatchObject({ type: 'screen.shortcut', id: 'toggle-bar' })
@@ -788,6 +783,7 @@ describe('DesktopScreenShell coordination', () => {
     // Explicitly collapsed: the tray asks the Host to show the bar.
     shell.handleHostMessage({ type: 'screen.state', state: { kind: 'working' }, barVisible: true, orbMode: true })
     expect(shell.status().barExpanded).toBe(false)
+    expect(trayUpdates.at(-1)).toEqual({ active: true, barVisible: false })
     shell.toggleBarFromTray()
     expect(sent.at(-1)).toEqual({ type: 'screen.command', command: { action: 'show' }, timestamp: now })
 
@@ -804,17 +800,16 @@ describe('DesktopScreenShell coordination', () => {
     expect(shell.status().barExpanded).toBe(false)
     expect(sent).toHaveLength(sentBeforeLocal)
 
-    // A hover-docked icon opens from the tray locally; an open bar asks the Host to hide it.
+    // An explicitly expanded bar stays open on pointer away; the tray asks the Host to hide it.
     shell.handleHostMessage({ type: 'screen.state', state: { kind: 'working' }, barVisible: true, orbMode: false })
     tick(ON_ICON)
     tick(AWAY)
-    expect(shell.status().barExpanded).toBe(false)
-    shell.toggleBarFromTray()
     expect(shell.status().barExpanded).toBe(true)
     shell.toggleBarFromTray()
     expect(sent.at(-1)).toEqual({ type: 'screen.command', command: { action: 'hide' }, timestamp: now })
 
-    // An agent click near the icon does not open it.
+    // An agent click near an explicitly collapsed icon does not open it.
+    shell.handleHostMessage({ type: 'screen.state', state: { kind: 'working' }, barVisible: true, orbMode: true })
     tick(ON_ICON)
     tick(AWAY)
     expect(shell.status().barExpanded).toBe(false)
@@ -832,6 +827,78 @@ describe('DesktopScreenShell coordination', () => {
     expect(shell.status().barExpanded).toBe(true)
     tick(AWAY)
     expect(shell.status().barExpanded).toBe(true)
+
+    shell.dispose()
+  })
+
+  it('raises and focuses an unfocused visible ready bar on toggle-bar shortcut, and hides only when already focused', () => {
+    const display: ScreenDisplayInfo = {
+      id: 1,
+      bounds: { x: 0, y: 0, width: 1440, height: 900 },
+      workArea: { x: 0, y: 24, width: 1440, height: 876 },
+      scaleFactor: 2,
+    }
+    class InlineScreenFacade extends EventEmitter implements ScreenDisplayFacade {
+      getPrimaryDisplay(): ScreenDisplayInfo { return display }
+      getAllDisplays(): readonly ScreenDisplayInfo[] { return [display] }
+    }
+    const shortcutCallbacks = new Map<string, () => void>()
+    const shortcutBackend: GlobalShortcutBackend = {
+      register: (acc, cb) => { shortcutCallbacks.set(acc, cb); return true },
+      unregister: (acc) => { shortcutCallbacks.delete(acc) },
+      isRegistered: acc => shortcutCallbacks.has(acc),
+    }
+    let barFocused = false
+    let barShow!: ReturnType<typeof vi.fn<() => void>>
+    let barFocus!: ReturnType<typeof vi.fn<() => void>>
+    let barMoveTop!: ReturnType<typeof vi.fn<() => void>>
+    const sent: DesktopToHostScreenMessage[] = []
+    const shell = new DesktopScreenShell({
+      barPreloadPath: '/app/lib/screen-bar-preload.cjs',
+      overlayPreloadPath: '/app/lib/screen-overlay-preload.cjs',
+      platform: 'win32',
+      shortcutBackend,
+      screenFacade: new InlineScreenFacade(),
+      ipcMainFacade: { handle: vi.fn(), removeHandler: vi.fn(), on: vi.fn(), off: vi.fn() },
+      createBarWindow: (opts) => {
+        const win = createFakeScreenWindow(opts)
+        barShow = vi.fn<() => void>(() => { win.show() })
+        barFocus = vi.fn<() => void>(() => { barFocused = true })
+        barMoveTop = vi.fn<() => void>()
+        return {
+          ...win,
+          show: barShow,
+          focus: barFocus,
+          moveTop: barMoveTop,
+          isFocused: () => barFocused,
+        }
+      },
+      createOverlayWindow: createFakeScreenWindow,
+      sendToHost: (message) => { sent.push(message) },
+      firstUseCompleted: true,
+    })
+    shell.start()
+    const toggleShortcut = (): void => { shortcutCallbacks.get('Control+Alt+Space')?.() }
+
+    // Bar is visible in ready state, expanded, but NOT focused (user clicked another app).
+    shell.handleHostMessage({ type: 'screen.state', state: { kind: 'ready' }, barVisible: true, displayId: 1 })
+    barFocused = false
+    barShow.mockClear()
+    barFocus.mockClear()
+    barMoveTop.mockClear()
+    const sentBefore = sent.length
+
+    // First toggle-bar raises and focuses the bar locally instead of hiding it.
+    toggleShortcut()
+    expect(barShow).toHaveBeenCalledTimes(1)
+    expect(barMoveTop).toHaveBeenCalledTimes(1)
+    expect(barFocus).toHaveBeenCalledTimes(1)
+    expect(barFocused).toBe(true)
+    expect(sent).toHaveLength(sentBefore)
+
+    // Second toggle-bar when already visible, expanded, and focused forwards to Host to hide.
+    toggleShortcut()
+    expect(sent.at(-1)).toMatchObject({ type: 'screen.shortcut', id: 'toggle-bar' })
 
     shell.dispose()
   })

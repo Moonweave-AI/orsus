@@ -349,19 +349,39 @@ export class SpaceChat implements SpaceChatService {
     const expired = [...this.channelDomain.table('channel').entries()].map(([, channel]) => channel)
       .filter(channel => channel.deletedAt !== undefined && this.retentionEnded(channel.deletedAt))
     for (const channel of expired) {
-      // Rows keyed by the channel go first: a crash leaves the deleted channel, and the next sweep finishes.
-      for (const [id, message] of [...this.messageDomain.table('message').entries()]) {
-        if (message.channelId !== channel.id) continue
-        // A deleted original goes for good here, so its copies drop the text they were keeping for a restore.
-        if (message.deleted !== undefined) await this.forEachCopy(id, ({ withheld: _withheld, ...copy }) => copy)
-        await this.messageDomain.table('message').delete(id)
-      }
-      await deleteChannelRows(this.readDomain.table('cursor'), channel.id)
-      await deleteChannelRows(this.requirePreferences().table('preference'), channel.id)
-      await deleteChannelRows(this.requireLinks().table('link'), channel.id)
-      await this.channelDomain.table('channel').delete(channel.id)
+      await this.deleteChannelCascade(channel)
     }
     return expired.length
+  }
+
+  /**
+   * Remove legacy auto-bridged messaging channels (`scope.kind === 'group'` and `scope.ref` prefixed with `'integration:'`)
+   * created by the retired chat-messages bridge, together with their messages, read cursors, preferences, and links.
+   * User-created groups and direct messages are untouched.
+   * @returns number of purged legacy integration channels.
+   */
+  async purgeLegacyIntegrationGroups(): Promise<number> {
+    this.assertRunning()
+    const legacy = [...this.channelDomain.table('channel').entries()].map(([, channel]) => channel)
+      .filter(channel => channel.scope.kind === 'group' && channel.scope.ref.startsWith('integration:'))
+    for (const channel of legacy) {
+      await this.deleteChannelCascade(channel)
+    }
+    return legacy.length
+  }
+
+  private async deleteChannelCascade(channel: ChatChannel): Promise<void> {
+    // Rows keyed by the channel go first: a crash leaves the channel, and the next sweep finishes.
+    for (const [id, message] of [...this.messageDomain.table('message').entries()]) {
+      if (message.channelId !== channel.id) continue
+      // A deleted original goes for good here, so its copies drop the text they were keeping for a restore.
+      if (message.deleted !== undefined) await this.forEachCopy(id, ({ withheld: _withheld, ...copy }) => copy)
+      await this.messageDomain.table('message').delete(id)
+    }
+    await deleteChannelRows(this.readDomain.table('cursor'), channel.id)
+    if (this.preferenceDomain !== undefined) await deleteChannelRows(this.preferenceDomain.table('preference'), channel.id)
+    if (this.linkDomain !== undefined) await deleteChannelRows(this.linkDomain.table('link'), channel.id)
+    await this.channelDomain.table('channel').delete(channel.id)
   }
 
   async linkSession(channelId: ChannelId, sessionId: string, actor: Extract<MemberRef, { kind: 'human' }>): Promise<ChatSessionLink> {

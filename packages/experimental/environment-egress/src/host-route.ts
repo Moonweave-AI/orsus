@@ -13,7 +13,7 @@ import {
 } from '@moonweaveai/orsus-http-proxy'
 import type { LaunchEnvironmentSnapshot } from '@moonweaveai/orsus-launch-environment'
 import { EgressError } from './errors.ts'
-import { isVpnFakeAddress } from './policy.ts'
+import { isPublicName, isVpnFakeAddress } from './policy.ts'
 import type { EgressNetworkCause } from './types.ts'
 
 type Variables = Readonly<Record<string, string | undefined>>
@@ -257,7 +257,7 @@ export class HostRoute {
     client.once('close', cancel)
     try {
       const signal = AbortSignal.any([controller.signal, shutdown, AbortSignal.timeout(timeoutMs)])
-      const target = isVpnFakeAddress(address) ? url.hostname : address
+      const target = isPublicName(url.hostname) || isVpnFakeAddress(address) ? url.hostname : address
       const socket = proxy.protocol.startsWith('socks')
         ? await socksConnect(proxy, target, port, signal)
         : await httpConnect(proxy, (isIPv6(target) ? `[${target}]` : target) + ':' + String(port), signal)

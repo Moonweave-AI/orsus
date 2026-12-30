@@ -561,21 +561,27 @@ export const InputBar = memo(function InputBar({
       {/* The status line is part of the Composer in every state, so the card never changes its place. */}
       <div ref={rowRef} className={css.statusline} data-statusline="" data-composer-footer="">
         <div className={css.location}>
-          {cwd !== undefined && project !== undefined ? (
-            <span className={css.seat} data-session-seat="project" data-session-workspace="" title={workspaceHoverTitle(cwd, project)}>
-              {(() => {
-                const owner = {
-                  name: project, title: workspaceHoverTitle(cwd, project), className: css.project, labelClassName: css.projectLabel,
-                }
-                const plain = (
-                  <span className={owner.className} title={owner.title}>
-                    <IconFolderCloseMedium size={16} />
-                    <span className={owner.labelClassName}>{project}</span>
-                  </span>
-                )
-                return sessionId === undefined ? plain : renderSlot('conversation.composer.project', owner, { fallback: plain })
-              })()}
-            </span>
+          {sessionId !== undefined ? (
+            (() => {
+              const projectName = project ?? t('hero.noWorkspace')
+              const projectTitle = cwd !== undefined && project !== undefined
+                ? workspaceHoverTitle(cwd, project)
+                : t('hero.chooseWorkspace')
+              const owner = {
+                name: projectName, title: projectTitle, className: css.project, labelClassName: css.projectLabel,
+              }
+              const plain = (
+                <span className={owner.className} title={owner.title}>
+                  <IconFolderCloseMedium size={16} />
+                  <span className={owner.labelClassName}>{projectName}</span>
+                </span>
+              )
+              return (
+                <span className={css.seat} data-session-seat="project" data-session-workspace="" title={projectTitle}>
+                  {renderSlot('conversation.composer.project', owner, { fallback: plain })}
+                </span>
+              )
+            })()
           ) : null}
           {sessionId === undefined ? null : renderSlot('conversation.composer.location', {
             projectGit: currentGit?.projectGit,

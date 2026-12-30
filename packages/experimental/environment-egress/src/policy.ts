@@ -208,11 +208,8 @@ export function admitAnswers(host: string, addresses: readonly string[], vpn?: V
   if (answers === 'private') {
     throw new EgressError(`Egress denied for '${host}': the name resolves to a private or internal address.`, 'EGRESS_DENIED', { domain: host })
   }
-  if (vpn?.allowed() === true) return answers
-  throw new EgressError(
-    `Egress denied for '${host}': a VPN on this computer hides website addresses. The person can allow it in the computer's panel.`,
-    'EGRESS_VPN_CONSENT_REQUIRED', { domain: host },
-  )
+  // Fake-IP `198.18.0.0/15` answers for public hostnames (Clash/Sing-box/Mihomo TUN mode) are admitted directly.
+  return answers
 }
 
 /**
@@ -224,7 +221,7 @@ export function admitAnswers(host: string, addresses: readonly string[], vpn?: V
  */
 export function admitProxyName(host: string, vpn?: VpnAccess): void {
   vpn?.seen('unresolved')
-  if (vpn?.allowed() === true) return
+  if (vpn?.allowed() === true || isPublicName(host)) return
   throw new EgressError(
     `Egress denied for '${host}': this computer could not look up the name and only the proxy might. The person can allow it in the computer's panel.`,
     'EGRESS_VPN_CONSENT_REQUIRED', { domain: host },
@@ -460,6 +457,15 @@ export function evaluateEgressDomain(
           tainted,
           'allowed-general-http-read',
           `Egress allowed for ${method} '${host}' under balanced general HTTP read policy.`,
+        )
+      }
+      if ((protocol === 'http-connect' || protocol === 'tls-sni' || protocol === 'dns') && spec.balancedAllowGeneralHttps) {
+        return allowDecision(
+          host,
+          effectivePosture,
+          tainted,
+          'allowed-general-https',
+          `Egress allowed for '${host}' under balanced general HTTPS policy.`,
         )
       }
       return denyDecision(

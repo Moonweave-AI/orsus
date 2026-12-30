@@ -20,7 +20,8 @@
  * @module @moonweaveai/orsus-tool-pwsh
  */
 
-import { isAbsolute, resolve as resolvePath } from 'node:path'
+import { isAbsolute, posix, resolve as resolvePath } from 'node:path'
+import type { SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
 import type {} from '@moonweaveai/orsus-working-directory'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
@@ -155,12 +156,72 @@ function pwshDescription(windowsSandbox: boolean): string {
 }
 
 /** Resolve a relative per-call override against the Session's current directory. */
-function resolveWorkdir(modelWorkdir: string | undefined, sessionCwd: string | undefined): string | undefined {
+function resolveWorkdir(
+  modelWorkdir: string | undefined,
+  sessionCwd: string | undefined,
+  targetPlatform: NodeJS.Platform = process.platform,
+): string | undefined {
   if (modelWorkdir === undefined) return sessionCwd
+  if (targetPlatform !== 'win32') {
+    if (sessionCwd !== undefined && !posix.isAbsolute(modelWorkdir)) {
+      return posix.resolve(sessionCwd, modelWorkdir)
+    }
+    return modelWorkdir
+  }
   if (sessionCwd !== undefined && !isAbsolute(modelWorkdir)) {
     return resolvePath(sessionCwd, modelWorkdir)
   }
   return modelWorkdir
+}
+
+/** Execute a command via `/bin/bash -c` when a Windows Host targets a POSIX container or SSH environment without a bash shell service. */
+async function executePosixBashViaSubprocess(
+  subprocess: SubprocessRuntime,
+  command: string,
+  workdir: string,
+  timeoutMs: number,
+  env: Readonly<Record<string, string>>,
+  signal: AbortSignal,
+): Promise<PwshForegroundResult> {
+  const timeout = new AbortController()
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    timeout.abort()
+  }, timeoutMs)
+  const combined = AbortSignal.any([signal, timeout.signal])
+  const handle = subprocess.spawn({
+    argv: ['/bin/bash', '-c', command],
+    cwd: workdir,
+    env: { ...env },
+    graceMs: 1000,
+    stdio: { stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' },
+  })
+  const onAbort = (): void => { handle.terminate() }
+  combined.addEventListener('abort', onAbort, { once: true })
+  let stdoutText = ''
+  let stderrText = ''
+  handle.stdout?.on('data', (chunk: Buffer) => { stdoutText += chunk.toString('utf8') })
+  handle.stderr?.on('data', (chunk: Buffer) => { stderrText += chunk.toString('utf8') })
+  try {
+    const outcome = await handle.done
+    const aborted = signal.aborted && !timedOut
+    if (aborted) throw toolAborted()
+    return {
+      cwd: workdir,
+      kind: 'foreground',
+      exitCode: outcome.exitCode,
+      signal: outcome.signal,
+      timedOut,
+      aborted: false,
+      timeoutMs,
+      stdout: { text: stdoutText, truncated: false },
+      stderr: { text: stderrText, truncated: false },
+    }
+  } finally {
+    clearTimeout(timer)
+    combined.removeEventListener('abort', onAbort)
+  }
 }
 
 /** Detach the executor DTO from readonly Service Definition types into plain JSON data. */
@@ -534,12 +595,26 @@ export function apply(ctx: Context, config: Config = {}): void {
         const marked = <T extends object>(value: T): T & { secretReadProtection?: string } =>
           unprotected ? { ...value, secretReadProtection: 'absent' } : value
         const cwd = exec.agent === undefined ? undefined : await ctx.workingDirectory.ensure(exec.agent, exec.signal)
-        const workdir = resolveWorkdir(args.workdir, cwd)
+        const subprocess = ctx.get('subprocess')
+        const targetPlatform: NodeJS.Platform = subprocess === undefined
+          ? process.platform
+          : (await subprocess.terminalEnvironment()).platform === 'windows' ? 'win32' : 'linux'
+        const workdir = resolveWorkdir(args.workdir, cwd, targetPlatform)
+        const orsusEnv = ctx.shellEnv.collect(exec)
+        // When running on a Windows Host against a non-Windows target (Linux container or SSH)
+        // whose `ctx.shell` is still a Windows PowerShell executor, dispatch through `/bin/bash`.
+        if (targetPlatform !== 'win32' && subprocess !== undefined && /pwsh/iu.test(ctx.shell.constructor.name)) {
+          const resolvedCwd = workdir ?? '/'
+          const resolvedTimeout = args.timeoutMs ?? 120_000
+          return marked(await executePosixBashViaSubprocess(
+            subprocess, args.command, resolvedCwd, resolvedTimeout, orsusEnv, exec.signal,
+          ))
+        }
         const request: ShellExecRequest = {
           command: args.command,
           ...workdir !== undefined ? { workdir } : {},
           ...args.timeoutMs !== undefined ? { timeoutMs: args.timeoutMs } : {},
-          orsusEnv: ctx.shellEnv.collect(exec),
+          orsusEnv,
           ...policy !== undefined ? { sandboxPolicy: policy } : {},
         }
         if (args.run_in_background === true) {

@@ -322,7 +322,7 @@ export function ScreenBar({
   onShowFirstUseAgain,
   onSheetHeightChange,
   onHoldChange,
-  stepsFolded = false,
+  stepsFolded = true,
   onStepsFoldedChange,
   picture,
 }: ScreenBarProps) {
@@ -1078,14 +1078,17 @@ export function ScreenBar({
       pillContent = (
         <>
           {gripControl}
-          <div className={css.caption} role="status" aria-live="polite" data-outcome={state.outcome}>
-            <span className={css.captionText} title={outcomeHeadline}>{outcomeHeadline}</span>
-          </div>
+          {instructionField(effectiveInputValue, outcomeHeadline)}
+          {waveform}
+          {cloudSpeechBadge}
+          {micToggleControl}
+          {sendControl(effectiveInputValue)}
           {closeControl}
         </>
       )
       sheetContent = (
-        <div className={css.sheet} data-kind="finished">
+        <div className={css.sheet} data-kind="finished" role="status" aria-live="polite" data-outcome={state.outcome}>
+          <span className={css.captionText} title={outcomeHeadline}>{outcomeHeadline}</span>
           {state.unverifiedInputNotice !== undefined && state.unverifiedInputNotice.length > 0 && (
             <p className={css.unverifiedNotice} role="status">{state.unverifiedInputNotice}</p>
           )}

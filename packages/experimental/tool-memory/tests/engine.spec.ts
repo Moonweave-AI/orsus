@@ -917,7 +917,7 @@ describe('recall of invented conversations', () => {
 })
 
 describe('memory settings chosen by the person', () => {
-  it('apply at once to the hourly limit and to the size of a recalled block', async () => {
+  it('apply at once to the hourly limit, custom numeric recall size, and pipeline tuning', async () => {
     const { ctx } = await setupEngine()
     const before = await ctx.memoryEngine!.getEngineStatus()
     expect(before.recallSize).toBe('auto')
@@ -928,5 +928,36 @@ describe('memory settings chosen by the person', () => {
     expect(after.recallSize).toBe('small')
     expect(after.modelUse).toMatchObject({ limit: 0, requests: 0 })
     expect(ctx.memory.recallTokenBudget?.(1_000_000)).toBe(800)
+
+    const custom = await ctx.memoryEngine!.updateEngineSettings({
+      modelCallsPerHour: 42,
+      recallSize: 12_000,
+      pipelineTuning: {
+        idleFlushMs: 15_000,
+        consolidateTriggerTokens: 16_000,
+        maxContextTokens: 64_000,
+        rerankCandidates: 64,
+        maxGapRounds: 2,
+        llmDeadlineMs: 90_000,
+        rerankDeadlineMs: 10_000,
+        pgMaxConnections: 16,
+        localModelMirror: 'https://hf-mirror.com',
+      },
+    })
+
+    expect(custom.recallSize).toBe(12_000)
+    expect(custom.modelUse).toMatchObject({ limit: 42 })
+    expect(custom.pipelineTuning).toMatchObject({
+      idleFlushMs: 15_000,
+      consolidateTriggerTokens: 16_000,
+      maxContextTokens: 64_000,
+      rerankCandidates: 64,
+      maxGapRounds: 2,
+      llmDeadlineMs: 90_000,
+      rerankDeadlineMs: 10_000,
+      pgMaxConnections: 16,
+      localModelMirror: 'https://hf-mirror.com',
+    })
+    expect(ctx.memory.recallTokenBudget?.(1_000_000)).toBe(12_000)
   })
 })

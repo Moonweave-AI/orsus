@@ -122,6 +122,7 @@
       config:
         desktopPlatform: !!js "ctx.get('profileContext')?.name === 'desktop' && ['darwin', 'win32'].includes(process.platform) ? process.platform : null"
         oauthRelayOrigin: !!js "process.env.ORSUS_OAUTH_RELAY_ORIGIN ?? 'https://auth.moonweaveai.org'"
+        coordinationHubOrigin: !!js "process.env.ORSUS_COORDINATION_HUB_ORIGIN || process.env.ORSUS_AUTH_BROKER_ORIGIN || 'https://auth.moonweaveai.org'"
         authBrokerOrigin: !!js "process.env.ORSUS_AUTH_BROKER_ORIGIN || ''"
         googleClientId: !!js "process.env.ORSUS_GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID || ''"
         googleClientSecret: !!js "process.env.ORSUS_GOOGLE_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET || ''"

@@ -16,6 +16,30 @@ export interface AccountClientMetadata {
 export type SignInAttemptId = Branded<'SignInAttemptId'>
 /** External provider that can register or sign in a person. */
 export type AccountOAuthProvider = 'google' | 'github' | 'apple'
+/** Authentication provider that verified or created an account. */
+export type AccountAuthProvider = AccountOAuthProvider | 'email'
+/** Coordination Hub connection mode: official hosted hub or a self-hosted server URL. */
+export type AccountCoordinationServerMode = 'official' | 'self-hosted'
+/** Client-safe view of the active Coordination Hub server configuration. */
+export interface AccountCoordinationServerView {
+  readonly mode: AccountCoordinationServerMode
+  readonly effectiveOrigin: string
+  readonly officialOrigin: string
+  readonly customOrigin: string
+}
+/** Connectivity probe result returned when testing a Coordination Hub server URL. */
+export interface AccountCoordinationProbeResult {
+  readonly ok: boolean
+  readonly origin: string
+  readonly version?: number
+  readonly features?: readonly string[]
+  readonly error?: string
+}
+/** Runtime Coordination Hub mode and optional self-hosted URL persisted by the Host. */
+export interface SetCoordinationServerInput {
+  readonly mode: AccountCoordinationServerMode
+  readonly customOrigin?: string
+}
 /** Whether the person is creating an account or entering an existing one. */
 export type AccountAuthIntent = 'login' | 'register'
 /**
@@ -78,6 +102,8 @@ export interface AccountView {
     readonly github: AccountProviderCapability
     readonly apple?: AccountProviderCapability
   }
+  /** Active Coordination Hub mode and URL configuration. */
+  readonly coordinationServer?: AccountCoordinationServerView
   readonly links: AccountLinks
   readonly attempt: SignInAttemptView | null
 }
@@ -89,8 +115,9 @@ export interface ActiveAccountIdentity {
   readonly userId: AccountUserId
   readonly email: string
   readonly name: string
+  readonly handle?: string | null
   readonly avatarUrl: string | null
-  readonly providers: readonly AccountOAuthProvider[]
+  readonly providers: readonly AccountAuthProvider[]
   readonly verified: true
 }
 /** Display identity; contacts retain Platform masking. */
@@ -98,8 +125,12 @@ export interface AccountProfile {
   readonly id: AccountUserId | null
   readonly name: string | null
   readonly contact: string | null
+  /** Account handle (such as GitHub login or email local-part) when available. */
+  readonly handle?: string | null
   /** Profile image URL supplied by Platform, absent when no picture is configured. */
   readonly avatarUrl?: string | null
+  /** Linked authentication providers for this account. */
+  readonly providers?: readonly AccountAuthProvider[]
 }
 /** Platform recharge or bonus wallet balance; decimal strings retain server precision. */
 export interface AccountWallet {

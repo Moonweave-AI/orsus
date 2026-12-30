@@ -544,32 +544,15 @@ describe('services the Session seats read', () => {
     expect(env.selectPanel).toHaveBeenLastCalledWith('org-chart')
   })
 
-  it('opens the bridge settings through plugin navigation, else the customize page', () => {
+  it('opens the customize page for WeChat and QQ setup', () => {
     const configure = (env: ReturnType<typeof createMockContext>) => {
       const main = env.slotRecords.find(r => r.meta.name === 'main' && r.meta.key === MESSAGES_PANEL)!
       ;(main.meta.inject!() as { onConfigureSources(): void }).onConfigureSources()
     }
-    const openBundle = vi.fn()
-    const navigated = createMockContext({ services: { pluginNavigation: { openBundle } } })
-    applyClient(navigated.ctx)
-    configure(navigated)
-    expect(openBundle).toHaveBeenCalledWith('@moonweaveai/orsus-experimental-messages-profile')
     const plain = createMockContext()
     applyClient(plain.ctx)
     configure(plain)
     expect(plain.selectPanel).toHaveBeenLastCalledWith('customize')
-  })
-
-  it('offers the WeChat page only while it is installed', () => {
-    const face = (env: ReturnType<typeof createMockContext>) => {
-      applyClient(env.ctx)
-      const main = env.slotRecords.find(r => r.meta.name === 'main' && r.meta.key === MESSAGES_PANEL)!
-      return main.meta.inject!() as { onOpenWeChat?: () => void }
-    }
-    const open = vi.fn()
-    face(createMockContext({ services: { uiWechat: { open } } })).onOpenWeChat?.()
-    expect(open).toHaveBeenCalledOnce()
-    expect(face(createMockContext()).onOpenWeChat).toBeUndefined()
   })
 
   it('words a stored request with the name of the person it mentions', () => {

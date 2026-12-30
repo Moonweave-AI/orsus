@@ -49,6 +49,7 @@ export const sshProfileSchema: z.ZodType<SshProfile> = z.object({
   identityFile: z.string().min(1).refine(v => !v.startsWith('-') && !/[\r\n\0]/u.test(v)).optional(),
   credentialRef: z.string().regex(CREDENTIAL_REF_SAFE, 'credentialRef must be a valid credential reference name').optional(),
   proxyJump: z.string().regex(PROXY_JUMP_SAFE, 'proxyJump contains invalid characters').optional(),
+  proxyCommand: z.string().min(1).refine(v => !/[\r\n\0]/u.test(v), 'proxyCommand must not contain control characters').optional(),
   remoteWorkdir: z.string().startsWith('/', 'remoteWorkdir must be an absolute POSIX path').optional(),
   helperPath: z.string().startsWith('/', 'helperPath must be an absolute POSIX path').optional(),
   helperHash: z.string().regex(HEX_64, 'helperHash must be a lowercase SHA-256 hex digest').optional(),

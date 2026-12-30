@@ -104,6 +104,8 @@ export interface Config {
   denyDomains: string[]
   /** Whether untainted `'balanced'` posture allows plain HTTP `GET`, `HEAD`, and `OPTIONS` to non-denied public domains. */
   balancedAllowGeneralHttpRead: boolean
+  /** Whether untainted `'balanced'` posture allows general outbound HTTPS (`CONNECT`/`tls-sni`) and DNS to non-denied public domains. */
+  balancedAllowGeneralHttps: boolean
   /** TCP destination ports permitted by the forward proxy. */
   allowedPorts: number[]
   /** Deadline in milliseconds for upstream gateway and forward-proxy connections. */
@@ -186,6 +188,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   balancedWriteDomains: z.array(z.string()).default([]),
   denyDomains: z.array(z.string()).default([]),
   balancedAllowGeneralHttpRead: z.boolean().default(true),
+  balancedAllowGeneralHttps: z.boolean().default(true),
   allowedPorts: z.array(z.number().step(1)).default([80, 443]),
   upstreamTimeoutMs: z.number().step(1).default(30_000),
   handshakeTimeoutMs: z.number().step(1).default(10_000),
@@ -219,6 +222,7 @@ export const CONFIG_KEYS: readonly string[] = [
   'balancedWriteDomains',
   'denyDomains',
   'balancedAllowGeneralHttpRead',
+  'balancedAllowGeneralHttps',
   'allowedPorts',
   'upstreamTimeoutMs',
   'handshakeTimeoutMs',
@@ -550,6 +554,7 @@ export function resolveEgressSpec(config: Config, host: EgressHostFacts): Egress
     balancedWriteDomains,
     denyDomains,
     balancedAllowGeneralHttpRead: config.balancedAllowGeneralHttpRead,
+    balancedAllowGeneralHttps: config.balancedAllowGeneralHttps,
     allowedPorts: Object.freeze([...portSet]),
     upstreamTimeoutMs: integer('upstreamTimeoutMs', config.upstreamTimeoutMs, 100, MAX_CLOCK_DELAY_MS),
     handshakeTimeoutMs: integer('handshakeTimeoutMs', config.handshakeTimeoutMs, 100, MAX_CLOCK_DELAY_MS),

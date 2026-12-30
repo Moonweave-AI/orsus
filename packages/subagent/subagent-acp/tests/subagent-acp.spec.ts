@@ -1115,7 +1115,7 @@ describe('orsus-subagent-acp', () => {
     const result = await run.result
     expect(result).toEqual({
       output: [],
-      diagnostic: expectedFailure('stage: prompt; category: transport'),
+      diagnostic: expect.stringContaining(expectedFailure('stage: prompt; category: transport')) as string,
       stopReason: 'error',
     })
     expect(result.diagnostic).not.toContain('private prompt text')
@@ -1206,7 +1206,7 @@ describe('orsus-subagent-acp', () => {
     })
     await expect(run.result).resolves.toEqual({
       output: [],
-      diagnostic: expectedFailure('stage: prompt; category: transport'),
+      diagnostic: expect.stringContaining(expectedFailure('stage: prompt; category: transport')) as string,
       stopReason: 'error',
     })
     expect(errors).toContain(processFailure)

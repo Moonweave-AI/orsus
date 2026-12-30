@@ -142,6 +142,7 @@ function record(path: string, sessionIds: string[], createdAt = '2026-07-24T00:0
   return {
     path,
     title: basename(path),
+    location: { kind: 'host' },
     sessionIds: sessionIds.map(SessionId),
     createdAt,
     updatedAt: createdAt,

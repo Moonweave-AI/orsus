@@ -8,7 +8,6 @@
   max-width: calc(100vw - 16px);
   overflow: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
   border-radius: var(--dsw-radius-12);
   outline: none;
   background: var(--dsw-bg-float);

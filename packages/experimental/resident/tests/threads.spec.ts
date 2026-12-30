@@ -814,3 +814,143 @@ it.each([false, true])('refuses triage setup without isolated prompt services (t
     await isolated.fiber.dispose()
   }
 })
+
+describe('per-agent MCP and plugin runtime tool restrictions', () => {
+  it('hides and refuses unauthorized MCP tools and updates visibility reactively on charter amendment and late registration', async () => {
+    const host = await bootHost(await makeDisk())
+    const caps = {
+      model: 'mock/mock',
+      systemPrompt: '',
+      skills: [],
+      mcpServers: ['allowed'],
+      plugins: [],
+      pluginPermissions: {},
+    }
+    const resident = await host.ctx.residents.provision(
+      provisionRequest('Ada', { charter: charterDraft({ capabilities: caps }) }),
+      approval,
+    )
+    const runAllowed = vi.fn(async () => 'ok-allowed')
+    const runSecret = vi.fn(async () => 'ok-secret')
+    host.ctx.tools.register({
+      name: 'mcp__allowed__ping', mcpServer: 'allowed', description: 'Allowed MCP', parameters: {},
+      output: { schema: { type: 'string' }, render: () => [] }, execute: runAllowed,
+    })
+    host.ctx.tools.register({
+      name: 'mcp__secret__dump', mcpServer: 'secret', description: 'Secret MCP', parameters: {},
+      output: { schema: { type: 'string' }, render: () => [] }, execute: runSecret,
+    })
+
+    const agent = await host.ctx.residents.openThread(resident.id, TopicKey('mcp-isolation'))
+    const schemaNames = () => host.ctx.tools.schemas(agent).map(item => item.name)
+    expect(schemaNames()).toContain('mcp__allowed__ping')
+    expect(schemaNames()).not.toContain('mcp__secret__dump')
+
+    const refused = await host.ctx.tools.execute({
+      agent, name: 'mcp__secret__dump', arguments: {}, callId: ToolCallId('mcp-denied'),
+      signal: new AbortController().signal,
+    })
+    expect(refused.isError).toBe(true)
+    expect(refused.error?.message).toContain('does not grant this MCP server')
+    expect(runSecret).not.toHaveBeenCalled()
+
+    // Late-registered MCP tool for an ungranted server is hidden immediately too.
+    host.ctx.tools.register({
+      name: 'mcp__late__read', description: 'Late MCP by name', parameters: {},
+      output: { schema: { type: 'string' }, render: () => [] }, execute: async () => 'late',
+    })
+    expect(schemaNames()).not.toContain('mcp__late__read')
+
+    // Amending charter to grant 'secret' restores visibility and execution immediately.
+    await host.ctx.residents.amendCharter(
+      resident.id,
+      { capabilities: { ...caps, mcpServers: ['allowed', 'secret'] } },
+      resident.charterRevision,
+      approval,
+    )
+    expect(schemaNames()).toContain('mcp__secret__dump')
+    const ok = await host.ctx.tools.execute({
+      agent, name: 'mcp__secret__dump', arguments: {}, callId: ToolCallId('mcp-ok'),
+      signal: new AbortController().signal,
+    })
+    expect(ok.isError).toBe(false)
+    expect(runSecret).toHaveBeenCalledOnce()
+  })
+
+  it('hides and refuses non-exempt plugins turned off or write tools limited to read while keeping core exempt plugins accessible', async () => {
+    const host = await bootHost(await makeDisk())
+    const caps = {
+      model: 'mock/mock',
+      systemPrompt: '',
+      skills: [],
+      mcpServers: [],
+      plugins: ['@moonweaveai/orsus-tool-web'],
+      pluginPermissions: { '@moonweaveai/orsus-tool-web': 'read' as const },
+    }
+    const resident = await host.ctx.residents.provision(
+      provisionRequest('Bo', { charter: charterDraft({ capabilities: caps }) }),
+      approval,
+    )
+    const runBlocked = vi.fn(async () => 'blocked')
+    const runWebRead = vi.fn(async () => 'read-ok')
+    const runWebWrite = vi.fn(async () => 'write-ok')
+    const runCore = vi.fn(async () => 'core-ok')
+
+    const registerAttested = (
+      pluginName: string,
+      toolName: string,
+      effect: 'read' | 'write',
+      execute: () => Promise<string>,
+    ) => {
+      const def = {
+        name: toolName, description: toolName, parameters: {},
+        output: { schema: { type: 'string' as const }, render: () => [] }, execute,
+      }
+      host.ctx.tools.register(def)
+      host.ctx.tools.attestEffect(def, { plugin: pluginName, effect })
+    }
+
+    registerAttested('@moonweaveai/orsus-tool-bash', 'blocked_bash', 'write', runBlocked)
+    registerAttested('@moonweaveai/orsus-tool-web', 'web_read_only', 'read', runWebRead)
+    registerAttested('@moonweaveai/orsus-tool-web', 'web_write_only', 'write', runWebWrite)
+    registerAttested('@moonweaveai/orsus-experimental-tool-resident', 'core_org_ping', 'read', runCore)
+
+    const agent = await host.ctx.residents.openThread(resident.id, TopicKey('plugin-isolation'))
+    const schemaNames = () => host.ctx.tools.schemas(agent).map(item => item.name)
+
+    expect(schemaNames()).not.toContain('blocked_bash')
+    expect(schemaNames()).not.toContain('web_write_only')
+    expect(schemaNames()).toContain('web_read_only')
+    expect(schemaNames()).toContain('core_org_ping')
+
+    const blockedRes = await host.ctx.tools.execute({
+      agent, name: 'blocked_bash', arguments: {}, callId: ToolCallId('plug-off'),
+      signal: new AbortController().signal,
+    })
+    expect(blockedRes.isError).toBe(true)
+    expect(blockedRes.error?.message).toContain('does not grant plugin')
+    expect(runBlocked).not.toHaveBeenCalled()
+
+    const writeDenied = await host.ctx.tools.execute({
+      agent, name: 'web_write_only', arguments: {}, callId: ToolCallId('plug-read-only'),
+      signal: new AbortController().signal,
+    })
+    expect(writeDenied.isError).toBe(true)
+    expect(writeDenied.error?.message).toContain('only allows read access')
+    expect(runWebWrite).not.toHaveBeenCalled()
+
+    const readAllowed = await host.ctx.tools.execute({
+      agent, name: 'web_read_only', arguments: {}, callId: ToolCallId('plug-read-ok'),
+      signal: new AbortController().signal,
+    })
+    expect(readAllowed.isError).toBe(false)
+    expect(runWebRead).toHaveBeenCalledOnce()
+
+    const coreAllowed = await host.ctx.tools.execute({
+      agent, name: 'core_org_ping', arguments: {}, callId: ToolCallId('plug-core-ok'),
+      signal: new AbortController().signal,
+    })
+    expect(coreAllowed.isError).toBe(false)
+    expect(runCore).toHaveBeenCalledOnce()
+  })
+})

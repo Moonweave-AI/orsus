@@ -8,21 +8,39 @@
  * for surfaces such as Files and Space folder settings.
  */
 import type { Context as ClientContext } from '@moonweaveai/cordis'
+import type { WorkspaceLocation } from '@moonweaveai/orsus-api-remotes/client'
 import type { HostObservable } from '@moonweaveai/orsus-client-ui-slots'
 // Type-only: pulls the SlotMap merge declaring the directory-flow holes and shell.overlay.
 import type {} from '@moonweaveai/orsus-client-ui-workspace/client'
 // Type-only: pulls the SlotRegistry service merge (ctx.slots).
 import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
-import type { BrowseFlowInjected, DirectoryBrowserOverlayInjected } from './flow.ts'
+import type { BrowseFlowInjected, DirectoryBrowserOverlayInjected, DirectoryBrowserOverlayState } from './flow.ts'
 import { BrowseDirectoryFlow, DirectoryBrowserOverlay } from './flow.ts'
+
+/** Options accepted by {@link DirectoryBrowserPicker.pick}. */
+export interface DirectoryBrowserPickOptions {
+  /** Initial target location to browse (defaults to `{ kind: 'host' }`). */
+  readonly initialLocation?: WorkspaceLocation | undefined
+  /** Initial absolute directory path to open on the target (defaults to the target's home/root). */
+  readonly initialPath?: string | undefined
+}
+
+/** Confirmed selection returned by {@link DirectoryBrowserPicker.pick}. */
+export interface DirectoryBrowserPickResult {
+  /** Selected absolute directory path on {@link location}. */
+  readonly path: string
+  /** Target computer where {@link path} lives. */
+  readonly location: WorkspaceLocation
+}
 
 /** Imperative service opening the in-app directory browser modal from any client surface. */
 export interface DirectoryBrowserPicker {
   /**
    * Open the in-app directory browser modal and wait for the user's selection.
-   * @returns chosen absolute directory path, or `null` when cancelled or disposed.
+   * @param options - optional starting target location and directory path.
+   * @returns chosen absolute directory path and target location, or `null` when cancelled or disposed.
    */
-  pick(): Promise<string | null>
+  pick(options?: DirectoryBrowserPickOptions): Promise<DirectoryBrowserPickResult | null>
 }
 
 declare module '@moonweaveai/cordis' {
@@ -60,8 +78,11 @@ export function apply(ctx: ClientContext): void {
         'browser.untitledFolder': '未命名文件夹',
         'browser.create': '创建',
         'browser.cancel': '取消',
-        'browser.open': '打开',
+        'browser.open': '使用此文件夹',
         'browser.editPath': '编辑路径',
+        'browser.pathPlaceholder': '输入路径，按 Enter 跳转',
+        'browser.parentFolder': '上一级目录',
+        'browser.nativePicker': '系统文件夹选择器…',
         'browser.loading': '加载中…',
         'browser.truncated': '文件夹过多，仅显示开头部分。',
         'browser.empty': '这里没有文件夹',
@@ -69,6 +90,12 @@ export function apply(ctx: ClientContext): void {
         'browser.noMatches': '没有匹配的文件夹',
         'browser.noMatchesBody': '这里没有以所输入内容开头的文件夹。',
         'browser.showHidden': '显示隐藏文件',
+        'browser.target.label': '目标计算机',
+        'browser.target.host': '本机',
+        'browser.target.ssh': 'SSH 主机',
+        'browser.target.environment': '智能体电脑',
+        'browser.overlay.tailscale': 'Tailscale',
+        'browser.overlay.netbird': 'NetBird',
       }],
       ['en', {
         'browser.title': 'Select Workspace Directory',
@@ -79,8 +106,11 @@ export function apply(ctx: ClientContext): void {
         'browser.untitledFolder': 'Untitled folder',
         'browser.create': 'Create',
         'browser.cancel': 'Cancel',
-        'browser.open': 'Open',
+        'browser.open': 'Use this folder',
         'browser.editPath': 'Edit path',
+        'browser.pathPlaceholder': 'Enter a path and press Enter',
+        'browser.parentFolder': 'Parent folder',
+        'browser.nativePicker': 'System folder picker…',
         'browser.loading': 'Loading…',
         'browser.truncated': 'Too many folders to list; only the beginning is shown.',
         'browser.empty': 'No folders here',
@@ -88,6 +118,12 @@ export function apply(ctx: ClientContext): void {
         'browser.noMatches': 'No matching folders',
         'browser.noMatchesBody': 'No folder name here starts with what you typed.',
         'browser.showHidden': 'Show hidden files',
+        'browser.target.label': 'Target computer',
+        'browser.target.host': 'This Computer',
+        'browser.target.ssh': 'SSH Host',
+        'browser.target.environment': 'Agent Computer',
+        'browser.overlay.tailscale': 'Tailscale',
+        'browser.overlay.netbird': 'NetBird',
       }],
     ]
     try {
@@ -100,8 +136,15 @@ export function apply(ctx: ClientContext): void {
   }, 'directory-picker-browse: dialog dictionaries')
 
   const injected = (): BrowseFlowInjected => ({
-    listDirectory: (path, signal) => ctx.uiWorkspace.listDirectory(path, signal),
-    createDirectory: (path, name) => ctx.uiWorkspace.createDirectory(path, name),
+    listTargets: typeof ctx.uiWorkspace.listDirectoryTargets === 'function'
+      ? signal => ctx.uiWorkspace.listDirectoryTargets(signal)
+      : undefined,
+    listDirectory: (path, signal, location) => location === undefined
+      ? ctx.uiWorkspace.listDirectory(path, signal)
+      : ctx.uiWorkspace.listDirectory(path, signal, location),
+    createDirectory: (path, name, location) => location === undefined
+      ? ctx.uiWorkspace.createDirectory(path, name)
+      : ctx.uiWorkspace.createDirectory(path, name, location),
     t: ctx.locale.bind(LOCALE_NS),
   })
   // Both declaration lifetimes must be live before the pair installs; the
@@ -120,38 +163,41 @@ export function apply(ctx: ClientContext): void {
   // Mount the global shell overlay and provide `ctx.directoryBrowserPicker`
   // atomically whenever `shell.overlay` is active.
   ctx.slots.inject('shell.overlay', function* () {
-    let open = false
-    let pending: ((path: string | null) => void) | null = null
+    let state: DirectoryBrowserOverlayState = { open: false }
+    let pending: ((result: DirectoryBrowserPickResult | null) => void) | null = null
     const listeners = new Set<() => void>()
-    const setOpen = (next: boolean): void => {
-      if (open === next) return
-      open = next
+    const setState = (next: DirectoryBrowserOverlayState): void => {
+      state = next
       for (const listener of listeners) listener()
     }
-    const settle = (path: string | null): void => {
+    const settle = (result: DirectoryBrowserPickResult | null): void => {
       const resolve = pending
       pending = null
-      setOpen(false)
-      resolve?.(path)
+      if (state.open) setState({ open: false })
+      resolve?.(result)
     }
-    const pickerOpen: HostObservable<boolean> = {
-      getSnapshot: () => open,
+    const pickerOpen: HostObservable<DirectoryBrowserOverlayState> = {
+      getSnapshot: () => state,
       subscribe: (listener) => {
         listeners.add(listener)
         return () => { listeners.delete(listener) }
       },
     }
     const picker: DirectoryBrowserPicker = {
-      pick: () => new Promise<string | null>((resolve) => {
+      pick: options => new Promise<DirectoryBrowserPickResult | null>((resolve) => {
         if (pending !== null) pending(null)
         pending = resolve
-        setOpen(true)
+        setState({
+          open: true,
+          ...(options?.initialLocation === undefined ? {} : { initialLocation: options.initialLocation }),
+          ...(options?.initialPath === undefined ? {} : { initialPath: options.initialPath }),
+        })
       }),
     }
     const overlayInjected = (): DirectoryBrowserOverlayInjected => ({
       ...injected(),
       hooks: { pickerOpen },
-      onPicked: (path) => { settle(path) },
+      onPicked: (path, location) => { settle({ path, location: location ?? { kind: 'host' } }) },
       onCancel: () => { settle(null) },
     })
 

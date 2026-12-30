@@ -47,12 +47,12 @@ export class WorkspaceCommands {
   create(request: WorkspaceCreateRequest): Promise<WorkspaceCreateValue> {
     return this.enqueue(async () => {
       try {
-        const existing = await this.ctx.workspaceRegistry.resolveByPath(request.path)
+        const existing = await this.ctx.workspaceRegistry.resolveByPath(request.path, request.location)
         if (existing !== undefined) {
           await noteWorkspaceAccount(this.ctx, String(existing.id))
           return { workspace: workspaceView(existing), created: false }
         }
-        const workspace = await this.ctx.workspaceRegistry.create(request.path)
+        const workspace = await this.ctx.workspaceRegistry.create(request.path, undefined, request.location)
         await noteWorkspaceAccount(this.ctx, String(workspace.id))
         return { workspace: workspaceView(workspace), created: true }
       } catch (error) {

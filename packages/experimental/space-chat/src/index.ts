@@ -383,6 +383,7 @@ async function start(ctx: Context, config: Config, options: SpaceChatPluginOptio
     })
   })
   await chat.purgeExpiredGroups()
+  await chat.purgeLegacyIntegrationGroups()
   await chat.retireArchivedAgents()
   const projectionWatcher = createOrderedProjectionWatcher(
     item => chat.projectEnvelope(item),

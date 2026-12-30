@@ -6,6 +6,7 @@
  * @module @moonweaveai/orsus-experimental-workspace-people/plugins
  */
 
+import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { BundleInfo, ChangeResult, PluginInfo, PluginToolInfo, RestartReason } from '@moonweaveai/orsus-plugin-manager'
@@ -22,7 +23,7 @@ import {
   EntityId, type EntityPatch, type EntitySummary, type SchemaKit, type SemanticField, type WorkspaceActor,
   type WorkspaceEntity,
 } from '@moonweaveai/orsus-experimental-workspace-domain'
-import { scopedTable, scopedTxTable } from '@moonweaveai/orsus-storage-domain'
+import { scopedTable, scopedTxTable, unscopeKey } from '@moonweaveai/orsus-storage-domain'
 import { lifecycleFor, personEntity } from './people.ts'
 import {
   PERSON_KIND, PLUGIN_KIND, bump, dropPatch, entityHref, forbidden, humanTitle, invalid, managesSpace, pageOf, putPatch,
@@ -418,6 +419,28 @@ const STAGE2_CORE_CAPABILITIES: readonly LiveStage2Capability[] = [
       tools: [],
     },
   },
+  {
+    services: ['integrations'],
+    pluginNames: ['@moonweaveai/orsus-experimental-integrations'],
+    row: {
+      id: EntityId('integrations'), kind: 'plugin', group: 'capability', category: 'communication',
+      tags: ['communication', 'integrations', 'apps', 'oauth'],
+      tier: 'core', installed: true, on: true, access: true,
+      name: 'Integrations', titleLocalized: { en: 'Integrations', zh: '集成应用' }, desc: 'Connected workspace apps, OAuth integrations, and third-party automation tools.',
+      tools: [],
+    },
+  },
+  {
+    services: ['workflowEngine'],
+    pluginNames: ['@moonweaveai/orsus-tool-workflow', '@moonweaveai/orsus-workflow-ptc'],
+    row: {
+      id: EntityId('workflow'), kind: 'plugin', group: 'capability', category: 'development',
+      tags: ['development', 'workflow', 'automation', 'ptc'],
+      tier: 'core', installed: true, on: true, access: true,
+      name: 'Workflows', titleLocalized: { en: 'Workflows', zh: '工作流' }, desc: 'Multi-step deterministic workflows and programmable task orchestration.',
+      tools: [],
+    },
+  },
 ]
 
 /**
@@ -535,9 +558,151 @@ export interface ConfigEditorLike {
     readonly disabled?: boolean
     readonly config?: Record<string, unknown>
   }): Promise<void>
+  edit?(
+    entry: ConfigEntryLike,
+    change: (current: Record<string, unknown>, inherited: Record<string, unknown>) => Record<string, unknown>,
+  ): Promise<void>
   removeEntry(id: string): Promise<void>
   profileOwnedEntryIds?(): ReadonlySet<string>
   describe?(entry: ConfigEntryLike): { readonly profileOwned?: boolean }
+}
+
+/**
+ * Type guard verifying that a {@link ConfigEditorLike} exposes an in-place `edit()` method.
+ * @param editor - config editor handle to inspect.
+ * @returns true when `editor.edit` is callable.
+ */
+export function hasConfigEditorEdit(
+  editor: ConfigEditorLike,
+): editor is ConfigEditorLike & Required<Pick<ConfigEditorLike, 'edit'>> {
+  return typeof editor.edit === 'function'
+}
+
+/** Persisted MCP connector secret payload stored in `ctx.credentials` when mounted. */
+export interface ConnectorSecretPayload {
+  readonly headers?: Readonly<Record<string, string>> | undefined
+  readonly env?: Readonly<Record<string, string>> | undefined
+}
+
+interface ConnectorCredentialsPort {
+  readRecord(key: string): Promise<{ readonly kind?: string; readonly payload?: unknown } | undefined>
+  modifyRecord(
+    key: string,
+    mutate: (current: unknown) => Promise<{ readonly kind: 'grant'; readonly payload: unknown } | undefined>,
+  ): Promise<unknown>
+  deleteRecord(key: string): Promise<void>
+}
+
+function connectorCredentialsOf(ctx: PeopleEnv['ctx']): ConnectorCredentialsPort | undefined {
+  const service: unknown = ctx.get('credentials' as string)
+  if (typeof service !== 'object' || service === null) return undefined
+  if (!('readRecord' in service) || typeof service.readRecord !== 'function') return undefined
+  if (!('modifyRecord' in service) || typeof service.modifyRecord !== 'function') return undefined
+  if (!('deleteRecord' in service) || typeof service.deleteRecord !== 'function') return undefined
+  return service as ConnectorCredentialsPort
+}
+
+function credentialKeySlug(raw: string, maxLen: number): string {
+  const cleaned = raw.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, maxLen).replace(/-+$/g, '')
+  return cleaned || 'x'
+}
+
+/**
+ * Derive a deterministic two-segment credential record key (`mcp-connector/s-...`) valid under `parseCredentialKey`.
+ * @param spaceId - Space owning the connector.
+ * @param server - MCP server namespace.
+ * @returns valid `<scope>/<id>` key for `ctx.credentials` record storage.
+ */
+export function connectorSecretKey(spaceId: string, server: string): string {
+  const digest = createHash('sha256').update(`${spaceId}\0${server}`, 'utf8').digest('hex').slice(0, 12)
+  return `mcp-connector/s-${credentialKeySlug(spaceId, 20)}-${credentialKeySlug(server, 24)}-${digest}`
+}
+
+function parseStringRecord(raw: unknown): Record<string, string> | undefined {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined
+  const out: Record<string, string> = {}
+  for (const [key, value] of Object.entries(raw)) {
+    if (key !== '' && typeof value === 'string') out[key] = value
+  }
+  return Object.keys(out).length > 0 ? out : undefined
+}
+
+/**
+ * Persist optional MCP connector `headers`/`env` secrets in `ctx.credentials` when mounted.
+ * Deletes the record when neither `headers` nor `env` has entries.
+ * @param ctx - Host context.
+ * @param spaceId - Space owning the connector.
+ * @param server - MCP server namespace.
+ * @param secrets - optional `headers` and `env` maps.
+ */
+export async function saveConnectorSecrets(
+  ctx: PeopleEnv['ctx'],
+  spaceId: string,
+  server: string,
+  secrets: ConnectorSecretPayload,
+): Promise<void> {
+  const creds = connectorCredentialsOf(ctx)
+  if (creds === undefined) return
+  const headers = secrets.headers !== undefined && Object.keys(secrets.headers).length > 0 ? { ...secrets.headers } : undefined
+  const env = secrets.env !== undefined && Object.keys(secrets.env).length > 0 ? { ...secrets.env } : undefined
+  const key = connectorSecretKey(spaceId, server)
+  if (headers === undefined && env === undefined) {
+    await creds.deleteRecord(key)
+    return
+  }
+  const payload: Record<string, Record<string, string>> = {
+    ...(headers === undefined ? {} : { headers }),
+    ...(env === undefined ? {} : { env }),
+  }
+  await creds.modifyRecord(key, () => Promise.resolve({ kind: 'grant' as const, payload }))
+}
+
+/**
+ * Read persisted MCP connector `headers`/`env` secrets from `ctx.credentials` when mounted.
+ * @param ctx - Host context.
+ * @param spaceId - Space owning the connector.
+ * @param server - MCP server namespace.
+ * @returns persisted secrets, or undefined when unavailable or empty.
+ */
+export async function readConnectorSecrets(
+  ctx: PeopleEnv['ctx'],
+  spaceId: string,
+  server: string,
+): Promise<ConnectorSecretPayload | undefined> {
+  const creds = connectorCredentialsOf(ctx)
+  if (creds === undefined) return undefined
+  try {
+    const record = await creds.readRecord(connectorSecretKey(spaceId, server))
+    if (record?.kind !== 'grant' || typeof record.payload !== 'object' || record.payload === null || Array.isArray(record.payload)) {
+      return undefined
+    }
+    const payload = record.payload as Record<string, unknown>
+    const headers = parseStringRecord(payload['headers'])
+    const env = parseStringRecord(payload['env'])
+    if (headers === undefined && env === undefined) return undefined
+    return {
+      ...(headers === undefined ? {} : { headers }),
+      ...(env === undefined ? {} : { env }),
+    }
+  } catch (_error: unknown) {
+    return undefined
+  }
+}
+
+/**
+ * Remove persisted MCP connector secrets from `ctx.credentials` when mounted.
+ * @param ctx - Host context.
+ * @param spaceId - Space owning the connector.
+ * @param server - MCP server namespace.
+ */
+export async function deleteConnectorSecrets(
+  ctx: PeopleEnv['ctx'],
+  spaceId: string,
+  server: string,
+): Promise<void> {
+  const creds = connectorCredentialsOf(ctx)
+  if (creds === undefined) return
+  await creds.deleteRecord(connectorSecretKey(spaceId, server))
 }
 
 /** Structural view of `ctx.webServer` for deriving the OAuth callback origin. */
@@ -1099,6 +1264,25 @@ export interface Catalog {
    * @returns the text, or undefined when the connector has none.
    */
   connectorTarget(spaceId: string, serverName: string): string | undefined
+  /**
+   * Dynamically mount `@moonweaveai/orsus-mcp-client` on `ctx.root` when `configEditor` is absent.
+   * Disposes any prior dynamic fiber for `serverName` before mounting.
+   * @param serverName - validated MCP server namespace.
+   * @param mcpConfig - canonical `mcp-client` configuration.
+   * @returns true when mounted on a live tool registry, false when skipped in minimal hosts.
+   */
+  mountDynamicMcp(serverName: string, mcpConfig: Readonly<Record<string, unknown>>): Promise<boolean>
+  /**
+   * Stop and dispose any dynamically mounted `@moonweaveai/orsus-mcp-client` fiber for `serverName`.
+   * @param serverName - MCP server namespace.
+   */
+  unmountDynamicMcp(serverName: string): Promise<void>
+  /** Whether a dynamically mounted `@moonweaveai/orsus-mcp-client` fiber is currently active for `serverName`. */
+  hasDynamicMcp(serverName: string): boolean
+  /** Ephemerally stash removed connector secrets in memory for same-session undo (never persisted). */
+  stashUndoConnectorSecrets(spaceId: string, serverName: string, secrets: ConnectorSecretPayload | undefined): void
+  /** Pop ephemerally stashed connector secrets for same-session undo. */
+  takeUndoConnectorSecrets(spaceId: string, serverName: string): ConnectorSecretPayload | undefined
 }
 
 /**
@@ -1112,16 +1296,77 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
   let scannedSchemas: readonly { readonly name: string; readonly description: string }[] = []
   const records = new Map<string, BundleInfo>()
   const runtimeEntries = new Map<string, PluginInfo>()
+  const runtimeEntriesBySuffix = new Map<string, PluginInfo | 'ambiguous'>()
   const grantTargetsMap = new Map<string, readonly string[]>()
   const grantLevelsMap = new Map<string, readonly GrantLevel[]>()
   const connectorMetaMap = new Map<string, ConnectorRuntimeMeta>()
+  const undoSecrets = new Map<string, ConnectorSecretPayload>()
+  const dynamicMcpFibers = new Map<string, { dispose(): void | Promise<void> }>()
+  const dynamicMcpConfigs = new Map<string, Readonly<Record<string, unknown>>>()
   const connectorMetaKey = (spaceId: string, serverName: string): string => `${spaceId}\0${serverName}`
   const connectorTargets = new Map<string, string>()
+
+  const unmountDynamicMcp = async (serverName: string): Promise<void> => {
+    const existing = dynamicMcpFibers.get(serverName)
+    dynamicMcpFibers.delete(serverName)
+    dynamicMcpConfigs.delete(serverName)
+    if (existing !== undefined) {
+      try {
+        await existing.dispose()
+      } catch (error: unknown) {
+        ctx.logger.warn(`workspace-people: failed to dispose dynamic MCP client "${serverName}": ${String(error)}`)
+      }
+    }
+  }
+
+  const mountDynamicMcp = async (serverName: string, mcpConfig: Readonly<Record<string, unknown>>): Promise<boolean> => {
+    await unmountDynamicMcp(serverName)
+    const root = ctx.root
+    const rawTools: unknown = root.get('tools' as string)
+    if (
+      typeof rawTools !== 'object'
+      || rawTools === null
+      || !('register' in rawTools)
+      || typeof rawTools.register !== 'function'
+      || typeof root.plugin !== 'function'
+    ) {
+      return false
+    }
+    const spec: string = MCP_CLIENT_PLUGIN
+    const mod: unknown = await import(spec)
+    const fork = await root.plugin(mod as never, mcpConfig as never)
+    dynamicMcpFibers.set(serverName, { dispose: () => fork.dispose() })
+    dynamicMcpConfigs.set(serverName, structuredClone(mcpConfig))
+    return true
+  }
+
+  // Hydrate persisted connector metadata and secrets across host restarts.
+  for (const [physicalKey, cfg] of domain.table('connector_config').entries()) {
+    if (cfg.removed === true) continue
+    const serverName = unscopeKey(cfg.spaceId, physicalKey) ?? physicalKey
+    const persistedCategory = normalizeExtensionCategory(cfg.category)
+    const persistedSecrets = await readConnectorSecrets(ctx, cfg.spaceId, serverName)
+    if (
+      persistedCategory !== undefined
+      || cfg.cwd !== undefined
+      || persistedSecrets?.headers !== undefined
+      || persistedSecrets?.env !== undefined
+    ) {
+      connectorMetaMap.set(connectorMetaKey(cfg.spaceId, serverName), {
+        ...(persistedCategory === undefined ? {} : { category: persistedCategory }),
+        ...(cfg.cwd === undefined ? {} : { cwd: cfg.cwd }),
+        ...(persistedSecrets?.headers === undefined ? {} : { headers: persistedSecrets.headers }),
+        ...(persistedSecrets?.env === undefined ? {} : { env: persistedSecrets.env }),
+      })
+    }
+  }
 
   const connectors = (spaceId?: string): Row[] => {
     const live = new Map<string, {
       readonly name: string
       readonly oauth: boolean
+      readonly hasRuntime: boolean
+      readonly hasActiveEntry: boolean
       readonly state?: { readonly status: string; readonly lastError?: string; readonly protocolVersion?: string }
       readonly target?: string
       readonly transport?: 'stdio' | 'streamable-http'
@@ -1136,7 +1381,13 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
       readonly headerKeys?: readonly string[]
     }>()
     for (const server of ctx.get('mcpResources')?.list() ?? []) {
-      live.set(server.name, { name: server.name, oauth: server.oauth, ...server.state === undefined ? {} : { state: server.state } })
+      live.set(server.name, {
+        name: server.name,
+        oauth: server.oauth,
+        hasRuntime: true,
+        hasActiveEntry: true,
+        ...server.state === undefined ? {} : { state: server.state },
+      })
     }
     const editor = readConfigEditor(ctx)
     const runtimeMcp = readRuntimeMcpStatus(ctx)
@@ -1180,21 +1431,61 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
         || (idSuffix !== '' && runtimeMcp.disabledIds.has(idSuffix))
         || (runtimeMcp.hasLoader && !runtimeMcp.enabledServers.has(serverName))
       )
+      const entryActive = entry.options.disabled !== true && !runtimeDisabled
       live.set(serverName, {
         name: serverName,
         oauth: prev?.oauth ?? oauth,
+        hasRuntime: prev?.hasRuntime ?? false,
+        hasActiveEntry: (prev?.hasActiveEntry ?? false) || entryActive,
         ...(prev?.state === undefined ? {} : { state: prev.state }),
         target,
         transport,
         ...(command === undefined ? {} : { command }),
         ...(args === undefined ? {} : { args }),
         ...(url === undefined ? {} : { url }),
-        enabled: entry.options.disabled !== true && !runtimeDisabled,
+        enabled: entryActive,
         entryId: entry.options.id,
         removable,
         ...(cwd === undefined ? {} : { cwd }),
         ...(envKeys === undefined || envKeys.length === 0 ? {} : { envKeys }),
         ...(headerKeys === undefined || headerKeys.length === 0 ? {} : { headerKeys }),
+      })
+    }
+    for (const [serverName, dynCfg] of dynamicMcpConfigs.entries()) {
+      const prev = live.get(serverName)
+      const transport = dynCfg['transport'] === 'stdio' ? 'stdio' : 'streamable-http'
+      const command = transport === 'stdio' && typeof dynCfg['command'] === 'string' && dynCfg['command'].trim() !== ''
+        ? dynCfg['command'].trim()
+        : undefined
+      const args = transport === 'stdio' && Array.isArray(dynCfg['args'])
+        ? dynCfg['args'].filter((a): a is string => typeof a === 'string')
+        : undefined
+      const url = transport === 'streamable-http' && typeof dynCfg['url'] === 'string' && dynCfg['url'].trim() !== ''
+        ? dynCfg['url'].trim()
+        : undefined
+      const target = transport === 'stdio'
+        ? [command ?? '', ...(args ?? [])].filter(Boolean).join(' ')
+        : (url ?? '')
+      const effectiveCommand = prev?.command ?? command
+      const effectiveArgs = prev?.args ?? args
+      const effectiveUrl = prev?.url ?? url
+      live.set(serverName, {
+        name: serverName,
+        oauth: prev?.oauth ?? (typeof dynCfg['oauth'] === 'object' && dynCfg['oauth'] !== null),
+        hasRuntime: prev?.hasRuntime ?? false,
+        hasActiveEntry: true,
+        ...(prev?.state === undefined ? {} : { state: prev.state }),
+        target: prev?.target ?? target,
+        transport: prev?.transport ?? transport,
+        ...(effectiveCommand === undefined ? {} : { command: effectiveCommand }),
+        ...(effectiveArgs === undefined ? {} : { args: effectiveArgs }),
+        ...(effectiveUrl === undefined ? {} : { url: effectiveUrl }),
+        enabled: true,
+        ...(prev?.entryId === undefined ? {} : { entryId: prev.entryId }),
+        removable: true,
+        ...(prev?.cwd === undefined ? {} : { cwd: prev.cwd }),
+        ...(prev?.envKeys === undefined ? {} : { envKeys: prev.envKeys }),
+        ...(prev?.headerKeys === undefined ? {} : { headerKeys: prev.headerKeys }),
       })
     }
     const configTable = spaceId === undefined ? undefined : scopedTable(domain.table('connector_config'), spaceId)
@@ -1220,7 +1511,6 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
       if (cfg?.removed === true) continue
       const server = live.get(name)
       const expired = expiredTable !== undefined ? expiredTable.get(name) : expiredMap?.get(name)
-      const failed = server?.state?.status === 'failed'
       const id = EntityId(`${CONNECTOR_PREFIX}${name}`)
       const directTools = toolsMap.get(id) ?? []
       const prefix = `mcp__${name}__`
@@ -1228,7 +1518,7 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
         .filter(schema => schema.name.startsWith(prefix))
         .map(schema => ({ name: schema.name.slice(prefix.length), desc: schema.description, perm: 'ask' }))
       const mergedTools = directTools.length > 0 ? directTools : prefixTools
-      const transport = server?.transport ?? (cfg?.auth === 'local' ? 'stdio' : 'streamable-http')
+      const transport = server?.transport ?? cfg?.transport ?? (cfg?.auth === 'local' ? 'stdio' : 'streamable-http')
       const on = cfg !== undefined ? cfg.enabled : (server?.enabled ?? true)
       const meta = spaceId === undefined ? undefined : connectorMetaMap.get(connectorMetaKey(spaceId, name))
       const targetDesc = cfg?.target ?? server?.target ?? ''
@@ -1238,7 +1528,8 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
         }
         return []
       })
-      const category = meta?.category ?? classifyExtensionCategory({
+      const persistedCategory = normalizeExtensionCategory(cfg?.category)
+      const category = meta?.category ?? persistedCategory ?? classifyExtensionCategory({
         id: name,
         name: cfg?.name ?? name,
         desc: targetDesc,
@@ -1255,23 +1546,48 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
           transport,
           keywords: ['mcp', ...toolKeywords.slice(0, 4)],
         })
-      const cwd = server?.cwd ?? meta?.cwd
+      const cwd = server?.cwd ?? meta?.cwd ?? cfg?.cwd
       const envKeys = server?.envKeys ?? (meta?.env === undefined ? undefined : Object.keys(meta.env).filter(Boolean))
       const headerKeys = server?.headerKeys ?? (meta?.headers === undefined ? undefined : Object.keys(meta.headers).filter(Boolean))
       const parsedStdio = transport === 'stdio' && server?.command === undefined && targetDesc !== ''
-        ? splitCommand(targetDesc)
+        ? (cfg?.args !== undefined ? { command: targetDesc, args: [...cfg.args] } : splitCommand(targetDesc))
         : undefined
       const command = server?.command ?? (parsedStdio?.command ? parsedStdio.command : undefined)
-      const args = server?.args ?? (parsedStdio !== undefined && parsedStdio.command !== '' ? parsedStdio.args : undefined)
+      const args = server?.args ?? cfg?.args ?? (parsedStdio !== undefined && parsedStdio.command !== '' ? parsedStdio.args : undefined)
       const url = server?.url ?? (transport === 'streamable-http' && /^https?:\/\//i.test(targetDesc) ? targetDesc : undefined)
       if (targetDesc !== '') connectorTargets.set(connectorMetaKey(spaceId ?? '', name), targetDesc)
       // Every member and agent reads rows, so they carry no secret value. A command line joined from the
       // configured arguments is rebuilt from the hidden list, which keeps each flag beside its own value.
       const shownArgs = args === undefined ? undefined : hideArguments(args)
       const shownCommand = command === undefined ? undefined : hideSourceSecrets(command)
-      const shownDesc = cfg?.target === undefined && shownCommand !== undefined && shownArgs !== undefined
+      const shownDesc = (cfg === undefined || cfg.target === undefined || cfg.args !== undefined)
+        && shownCommand !== undefined && shownArgs !== undefined
         ? [shownCommand, ...shownArgs].join(' ')
         : hideSourceSecrets(targetDesc)
+      const status = server?.state?.status
+      const hasRuntime = server?.hasRuntime === true
+      const hasActiveEntry = server?.hasActiveEntry === true || dynamicMcpFibers.has(name)
+      const isConnecting = status === 'connecting' || status === 'reconnecting'
+      const failed = status === 'failed'
+      const inactiveRuntime = on && !hasRuntime && !hasActiveEntry
+      const conn: 'ok' | 'signin' | 'error' = expired !== undefined
+        ? 'signin'
+        : (failed || isConnecting || inactiveRuntime)
+          ? 'error'
+          : 'ok'
+      const note = expired !== undefined
+        ? connNoteOf(expired.note, undefined)
+        : failed
+          ? connNoteOf(undefined, server?.state)
+          : isConnecting
+            ? {
+              connNote: server?.state?.lastError !== undefined
+                ? hideTextSecrets(server.state.lastError)
+                : (status === 'reconnecting' ? 'Reconnecting to MCP server...' : 'Connecting to MCP server...'),
+            }
+            : inactiveRuntime
+              ? { connNote: 'MCP server runtime is not active.' }
+              : {}
       rows.push({
         id,
         kind: 'connector',
@@ -1290,7 +1606,7 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
         access: true,
         grantable: on,
         ...on ? { grantLevels: [...GRANT_LEVEL_ORDER], grantTargets: [id] } : {},
-        conn: expired !== undefined ? 'signin' : failed ? 'error' : 'ok',
+        conn,
         oauth: server?.oauth ?? (cfg?.auth === 'oauth'),
         tools: mergedTools,
         ...(cwd === undefined || cwd === '' ? {} : { cwd }),
@@ -1298,7 +1614,7 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
         ...(headerKeys === undefined || headerKeys.length === 0 ? {} : { headerKeys: [...headerKeys] }),
         ...(server?.entryId === undefined ? {} : { entryId: server.entryId }),
         ...(server?.state?.protocolVersion === undefined ? {} : { mcpRevision: server.state.protocolVersion }),
-        ...connNoteOf(expired?.note, server?.state),
+        ...note,
       })
     }
     return rows
@@ -1392,12 +1708,15 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
       const inventoryBySuffix = new Map<string, PluginInfo>()
       const inventoryByModule = new Map<string, PluginInfo>()
       runtimeEntries.clear()
+      runtimeEntriesBySuffix.clear()
       for (const entry of inventory) {
         inventoryById.set(entry.entryId, entry)
         const colon = entry.entryId.lastIndexOf(':')
         if (colon >= 0) {
           const suffix = entry.entryId.slice(colon + 1)
           if (!inventoryBySuffix.has(suffix)) inventoryBySuffix.set(suffix, entry)
+          if (runtimeEntriesBySuffix.has(suffix)) runtimeEntriesBySuffix.set(suffix, 'ambiguous')
+          else runtimeEntriesBySuffix.set(suffix, entry)
         }
         if (!inventoryByModule.has(entry.moduleName)) inventoryByModule.set(entry.moduleName, entry)
         runtimeEntries.set(entry.entryId, entry)
@@ -1500,7 +1819,14 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
     },
     rows: (spaceId?: string) => [...bundles, ...connectors(spaceId)],
     bundleOf: id => records.get(id),
-    pluginEntryOf: id => runtimeEntries.get(id),
+    pluginEntryOf: (id) => {
+      const direct = runtimeEntries.get(id)
+      if (direct !== undefined) return direct
+      const included = runtimeEntries.get(`include:${id}`)
+      if (included !== undefined) return included
+      const bySuffix = runtimeEntriesBySuffix.get(id)
+      return bySuffix === 'ambiguous' ? undefined : bySuffix
+    },
     grantTargetsOf: (id) => {
       if (id.startsWith(CONNECTOR_PREFIX)) return [id]
       return grantTargetsMap.get(id) ?? []
@@ -1530,6 +1856,26 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
     getConnectorMeta: (spaceId, serverName) => connectorMetaMap.get(connectorMetaKey(spaceId, serverName)),
     clearConnectorMeta: (spaceId, serverName) => { connectorMetaMap.delete(connectorMetaKey(spaceId, serverName)) },
     connectorTarget: (spaceId, serverName) => connectorTargets.get(connectorMetaKey(spaceId, serverName)),
+    mountDynamicMcp,
+    unmountDynamicMcp,
+    hasDynamicMcp: serverName => dynamicMcpFibers.has(serverName),
+    stashUndoConnectorSecrets: (spaceId, serverName, secrets) => {
+      const key = connectorMetaKey(spaceId, serverName)
+      if (secrets === undefined || (secrets.headers === undefined && secrets.env === undefined)) {
+        undoSecrets.delete(key)
+      } else {
+        undoSecrets.set(key, {
+          ...(secrets.headers === undefined ? {} : { headers: { ...secrets.headers } }),
+          ...(secrets.env === undefined ? {} : { env: { ...secrets.env } }),
+        })
+      }
+    },
+    takeUndoConnectorSecrets: (spaceId, serverName) => {
+      const key = connectorMetaKey(spaceId, serverName)
+      const found = undoSecrets.get(key)
+      undoSecrets.delete(key)
+      return found
+    },
   }
   const enabledConnectorNames = (): ReadonlySet<string> => {
     const names = new Set<string>()
@@ -1546,7 +1892,13 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
     Reflect.apply(hostEffect, ctx, [
       () => {
         Reflect.apply(hostProvide, ctx, ['workspacePeopleConnectors', enabledConnectorNames])
-        return undefined
+        return () => {
+          undoSecrets.clear()
+          const handles = [...dynamicMcpFibers.values()]
+          dynamicMcpFibers.clear()
+          dynamicMcpConfigs.clear()
+          return Promise.allSettled(handles.map(handle => Promise.resolve(handle.dispose()))).then(() => undefined)
+        }
       },
       'workspace-people.connectors-lookup',
     ])
@@ -1865,38 +2217,105 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
             ask: { key: 'people.plugin-install-ask', params: { name: label } },
             async apply() {
               const editor = readConfigEditor(ctx)
-              if (editor !== undefined && targetUrl !== undefined && targetUrl.trim() !== '') {
+              const pm = ctx.get('pluginManager')
+              const existingStored = scopedTable(domain.table('connector_config'), actor.spaceId).get(server)
+              const stashedSecrets = catalog.takeUndoConnectorSecrets(actor.spaceId, server)
+              const persistedSecrets = stashedSecrets ?? await readConnectorSecrets(ctx, actor.spaceId, server)
+              const existingMeta = catalog.getConnectorMeta(actor.spaceId, server)
+              const effectiveAuth = input.auth ?? existingStored?.auth
+              const effectiveTransport = input.transport ?? existingStored?.transport
+              const effectiveTarget = targetUrl ?? existingStored?.target
+              const effectiveArgs = input.args ?? (targetUrl === undefined ? existingStored?.args : undefined)
+              const effectiveCwd = input.cwd ?? existingStored?.cwd ?? existingMeta?.cwd
+              const effectiveCategory = input.category ?? normalizeExtensionCategory(existingStored?.category) ?? existingMeta?.category
+              const effectiveHeaders = input.headers ?? persistedSecrets?.headers ?? existingMeta?.headers
+              const effectiveEnv = input.env ?? persistedSecrets?.env ?? existingMeta?.env
+              const mcpConfig = effectiveTarget !== undefined && effectiveTarget.trim() !== ''
+                ? buildMcpClientConfig(ctx, server, {
+                  auth: effectiveAuth,
+                  transport: effectiveTransport,
+                  target: effectiveTarget,
+                  args: effectiveArgs,
+                  headers: effectiveHeaders,
+                  env: effectiveEnv,
+                  cwd: effectiveCwd,
+                })
+                : undefined
+              if (editor !== undefined) {
                 const existingEntry = findMcpEntry(editor, server)
                 if (existingEntry === undefined) {
-                  const mcpConfig = buildMcpClientConfig(ctx, server, {
-                    auth: input.auth,
-                    transport: input.transport,
-                    target: targetUrl,
-                    args: input.args,
-                    headers: input.headers,
-                    env: input.env,
-                    cwd: input.cwd,
-                  })
-                  await translate(() => editor.addEntry({ id: mcpEntryId(server), name: MCP_CLIENT_PLUGIN, config: mcpConfig }))
+                  if (mcpConfig !== undefined) {
+                    await translate(() => editor.addEntry({ id: mcpEntryId(server), name: MCP_CLIENT_PLUGIN, config: mcpConfig }))
+                  }
+                } else {
+                  const liveEntry = catalog.pluginEntryOf(existingEntry.options.id) ?? catalog.pluginEntryOf(mcpEntryId(server))
+                  let enabledViaManager = false
+                  if (
+                    liveEntry !== undefined
+                    && (!liveEntry.enabled || existingEntry.options.disabled === true)
+                    && liveEntry.readOnlyReason === undefined
+                    && pm !== undefined
+                    && typeof pm.setPluginEnabled === 'function'
+                  ) {
+                    const res = await translate(() => pm.setPluginEnabled(liveEntry.entryId, true))
+                    settled(res, input.id)
+                    enabledViaManager = true
+                  }
+                  if (mcpConfig !== undefined) {
+                    const currentEntry = findMcpEntry(editor, server) ?? existingEntry
+                    if (hasConfigEditorEdit(editor)) {
+                      try {
+                        await translate(() => editor.edit(currentEntry, () => mcpConfig))
+                      } catch (editError: unknown) {
+                        const owned = editor.describe?.(currentEntry).profileOwned ?? true
+                        if (!owned) throw editError
+                        await translate(() => editor.removeEntry(currentEntry.options.id))
+                        await translate(() => editor.addEntry({ id: currentEntry.options.id, name: MCP_CLIENT_PLUGIN, config: mcpConfig }))
+                      }
+                    } else if (editor.describe?.(currentEntry).profileOwned ?? true) {
+                      await translate(() => editor.removeEntry(currentEntry.options.id))
+                      await translate(() => editor.addEntry({ id: currentEntry.options.id, name: MCP_CLIENT_PLUGIN, config: mcpConfig }))
+                    }
+                  }
+                  if (
+                    !enabledViaManager
+                    && liveEntry !== undefined
+                    && liveEntry.readOnlyReason === undefined
+                    && pm !== undefined
+                    && typeof pm.setPluginEnabled === 'function'
+                  ) {
+                    const res = await translate(() => pm.setPluginEnabled(liveEntry.entryId, true))
+                    settled(res, input.id)
+                  }
                 }
+              } else if (mcpConfig !== undefined) {
+                await catalog.mountDynamicMcp(server, mcpConfig)
               }
+              await saveConnectorSecrets(ctx, actor.spaceId, server, {
+                headers: effectiveHeaders,
+                env: effectiveEnv,
+              })
               if (
-                input.category !== undefined || input.env !== undefined
-                || input.cwd !== undefined || input.headers !== undefined
+                effectiveCategory !== undefined || effectiveEnv !== undefined
+                || effectiveCwd !== undefined || effectiveHeaders !== undefined
               ) {
                 catalog.setConnectorMeta(actor.spaceId, server, {
-                  ...(input.category === undefined ? {} : { category: input.category }),
-                  ...(input.env === undefined ? {} : { env: input.env }),
-                  ...(input.cwd === undefined ? {} : { cwd: input.cwd }),
-                  ...(input.headers === undefined ? {} : { headers: input.headers }),
+                  ...(effectiveCategory === undefined ? {} : { category: effectiveCategory }),
+                  ...(effectiveEnv === undefined ? {} : { env: effectiveEnv }),
+                  ...(effectiveCwd === undefined ? {} : { cwd: effectiveCwd }),
+                  ...(effectiveHeaders === undefined ? {} : { headers: effectiveHeaders }),
                 })
               }
               await domain.transaction((tx) => {
                 scopedTxTable(tx.table('connector_config'), actor.spaceId).put(server, {
                   spaceId: actor.spaceId,
                   name: server,
-                  ...input.auth === undefined ? {} : { auth: input.auth },
-                  ...targetUrl === undefined ? {} : { target: targetUrl },
+                  ...effectiveAuth === undefined ? {} : { auth: effectiveAuth },
+                  ...effectiveTransport === undefined ? {} : { transport: effectiveTransport },
+                  ...effectiveTarget === undefined ? {} : { target: effectiveTarget },
+                  ...effectiveArgs === undefined ? {} : { args: [...effectiveArgs] },
+                  ...effectiveCwd === undefined ? {} : { cwd: effectiveCwd },
+                  ...effectiveCategory === undefined ? {} : { category: effectiveCategory },
                   enabled: true,
                   updatedAt: Date.now(),
                 })
@@ -1948,11 +2367,23 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
         if (row['kind'] === 'connector') {
           const server = input.id.slice(CONNECTOR_PREFIX.length)
           const priorConfig = scopedTable(domain.table('connector_config'), actor.spaceId).get(server)
+          const priorMeta = catalog.getConnectorMeta(actor.spaceId, server)
+          const priorCategory = normalizeExtensionCategory(priorConfig?.category) ?? priorMeta?.category
           const holders = holdersOf(env, actor, input.id, catalog)
           return {
             ...removalFace(row, holders.length),
             async apply() {
               const stripped = await stripGrants(env, actor, input.id, catalog)
+              await catalog.unmountDynamicMcp(server)
+              const storedSecrets = await readConnectorSecrets(ctx, actor.spaceId, server)
+              const stashedHeaders = priorMeta?.headers ?? storedSecrets?.headers
+              const stashedEnv = priorMeta?.env ?? storedSecrets?.env
+              const undoSecretPayload: ConnectorSecretPayload = {
+                ...(stashedHeaders === undefined ? {} : { headers: stashedHeaders }),
+                ...(stashedEnv === undefined ? {} : { env: stashedEnv }),
+              }
+              catalog.stashUndoConnectorSecrets(actor.spaceId, server, undoSecretPayload)
+              await deleteConnectorSecrets(ctx, actor.spaceId, server)
               const editor = readConfigEditor(ctx)
               if (editor !== undefined) {
                 const entry = findMcpEntry(editor, server)
@@ -1971,7 +2402,11 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
                     spaceId: actor.spaceId,
                     name: priorConfig?.name ?? server,
                     ...priorConfig?.auth === undefined ? {} : { auth: priorConfig.auth },
+                    ...priorConfig?.transport === undefined ? {} : { transport: priorConfig.transport },
                     ...priorConfig?.target === undefined ? {} : { target: priorConfig.target },
+                    ...priorConfig?.args === undefined ? {} : { args: [...priorConfig.args] },
+                    ...priorConfig?.cwd === undefined ? {} : { cwd: priorConfig.cwd },
+                    ...priorConfig?.category === undefined ? {} : { category: priorConfig.category },
                     enabled: false,
                     removed: true,
                     updatedAt: Date.now(),
@@ -1989,7 +2424,11 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
               input: {
                 id: input.id,
                 ...priorConfig?.auth === undefined ? {} : { auth: priorConfig.auth },
+                ...priorConfig?.transport === undefined ? {} : { transport: priorConfig.transport },
                 ...priorConfig?.target === undefined ? {} : { target: priorConfig.target },
+                ...priorConfig?.args === undefined ? {} : { args: [...priorConfig.args] },
+                ...priorConfig?.cwd === undefined ? {} : { cwd: priorConfig.cwd },
+                ...priorCategory === undefined ? {} : { category: priorCategory },
               },
             }),
           }
@@ -2051,21 +2490,51 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
               const editor = readConfigEditor(ctx)
               const pm = ctx.get('pluginManager')
               const entry = editor === undefined ? undefined : findMcpEntry(editor, server)
+              const existing = scopedTable(domain.table('connector_config'), actor.spaceId).get(server)
+              const liveEntry = (entry === undefined ? undefined : catalog.pluginEntryOf(entry.options.id))
+                ?? catalog.pluginEntryOf(mcpEntryId(server))
               let restart: RestartReason | undefined
-              if (entry !== undefined && pm !== undefined && typeof pm.setPluginEnabled === 'function') {
-                const liveEntry = catalog.pluginEntryOf(entry.options.id)
-                if (liveEntry !== undefined && liveEntry.readOnlyReason === undefined) {
+              if (liveEntry !== undefined && pm !== undefined && typeof pm.setPluginEnabled === 'function') {
+                if (liveEntry.readOnlyReason === undefined) {
                   const res = await translate(() => pm.setPluginEnabled(liveEntry.entryId, input.on))
                   restart = settled(res, input.id)
                 }
+              } else if (input.on) {
+                const meta = catalog.getConnectorMeta(actor.spaceId, server)
+                const secrets = await readConnectorSecrets(ctx, actor.spaceId, server)
+                const targetText = existing?.target ?? catalog.connectorTarget(actor.spaceId, server) ?? ''
+                if (targetText.trim() !== '') {
+                  const mcpConfig = buildMcpClientConfig(ctx, server, {
+                    auth: existing?.auth,
+                    transport: existing?.transport,
+                    target: targetText,
+                    args: existing?.args,
+                    headers: secrets?.headers ?? meta?.headers,
+                    env: secrets?.env ?? meta?.env,
+                    cwd: existing?.cwd ?? meta?.cwd,
+                  })
+                  if (editor !== undefined) {
+                    if (entry === undefined) {
+                      await translate(() => editor.addEntry({ id: mcpEntryId(server), name: MCP_CLIENT_PLUGIN, config: mcpConfig }))
+                    }
+                  } else {
+                    await catalog.mountDynamicMcp(server, mcpConfig)
+                  }
+                }
               }
-              const existing = scopedTable(domain.table('connector_config'), actor.spaceId).get(server)
+              if (!input.on) {
+                await catalog.unmountDynamicMcp(server)
+              }
               await domain.transaction((tx) => {
                 scopedTxTable(tx.table('connector_config'), actor.spaceId).put(server, {
                   spaceId: actor.spaceId,
                   name: existing?.name ?? server,
                   ...existing?.auth === undefined ? {} : { auth: existing.auth },
+                  ...existing?.transport === undefined ? {} : { transport: existing.transport },
                   ...existing?.target === undefined ? {} : { target: existing.target },
+                  ...existing?.args === undefined ? {} : { args: [...existing.args] },
+                  ...existing?.cwd === undefined ? {} : { cwd: existing.cwd },
+                  ...existing?.category === undefined ? {} : { category: existing.category },
                   enabled: input.on,
                   updatedAt: Date.now(),
                 })
@@ -2151,12 +2620,12 @@ function registerConnectorActions(env: PeopleEnv, catalog: Catalog): Array<() =>
           ?? (row === undefined ? undefined : catalog.connectorTarget(actor.spaceId, server))
         const config = buildMcpClientConfig(ctx, server, {
           auth: input.auth ?? stored?.auth,
-          transport: input.transport,
+          transport: input.transport ?? stored?.transport,
           target: targetText,
-          args: input.args,
+          args: input.args ?? (input.target === undefined ? stored?.args : undefined),
           headers: input.headers ?? meta?.headers,
           env: input.env ?? meta?.env,
-          cwd: input.cwd ?? meta?.cwd,
+          cwd: input.cwd ?? stored?.cwd ?? meta?.cwd,
         })
         return {
           silent: true,

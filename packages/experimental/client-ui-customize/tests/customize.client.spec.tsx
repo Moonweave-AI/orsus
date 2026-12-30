@@ -645,7 +645,6 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
       plugins: [
         plugin({ id: 'feeds', name: 'Feeds', tier: 'core', group: 'capability', category: 'communication' }),
         plugin({ id: '@moonweaveai/orsus-experimental-git-profile', name: 'Git', group: 'bundle', category: 'development', on: false }),
-        plugin({ id: '@moonweaveai/orsus-experimental-messages-profile', name: 'Messages', group: 'bundle', category: 'communication', on: false }),
         plugin({ id: '@moonweaveai/orsus-tools', name: 'Core Tools Runtime', group: 'runtime', readOnly: true }),
       ],
     })
@@ -662,9 +661,8 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
     )
     expect(screen.getByRole('heading', { name: 'Git' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en.backToCustomize }))
-    // Raw runtime plumbing, dedicated Feeds capability, and retired WeChat/QQ Messages bundle are never duplicated in Plugins.
+    // Raw runtime plumbing and dedicated Feeds capability are never duplicated in Plugins.
     expect(screen.queryByText('Core Tools Runtime')).toBeNull()
-    expect(screen.queryByText('Messages')).toBeNull()
     expect(screen.getByText('Git')).toBeTruthy()
     pickFilter(en['dir.filter.kind'], en['dir.tab.plugins'])
     expect(screen.getByText('Git')).toBeTruthy()

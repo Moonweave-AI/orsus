@@ -27,6 +27,12 @@
       "path": "../file-reference"
     },
     {
+      "path": "../../fs/fs"
+    },
+    {
+      "path": "../../preset/agent-preset-registry"
+    },
+    {
       "path": "../../session/working-directory"
     }
   ]

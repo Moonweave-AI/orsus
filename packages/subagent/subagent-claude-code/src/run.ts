@@ -23,6 +23,7 @@ import {
   classifyStartFailure,
   createOutputTail,
   DEFAULT_START_TIMEOUT_MS,
+  errorOutputTail,
   settleRunResult,
   withErrorOutput,
   type StartFailureCategory,
@@ -127,13 +128,6 @@ class ClaudeCodeFailure extends Error {
     this.name = 'ClaudeCodeFailure'
   }
 }
-
-const KNOWN_SDK_ERROR_SUBTYPES: ReadonlySet<string> = new Set([
-  'error_max_turns',
-  'error_max_budget_usd',
-  'error_max_structured_output_retries',
-  'error_during_execution',
-])
 
 function sdkFailureCategory(
   subtype: string,
@@ -267,21 +261,29 @@ export function textTask(prompt: readonly ContentBlock[]): string {
 export function successfulResult(message: SDKResultMessage): string {
   if (message.subtype !== 'success') {
     const category = sdkFailureCategory(message.subtype)
-    const detail = KNOWN_SDK_ERROR_SUBTYPES.has(message.subtype)
-      ? message.errors.join('; ')
-      : undefined
+    const rawErrors = 'errors' in message && Array.isArray(message.errors)
+      ? message.errors.filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0)
+      : []
+    const detail = rawErrors.length > 0 ? rawErrors.join('\n') : undefined
+    const output = detail === undefined ? undefined : errorOutputTail(detail)
     throw new ClaudeCodeFailure(
-      { stage: 'query-run', category },
-      detail === undefined || detail.length === 0
+      {
+        stage: 'query-run',
+        category,
+        ...(output !== undefined && output.length > 0 ? { output } : {}),
+      },
+      detail === undefined
         ? undefined
         : new Error(detail),
     )
   }
   if (message.is_error || message.result.trim().length === 0) {
     const signedOut = message.is_error && classifyStartFailure({ error: new Error(message.result) }).category === 'sign-in'
+    const output = message.is_error && message.result.trim().length > 0 ? errorOutputTail(message.result) : undefined
     throw new ClaudeCodeFailure({
       stage: 'query-run',
       category: signedOut ? 'sign-in' : 'invalid-result',
+      ...(output !== undefined && output.length > 0 ? { output } : {}),
     })
   }
   return message.result
@@ -820,11 +822,21 @@ export async function startClaudeCodeRun(
           await awaitProcessFacts(publishedChild, Math.min(spec.disposeGraceMs, 80))
         }
         const processOutcome = publishedManagedProcess.outcome
+        const stderrOutput = stderrTail.text()
         let facts: ClaudeCodeFailureFacts
         if (error instanceof ClaudeCodeFailure) {
-          facts = { ...error.facts, outcome: processOutcome }
+          const parts = [error.facts.output, stderrOutput].filter((part): part is string => part !== undefined && part.length > 0)
+          const [first, second] = parts
+          const combined = parts.length === 2 && first !== undefined && second !== undefined && first.includes(second)
+            ? first
+            : parts.join('\n')
+          facts = {
+            ...error.facts,
+            outcome: processOutcome,
+            ...(combined !== undefined && combined.length > 0 ? { output: combined } : {}),
+          }
         } else {
-          const output = stderrTail.text()
+          const output = stderrOutput
           const exited = processOutcome !== undefined && !receivedResult
           const named = classifyStartFailure({
             error: childFailure ?? error, outcome: exited ? processOutcome : undefined, output,

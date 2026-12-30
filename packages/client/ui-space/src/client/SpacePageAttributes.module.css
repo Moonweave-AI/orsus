@@ -90,7 +90,6 @@
 .typeList {
   max-height: 240px;
   overflow-y: auto;
-  scrollbar-width: thin;
   padding: 2px;
   --dsw-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsw-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);

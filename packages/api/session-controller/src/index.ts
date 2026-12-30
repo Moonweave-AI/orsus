@@ -41,12 +41,13 @@ import { SessionSideChats } from './side-chat.ts'
 import { SessionWorkSessions } from './work-session.ts'
 import {
   assertCallerMayCreateInSpace,
-  earliestActiveSpaceId,
+  ensureCallerActiveSpace,
   isMarkedWorkSession,
   isSharedGroupConversation,
   mayCallerContinueWorkSession,
   readSpaceRegistry,
   readSpaceRoot,
+  resolveCallerDefaultSpaceId,
   resolveSpaceCaller,
 } from './space-rights.ts'
 import { collectUsage, type FoldedSession } from './usage-report.ts'
@@ -462,7 +463,8 @@ export class SessionController extends TypertRemoteService {
    * @returns the session identity and whether it was created now.
    */
   @Remote('forWork')
-  forWork(request: SessionForWorkRequest): Promise<SessionForWorkValue> {
+  async forWork(request: SessionForWorkRequest): Promise<SessionForWorkValue> {
+    await ensureCallerActiveSpace(this.ctx, this.ctx.invocation)
     return this.workSessions.forWork(request, this.ctx.invocation)
   }
 
@@ -858,8 +860,7 @@ export class SessionController extends TypertRemoteService {
     const spaceId = root?.spaceOfSession?.(sessionId)
       ?? registry?.getSessionWorkSet?.(sessionId)?.spaceId
       ?? registry?.getSessionRun?.(sessionId)?.spaceId
-      ?? (caller.kind === 'person' ? caller.spaceId : undefined)
-      ?? earliestActiveSpaceId(registry)
+      ?? resolveCallerDefaultSpaceId(this.ctx, caller)
     if (caller.kind === 'person') {
       if (isSharedGroupConversation(this.ctx, sessionId, caller.principalId)) return
       if (spaceId !== undefined && registry?.hasAccessGrant?.(spaceId, 'session', sessionId, caller.principalId) === true

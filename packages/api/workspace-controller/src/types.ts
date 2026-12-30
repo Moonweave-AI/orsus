@@ -6,19 +6,21 @@
  */
 
 import type { SessionId } from '@moonweaveai/orsus-session/types'
-import type { SessionActivity, WorkspaceId } from '@moonweaveai/orsus-workspace/types'
+import type { SessionActivity, WorkspaceId, WorkspaceLocation } from '@moonweaveai/orsus-workspace/types'
 
-export type { WorkspaceId } from '@moonweaveai/orsus-workspace/types'
+export type { WorkspaceId, WorkspaceLocation, WorkspaceLocationTarget } from '@moonweaveai/orsus-workspace/types'
 export type {
   SessionActivity, SessionActivityItem, SessionActivityKind, SessionActivityKindMap,
 } from '@moonweaveai/orsus-workspace/types'
-export type { DirectoryEntry, DirectoryListing } from '@moonweaveai/orsus-host-directory-picker/types'
+export type { DirectoryEntry, DirectoryListing, DirectoryPickerTarget } from '@moonweaveai/orsus-host-directory-picker/types'
 
 /** One durable Workspace projected for browser consumers. */
 export interface WorkspaceView {
   readonly workspaceId: WorkspaceId
-  /** Canonical host directory path. */
+  /** Canonical directory path in the target location's path semantics. */
   readonly path: string
+  /** Execution location backing this Workspace (Host, SSH host, or Agent Computer). */
+  readonly location?: WorkspaceLocation
   /** User-visible title. */
   readonly title: string
   /** Sessions accounted to this Workspace in manual order. */
@@ -66,6 +68,7 @@ declare module '@moonweaveai/orsus-typert-protocol' {
 /** Existing directory requested for Workspace adoption. */
 export interface WorkspaceCreateRequest {
   readonly path: string
+  readonly location?: WorkspaceLocation
 }
 
 /** Created or previously registered Workspace. */

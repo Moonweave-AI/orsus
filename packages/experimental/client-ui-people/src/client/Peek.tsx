@@ -36,6 +36,7 @@ import type { WorksAloneApi } from './WorksAlone.tsx'
 import { formatCount } from './count-label.ts'
 import { teamDisplayName } from './team-name.ts'
 import { TeamDeleteDialog, toPickerItems } from './team-controls.tsx'
+import { MemberAvatar } from './MemberAvatar.tsx'
 import { AgentProfile, type AgentProfileTab } from './Profile.tsx'
 import type { PersonEntity, RoleEntity, TeamEntity } from './types.ts'
 import css from './Org.module.css'
@@ -929,6 +930,15 @@ function HumanBody({
     : person.status === 'invited'
       ? t('state.none')
       : t('state.active')
+  const spaceRole = person.spaceRole === 'owner' || person.spaceRole === 'admin' || person.spaceRole === 'member' || person.spaceRole === 'guest'
+    ? person.spaceRole
+    : undefined
+  const roleBadge = spaceRole !== undefined
+    ? (person.self === true ? t(`member.roleYou.${spaceRole}`) : t(`member.role.${spaceRole}`))
+    : (person.self === true ? t('member.you') : undefined)
+  const formattedHandle = person.handle !== undefined && person.handle.trim() !== ''
+    ? (person.handle.trim().startsWith('@') ? person.handle.trim() : `@${person.handle.trim()}`)
+    : undefined
   const subtitle = person.title ?? role?.name
     ?? (person.status === 'invited' ? t('invited.roster') : person.status === 'removed' ? t('state.removed') : '')
 
@@ -937,13 +947,19 @@ function HumanBody({
       {onBackToOrg !== undefined && <BackToOrg t={t} onBack={onBackToOrg} />}
       <div className={css.memberHeroCard}>
         <div className={css.phead}>
-          <PersonAvatar id={person.id} kind="human" name={person.name} size={40} />
+          <MemberAvatar id={person.id} kind="human" name={person.name} avatar={person.avatar} size={40} />
           <div className={`${css.grow} ${css.col}`}>
             <div className={css.line}>
               <h3 className={`${css.ptitle} ${css.trunc}`}>{person.name}</h3>
+              {roleBadge !== undefined && <Badge>{roleBadge}</Badge>}
               <span className={css.stateChip}>{statusText}</span>
             </div>
             {subtitle !== '' && <span className={`${css.sub} ${css.trunc}`}>{subtitle}</span>}
+            {person.providers !== undefined && person.providers.length > 0 && (
+              <span className={css.identityPills}>
+                {person.providers.map(provider => <Badge key={provider}>{t(`provider.${provider}`)}</Badge>)}
+              </span>
+            )}
           </div>
           {fullPage !== true && onExpandPage !== undefined && (
             <div className={css.pheadActions}>
@@ -960,10 +976,19 @@ function HumanBody({
             </Button>
           </div>
         )}
-        {(person.email !== undefined || owns.length > 0) && (
+        {(formattedHandle !== undefined
+          || person.email !== undefined
+          || (person.providers !== undefined && person.providers.length > 0)
+          || owns.length > 0) && (
           <div className={css.propsHost}>
             <PropertyGrid>
+              {formattedHandle !== undefined && <PropertyRow label={t('peek.handle')}>{formattedHandle}</PropertyRow>}
               {person.email !== undefined && <PropertyRow label={t('peek.email')}>{person.email}</PropertyRow>}
+              {person.providers !== undefined && person.providers.length > 0 && (
+                <PropertyRow label={t('peek.providers')}>
+                  {person.providers.map(provider => t(`provider.${provider}`)).join(t('list.sep'))}
+                </PropertyRow>
+              )}
               {owns.length > 0 && <PropertyRow label={t('peek.owns')}>{owns.join(t('list.sep'))}</PropertyRow>}
             </PropertyGrid>
           </div>

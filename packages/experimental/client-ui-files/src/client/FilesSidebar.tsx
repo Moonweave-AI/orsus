@@ -42,12 +42,13 @@ export function FilesSidebar({ t, wide = true, usePanelInfo = defaultUsePanelInf
   )
 }
 
-function Title({ mounted }: { mounted?: string | undefined }) {
+function Title({ mounted, remoteBadge }: { mounted?: string | undefined; remoteBadge?: string | undefined }) {
   const { t, openFilesPage } = runtime()
   return (
     <button type="button" className={k('sec-t')} title={mounted} onClick={() => { openFilesPage() }}>
       <FolderOpen size={14} />
-      <span>{t('localFiles')}</span>
+      <span>{remoteBadge !== undefined ? t('files') : t('localFiles')}</span>
+      {remoteBadge !== undefined && <span className={k('tag')}>{remoteBadge}</span>}
     </button>
   )
 }
@@ -114,8 +115,20 @@ function Section({ wide, panelActive, dismissDrawer }: {
   })
   if (!wide) return null
   const canMountFolder = rt.mountLocalFolder !== undefined || rt.openFolderSettings !== undefined
+  const mountedLoc = s.mountedFolder?.location
+  const remoteBadge = mountedLoc === undefined || mountedLoc.kind === 'host'
+    ? undefined
+    : mountedLoc.kind === 'ssh'
+      ? t('location.ssh', { host: mountedLoc.hostLabel ?? mountedLoc.profileId })
+      : mountedLoc.label !== undefined && mountedLoc.label !== ''
+        ? t('location.environmentNamed', { name: mountedLoc.label })
+        : t('location.environment')
   const mounted = s.mountedFolder === null ? undefined
-    : /[/\\]workspaces[/\\][a-f0-9-]{36}[/\\]?$/iu.test(s.mountedFolder.path) ? t('localFiles') : s.mountedFolder.path
+    : /[/\\]workspaces[/\\][a-f0-9-]{36}[/\\]?$/iu.test(s.mountedFolder.path)
+      ? t('localFiles')
+      : remoteBadge !== undefined
+        ? `${remoteBadge} — ${s.mountedFolder.path}`
+        : s.mountedFolder.path
   const dismissAfterOpen = () => {
     if (window.innerWidth < DRAWER_COVERS_PAGE_BELOW && section.current?.closest('[inert]') === null) dismissDrawer?.()
   }
@@ -138,7 +151,7 @@ function Section({ wide, panelActive, dismissDrawer }: {
       {...extDrop}
     >
       <div className={k('sec-h')}>
-        <Title mounted={mounted} />
+        <Title mounted={mounted} remoteBadge={remoteBadge} />
         <AddFilesMenu
           readOnly={ro}
           viewerOnly={s.role === 'viewer'}

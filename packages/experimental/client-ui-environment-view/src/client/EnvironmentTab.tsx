@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, useSyncExternalStore } from 'react'
 import {
   ArrowLeft, ArrowRight, Globe, Laptop, Monitor, Ellipsis, Hand,
-  MonitorUp, Plus, RefreshCw, ShieldAlert,
+  MonitorUp, Plus, RefreshCw, ShieldAlert, SquareTerminal,
 } from 'lucide-react'
 import { ErrorBar,
   Button, ConfirmDialog, MenuSurface, isComposingKey, EmptyState, ErrorState, IconButton, SkeletonRows, StepList,
@@ -14,7 +14,6 @@ import type {} from '@moonweaveai/orsus-client-ui-sidebar-right/client'
 import type { ComputerStep } from '../types.ts'
 import { MAX_BROWSER_VIEWPORT_EDGE, type TakeoverId } from '../types.ts'
 import { NetworkLine } from './DeskOptions.tsx'
-import { DeskStrip } from './DeskStrip.tsx'
 import { deskTitle } from './desk-title.ts'
 import { DockChip } from './DockChip.tsx'
 import { HOST_DESKTOP_NOTICES } from './host-desktop-notices.ts'
@@ -57,6 +56,10 @@ export interface EnvironmentTabInjected {
   readonly onSetDockExpanded?: ((expanded: boolean) => void) | undefined
   /** Optional callback to close the split pane tab. */
   readonly onClose?: (() => void) | undefined
+  /** Optional callback opening the environment-scoped Terminal tab in the sidebar. */
+  readonly onOpenTerminal?: (() => void) | undefined
+  /** Optional callback cancelling the running turn during sign-in handoff. */
+  readonly onStopTask?: (() => void) | undefined
   /** Whether the Session waits on an unanswered approval; absent without a Session activity projection. */
   /** Whether the Session's latest computer operation ran on this computer; the tab then opens on it. */
   readonly operatesThisComputer?: HostObservable<boolean> | undefined
@@ -112,7 +115,7 @@ export function EnvironmentTitle({
  */
 export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
   const {
-    model, createViewer, sshProfiles, agentName: injectedAgentName,
+    model, createViewer, sshProfiles, agentName: injectedAgentName, onOpenTerminal, onStopTask,
     t,
   } = props
   const translate = useCallback<EnvironmentTranslate>((key: EnvironmentViewKey, params) => t(key, params), [t])
@@ -122,6 +125,7 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
   const [webPrompt, setWebPrompt] = useState<TakeoverId>()
   const [sshOpen, setSshOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [confirmDeskAction, setConfirmDeskAction] = useState<'reset' | 'remove' | null>(null)
   const [selectedSnapshot, setSelectedSnapshot] = useState('')
   const stageRef = useRef<HTMLDivElement>(null)
   const [urlDraft, setUrlDraft] = useState('')
@@ -311,30 +315,6 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
     )
   }
 
-  const renderDeskStrip = (): ReactNode => desksSnapshot === undefined ? null : (
-    <DeskStrip
-      snapshot={desksSnapshot}
-      activeDeskId={activeDeskId}
-      dockSize={state.dockSize}
-      unified
-      switchingLocked={takenOver || state.busy || state.deskBusy || signingIn}
-      visible
-      thumbnails={state.thumbnails}
-      busy={state.deskBusy}
-      error={deskError}
-      onDismissError={() => { model.clearDeskError() }}
-      onSelectDesk={(deskId) => {
-        if (!model.selectDesk(deskId)) return
-        setMenuOpen(false)
-      }}
-      onPollThumbnails={ids => model.refreshVisibleThumbnails(ids)}
-      onLifecycleAction={req => model.runDeskLifecycle(req)}
-      onReprobeRuntime={() => model.reprobeContainerRuntime()}
-      t={translate}
-    />
-  )
-
-  // The card carries the screen action only where the pane has no status row.
   const renderThisComputerCard = (withAction: boolean): ReactNode => (
     <div className={css.thisComputerCard} role="region" aria-label={t('dock.thisComputer.emptyTitle')} data-this-computer-card="">
       <EmptyState
@@ -456,9 +436,31 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
     )
   }
 
+  const canOpenScopedTerminal = onOpenTerminal !== undefined && !signingIn && !viewingThisComputer
+    && (activeTarget?.kind === 'container' || activeTarget?.kind === 'ssh'
+      || environment?.provider === 'docker' || environment?.provider === 'apple-container' || environment?.provider === 'ssh')
+  const renderTerminalAction = (): ReactNode => !canOpenScopedTerminal ? null : (
+    <Button
+      size="xs"
+      variant="ghost"
+      data-environment-open-terminal=""
+      onClick={() => { onOpenTerminal() }}
+    >
+      <SquareTerminal size={14} aria-hidden="true" />
+      {t('action.openTerminal')}
+    </Button>
+  )
+
+  const activeAgentComputerDesk = activeDesk?.place === 'own' && activeDesk.environmentId !== undefined
+    ? activeDesk
+    : desksSnapshot?.desks.find(item => item.place === 'own' && item.environmentId !== undefined
+      && (item.activeSessionId === props.sessionId || item.environmentId === activeTarget?.id))
+  const deskEnvironmentId = activeAgentComputerDesk?.environmentId
+
   const network = desksSnapshot?.containerRuntime.network
-  const menuAvailable = controlPlane !== undefined || network?.vpnConsent === true || state.paused
+  const hasPrimaryMenuItems = controlPlane !== undefined || network?.vpnConsent === true || state.paused
     || (showBrowser && (browserMeta?.agentTab === undefined || browserMetaUrl !== ''))
+  const menuAvailable = hasPrimaryMenuItems || deskEnvironmentId !== undefined
   const renderOverflowMenu = (): ReactNode => !menuAvailable ? null : (
     <div className={css.headerActions}>
       <div className={css.menuWrap} ref={menuRef}>
@@ -547,16 +549,118 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
                 <span>{t('network.vpnStop')}</span>
               </button>
             )}
+            {deskEnvironmentId !== undefined && activeAgentComputerDesk !== undefined && (
+              <>
+                {hasPrimaryMenuItems && <div className={css.menuDivider} role="separator" />}
+                {activeAgentComputerDesk.status !== 'running' ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={css.menuItem}
+                    disabled={state.deskBusy}
+                    data-desk-action="wake"
+                    onClick={() => { setMenuOpen(false); void model.runDeskLifecycle({ action: 'wake', environmentId: deskEnvironmentId }) }}
+                  >
+                    <span>{t('lifecycle.wake')}</span>
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={css.menuItem}
+                      disabled={state.deskBusy}
+                      data-desk-action="sleep"
+                      onClick={() => { setMenuOpen(false); void model.runDeskLifecycle({ action: 'sleep', environmentId: deskEnvironmentId }) }}
+                    >
+                      <span>{t('lifecycle.sleep')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={css.menuItem}
+                      disabled={state.deskBusy}
+                      data-desk-action="restart"
+                      onClick={() => { setMenuOpen(false); void model.runDeskLifecycle({ action: 'restart', environmentId: deskEnvironmentId }) }}
+                    >
+                      <span>{t('lifecycle.restart')}</span>
+                    </button>
+                  </>
+                )}
+                <div className={css.deskMenuDivider} role="separator" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={css.menuItem}
+                  disabled={state.deskBusy}
+                  data-desk-action="reset"
+                  onClick={() => { setMenuOpen(false); setConfirmDeskAction('reset') }}
+                >
+                  <span>{t('lifecycle.reset')}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={`${css.menuItem} ${css.menuItemDanger}`}
+                  disabled={state.deskBusy}
+                  data-desk-action="remove"
+                  onClick={() => { setMenuOpen(false); setConfirmDeskAction('remove') }}
+                >
+                  <span>{t('lifecycle.remove')}</span>
+                </button>
+              </>
+            )}
           </MenuSurface>
         )}
       </div>
     </div>
   )
 
-  // The strip switches between computers, so it is on screen only where a computer exists.
-  const showStrip = desksSnapshot?.desks.some(desk => desk.place === 'own') === true
-  // A refused desk action is listed by the desk strip; without the strip on screen the pane reports it.
-  const deskFailure = deskError === undefined || showStrip ? null
+  const renderDeskConfirmDialogs = (): ReactNode => {
+    if (confirmDeskAction === null || activeAgentComputerDesk === undefined || deskEnvironmentId === undefined) return null
+    if (confirmDeskAction === 'reset') {
+      return (
+        <ConfirmDialog
+          title={t('lifecycle.resetConfirmTitle', { label: deskTitle(activeAgentComputerDesk, t) })}
+          confirmLabel={t('lifecycle.resetConfirmAction')}
+          cancelLabel={t('lifecycle.cancel')}
+          closeLabel={t('lifecycle.close')}
+          danger
+          onClose={() => { setConfirmDeskAction(null) }}
+          onConfirm={() => {
+            setConfirmDeskAction(null)
+            void model.runDeskLifecycle({ action: 'reset', environmentId: deskEnvironmentId, confirmed: true })
+          }}
+        >
+          {t('lifecycle.resetConfirmBody')}
+        </ConfirmDialog>
+      )
+    }
+    return (
+      <ConfirmDialog
+        title={t('lifecycle.removeConfirmTitle', { label: deskTitle(activeAgentComputerDesk, t) })}
+        confirmLabel={t('lifecycle.removeConfirmAction')}
+        cancelLabel={t('lifecycle.cancel')}
+        closeLabel={t('lifecycle.close')}
+        danger
+        onClose={() => { setConfirmDeskAction(null) }}
+        onConfirm={() => {
+          setConfirmDeskAction(null)
+          void model.runDeskLifecycle({
+            action: 'remove',
+            ...(activeAgentComputerDesk.residentId === undefined ? {} : { residentId: activeAgentComputerDesk.residentId }),
+            environmentId: deskEnvironmentId,
+            confirmed: true,
+          })
+        }}
+      >
+        {t('lifecycle.removeConfirmBody')}
+      </ConfirmDialog>
+    )
+  }
+
+  // Report refused desk actions directly in the pane.
+  const deskFailure = deskError === undefined ? null
     : <ErrorBar data-desk-action-error="" onDismiss={() => { model.clearDeskError() }}>{deskError}</ErrorBar>
   // Above the picture the route is told only when the computer has no internet; the device menu and Settings always carry it.
   const asksRoute = network?.cause === 'vpn-consent' || network?.cause === 'proxy-dns-consent'
@@ -601,8 +705,10 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
         data-dock-size={state.dockSize}
         data-min-conversation-px={MIN_CONVERSATION_COLUMN_PX}
       >
-        <header className={css.toolbar}>{renderOverflowMenu()}</header>
-        {showStrip && renderDeskStrip()}
+        <header className={css.toolbar}>
+          {renderTerminalAction()}
+          {renderOverflowMenu()}
+        </header>
         {state.signIn?.active === true && (
           <SignInViewportSlot
             signIn={state.signIn}
@@ -632,19 +738,32 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
           onConnectProfile={handleConnectSshProfile}
           t={translate}
         />
+        {renderDeskConfirmDialogs()}
       </section>
     )
   }
 
+  const switchErrorText = (): string => {
+    if (state.switchFailure !== undefined) return sshProblemText(translate, state.switchFailure)
+    switch (state.switchErrorCode) {
+      case 'ENVIRONMENT_PROVIDER_UNAVAILABLE': return t('targets.switchError.ENVIRONMENT_PROVIDER_UNAVAILABLE')
+      case 'IMAGE_NOT_PINNED': return t('targets.switchError.IMAGE_NOT_PINNED')
+      case 'ENVIRONMENT_CAPACITY': return t('targets.switchError.ENVIRONMENT_CAPACITY')
+      case 'ENVIRONMENT_EXEC_FAILED': return t('targets.switchError.ENVIRONMENT_EXEC_FAILED')
+      case 'ENVIRONMENT_INVALID_STATE': return t('targets.switchError.ENVIRONMENT_INVALID_STATE')
+      default: return state.switchErrorMessage || t('targets.switchFailed')
+    }
+  }
   const notice = state.notice === 'refused' ? t('notice.refused')
     : state.notice === 'browsing-failed' ? t('web.error')
       : state.notice === 'takeover-failed' ? t('error.takeover')
         : state.notice === 'takeover-active' ? t('error.takeoverActive')
-          : state.notice === 'switch-failed'
-            ? state.switchFailure === undefined ? t('targets.switchFailed') : sshProblemText(translate, state.switchFailure)
-            : state.notice === 'container-failed' ? t('container.actionFailed')
-              : state.notice === 'pause-failed' ? t('pause.failed')
-                : returnError
+          : state.notice === 'switch-queued' ? t('ssh.queued')
+            : state.notice === 'switch-failed'
+              ? switchErrorText()
+              : state.notice === 'container-failed' ? t('container.actionFailed')
+                : state.notice === 'pause-failed' ? t('pause.failed')
+                  : returnError
   const repairs = state.failure !== 'runtime' && model.repairTarget() !== undefined
   const failureText = state.failure === 'display' ? t('connection.display')
     : state.failure === 'screen' ? t('connection.screen')
@@ -686,7 +805,13 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
 
   // The built-in agent tab has no address bar of its own; navigation sits in the status row's menu.
   const headerOmnibox = showBrowser && !blankTab && browserMeta?.agentTab === undefined
-  const footerControls = !signingIn && !headerOmnibox && !blankTab
+  const showHeaderToolbar = !signingIn && (
+    headerOmnibox
+    || canOpenScopedTerminal
+    || activeAgentComputerDesk !== undefined
+    || (blankTab && (canSwitchSurface || menuAvailable))
+  )
+  const footerControls = !signingIn && !showHeaderToolbar && !blankTab
   const pageTitle = showBrowser ? browserMeta?.title ?? '' : ''
   const signIn = state.signIn?.active === true ? state.signIn : undefined
   const signInHost = signIn === undefined ? undefined : signInSite(signIn)
@@ -729,14 +854,14 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
       data-min-conversation-px={MIN_CONVERSATION_COLUMN_PX}
       data-controlling={controlling ? '' : undefined}
     >
-      {!signingIn && (headerOmnibox || (blankTab && (canSwitchSurface || menuAvailable))) && (
+      {showHeaderToolbar && (
         <header className={css.toolbar} data-environment-header="" data-compact={!headerOmnibox || undefined}>
           {headerOmnibox && renderOmnibox()}
+          {renderTerminalAction()}
           {renderSurfaceSwitch()}
           {renderOverflowMenu()}
         </header>
       )}
-      {showStrip && renderDeskStrip()}
       {state.signIn?.active === true && (
         <SignInViewportSlot
           signIn={state.signIn}
@@ -877,6 +1002,29 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
           {/* Before the actions, so the state's primary action stays at the bar's end. */}
           {footerControls && renderSurfaceSwitch()}
           {footerControls && renderOverflowMenu()}
+          {signIn !== undefined && (
+            <>
+              <Button
+                size="xs"
+                variant="primary"
+                disabled={state.deskBusy}
+                data-signin-handback=""
+                onClick={() => { void model.handBackBrowserTabSignIn() }}
+              >
+                {t(state.deskBusy ? 'signIn.handingBack' : 'signIn.doneHandBack')}
+              </Button>
+              {onStopTask !== undefined && (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  data-signin-stop=""
+                  onClick={() => { onStopTask() }}
+                >
+                  {t('signIn.stop')}
+                </Button>
+              )}
+            </>
+          )}
           {pageSignIn && (
             <Button size="xs" variant="primary" disabled={state.busy || !connected || (!controlling && claimableTakeover === undefined)}
               onClick={() => { void (controlling ? model.giveBack() : model.takeOver()) }}>
@@ -942,6 +1090,7 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
         onConnectProfile={handleConnectSshProfile}
         t={translate}
       />
+      {renderDeskConfirmDialogs()}
     </section>
   )
 }

@@ -154,10 +154,10 @@ export class SessionWorkSessions {
     const running = this.pending.get(key)
     if (running !== undefined && running.caller === caller) return running.promise
     const promise = (running === undefined
-      ? this.resolve(request, spaceCaller, spaceId)
+      ? this.resolve(request, spaceCaller, spaceId, invocation?.peer)
       : running.promise.then(
-        () => this.resolve(request, spaceCaller, spaceId),
-        () => this.resolve(request, spaceCaller, spaceId),
+        () => this.resolve(request, spaceCaller, spaceId, invocation?.peer),
+        () => this.resolve(request, spaceCaller, spaceId, invocation?.peer),
       )
     ).finally(() => {
       if (this.pending.get(key)?.promise === promise) this.pending.delete(key)
@@ -179,6 +179,7 @@ export class SessionWorkSessions {
     request: SessionForWorkRequest,
     spaceCaller: ResolvedSpaceCaller,
     spaceId: string | undefined,
+    peer?: NonNullable<Context['invocation']>['peer'],
   ): Promise<SessionForWorkValue> {
     const kept = request.keep
     if (kept !== undefined && !this.ctx.workspaceRegistry.deletedSessionIds.includes(kept)
@@ -196,12 +197,16 @@ export class SessionWorkSessions {
       if (!await this.stored(sessionId)) break
       if (await this.canContinue(sessionId, spaceCaller, spaceId)) return this.continueSession(sessionId, request)
     }
-    const created = await this.commands.create({
-      sessionId,
-      ...(request.workspaceId !== undefined ? { workspaceId: request.workspaceId }
-        : request.cwd !== undefined ? { cwd: request.cwd } : {}),
-      ...(request.agentPreset === undefined ? {} : { agentPreset: request.agentPreset }),
-    }) as { readonly sessionId?: SessionId } | undefined
+    const created = await this.commands.create(
+      {
+        sessionId,
+        ...(request.workspaceId !== undefined ? { workspaceId: request.workspaceId }
+          : request.cwd !== undefined ? { cwd: request.cwd } : {}),
+        ...(request.agentPreset === undefined ? {} : { agentPreset: request.agentPreset }),
+      },
+      peer,
+      spaceId === undefined ? undefined : { spaceId },
+    ) as { readonly sessionId?: SessionId } | undefined
     const resolvedId = created?.sessionId ?? sessionId
     const session = this.ctx.sessions.get(resolvedId)
     if (session === undefined) {

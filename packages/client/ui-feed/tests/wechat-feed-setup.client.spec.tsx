@@ -24,19 +24,22 @@ it('uses Plugins enablement without installing packages and reads only after the
   runtime.slots.installLocale(locale)
   await runtime.declare({ main: { kind: 'keyed', scope: 'root' }, 'sidebar.panellist': { kind: 'list', scope: 'root' } })
   const id = brandString<FeedSourceId>('fixture-wechat-source')
-  let provider = false
+  let discoverCalls = 0
   let connected: WechatSetupCandidateId | undefined
   const source = (): FeedSource => ({ id, name: '微信公众号订阅', category: 'News', localWechatSetup: true,
     flows: ['F2'], available: connected ? ['F2'] : [], ...(!connected && { unavailableReasons: { F2: 'local-source-unavailable' } }) })
-  const discover = vi.fn(async (): Promise<{ ok: true; value: WechatSetupState }> => ({ ok: true, value: provider
-    ? { status: 'ready', candidates, ...(connected && { connected }) } : { status: 'unavailable', reason: 'provider-disabled' } }))
+  const discover = vi.fn(async (): Promise<{ ok: true; value: WechatSetupState }> => {
+    discoverCalls += 1
+    return {
+      ok: true,
+      value: discoverCalls > 1
+        ? { status: 'ready', candidates, ...(connected && { connected }) }
+        : { status: 'unavailable', reason: 'provider-disabled' },
+    }
+  })
   const connect = vi.fn(async (candidate: WechatSetupCandidateId) => {
     connected = candidate
     return { ok: true, value: { status: 'ready', candidates, connected: candidate } } as const
-  })
-  const setBundleEnabled = vi.fn(async (_name: string, enabled: boolean) => {
-    provider = enabled
-    return { ok: true, value: { application: 'applied', changed: true, stage: 'enable', target: 'messages', enabled } } as const
   })
   const installBundle = vi.fn()
   const read = vi.fn(async () => ({ ok: true, value: { status: 'ok', fetchedAt: '2026-11-07',
@@ -47,10 +50,7 @@ it('uses Plugins enablement without installing packages and reads only after the
     platformConnections: async () => ({ ok: true, value: [] }),
     listSubscriptions: async () => ({ ok: true, value: { items: [], refreshIntervalMs: 60000 } }),
     discoverWechatFeedAccounts: discover, connectWechatFeedAccount: connect, read,
-  }, pluginManager: {
-    listBundles: async () => ({ ok: true, value: [{ name: '@moonweaveai/orsus-experimental-messages-profile',
-      enabled: false, availability: 'installation' }] }), setBundleEnabled, installBundle,
-  } })
+  }, pluginManager: { installBundle } })
   await runtime.mount({ inject, apply })
   const { view } = runtime.renderSlot('main', {}, { entryKey: brandString<MainPanelId>('feed') })
   fireEvent.click(await view.findByRole('button', { name: /微信公众号订阅/ }))
@@ -63,7 +63,7 @@ it('uses Plugins enablement without installing packages and reads only after the
   expect(document.querySelector('[data-feed-page]')?.textContent).toMatchSnapshot('bundled provider disabled')
   fireEvent.click(view.getByRole('button', { name: 'Enable bundled WeChat collection' }))
   const account = await view.findByRole('button', { name: 'Local WeChat account' })
-  expect(setBundleEnabled).toHaveBeenCalledExactlyOnceWith('@moonweaveai/orsus-experimental-messages-profile', true)
+  expect(discover).toHaveBeenCalledTimes(2)
   expect(installBundle).not.toHaveBeenCalled()
   expect(view.queryByLabelText(/path|key|hash|executable/i)).toBeNull()
   expect(view.queryByRole('button', { name: 'Read' })).toBeNull()

@@ -150,14 +150,30 @@ export const Request = z.discriminatedUnion('method', [
     z.object({ ...displayScope, key: z.string().min(1), modifiers: z.array(z.enum(['command', 'control', 'option', 'shift', 'fn'])).optional(), ...intentField }).strict(),
   ]) }).strict(),
   z.object({ method: z.literal('scroll'), params: z.union([
+    z.object({ ...snapshot,
+      deltaLinesX: z.number().int().min(-50).max(50).optional().describe('Horizontal scroll lines (negative = left, positive = right). Defaults to 0.'),
+      deltaLinesY: z.number().int().min(-50).max(50).optional().describe('Vertical scroll lines (negative = down, positive = up). Defaults to -3 when both deltas are omitted.') }).strict(),
+    z.object({ ...shortTarget,
+      deltaLinesX: z.number().int().min(-50).max(50).optional().describe('Horizontal scroll lines (negative = left, positive = right). Defaults to 0.'),
+      deltaLinesY: z.number().int().min(-50).max(50).optional().describe('Vertical scroll lines (negative = down, positive = up). Defaults to -3 when both deltas are omitted.') }).strict(),
     z.object({ ...absoluteCoordinate,
-      deltaLinesX: z.number().int().min(-10).max(10), deltaLinesY: z.number().int().min(-10).max(10) }).strict(),
+      deltaLinesX: z.number().int().min(-50).max(50).optional().describe('Horizontal scroll lines (negative = left, positive = right). Defaults to 0.'),
+      deltaLinesY: z.number().int().min(-50).max(50).optional().describe('Vertical scroll lines (negative = down, positive = up). Defaults to -3 when both deltas are omitted.') }).strict(),
     z.object({ ...relativeCoordinate,
-      deltaLinesX: z.number().int().min(-10).max(10), deltaLinesY: z.number().int().min(-10).max(10) }).strict(),
+      deltaLinesX: z.number().int().min(-50).max(50).optional().describe('Horizontal scroll lines (negative = left, positive = right). Defaults to 0.'),
+      deltaLinesY: z.number().int().min(-50).max(50).optional().describe('Vertical scroll lines (negative = down, positive = up). Defaults to -3 when both deltas are omitted.') }).strict(),
+    z.object({ ...window, snapshotId: z.string().min(1).optional(),
+      deltaLinesX: z.number().int().min(-50).max(50).optional().describe('Horizontal scroll lines (negative = left, positive = right). Defaults to 0.'),
+      deltaLinesY: z.number().int().min(-50).max(50).optional().describe('Vertical scroll lines (negative = down, positive = up). Defaults to -3 when both deltas are omitted.') }).strict(),
     z.object({ ...displayAbsoluteCoordinate,
-      deltaLinesX: z.number().int().min(-10).max(10), deltaLinesY: z.number().int().min(-10).max(10) }).strict(),
+      deltaLinesX: z.number().int().min(-50).max(50).optional().describe('Horizontal scroll lines (negative = left, positive = right). Defaults to 0.'),
+      deltaLinesY: z.number().int().min(-50).max(50).optional().describe('Vertical scroll lines (negative = down, positive = up). Defaults to -3 when both deltas are omitted.') }).strict(),
     z.object({ ...displayRelativeCoordinate,
-      deltaLinesX: z.number().int().min(-10).max(10), deltaLinesY: z.number().int().min(-10).max(10) }).strict(),
+      deltaLinesX: z.number().int().min(-50).max(50).optional().describe('Horizontal scroll lines (negative = left, positive = right). Defaults to 0.'),
+      deltaLinesY: z.number().int().min(-50).max(50).optional().describe('Vertical scroll lines (negative = down, positive = up). Defaults to -3 when both deltas are omitted.') }).strict(),
+    z.object({ ...displayScope,
+      deltaLinesX: z.number().int().min(-50).max(50).optional().describe('Horizontal scroll lines (negative = left, positive = right). Defaults to 0.'),
+      deltaLinesY: z.number().int().min(-50).max(50).optional().describe('Vertical scroll lines (negative = down, positive = up). Defaults to -3 when both deltas are omitted.') }).strict(),
   ]) }).strict(),
   z.object({ method: z.literal('drag'), params: z.union([
     z.object({ ...window, ...pointer, ...intentField, snapshotId: z.string().min(1).optional(), relative: z.literal(false).optional(),
@@ -408,8 +424,8 @@ export const NativeOnlyOperations = [
     toY: point.optional(),
     ...pointer,
     clickCount: z.union([z.literal(1), z.literal(2)]).optional(),
-    deltaLinesX: z.number().int().min(-10).max(10).optional(),
-    deltaLinesY: z.number().int().min(-10).max(10).optional(),
+    deltaLinesX: z.number().int().min(-50).max(50).optional(),
+    deltaLinesY: z.number().int().min(-50).max(50).optional(),
     text: z.string().optional(),
     value: z.string().optional(),
     key: z.string().min(1).optional(),
@@ -502,6 +518,29 @@ export const ShowResult = z.discriminatedUnion('verified', [
   verifiedAction.extend(showFields),
 ])
 
+const CUA_METHOD_DESCRIPTIONS: Readonly<Record<CuaRequestMethod, string>> = {
+  getCapabilities: 'Inspect available computer-use capabilities, platform, and permissions.',
+  listApps: 'List currently running desktop applications.',
+  findApps: 'Search installed and running applications by name.',
+  getApp: 'Select or launch an application by name, bundle id, or PID and return an appHandle.',
+  activate: 'Bring an application to the foreground.',
+  show: 'Restore or raise an application window.',
+  listWindows: 'List visible windows and bounds for a selected appHandle.',
+  getState: 'Read the accessibility tree and window list for a selected appHandle.',
+  hover: 'Move the pointer over an accessibility element or coordinate.',
+  click: 'Click an accessibility element or coordinate (supports mouseButton, clickCount, modifiers, intent).',
+  setValue: 'Set the value of an accessibility text control by targetId or elementIndex.',
+  selectText: 'Select text inside an accessibility text control.',
+  performSecondaryAction: 'Invoke a named secondary accessibility action on a control.',
+  typeText: 'Type text into the focused control of an app or the active display.',
+  paste: 'Paste text or HTML into the focused control of an app.',
+  pressKey: 'Press a key with optional modifiers in an app or on the active display.',
+  scroll: 'Scroll at a coordinate, element, window center, or display center. deltaLinesY < 0 scrolls down (defaults to -3); deltaLinesX defaults to 0.',
+  drag: 'Drag the pointer from (fromX, fromY) to (toX, toY).',
+  screenshot: 'Capture a screenshot of a window (with appHandle + windowId) or the full display (without appHandle).',
+  annotate: 'Draw numbered non-acting overlay callout marks on screen.',
+}
+
 /**
  * Build the provider-compatible JSON Schema for the `cua` model tool (`type: 'object'` at the top level without
  * top-level `oneOf`/`anyOf`/`allOf`/`enum`/`const`/`not`, which OpenAI rejects).
@@ -518,11 +557,15 @@ export function cuaToolParameters(): Record<string, JsonValue> {
     const methodSchema = typeof props.method === 'object' && props.method !== null && !Array.isArray(props.method)
       ? props.method
       : {}
-    if (typeof methodSchema.const === 'string') methods.push(methodSchema.const)
+    const methodName = typeof methodSchema.const === 'string' ? methodSchema.const : undefined
+    if (methodName !== undefined) methods.push(methodName)
     if (props.params !== undefined) {
       if (typeof props.params === 'object' && props.params !== null && !Array.isArray(props.params)) {
         const { $schema: _schema, ...rest } = props.params
-        paramBranches.push(rest)
+        const description = methodName !== undefined && Object.hasOwn(CUA_METHOD_DESCRIPTIONS, methodName)
+          ? `${methodName}: ${CUA_METHOD_DESCRIPTIONS[methodName as CuaRequestMethod]}`
+          : undefined
+        paramBranches.push(description === undefined ? rest : { ...rest, description })
       } else {
         paramBranches.push(props.params)
       }

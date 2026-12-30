@@ -365,6 +365,8 @@ export const credentialRecord = z.object({
   role: memberRole,
   /** Login address for email invitations. Older accounts continue to use their credential name. */
   email: z.string().min(1).max(254).optional(),
+  /** Shareable invite token/code for link-based and code-based Space joining. */
+  inviteToken: z.string().min(1).max(128).optional(),
   salt: z.string().min(1),
   passwordHash: z.string().min(1),
 })
@@ -656,6 +658,10 @@ export const principalRecord = z.object({
   displayName: z.string().min(1).max(80),
   avatar: agentAvatar.optional(),
   accountId: z.string().nullable(),
+  email: z.string().optional(),
+  handle: z.string().optional(),
+  avatarUrl: z.string().optional(),
+  providers: z.array(z.enum(['google', 'github', 'apple', 'email'])).optional(),
   createdAt: z.string(),
 })
 

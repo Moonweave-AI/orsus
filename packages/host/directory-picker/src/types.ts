@@ -7,13 +7,20 @@
  * @module @moonweaveai/orsus-host-directory-picker/types
  */
 
+import type { WorkspaceLocation, WorkspaceLocationTarget } from '@moonweaveai/orsus-workspace/types'
+
+export type { WorkspaceLocation, WorkspaceLocationTarget }
+
+/** One browseable target computer/location in the directory picker. */
+export type DirectoryPickerTarget = WorkspaceLocationTarget
+
 /** One directory row: a listing child or a breadcrumb ancestor. */
 export interface DirectoryEntry {
   /** Base name shown in a browser row (a root crumb carries its full path). */
   name: string
-  /** Absolute host path — clients never join path segments themselves. */
+  /** Absolute path on the target — clients never join path segments themselves. */
   path: string
-  /** Hidden by the host platform's convention (dot-prefixed on POSIX); the client owns whether to show it. */
+  /** Hidden by the target platform's convention (dot-prefixed on POSIX); the client owns whether to show it. */
   hidden: boolean
 }
 
@@ -21,7 +28,7 @@ export interface DirectoryEntry {
 export interface DirectoryListing {
   /** Absolute path of the listed directory. */
   path: string
-  /** The host account's home directory (breadcrumb "Home" rooting). */
+  /** The target account's home or default root directory (breadcrumb "Home" rooting). */
   home: string
   /**
    * Ancestor chain from the filesystem root to the listed directory
@@ -36,4 +43,6 @@ export interface DirectoryListing {
    * the name-sorted tail (hidden rows count toward the bound).
    */
   truncated: boolean
+  /** Target location that produced this listing; omitted or `{ kind: 'host' }` for the Host filesystem. */
+  location?: WorkspaceLocation
 }

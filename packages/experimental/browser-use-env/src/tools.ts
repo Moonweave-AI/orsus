@@ -1,7 +1,7 @@
 /**
- * Attested CDP browser tools (`browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`)
- * backed by `ctx.browserEnvironment.run(...)` so every browser action streams live in the Environment panel
- * and respects human Takeover input leases.
+ * Attested CDP browser tools (`browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`,
+ * `browser_scroll`, `browser_press_key`) backed by `ctx.browserEnvironment.run(...)` so every browser
+ * action streams live in the Environment panel and respects human Takeover input leases.
  * @module @moonweaveai/orsus-experimental-browser-use-env/tools
  */
 
@@ -361,12 +361,44 @@ function requireAgent(context: ToolRunContext): Agent {
   return context.agent
 }
 
-async function showsPasswordField(pageCall: PageCall): Promise<boolean> {
-  const found = await pageCall('Runtime.evaluate', {
-    expression: 'Array.from(document.querySelectorAll("input[type=password]")).some(el => el.getClientRects().length > 0)',
-    returnByValue: true,
-  })
-  return asArgsRecord(found['result'])['value'] === true
+const SPECIAL_KEY_MAP: Readonly<Record<string, {
+  readonly key: string
+  readonly code: string
+  readonly keyCode: number
+  readonly text?: string
+}>> = {
+  pagedown: { key: 'PageDown', code: 'PageDown', keyCode: 34 },
+  pageup: { key: 'PageUp', code: 'PageUp', keyCode: 33 },
+  arrowdown: { key: 'ArrowDown', code: 'ArrowDown', keyCode: 40 },
+  arrowup: { key: 'ArrowUp', code: 'ArrowUp', keyCode: 38 },
+  arrowleft: { key: 'ArrowLeft', code: 'ArrowLeft', keyCode: 37 },
+  arrowright: { key: 'ArrowRight', code: 'ArrowRight', keyCode: 39 },
+  home: { key: 'Home', code: 'Home', keyCode: 36 },
+  end: { key: 'End', code: 'End', keyCode: 35 },
+  enter: { key: 'Enter', code: 'Enter', keyCode: 13, text: '\r' },
+  return: { key: 'Enter', code: 'Enter', keyCode: 13, text: '\r' },
+  escape: { key: 'Escape', code: 'Escape', keyCode: 27 },
+  esc: { key: 'Escape', code: 'Escape', keyCode: 27 },
+  tab: { key: 'Tab', code: 'Tab', keyCode: 9 },
+  backspace: { key: 'Backspace', code: 'Backspace', keyCode: 8 },
+  delete: { key: 'Delete', code: 'Delete', keyCode: 46 },
+  space: { key: ' ', code: 'Space', keyCode: 32, text: ' ' },
+  ' ': { key: ' ', code: 'Space', keyCode: 32, text: ' ' },
+}
+
+function resolveKeySpec(rawKey: string): { readonly key: string; readonly code: string; readonly keyCode: number; readonly text?: string } {
+  const mapped = SPECIAL_KEY_MAP[rawKey.trim().toLowerCase()]
+  if (mapped !== undefined) return mapped
+  const key = rawKey.trim()
+  if (key.length === 1) {
+    const code = /[a-z]/iu.test(key) ? `Key${key.toUpperCase()}` : /[0-9]/u.test(key) ? `Digit${key}` : key
+    return { key, code, keyCode: key.toUpperCase().charCodeAt(0), text: key }
+  }
+  return { key, code: key, keyCode: 0 }
+}
+
+function finiteNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
 }
 
 /**
@@ -464,21 +496,11 @@ export function registerBrowserTools(ctx: Context, service: BrowserEnvironmentSe
           const parsed = URL.parse(url)
           if (!parsed || parsed.username || parsed.password) throw new Error('Use a valid browser URL without credentials.')
           const agent = requireAgent(context)
-          const handoff = pageSignIn(ctx, agent)
-          const page = await withPageCdp(service, agent, context.signal, async (pageCall, act, _requestSignIn, nativeSignIn) => {
+          const summary = await withPageCdp(service, agent, context.signal, async (pageCall, act) => {
             await act({ url })
-            return {
-              summary: await readPageSummary(pageCall),
-              signIn: handoff !== undefined && !nativeSignIn && await showsPasswordField(pageCall),
-            }
+            return await readPageSummary(pageCall)
           })
-          if (handoff === undefined || !page.signIn) return { summary: page.summary }
-          await markElement(ctx, service, agent, 'input[type=password]')
-          // The handoff waits outside the browser operation, which holds the input lease the person needs.
-          handoff.start()
-          await handoff.returned(context.signal)
-          const after = await withPageCdp(service, agent, context.signal, pageCall => readPageSummary(pageCall))
-          return { summary: `The page asked for a sign-in. The user was asked to sign in and has returned control.\n\n${after}` }
+          return { summary }
         },
       },
     },
@@ -569,6 +591,160 @@ export function registerBrowserTools(ctx: Context, service: BrowserEnvironmentSe
             await pageCall('Input.insertText', { text })
             return await readPageSummary(pageCall)
           }, pageSignIn(ctx, agent))
+          return { summary }
+        },
+      },
+    },
+    {
+      effect: 'write',
+      tool: {
+        name: 'browser_scroll',
+        description: 'Scroll the Agent supervised browser page or a scrollable container using real mouse-wheel input, or scroll an element into view.',
+        parameters: {
+          type: 'object',
+          properties: {
+            direction: {
+              type: 'string',
+              enum: ['down', 'up', 'left', 'right'],
+              description: 'Scroll direction when deltaX/deltaY are omitted (defaults to "down").',
+            },
+            amount: {
+              type: 'number',
+              description: 'Scroll distance in pixels when deltaX/deltaY are omitted (defaults to 600).',
+            },
+            deltaX: {
+              type: 'number',
+              description: 'Explicit horizontal wheel delta in pixels (positive scrolls right).',
+            },
+            deltaY: {
+              type: 'number',
+              description: 'Explicit vertical wheel delta in pixels (positive scrolls down).',
+            },
+            selector: {
+              type: 'string',
+              description: 'Optional CSS selector of a scrollable container or target element.',
+            },
+            scrollIntoView: {
+              type: 'boolean',
+              description: 'When true with selector, scrolls that element into the viewport center instead of wheeling.',
+            },
+          },
+          additionalProperties: false,
+        },
+        output: BROWSER_TOOL_OUTPUT,
+        async execute(args, context) {
+          const record = asArgsRecord(args)
+          const direction = typeof record['direction'] === 'string' ? record['direction'] : 'down'
+          const amount = finiteNumber(record['amount']) ?? 600
+          const explicitX = finiteNumber(record['deltaX'])
+          const explicitY = finiteNumber(record['deltaY'])
+          const selector = stringField(record, 'selector').trim()
+          const scrollIntoView = record['scrollIntoView'] === true
+          let deltaX = 0
+          let deltaY = 0
+          if (explicitX !== undefined || explicitY !== undefined) {
+            deltaX = explicitX ?? 0
+            deltaY = explicitY ?? 0
+          } else {
+            switch (direction) {
+              case 'up': deltaY = -Math.abs(amount); break
+              case 'left': deltaX = -Math.abs(amount); break
+              case 'right': deltaX = Math.abs(amount); break
+              default: deltaY = Math.abs(amount); break
+            }
+          }
+          const summary = await withPageCdp(service, requireAgent(context), context.signal, async (pageCall) => {
+            if (selector !== '' && scrollIntoView) {
+              const scrolled = await pageCall('Runtime.evaluate', {
+                expression: `(() => {
+                  const el = document.querySelector(${JSON.stringify(selector)})
+                  if (!el || typeof el.scrollIntoView !== 'function') return false
+                  el.scrollIntoView({ block: 'center', inline: 'nearest' })
+                  return true
+                })()`,
+                returnByValue: true,
+              })
+              if (asArgsRecord(scrolled['result'])['value'] !== true) {
+                throw new Error('Element not found for scrollIntoView.')
+              }
+            } else {
+              const pointEval = await pageCall('Runtime.evaluate', {
+                expression: selector !== ''
+                  ? `(() => {
+                    const el = document.querySelector(${JSON.stringify(selector)})
+                    if (!el) return null
+                    const rect = el.getBoundingClientRect()
+                    return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) }
+                  })()`
+                  : '({ x: Math.round(window.innerWidth / 2), y: Math.round(window.innerHeight / 2) })',
+                returnByValue: true,
+              })
+              const pt = asArgsRecord(asArgsRecord(pointEval['result'])['value'])
+              const x = finiteNumber(pt['x'])
+              const y = finiteNumber(pt['y'])
+              if (x === undefined || y === undefined) {
+                throw new Error(selector !== '' ? 'Scroll target element not found.' : 'Viewport coordinates unavailable.')
+              }
+              await pageCall('Input.dispatchMouseEvent', {
+                type: 'mouseWheel',
+                x,
+                y,
+                deltaX,
+                deltaY,
+              })
+            }
+            const metricsEval = await pageCall('Runtime.evaluate', {
+              expression: '({ scrollX: Math.round(window.scrollX), scrollY: Math.round(window.scrollY), clientHeight: document.documentElement.clientHeight, scrollHeight: document.documentElement.scrollHeight })',
+              returnByValue: true,
+            })
+            const metrics = asArgsRecord(asArgsRecord(metricsEval['result'])['value'])
+            const scrollX = finiteNumber(metrics['scrollX']) ?? 0
+            const scrollY = finiteNumber(metrics['scrollY']) ?? 0
+            const clientHeight = finiteNumber(metrics['clientHeight']) ?? 0
+            const scrollHeight = finiteNumber(metrics['scrollHeight']) ?? 0
+            const pageSummary = await readPageSummary(pageCall)
+            return `Scroll position: scrollX=${scrollX}, scrollY=${scrollY}, clientHeight=${clientHeight}, scrollHeight=${scrollHeight}\n\n${pageSummary}`
+          })
+          return { summary }
+        },
+      },
+    },
+    {
+      effect: 'write',
+      tool: {
+        name: 'browser_press_key',
+        description: 'Press a keyboard key (such as PageDown, PageUp, ArrowDown, Enter, Escape, Tab) in the Agent supervised browser.',
+        parameters: {
+          type: 'object',
+          properties: {
+            key: { type: 'string', description: 'Key name to press (for example "PageDown", "Enter", "Escape", "ArrowDown").' },
+          },
+          required: ['key'],
+          additionalProperties: false,
+        },
+        output: BROWSER_TOOL_OUTPUT,
+        async execute(args, context) {
+          const rawKey = stringField(asArgsRecord(args), 'key').trim()
+          if (rawKey === '') throw new Error('key must be a non-empty string')
+          const spec = resolveKeySpec(rawKey)
+          const summary = await withPageCdp(service, requireAgent(context), context.signal, async (pageCall) => {
+            await pageCall('Input.dispatchKeyEvent', {
+              type: spec.text !== undefined ? 'keyDown' : 'rawKeyDown',
+              key: spec.key,
+              code: spec.code,
+              windowsVirtualKeyCode: spec.keyCode,
+              nativeVirtualKeyCode: spec.keyCode,
+              ...(spec.text === undefined ? {} : { text: spec.text, unmodifiedText: spec.text }),
+            })
+            await pageCall('Input.dispatchKeyEvent', {
+              type: 'keyUp',
+              key: spec.key,
+              code: spec.code,
+              windowsVirtualKeyCode: spec.keyCode,
+              nativeVirtualKeyCode: spec.keyCode,
+            })
+            return await readPageSummary(pageCall)
+          })
           return { summary }
         },
       },

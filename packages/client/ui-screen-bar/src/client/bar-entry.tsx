@@ -50,6 +50,16 @@ export function mountScreenBarApp(
     throw new Error('client-ui-screen-bar: window.orsusScreenBar preload bridge is unavailable')
   }
   const locale = options.locale ?? detectLocale()
+  const palette = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-color-scheme: dark)')
+    : undefined
+  const syncTheme = (): void => {
+    if (palette !== undefined && typeof document !== 'undefined') {
+      document.documentElement.toggleAttribute('data-ds-dark-theme', palette.matches)
+    }
+  }
+  syncTheme()
+  palette?.addEventListener?.('change', syncTheme)
   const root: Root = createRoot(container)
   root.render(
     <ScreenBarApp
@@ -61,6 +71,7 @@ export function mountScreenBarApp(
     />,
   )
   return () => {
+    palette?.removeEventListener?.('change', syncTheme)
     root.unmount()
   }
 }

@@ -11,10 +11,11 @@
  * @module @moonweaveai/orsus-tool-bash
  */
 
+import type {} from '@moonweaveai/orsus-subprocess'
 import type {} from '@moonweaveai/orsus-working-directory'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { isAbsolute, sep } from 'node:path'
+import { isAbsolute, posix, sep } from 'node:path'
 import { defineTool, TOOL_ABORTED } from '@moonweaveai/orsus-tools'
 import type { GenericCallView, TerminalCallView, ToolDefinition, ToolExecution, ToolResult, ToolResultView } from '@moonweaveai/orsus-tools'
 import { HarnessError } from '@moonweaveai/orsus-llm'
@@ -146,8 +147,18 @@ function presentBashResult(args: unknown, result: ToolResult): ToolResultView | 
 }
 
 /** Resolve a relative per-call override against the Session's current directory. */
-function resolveWorkdir(modelWorkdir: string | undefined, sessionCwd: string | undefined): string | undefined {
+function resolveWorkdir(
+  modelWorkdir: string | undefined,
+  sessionCwd: string | undefined,
+  targetPlatform: NodeJS.Platform = process.platform,
+): string | undefined {
   if (modelWorkdir === undefined) return sessionCwd
+  if (targetPlatform !== 'win32') {
+    if (sessionCwd !== undefined && !posix.isAbsolute(modelWorkdir)) {
+      return posix.resolve(sessionCwd, modelWorkdir)
+    }
+    return modelWorkdir
+  }
   if (sessionCwd !== undefined && !isAbsolute(modelWorkdir)) {
     return `${sessionCwd}${sep}${modelWorkdir}`
   }
@@ -518,7 +529,11 @@ export function apply(ctx: Context, config: Config = {}): void {
         const marked = <T extends object>(value: T): T & { secretReadProtection?: string } =>
           unprotected ? { ...value, secretReadProtection: 'absent' } : value
         const cwd = exec.agent === undefined ? undefined : await ctx.workingDirectory.ensure(exec.agent, exec.signal)
-        const workdir = resolveWorkdir(args.workdir, cwd)
+        const subprocess = ctx.get('subprocess')
+        const targetPlatform: NodeJS.Platform = subprocess === undefined
+          ? process.platform
+          : (await subprocess.terminalEnvironment()).platform === 'windows' ? 'win32' : 'linux'
+        const workdir = resolveWorkdir(args.workdir, cwd, targetPlatform)
         const orsusEnv = ctx.shellEnv.collect(exec)
         const request: ShellExecRequest = {
           command: args.command,

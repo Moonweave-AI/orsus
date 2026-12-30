@@ -23,6 +23,8 @@ export interface OAuthIdentity {
   readonly subject: string
   readonly email: string
   readonly name: string
+  /** Account handle (such as GitHub login or email local-part) when available. */
+  readonly handle?: string
   /** Provider profile picture URL when available and HTTPS. */
   readonly picture?: string
 }
@@ -218,10 +220,12 @@ async function fetchGoogleIdentity(accessToken: string, signal: AbortSignal): Pr
   const email = usableEmail(profile.email)
   if (email === undefined || profile.email_verified === false) throw new Error('oauth: email')
   const picture = httpsPicture(profile.picture)
+  const at = email.indexOf('@')
   return {
     subject: profile.sub,
     email,
     name: profile.name ?? '',
+    handle: (at > 0 ? email.slice(0, at) : email).slice(0, 64),
     ...(picture === undefined ? {} : { picture }),
   }
 }
@@ -252,6 +256,7 @@ async function fetchGitHubIdentity(accessToken: string, signal: AbortSignal, pre
     subject: String(profile.id),
     email,
     name: profile.name ?? profile.login,
+    handle: profile.login.slice(0, 64),
     ...(picture === undefined ? {} : { picture }),
   }
 }

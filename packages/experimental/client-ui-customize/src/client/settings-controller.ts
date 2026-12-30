@@ -27,6 +27,7 @@ export interface MemberRow {
   readonly avatar?: string | undefined
   readonly role: 'admin' | 'member' | 'viewer'
   readonly spaceRole?: string
+  readonly self?: boolean | undefined
 }
 
 /** What the Settings page reads. */
@@ -47,6 +48,8 @@ export interface SettingsModel {
   readonly online: boolean
   /** The signed-in person's role; absent until the Host marks one record as the viewer. */
   readonly viewerRole?: 'admin' | 'member' | 'viewer' | undefined
+  /** The signed-in person's raw Space ledger role (e.g. `'owner'`, `'admin'`, `'member'`, `'guest'`). */
+  readonly viewerSpaceRole?: string | undefined
   /** False after the Host reports `setAgentEnvironment` unavailable, so the UI presents read-only status. */
   readonly environmentWritable?: boolean | undefined
 }
@@ -164,6 +167,7 @@ export class SettingsController {
       ...(item.avatar === undefined ? {} : { avatar: item.avatar }),
       role: memberRoleOf(item),
       ...(item.spaceRole === undefined ? {} : { spaceRole: item.spaceRole }),
+      ...(item.self === true ? { self: true } : {}),
     }))
     const peopleMap = new Map(personRecords.map(item => [item.id, item.name]))
     const pluginAndPeopleMap = new Map<string, string>([
@@ -177,6 +181,7 @@ export class SettingsController {
       ...(item.avatar === undefined ? {} : { avatar: item.avatar }),
       ...(item.environment === undefined ? {} : { environment: item.environment }),
     })
+    const selfRecord = personRecords.find(item => item.self === true)
     const value: SettingsModel = {
       status: needed.some(pending) ? 'loading' : needed.some(failed) ? 'error' : 'ready',
       space: activeSpace,
@@ -190,7 +195,8 @@ export class SettingsController {
       plugins: pluginAndPeopleMap,
       people: peopleMap,
       online,
-      viewerRole: personRecords.filter(item => item.self === true).map(memberRoleOf)[0],
+      viewerRole: selfRecord === undefined ? undefined : memberRoleOf(selfRecord),
+      ...(selfRecord?.spaceRole === undefined ? {} : { viewerSpaceRole: selfRecord.spaceRole }),
       environmentWritable: this.environmentWritable,
     }
     this.last = { views, online, spaceId: activeId, environmentWritable: this.environmentWritable, value }

@@ -343,7 +343,16 @@ export function Goals({
               {embedded && toolbarHost === null && !readOnly && (
                 <div className={css.overviewBar} role="toolbar" aria-label={t('filter.label')}><span className={css.grow} />{headerActions}</div>
               )}
-              <EmptyState compact title={t('empty')} />
+              <EmptyState
+                illustration="goals"
+                title={t('empty')}
+                body={t('emptyDesc')}
+                action={readOnly ? undefined : (
+                  <Button variant="primary" size="md" icon={<IconPlusOutlineRegular size={16} />} onClick={() => { setCreating(true) }}>
+                    {t('newGoal')}
+                  </Button>
+                )}
+              />
             </>
           )}
 

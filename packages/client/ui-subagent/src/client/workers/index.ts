@@ -17,7 +17,7 @@ import { AgentsSection, type AgentsSectionInjected } from './AgentsSection.tsx'
 import { ChannelMarks, SidebarMarks } from './SidebarMarks.tsx'
 import { WorkerDock, type WorkerDockInjected } from './WorkerDock.tsx'
 import { WorkerCallRow, WorkerLine, type WorkerCallInjected, type WorkerLineInjected } from './WorkerLine.tsx'
-import { WorkerTab, type WorkerTabInjected } from './WorkerTab.tsx'
+import { WorkerTab, WorkerTabTitle, type WorkerTabInjected, type WorkerTabTitleInjected } from './WorkerTab.tsx'
 
 const TAB_ID = '@moonweaveai/orsus-client-ui-subagent/worker'
 const ADDRESS = 'orsus-resource://cliworker/run/'
@@ -54,6 +54,14 @@ export function registerWorkers(ctx: Context, t: TranslateNS<typeof NS>): void {
     explain: (recorded, name) => cliFailureWords(recorded, name, t),
     failedPlain: name => t('worker.failedPlain', { name }),
     detailsLabel: () => t('worker.failure.details'),
+    answerApproval: actions.answer,
+    resolveText: ctx.locale.resolveText.bind(ctx.locale),
+    approvalLabels: () => ({
+      asking: t('worker.state.asking'),
+      question: (name, tool) => t('worker.question', { name, tool }),
+      allowOnce: t('worker.allowOnce'),
+      deny: t('worker.deny'),
+    }),
   }) satisfies WorkerLineInjected
 
   ctx.slots.inject('tool.call.toolview', function* () {
@@ -120,6 +128,12 @@ export function registerWorkers(ctx: Context, t: TranslateNS<typeof NS>): void {
         signIn, resolveText: ctx.locale.resolveText.bind(ctx.locale),
       }),
     }, WorkerTab))
+    scope.slots.inject('sidebar.right.pane.tab.title', () => scope.slots.register({
+      name: 'sidebar.right.pane.tab.title',
+      key: TAB_ID,
+      locale: 'subagent',
+      inject: (): WorkerTabTitleInjected => ({ hooks }),
+    }, WorkerTabTitle))
   })
 
   const cliWorkers: CliWorkersService = {

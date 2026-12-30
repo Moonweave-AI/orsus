@@ -17,7 +17,12 @@ describe('relayVncOpener', () => {
 
   beforeEach(async () => {
     connections = []
-    server = createServer((socket) => { connections.push(socket); socket.write('RFB 003.008\n'); socket.on('data', data => socket.write(data)) })
+    server = createServer((socket) => {
+      socket.on('error', () => {})
+      connections.push(socket)
+      socket.write('RFB 003.008\n')
+      socket.on('data', data => socket.write(data))
+    })
     await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
     world = relayWorld(tmpdir(), (server.address() as AddressInfo).port)
   })
@@ -31,6 +36,7 @@ describe('relayVncOpener', () => {
 
   it('carries bytes both ways and releases the process and the lease once', async () => {
     const channel = await open()
+    channel.socket.on('error', () => {})
     const received = await new Promise<string>((resolve) => { channel.socket.once('data', (data: Buffer) => { resolve(data.toString('utf8')) }) })
     expect(received).toBe('RFB 003.008\n')
     const echoed = new Promise<string>((resolve) => { channel.socket.once('data', (data: Buffer) => { resolve(data.toString('utf8')) }) })

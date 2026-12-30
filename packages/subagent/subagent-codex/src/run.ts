@@ -78,6 +78,21 @@ export interface CodexSubagentRun extends SubagentRun {
 /** Default POSIX grace between subprocess termination tiers. */
 export const DEFAULT_DISPOSE_GRACE_MS = 3_000
 
+/** Default turn inactivity timeout in milliseconds before aborting a stalled Codex turn. */
+export const DEFAULT_TURN_INACTIVITY_TIMEOUT_MS = 180_000
+
+/** Valid Codex `thread/start` approval policies. */
+export const CODEX_APPROVAL_POLICIES = ['never', 'on-request', 'untrusted'] as const
+
+/** Native Codex `approvalPolicy` value. */
+export type CodexApprovalPolicy = typeof CODEX_APPROVAL_POLICIES[number]
+
+/** Valid Codex `thread/start` sandbox modes. */
+export const CODEX_SANDBOX_MODES = ['read-only', 'workspace-write', 'danger-full-access'] as const
+
+/** Native Codex `sandbox` value. */
+export type CodexSandboxMode = typeof CODEX_SANDBOX_MODES[number]
+
 interface CodexPackageManifest {
   readonly bin: {
     readonly codex: string
@@ -242,9 +257,26 @@ async function probeAppServer(
   })
 }
 
+function hasBrowserUsePipeEnv(env: Readonly<Record<string, string | undefined>>): boolean {
+  return Object.entries(env).some(
+    ([key, value]) => key.toUpperCase() === 'BROWSER_USE_ACCESS_PIPE_PATH' && (value?.trim().length ?? 0) > 0,
+  )
+}
+
+function desktopIsolationFlags(
+  env: Readonly<Record<string, string | undefined>>,
+  appServerArgs: readonly string[],
+): readonly string[] {
+  if (hasBrowserUsePipeEnv(env)) return appServerArgs
+  if (appServerArgs.some(arg => arg.includes('mcp_servers.node_repl.enabled'))) return appServerArgs
+  return ['-c', 'mcp_servers.node_repl.enabled=false', ...appServerArgs]
+}
+
 /**
  * Resolve the Codex app-server launch command, preferring the discovered `PATH`
  * `codex` executable before falling back to the bundled `@openai/codex` wrapper.
+ * Automatically disables Codex Desktop's `mcp_servers.node_repl` when
+ * `BROWSER_USE_ACCESS_PIPE_PATH` is absent so a dead Desktop named pipe never blocks startup.
  * @param env - Environment map supplying `PATH` (defaults to `process.env`).
  * @param executable - Program the harness registry found; it wins over a search of `PATH`.
  * @param appServerArgs - Arguments its `--help` offered; stdio is what plain `app-server` speaks.
@@ -255,12 +287,13 @@ export function codexAppServerArgv(
   executable?: string,
   appServerArgs: readonly string[] = ['app-server'],
 ): string[] {
+  const effectiveArgs = desktopIsolationFlags(env, appServerArgs)
   const discovered = executable ?? resolveExecutableOnPath('codex', env)
   if (discovered !== undefined) {
     // A Windows `.cmd` shim is started through the program it names.
-    return hostArgv(discovered, appServerArgs, { platform: process.platform, env, home: homedir() })
+    return hostArgv(discovered, effectiveArgs, { platform: process.platform, env, home: homedir() })
   }
-  return [process.execPath, CODEX_PACKAGE_BIN, ...appServerArgs]
+  return [process.execPath, CODEX_PACKAGE_BIN, ...effectiveArgs]
 }
 
 /** Fully resolved inputs for one Codex app-server run. */
@@ -283,6 +316,14 @@ export interface CodexRunSpec {
   readonly disposeGraceMs: number
   /** Time allowed for `initialize` and `thread/start`; {@link DEFAULT_START_TIMEOUT_MS} when omitted. */
   readonly startTimeoutMs?: number
+  /** Inactivity timeout in milliseconds for an active turn before aborting with `category: 'timeout'`. */
+  readonly turnInactivityTimeoutMs?: number | undefined
+  /** Prior Codex thread id to resume via `thread/resume` on follow-up turns. */
+  readonly resumeThreadId?: string | undefined
+  /** Follow-up user prompt sent directly when `thread/resume` succeeds. */
+  readonly followUpPrompt?: string | undefined
+  /** Whether to create an ephemeral thread (defaults to `true` for one-shot runs). */
+  readonly ephemeral?: boolean | undefined
   /** Test replacement for {@link bundledCodexAvailable}. */
   readonly bundledAvailable?: () => boolean
   /** Shared subprocess service spawn operation. */
@@ -430,6 +471,7 @@ export async function startCodexRun(
       onEvent: spec.onEvent,
       requestApproval: spec.requestApproval,
       ...spec.threadParams === undefined ? {} : { threadParams: spec.threadParams },
+      ...spec.turnInactivityTimeoutMs === undefined ? {} : { turnInactivityTimeoutMs: spec.turnInactivityTimeoutMs },
     },
   )
   const stderrTail = createOutputTail()
@@ -511,12 +553,47 @@ export async function startCodexRun(
   request.signal.addEventListener('abort', onAbort, { once: true })
 
   let startupStage: 'initialize' | 'thread-start' = 'initialize'
+  let resumedThread = false
   const deadline = startDeadline(request.signal, spec.startTimeoutMs ?? DEFAULT_START_TIMEOUT_MS)
   try {
     wire.start()
     await Promise.race([wire.initialize(deadline.signal), processFailure])
     startupStage = 'thread-start'
-    await Promise.race([wire.startThread(spec.cwd, deadline.signal), processFailure])
+    if (spec.resumeThreadId !== undefined && spec.resumeThreadId.trim().length > 0) {
+      try {
+        await Promise.race([wire.resumeThread(spec.resumeThreadId, spec.cwd, deadline.signal), processFailure])
+        resumedThread = true
+      } catch (resumeError: unknown) {
+        if (runAbort.signal.aborted || deadline.expired() || wire.disconnected() || processState.failureFacts !== undefined) {
+          throw resumeError
+        }
+        await Promise.race([
+          wire.startThread(spec.cwd, deadline.signal, { ephemeral: spec.ephemeral ?? false }),
+          processFailure,
+        ])
+      }
+    } else {
+      await Promise.race([
+        wire.startThread(spec.cwd, deadline.signal, { ephemeral: spec.ephemeral ?? true }),
+        processFailure,
+      ])
+    }
+    if (spec.onEvent !== undefined) {
+      const threadId = wire.currentThreadId()
+      if (threadId !== undefined) {
+        try {
+          spec.onEvent({
+            kind: 'session',
+            runId: spec.runId ?? publishedId,
+            harnessId: spec.harnessId ?? 'codex',
+            timestamp: Date.now(),
+            cliSessionId: threadId,
+          })
+        } catch {
+          // Session metadata event observers must never disrupt run startup.
+        }
+      }
+    }
     deadline.clear()
   } catch (error: unknown) {
     deadline.clear()
@@ -578,11 +655,34 @@ export async function startCodexRun(
   }
 
   stdoutStream.off('data', onStdoutTap)
+  if (spec.onEvent !== undefined) {
+    const onEvent = spec.onEvent
+    const modelListSignal = AbortSignal.any([runAbort.signal, AbortSignal.timeout(PROBE_TIMEOUT_MS)])
+    void wire.listModels(modelListSignal).then((models) => {
+      if (models.length === 0 || runAbort.signal.aborted) return
+      try {
+        onEvent({
+          kind: 'session',
+          runId: spec.runId ?? publishedId,
+          harnessId: spec.harnessId ?? 'codex',
+          timestamp: Date.now(),
+          models,
+        })
+      } catch {
+        // Session model list observers must never disrupt active runs.
+      }
+    }).catch(() => {})
+  }
   const collectOutput = (): ContentBlock[] => wire.collectOutput()
   let diagnostic: string | undefined
   const recordFailureDiagnostic = (facts: CodexFailureFacts): string => {
-    // A failure of no known kind is told by the program's own last lines.
-    const told = facts.category === 'other' && !facts.output ? { ...facts, output: stderrTail.text() } : facts
+    const stderr = stderrTail.text()
+    const parts = [facts.output, stderr].filter((part): part is string => part !== undefined && part.length > 0)
+    const [first, second] = parts
+    const combined = parts.length === 2 && first !== undefined && second !== undefined && first.includes(second)
+      ? first
+      : parts.join('\n')
+    const told = combined !== undefined && combined.length > 0 ? { ...facts, output: combined } : facts
     diagnostic = failureDiagnostic(told, wire.collectDiagnostic())
     return diagnostic
   }
@@ -600,11 +700,14 @@ export async function startCodexRun(
       throw error
     },
   )
+  const turnInput = resumedThread && spec.followUpPrompt !== undefined && spec.followUpPrompt.trim().length > 0
+    ? [spec.followUpPrompt]
+    : texts
   const result: Promise<SubagentResult> = settleRunResult({
     attempt: async () => {
       try {
         const terminal = await Promise.race([
-          wire.runTurn(texts, runAbort.signal),
+          wire.runTurn(turnInput, runAbort.signal),
           publishedProcessFailure,
         ])
         if (terminal.stopReason === 'completed') return terminal

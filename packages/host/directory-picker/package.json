@@ -32,9 +32,11 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/cordis": "workspace:~"
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/orsus-workspace": "workspace:*"
   },
   "devDependencies": {
-    "@moonweaveai/cordis": "workspace:~"
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/orsus-workspace": "workspace:*"
   }
 }

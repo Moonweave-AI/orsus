@@ -7,12 +7,13 @@
  * @module @moonweaveai/orsus-subagent-codex/wire
  */
 
-import { classifyStartFailure, errorOutputTail, isModelRefusal } from '@moonweaveai/orsus-subagent'
+import { answeredError, classifyStartFailure, errorOutputTail, isModelRefusal } from '@moonweaveai/orsus-subagent'
 import type { Readable, Writable } from 'node:stream'
 import type { ContentBlock } from '@moonweaveai/orsus-llm'
 import type {
   HarnessAction,
   HarnessApprovalForwardResult,
+  HarnessModelOption,
   HarnessRunEvent,
   HarnessTelemetry,
   SubagentResult,
@@ -45,6 +46,8 @@ export interface CodexWireHooks {
   readonly onEvent?: ((event: HarnessRunEvent) => void) | undefined
   /** Unified approval bridge invoked for incoming Codex command/file approval requests. */
   readonly requestApproval?: ((prompt: CodexApprovalPrompt) => Promise<HarnessApprovalForwardResult>) | undefined
+  /** Inactivity timeout in milliseconds for an active turn before aborting with `category: 'timeout'`. */
+  readonly turnInactivityTimeoutMs?: number | undefined
 }
 
 type JsonObject = Record<string, unknown>
@@ -61,9 +64,10 @@ export interface CodexWireFailureFacts {
     | 'product-error'
     | 'invalid-result'
     | 'protocol'
+    | 'timeout'
     | 'other'
   readonly httpStatus?: number | undefined
-  /** The program's own words about a failure of no known kind, without secrets. */
+  /** Sanitized error message and details reported by Codex. */
   readonly output?: string | undefined
 }
 
@@ -310,6 +314,8 @@ export class CodexAppServerWire {
   private terminalObserved = false
   private closed = false
   private streamedDelta = false
+  private inactivityTimer: ReturnType<typeof setTimeout> | undefined
+  private onInactivityTimeout: (() => void) | undefined
   /** Announced command and file change items by id: an approval request refers to one of them. */
   private readonly announcedItems = new Map<string, JsonObject>()
   private telemetry: HarnessTelemetry = { inputTokens: 0, outputTokens: 0, totalTokens: 0, costUsd: 0 }
@@ -375,7 +381,7 @@ export class CodexAppServerWire {
         version: '0.0.1',
       },
       capabilities: {
-        experimentalApi: false,
+        experimentalApi: true,
         requestAttestation: false,
       },
     }, signal), signal), 'initialize response')
@@ -384,24 +390,125 @@ export class CodexAppServerWire {
   }
 
   /**
-   * Create the run's private ephemeral thread and retain its identity. A server that does not say whether the thread
+   * Return the active Codex thread identifier once started or resumed.
+   * @returns Thread id, or `undefined` before thread creation.
+   */
+  currentThreadId(): string | undefined {
+    return this.threadId
+  }
+
+  /**
+   * Create the run's thread and retain its identity. A server that does not say whether the thread
    * is ephemeral is accepted.
    * @param cwd - selected child working directory.
    * @param signal - unpublished-start cancellation.
+   * @param options - whether the thread should be ephemeral (defaults to `true`).
    */
-  async startThread(cwd: string, signal: AbortSignal): Promise<void> {
+  async startThread(
+    cwd: string,
+    signal: AbortSignal,
+    options: { readonly ephemeral?: boolean } = {},
+  ): Promise<void> {
+    const ephemeral = options.ephemeral ?? true
     const response = object(await this.guarded(this.transport.request('thread/start', {
       cwd,
-      ephemeral: true,
+      ephemeral,
       ...this.model === undefined ? {} : { model: this.model },
       ...this.hooks?.threadParams ?? THREAD_PERMISSION_PARAMS[this.permissionMode],
     }, signal), signal), 'thread/start response')
     const thread = object(response.thread, 'thread/start thread')
     const id = string(thread.id, 'thread/start thread id')
-    if (thread.ephemeral === false) {
+    if (ephemeral && thread.ephemeral === false) {
       throw new Error('subagent-codex: app-server did not create an ephemeral thread')
     }
     this.threadId = id
+  }
+
+  /**
+   * Resume a previously persisted Codex thread for multi-turn continuation.
+   * @param threadId - Prior Codex thread identifier.
+   * @param cwd - Selected child working directory.
+   * @param signal - Unpublished-start cancellation.
+   */
+  async resumeThread(threadId: string, cwd: string, signal: AbortSignal): Promise<void> {
+    const response = object(await this.guarded(this.transport.request('thread/resume', {
+      threadId,
+      cwd,
+      ...this.model === undefined ? {} : { model: this.model },
+      ...this.hooks?.threadParams ?? THREAD_PERMISSION_PARAMS[this.permissionMode],
+    }, signal), signal), 'thread/resume response')
+    const thread = response.thread !== null && typeof response.thread === 'object' && !Array.isArray(response.thread)
+      ? response.thread as JsonObject
+      : undefined
+    this.threadId = typeof thread?.id === 'string' && thread.id.length > 0 ? thread.id : threadId
+  }
+
+  /**
+   * Query `model/list` from the app-server, falling back to `[]` if the server does not support it.
+   * @param signal - Cancellation signal bounding the lookup.
+   * @returns Available model options.
+   */
+  async listModels(signal: AbortSignal): Promise<readonly HarnessModelOption[]> {
+    try {
+      const response = await this.guarded(this.transport.request('model/list', {}, signal), signal)
+      const rawList = Array.isArray(response)
+        ? response
+        : response !== null && typeof response === 'object'
+          ? (Reflect.get(response, 'data') ?? Reflect.get(response, 'models'))
+          : undefined
+      if (!Array.isArray(rawList)) return []
+      const models: HarnessModelOption[] = []
+      const seen = new Set<string>()
+      for (const item of rawList) {
+        if (typeof item === 'string' && item.trim().length > 0) {
+          const id = item.trim()
+          if (!seen.has(id)) {
+            seen.add(id)
+            models.push({ id, name: id })
+          }
+          continue
+        }
+        if (item === null || typeof item !== 'object') continue
+        const rec = item as JsonObject
+        const id = typeof rec.id === 'string' && rec.id.trim().length > 0
+          ? rec.id.trim()
+          : typeof rec.model === 'string' && rec.model.trim().length > 0
+            ? rec.model.trim()
+            : undefined
+        if (id === undefined || seen.has(id)) continue
+        seen.add(id)
+        const name = typeof rec.displayName === 'string' && rec.displayName.trim().length > 0
+          ? rec.displayName.trim()
+          : typeof rec.name === 'string' && rec.name.trim().length > 0
+            ? rec.name.trim()
+            : id
+        models.push({ id, name })
+      }
+      return models
+    } catch {
+      return []
+    }
+  }
+
+  private resetInactivityTimer(): void {
+    const timeoutMs = this.hooks?.turnInactivityTimeoutMs
+    if (timeoutMs === undefined || !Number.isFinite(timeoutMs) || timeoutMs <= 0 || this.onInactivityTimeout === undefined) {
+      return
+    }
+    if (this.inactivityTimer !== undefined) clearTimeout(this.inactivityTimer)
+    const handler = this.onInactivityTimeout
+    this.inactivityTimer = setTimeout(() => {
+      this.inactivityTimer = undefined
+      handler()
+    }, timeoutMs)
+  }
+
+  private clearInactivityTimer(): void {
+    if (this.inactivityTimer !== undefined) {
+      clearTimeout(this.inactivityTimer)
+      this.inactivityTimer = undefined
+    }
+    this.onInactivityTimeout = undefined
   }
 
   /**
@@ -429,7 +536,12 @@ export class CodexAppServerWire {
       const turn = object(response.turn, 'turn/start turn')
       this.commitTurnId(string(turn.id, 'turn/start turn id'))
     } catch (error: unknown) {
-      this.recordFailure({ stage: 'turn-start', category: this.requestFailure(error) })
+      const output = answeredError(error) ?? errorOutputTail(thrown(error).message)
+      this.recordFailure({
+        stage: 'turn-start',
+        category: this.requestFailure(error),
+        ...(output.length > 0 ? { output } : {}),
+      })
       throw error
     }
 
@@ -438,24 +550,57 @@ export class CodexAppServerWire {
       readonly order: number
     }
     let terminal: JsonObject
+    let timedOutInactivity = false
+    const inactivityGuard = Promise.withResolvers<never>()
+    void inactivityGuard.promise.catch(() => {})
+    this.onInactivityTimeout = (): void => {
+      timedOutInactivity = true
+      const message = 'Codex turn timed out due to inactivity'
+      this.recordFailure({
+        stage: 'turn',
+        category: 'timeout',
+        output: message,
+      })
+      this.interrupt()
+      inactivityGuard.reject(new Error(`subagent-codex: ${message}`))
+    }
+    this.resetInactivityTimer()
     try {
-      completed = await this.guarded(completion.promise, signal)
+      completed = await this.guarded(Promise.race([completion.promise, inactivityGuard.promise]), signal)
       terminal = object(completed.params.turn, 'turn/completed turn')
     } catch (error: unknown) {
-      this.recordFailure({ stage: 'turn', category: this.requestFailure(error) })
+      if (!timedOutInactivity) {
+        const output = answeredError(error) ?? errorOutputTail(thrown(error).message)
+        this.recordFailure({
+          stage: 'turn',
+          category: this.requestFailure(error),
+          ...(output.length > 0 ? { output } : {}),
+        })
+      }
       throw error
+    } finally {
+      this.clearInactivityTimer()
     }
     const status = terminal.status
     if (status !== 'completed') {
       const parsed = failureInfo(terminal)
-      const words: unknown = parsed.category === 'other' && typeof terminal.error === 'object' && terminal.error !== null
-        ? Reflect.get(terminal.error, 'message')
+      const errorObj = typeof terminal.error === 'object' && terminal.error !== null && !Array.isArray(terminal.error)
+        ? terminal.error as JsonObject
         : undefined
+      const messageText = typeof errorObj?.message === 'string' ? errorObj.message.trim() : ''
+      const rawDetails = errorObj?.additionalDetails
+      const detailsText = typeof rawDetails === 'string'
+        ? rawDetails.trim()
+        : rawDetails !== undefined && rawDetails !== null
+          ? JSON.stringify(rawDetails)
+          : ''
+      const combinedErrorText = [messageText, detailsText].filter(part => part.length > 0).join('\n')
+      const sanitizedOutput = combinedErrorText.length > 0 ? errorOutputTail(combinedErrorText) : undefined
       this.recordFailure({
         stage: 'turn',
         category: parsed.category,
         ...parsed.httpStatus === undefined ? {} : { httpStatus: parsed.httpStatus },
-        ...typeof words === 'string' ? { output: errorOutputTail(words) } : {},
+        ...(sanitizedOutput !== undefined && sanitizedOutput.length > 0 ? { output: sanitizedOutput } : {}),
       })
       if (parsed.sandboxFailure) {
         this.recordDiagnostic(
@@ -468,9 +613,8 @@ export class CodexAppServerWire {
       if (parsed.maxTokens) {
         return { output: this.collectOutput(), stopReason: 'max-tokens' }
       }
-      const said = (terminal.error as { readonly message?: unknown } | null | undefined)?.message
-      if (this.model !== undefined && typeof said === 'string' && isModelRefusal(said)) {
-        return { output: this.collectOutput(), stopReason: 'error', diagnostic: said.slice(0, 500) }
+      if (this.model !== undefined && messageText.length > 0 && isModelRefusal(messageText)) {
+        return { output: this.collectOutput(), stopReason: 'error', diagnostic: messageText.slice(0, 500) }
       }
       const detail = status === 'failed' ? `: ${parsed.category}` : ''
       throw new Error(`subagent-codex: Codex turn ended with status ${String(status)}${detail}`)
@@ -575,6 +719,7 @@ export class CodexAppServerWire {
   close(): void {
     if (this.closed) return
     this.closed = true
+    this.clearInactivityTimer()
     this.input.off('end', this.onInputEnd)
     this.transport.close()
   }
@@ -735,6 +880,7 @@ export class CodexAppServerWire {
   }
 
   private handleServerRequest(method: string, params: JsonObject): Promise<unknown> {
+    this.resetInactivityTimer()
     try {
       switch (method) {
         case 'item/commandExecution/requestApproval':
@@ -870,6 +1016,7 @@ export class CodexAppServerWire {
     params: JsonObject,
     order?: number,
   ): void {
+    this.resetInactivityTimer()
     if (method === 'item/agentMessage/delta') {
       const delta = typeof params.delta === 'string'
         ? params.delta
@@ -956,10 +1103,9 @@ export class CodexAppServerWire {
         // app-server 0.162+): stable answer text that later assistant output
         // or tool calls may follow; it outranks only unphased text.
         this.lastPartialAnswer = text
-      } else if (item.phase === null || item.phase === undefined) {
-        this.lastUnphasedAnswer = text
       } else if (item.phase !== 'commentary') {
-        throw new Error(`subagent-codex: app-server returned an unknown agent message phase ${JSON.stringify(item.phase)}`)
+        // Tolerate nullable and future/unknown non-commentary phases without throwing.
+        this.lastUnphasedAnswer = text
       }
       return
     }

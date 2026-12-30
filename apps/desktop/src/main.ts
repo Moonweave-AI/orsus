@@ -569,7 +569,10 @@ async function main(): Promise<void> {
     }
   }
   const windowProtection = process.platform === 'win32'
-    ? new ScreenWindowProtection({ windows: () => BrowserWindow.getAllWindows(), mainWindow: () => mainWindow })
+    ? new ScreenWindowProtection({
+      windows: () => BrowserWindow.getAllWindows(),
+      mainWindow: () => mainWindow,
+    })
     : undefined
   if (windowProtection !== undefined) {
     app.on('browser-window-created', (_event, window) => { windowProtection.windowCreated(window) })
@@ -1262,12 +1265,16 @@ async function main(): Promise<void> {
     const source = typeof detail?.source === 'string' ? detail.source : undefined
     const sessionId = typeof detail?.sessionId === 'string' ? detail.sessionId : undefined
     const open = (): void => {
+      if (source === 'sidebar' && screenShell !== undefined && (screenShell.isActive || screenShell.inspect().bar.visible)) {
+        screenShell.closeFromEntry()
+        return
+      }
       screenShell?.openFromEntry({
         ...(source === undefined ? {} : { source }),
         ...(sessionId === undefined ? {} : { sessionId }),
       })
     }
-    if (screenShell !== undefined) {  open(); return }
+    if (screenShell !== undefined) { open(); return }
     offeringScreenShell ??= offerScreenShell().finally(() => { offeringScreenShell = undefined })
     return offeringScreenShell.then(open)
   })
@@ -2112,19 +2119,23 @@ async function main(): Promise<void> {
         onStepAsideMainWindow: () => {
           const activeTray = ensureScreenTray()
           const win = mainWindow
-          if (win !== undefined && !win.isDestroyed() && win.isVisible()) {
+          if (win !== undefined && !win.isDestroyed() && win.isVisible() && !win.isMinimized()) {
             mainWindowSteppedAsideForScreen = true
-            if (activeTray !== undefined || process.platform === 'darwin') hideMainWindow(win)
+            if (process.platform === 'win32') win.minimize()
+            else if (activeTray !== undefined || process.platform === 'darwin') hideMainWindow(win)
             else win.minimize()
           }
         },
         onRestoreMainWindow: () => {
+          const win = mainWindow
+          if (win !== undefined && !win.isDestroyed() && win.isMinimized()) {
+            win.restore()
+          }
           if (!mainWindowSteppedAsideForScreen) return
           mainWindowSteppedAsideForScreen = false
           focusPrimaryWindow()
         },
         isPrimaryWindowVisible: () => mainWindow !== undefined && !mainWindow.isDestroyed() && mainWindow.isVisible(),
-        onActiveChange: (active) => { windowProtection?.setActive(active) },
         onProtectWindows: (stepAside) => {
           windowProtection?.request()
           if (stepAside && mainWindow !== undefined && !mainWindow.isDestroyed() && mainWindow.isVisible()) {

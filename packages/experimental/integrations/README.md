@@ -81,6 +81,8 @@ The Host imports the same `IntegrationError` constructor as the `/errors` and `/
 
 **Changes.** While a connection is watched, the schedule dispatcher asks the app for changes; a server can also post signed deliveries to `/api/integrations/events/<connection>`. Changes are stored before a listener runs, so each is offered once it is accepted, also after a restart. Every change of a polled answer is taken; while a connection has no room for more, its position stays and the next question asks for them again. `maxEventsPerDelivery` limits only a posted delivery. OAuth sign-ins return to `/api/integrations/oauth-callback`.
 
+A sign-in method may use `watchOnConnect` to save a requested watch with the new connection. Rechecks and renewals preserve the member's choice. Apps may use `events.observe` to request a read between scheduled polls. Each watched connection shares one observer. Changes during a read trigger one follow-up read. Stopping the watch, disconnecting, changing accounts or unloading the app releases the observer. Scheduled polls continue if observation fails.
+
 **Remote and pages.** The `integrations` namespace serves the Plugins pages, and the workspace domain kind `connection` announces changes to them.
 
 <a id="model-experience"></a>

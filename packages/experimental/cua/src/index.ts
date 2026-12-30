@@ -798,7 +798,29 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
               return { ...rest, maxElements: config.maxElements, maxDepth: config.maxDepth }
             })()
             : method === 'drag' ? { ...params, durationMs: config.dragDurationMs, steps: config.dragSteps }
-              : params
+              : method === 'scroll'
+                ? (() => {
+                  const deltaLinesX = typeof params.deltaLinesX === 'number' ? params.deltaLinesX : 0
+                  const deltaLinesY = typeof params.deltaLinesY === 'number'
+                    ? params.deltaLinesY
+                    : (typeof params.deltaLinesX === 'number' ? 0 : -3)
+                  if (typeof params.x !== 'number' && typeof params.y !== 'number' && typeof params.appHandle === 'string') {
+                    const win = typeof params.windowId === 'number'
+                      ? lastWindows.get(agent)?.get(params.appHandle)?.find(w => w.windowId === params.windowId)
+                      : undefined
+                    if (win !== undefined) {
+                      return {
+                        ...params,
+                        x: Math.round(win.bounds.width / 2),
+                        y: Math.round(win.bounds.height / 2),
+                        deltaLinesX,
+                        deltaLinesY,
+                      }
+                    }
+                  }
+                  return { ...params, deltaLinesX, deltaLinesY }
+                })()
+                : params
       const requestNative = () => {
         // A pending permission prompt can outlive a switch to another environment.
         assertBackendScope(agent)

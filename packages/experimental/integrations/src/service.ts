@@ -12,7 +12,8 @@ import type { WorkspaceActor } from '@moonweaveai/orsus-experimental-workspace-d
 import type { Clock } from '@moonweaveai/orsus-util-time'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import {
-  isManager, mayEdit, mayReadReceipt, maySteer, mayUse, principalOf, type Directory, type Principal,
+  inActivePrincipalScope, isLocalOwnerForSpace, isManager, mayEdit, mayReadReceipt, maySteer, mayUse, ownerOf,
+  principalOf, type Directory, type Principal,
 } from './access.ts'
 import { visibleCatalogue } from './catalogue.ts'
 import type { Limits } from './config.ts'
@@ -169,7 +170,23 @@ export class IntegrationsServiceImpl implements IntegrationsService {
       if (receipt.status === 'running') await this.deps.store.receipts.put({ ...receipt, status: 'unknown' })
     }
     await this.prune()
-    for (const row of this.deps.store.connections.all()) this.applyWatch(row)
+    const activeScope = this.vaultScope()
+    for (const row of this.deps.store.connections.all()) {
+      let current = row
+      if (activeScope !== null && activeScope !== 'signed-out' && row.principalScope === undefined && this.inActiveScope(row)) {
+        // Adopt on startup only when the active vault can actually read the stored secret, preventing a secondary
+        // account from claiming another owner's legacy row.
+        const readable = await this.deps.vault.read(row.id).catch(() => undefined)
+        if (readable !== undefined) {
+          const adopted = this.adoptedRow(row, activeScope)
+          if (adopted !== row) {
+            await this.deps.store.connections.put(adopted)
+            current = adopted
+          }
+        }
+      }
+      this.applyWatch(current)
+    }
   }
 
   /** Cancel running calls and release watches. Later calls are refused. */
@@ -221,6 +238,9 @@ export class IntegrationsServiceImpl implements IntegrationsService {
     if (this.definitions.has(definition.id)) invalid('an app with this id is registered already')
     if (definition.auth.length === 0) invalid('it names no sign-in method')
     if (new Set(definition.auth.map(method => method.id)).size !== definition.auth.length) invalid('two sign-in methods share an id')
+    if (!definition.events?.poll && definition.auth.some(method => method.watchOnConnect)) {
+      invalid('watching on sign-in requires a poll function')
+    }
     if (new Set(definition.operations.map(item => item.id)).size !== definition.operations.length) invalid('two operations share an id')
     for (const item of definition.operations) {
       if (item.effect !== 'read' && item.preview === undefined) invalid(`"${item.id}" changes something and has no preview`)
@@ -395,7 +415,7 @@ export class IntegrationsServiceImpl implements IntegrationsService {
   async check(actor: WorkspaceActor, id: ConnectionId, values: AuthValues | undefined, signal: AbortSignal): Promise<ConnectionView> {
     this.assertOpen()
     const row = this.editable(actor, id)
-    if (values !== undefined && row.ownerId !== actor.id) {
+    if (values !== undefined && !this.isConnectionOwner(row, actor.id)) {
       throw localizedIntegrationError('error.onlyOwnerReplacesValues', 'INTEGRATION_NOT_ALLOWED')
     }
     const { app, method } = this.usableApp(row)
@@ -416,23 +436,24 @@ export class IntegrationsServiceImpl implements IntegrationsService {
       }
       throw failure
     }
-    if (values !== undefined && row.account !== '' && found.account !== row.account && row.ownerId !== actor.id) {
+    if (values !== undefined && row.account !== '' && found.account !== row.account && !this.isConnectionOwner(row, actor.id)) {
       throw new IntegrationError('These values belong to another account. Only the person who connected it can change the account.', 'INTEGRATION_NOT_ALLOWED')
     }
-    const expectedScope = row.principalScope ?? null
+    const activeScope = this.vaultScope()
+    const expectedScope = row.principalScope ?? activeScope
     const next = await this.exclusive(id, async () => {
       const current = this.stored(id)
       if (!this.inActiveScope(current)) throw localizedIntegrationError('error.accountChanged', 'INTEGRATION_NOT_ALLOWED')
       if (merged !== undefined) await this.deps.vault.modify(id, () => merged.record, expectedScope)
       const { problem: _cleared, ...kept } = current
-      const updated: ConnectionRow = {
+      const updated = this.adoptedRow({
         ...kept,
         baseUrl: nextBaseUrl,
         account: scrubText(found.account, checkSecrets),
         status: 'ready',
         checkedAt: this.now(),
         ...found.version === undefined ? {} : { version: scrubText(found.version, checkSecrets) },
-      }
+      }, activeScope, actor.id)
       await this.save(updated)
       return updated
     })
@@ -445,7 +466,7 @@ export class IntegrationsServiceImpl implements IntegrationsService {
     this.editable(actor, id)
     const next = await this.exclusive(id, async () => {
       const row = this.editable(actor, id)
-      if (change.access === 'space' && row.access === 'member' && row.ownerId !== actor.id) {
+      if (change.access === 'space' && row.access === 'member' && !this.isConnectionOwner(row, actor.id)) {
         throw new IntegrationError('Only the person who connected this account can share it with the Space', 'INTEGRATION_NOT_ALLOWED')
       }
       const updated: { -readonly [K in keyof ConnectionRow]: ConnectionRow[K] } = {
@@ -462,10 +483,11 @@ export class IntegrationsServiceImpl implements IntegrationsService {
       if (change.watch === true && this.definitions.get(row.app)?.events?.poll === undefined) {
         throw new IntegrationError('Orsus cannot ask this app for changes; add the delivery address on its server instead', 'INTEGRATION_INVALID_INPUT')
       }
-      await this.save(updated)
-      if (updated.access === 'member') await this.privatizeReceipts(id)
-      this.applyWatch(updated)
-      return updated
+      const adopted = this.adoptedRow(updated, this.vaultScope(), actor.id)
+      await this.save(adopted)
+      if (adopted.access === 'member') await this.privatizeReceipts(id)
+      this.applyWatch(adopted)
+      return adopted
     })
     return this.view(next, actor)
   }
@@ -653,9 +675,11 @@ export class IntegrationsServiceImpl implements IntegrationsService {
       throw new IntegrationError('This Orsus has no web address, so no server can send it deliveries', 'INTEGRATION_FAILED')
     }
     return this.exclusive(id, async () => {
-      this.stored(id)
+      const currentRow = this.stored(id)
       let created: string | undefined
-      if (!this.inActiveScope(row)) throw localizedIntegrationError('error.accountChanged', 'INTEGRATION_NOT_ALLOWED')
+      if (!this.inActiveScope(currentRow)) throw localizedIntegrationError('error.accountChanged', 'INTEGRATION_NOT_ALLOWED')
+      const activeScope = this.vaultScope()
+      const expectedScope = currentRow.principalScope ?? activeScope
       await this.deps.vault.modify(id, (current) => {
         if (current === undefined) {
           throw new IntegrationError('No sign-in is stored for this connection in this account. Sign in again first.', 'INTEGRATION_FAILED', { problem: 'signed-out' })
@@ -663,7 +687,9 @@ export class IntegrationsServiceImpl implements IntegrationsService {
         if (!renew && current.webhookSecret !== undefined) return current
         created = randomBytes(32).toString('base64url')
         return { ...current, webhookSecret: created }
-      }, row.principalScope ?? null)
+      }, expectedScope)
+      const adopted = this.adoptedRow(currentRow, activeScope, actor.id)
+      if (adopted !== currentRow) await this.save(adopted)
       return { url, ...created === undefined ? {} : { secret: created } }
     })
   }
@@ -747,11 +773,13 @@ export class IntegrationsServiceImpl implements IntegrationsService {
     const id = `${target.kind}/${target.id}`
     if (connections === null) {
       await this.deps.store.selections.drop([id])
+      this.directoryChanged()
       return
     }
     const usable = new Set(this.connections(actor).map(row => row.id))
     if (connections.some(item => !usable.has(item))) throw unknownConnection()
     await this.deps.store.selections.put({ id, connections: [...new Set(connections)], by: actor.id, at: this.now() })
+    this.directoryChanged()
   }
 
   /** @inheritdoc */
@@ -821,14 +849,17 @@ export class IntegrationsServiceImpl implements IntegrationsService {
       const reached = problem === undefined || problem === 'forbidden' || problem === 'not-found' || problem === 'rejected'
       const status = reached ? 'ready' : problem === 'signed-out' ? 'signed-out' : 'unreachable'
       const stale = this.now() - (row.checkedAt ?? 0) >= CHECKED_EVERY_MS
-      if (row.status === status && row.problem === (reached ? undefined : problem) && !(problem === undefined && stale)) return
-      const { problem: _previous, ...kept } = row
+      const base = problem === undefined ? this.adoptedRow(row, this.vaultScope()) : row
+      const adoptedChanged = base !== row
+      if (!adoptedChanged && row.status === status && row.problem === (reached ? undefined : problem)
+        && !(problem === undefined && stale)) return
+      const { problem: _previous, ...kept } = base
       await this.save({
         ...kept,
         status,
         ...reached ? {} : { problem },
         ...problem === undefined ? { checkedAt: this.now() } : {},
-      }, row.status !== status)
+      }, row.status !== status || adoptedChanged)
     })
   }
 
@@ -1047,10 +1078,41 @@ export class IntegrationsServiceImpl implements IntegrationsService {
   }
 
   private inActiveScope(row: ConnectionRow): boolean {
-    const scope = this.vaultScope()
-    if (scope === 'signed-out') return false
-    if (row.principalScope === undefined) return scope === null
-    return row.principalScope === scope
+    return inActivePrincipalScope(row, this.vaultScope(), this.deps.directory)
+  }
+
+  private isConnectionOwner(row: ConnectionRow, actorId: string): boolean {
+    if (row.ownerId === actorId) return true
+    return isLocalOwnerForSpace(row.ownerId, row.spaceId) && ownerOf(this.deps.directory, row.spaceId) === actorId
+  }
+
+  private signedInOwnerForAdoption(spaceId: string, actingOwnerId?: string): string | undefined {
+    const people = this.deps.directory.people(spaceId)
+    const activeAccount = this.deps.directory.activeAccount?.()
+    if (activeAccount !== undefined && !isLocalOwnerForSpace(activeAccount, spaceId)
+      && people.some(person => person.id === activeAccount && person.role !== 'guest')) {
+      return activeAccount
+    }
+    if (actingOwnerId !== undefined && !isLocalOwnerForSpace(actingOwnerId, spaceId)
+      && people.some(person => person.id === actingOwnerId && person.role === 'owner')) {
+      return actingOwnerId
+    }
+    const resolvedOwner = ownerOf(this.deps.directory, spaceId)
+    return resolvedOwner !== undefined && !isLocalOwnerForSpace(resolvedOwner, spaceId) ? resolvedOwner : undefined
+  }
+
+  private adoptedRow(row: ConnectionRow, scope: string | null, actingOwnerId?: string): ConnectionRow {
+    if (scope === null || scope === 'signed-out') return row
+    const needsScope = row.principalScope === undefined
+    const rehomedOwner = isLocalOwnerForSpace(row.ownerId, row.spaceId)
+      ? this.signedInOwnerForAdoption(row.spaceId, actingOwnerId)
+      : undefined
+    if (!needsScope && rehomedOwner === undefined) return row
+    return {
+      ...row,
+      ...(needsScope ? { principalScope: scope } : {}),
+      ...(rehomedOwner !== undefined ? { ownerId: rehomedOwner } : {}),
+    }
   }
 
   private ownFlow(actor: WorkspaceActor, flow: string): void {
@@ -1225,8 +1287,9 @@ export class IntegrationsServiceImpl implements IntegrationsService {
     // A new sign-in of an account that is connected already in the same principal scope renews it and keeps its rules.
     const existing = record.tokens === undefined || found.renewal === 'separate' ? undefined : this.deps.store.connections.all().find(row =>
       row.app === app.id && row.method === method.id && row.baseUrl === plan.baseUrl && row.account === account
-      && row.ownerId === principal.member && row.spaceId === principal.spaceId
-      && (row.principalScope ?? null) === expectedScope && !this.removing.has(row.id))
+      && this.isConnectionOwner(row, principal.member) && row.spaceId === principal.spaceId
+      && ((row.principalScope ?? null) === expectedScope || (row.principalScope === undefined && this.inActiveScope(row)))
+      && !this.removing.has(row.id))
     if (existing !== undefined) {
       const renewed = await this.exclusive(existing.id, async () => {
         signal.throwIfAborted()
@@ -1237,13 +1300,13 @@ export class IntegrationsServiceImpl implements IntegrationsService {
           ...previous?.webhookSecret === undefined ? {} : { webhookSecret: previous.webhookSecret },
         }), expectedScope)
         const { problem: _cleared, ...kept } = current
-        const updated: ConnectionRow = { ...kept, ...checked }
+        const updated = this.adoptedRow({ ...kept, ...checked }, expectedScope, principal.member)
         await this.save(updated)
         return updated
       })
       return this.view(renewed, actor)
     }
-    const row: ConnectionRow = { ...pending, ...checked }
+    const row: ConnectionRow = { ...pending, ...checked, watch: method.watchOnConnect?.(plan.values) === true }
     signal.throwIfAborted()
     await this.deps.vault.modify(id, () => {
       signal.throwIfAborted()
@@ -1259,6 +1322,7 @@ export class IntegrationsServiceImpl implements IntegrationsService {
       await this.deps.vault.remove(id)
       throw error
     }
+    if (row.watch) this.applyWatch(row)
     return this.view(row, actor)
   }
 

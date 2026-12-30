@@ -13,7 +13,12 @@ export const SESSION = brandString<SessionId>('session-1')
 export const takeoverOf = (surface: ViewSurface = 'browser'): TakeoverView => ({ id: brandString<TakeoverId>('t1'), surface, startedAt: 1 })
 
 export const ok = <T>(value: T): RemoteResult<T> => ({ ok: true, value })
-export const failure = (code: 'environmentView/takeover-active' | 'environmentView/unavailable'): RemoteResult<never> => ({ ok: false, error: new RemoteError(code, 'refused', {}) })
+export const failure = (code: 'environmentView/takeover-active' | 'environmentView/unavailable'): RemoteResult<never> => ({
+  ok: false,
+  error: code === 'environmentView/takeover-active'
+    ? new RemoteError('environmentView/takeover-active', 'refused', {})
+    : new RemoteError('environmentView/unavailable', 'refused', {}),
+})
 
 export const BOTH: EnvironmentViewStatus = { environment: { provider: 'docker', os: 'linux', surfaces: ['browser', 'desktop'] }, takeover: null }
 

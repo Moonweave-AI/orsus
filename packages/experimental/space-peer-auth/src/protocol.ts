@@ -79,6 +79,53 @@ export const spacePeerUnaryEndpoints = [
   'workspace/undo',
   'workspace/activity',
   'workspace/backlinks',
+  'session/list',
+  'session/search',
+  'session/create',
+  'session/forWork',
+  'session/prompt',
+  'session/updateQueue',
+  'session/cancel',
+  'session/fork',
+  'session/rename',
+  'session/page',
+  'session/projections',
+  'session/selectModel',
+  'session/contextBudget',
+  'session/setCompactionThreshold',
+  'session/allowFolder',
+  'session/openIssue',
+  'session/repair',
+  'session/restorePoints',
+  'session/restore',
+  'session/artifacts',
+  'session/excerpt',
+  'session/sideChat',
+  'session/closeSideChat',
+  'session/attachment',
+  'session/modelCatalog',
+  'space/listSpaces',
+  'space/snapshot',
+  'space/createSpace',
+  'space/renameSpace',
+  'space/inviteMember',
+  'space/setMemberRole',
+  'space/removeMember',
+  'spaceController/listSpaces',
+  'spaceController/snapshot',
+  'spaceController/createSpace',
+  'spaceController/renameSpace',
+  'spaceController/createPage',
+  'spaceController/editPage',
+  'spaceController/visitPage',
+  'spaceController/inviteMember',
+  'spaceController/setMemberRole',
+  'spaceController/removeMember',
+  'people/list',
+  'people/get',
+  'people/invite',
+  'people/remove',
+  'people/setRole',
   'memberPreferences/get',
   'memberPreferences/update',
   'memberPreferences/reset',
@@ -125,8 +172,20 @@ export const spacePeerUnbindRoute = '/api/space-peer.unbind'
 /** Exact route that switches the loopback local or account owner binding to another authorized Space. */
 export const spacePeerSelectSpaceRoute = '/api/space-peer.select-space'
 
+/** Exact route that inspects a pending Space invitation by token or link. */
+export const spacePeerInviteLookupRoute = '/api/space-peer.invite'
+
+/** Exact route that accepts a pending Space invitation by token or link for the signed-in account. */
+export const spacePeerJoinSpaceRoute = '/api/space-peer.join'
+
 /** Header carrying the scoped proof outside the Remote envelope. */
 export const spacePeerProofHeader = 'x-orsus-space-peer-proof'
+
+/** Cookie name carrying the SameSite=Lax member proof for stream and reload authentication. */
+export const spacePeerCookieName = 'orsus-space-peer'
+
+/** Browser localStorage key persisting the member session token across reloads. */
+export const spacePeerTokenStorageKey = 'orsus.space-peer.token'
 
 /** Lowercase hex wire format for the 32-byte connection proof. */
 export const spacePeerProofPattern = /^[a-f0-9]{64}$/

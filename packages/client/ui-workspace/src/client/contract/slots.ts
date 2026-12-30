@@ -48,7 +48,7 @@ import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
 import type {} from '@moonweaveai/orsus-client-ui-layout/client'
 import type { SessionSearchResultItem } from '@moonweaveai/orsus-api-session-controller/client'
 import type { RemoteHostFacts } from '@moonweaveai/orsus-api-remotes/client'
-import type { SessionActivity, WorkspaceId, WorkspaceView } from '@moonweaveai/orsus-api-workspace-controller/client'
+import type { SessionActivity, WorkspaceId, WorkspaceLocation, WorkspaceView } from '@moonweaveai/orsus-api-workspace-controller/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { ShortcutCatalogEntry } from '@moonweaveai/orsus-client-shortcuts/client'
 import type { WorkspaceShortcutState } from '../shortcuts.ts'
@@ -68,8 +68,8 @@ export interface DirectoryFlowOwnerProps {
   open: boolean
   /** True while the owner adopts a picked path (`createWorkspace` in flight); occupants disable their commit affordances. */
   busy: boolean
-  /** The operator picked a directory (absolute host path); the owner adopts it. */
-  onPicked: (path: string) => void
+  /** The operator picked a directory (absolute path and optional remote location); the owner adopts it. */
+  onPicked: (path: string, location?: WorkspaceLocation) => void
   /** The operator dismissed the interaction; the owner just closes the flow. */
   onCancel: () => void
   /** The interaction itself failed (chooser missing, listing denied); the owner shows its error surface. */
@@ -291,8 +291,8 @@ export type WorkspaceBrowserInjected = {
   insertWorkspaceBefore: (workspaceId: WorkspaceId, beforeWorkspaceId?: WorkspaceId) => Promise<void>
   /** Remove a Session from the registry-global archived set (the search results' restore button). */
   unarchiveSession: (sessionId: SessionId) => Promise<void>
-  /** Adopt a picked host directory as a real Workspace before targeting a Session. */
-  createWorkspace: (input: { path: string }) => Promise<WorkspaceView>
+  /** Adopt a picked directory as a real Workspace before targeting a Session. */
+  createWorkspace: (input: { path: string; location?: WorkspaceLocation }) => Promise<WorkspaceView>
 }
 
 /** The browser's declared viewing store handle, shared with the row actions that write view state. */
@@ -520,8 +520,8 @@ export type WorkspacePickerInjected = {
     /** Active Space isolation scope restricting visible Workspaces in the picker. */
     spaceScope: HostObservable<WorkspaceSpaceScope>
   }
-  /** Adopt a picked host directory as a real Workspace before targeting a Session. */
-  createWorkspace: (input: { path: string }) => Promise<WorkspaceView>
+  /** Adopt a picked directory as a real Workspace before targeting a Session. */
+  createWorkspace: (input: { path: string; location?: WorkspaceLocation }) => Promise<WorkspaceView>
 }
 
 /**

@@ -599,14 +599,18 @@ export function buildWindowsPostMessageSequence(operation: CuaOperation): Window
     case 'scroll': {
       if (!('windowId' in operation.params)) return []
       const hwnd = operation.params.windowId
-      const lParam = packWin32Point(operation.params.x, operation.params.y)
+      const x = 'x' in operation.params && typeof operation.params.x === 'number' ? operation.params.x : 0
+      const y = 'y' in operation.params && typeof operation.params.y === 'number' ? operation.params.y : 0
+      const lParam = packWin32Point(x, y)
       const packets: WindowsPostMessagePacket[] = []
-      if (operation.params.deltaLinesY !== 0) {
-        const wheelDelta = (operation.params.deltaLinesY * 120) << 16
+      const deltaLinesY = operation.params.deltaLinesY ?? 0
+      const deltaLinesX = operation.params.deltaLinesX ?? 0
+      if (deltaLinesY !== 0) {
+        const wheelDelta = (deltaLinesY * 120) << 16
         packets.push({ hwnd, msg: WIN32_MESSAGES.WM_MOUSEWHEEL, wParam: wheelDelta, lParam })
       }
-      if (operation.params.deltaLinesX !== 0) {
-        const wheelDelta = (operation.params.deltaLinesX * 120) << 16
+      if (deltaLinesX !== 0) {
+        const wheelDelta = (deltaLinesX * 120) << 16
         packets.push({ hwnd, msg: WIN32_MESSAGES.WM_MOUSEHWHEEL, wParam: wheelDelta, lParam })
       }
       return packets

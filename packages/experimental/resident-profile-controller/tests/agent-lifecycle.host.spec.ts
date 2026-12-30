@@ -138,7 +138,6 @@ describe('direct creation', () => {
 
   it.each([
     ['an unknown plugin', { pluginPermissions: { 'nobody/plugin': 'read' as const } }, 'resident-profile/invalid-agent'],
-    ['a level the plugin does not offer', { pluginPermissions: { [TODO]: 'read' as const } }, 'resident-profile/invalid-agent'],
     ['the intrinsic resident tools', { pluginPermissions: { '@moonweaveai/orsus-experimental-tool-resident': 'read' as const } },
       'resident-profile/invalid-agent'],
     ['an unconfigured model provider', { model: 'nowhere/model' }, 'resident-profile/invalid-agent'],
@@ -609,5 +608,62 @@ describe('capability-to-plugin mapping', () => {
     const resident = host.ctx.residents.get(ResidentId(created.residentId))
     expect(resident?.charter.capabilities?.pluginPermissions).toMatchObject({ [TODO]: 'write', 'mcp:linear': 'read' })
     expect(resident?.charter.capabilities?.mcpServers).toEqual(['linear'])
+  })
+
+  it('accepts flexible grant levels, installed non-UI skill bundles, and preserves charter skills across updateAgent', async () => {
+    const host = await boot(await makeDisk())
+    host.ctx.provide('pluginManager' as never, {
+      listBundles: () => [
+        {
+          name: '@moonweaveai/orsus-experimental-pack-design',
+          installed: true,
+          enabled: true,
+          rows: [{ rowId: 'design-skills', moduleName: '@moonweaveai/orsus-experimental-pack-design' }],
+        },
+        {
+          name: '@moonweaveai/orsus-experimental-cot-translation-bundle',
+          installed: true,
+          enabled: true,
+          rows: [{ rowId: 'cot-ui', moduleName: '@moonweaveai/orsus-experimental-client-ui-cot-translation' }],
+        },
+      ],
+    } as never)
+
+    const created = await host.must<CreateAgentResult>('createAgent', host.creation({
+      pluginPermissions: {
+        [TODO]: 'read',
+        '@moonweaveai/orsus-experimental-pack-design': 'write',
+      },
+    }))
+    expect(host.ctx.residents.get(ResidentId(created.residentId))?.charter.capabilities?.pluginPermissions).toEqual({
+      [TODO]: 'read',
+      '@moonweaveai/orsus-experimental-pack-design': 'write',
+    })
+
+    expect(await host.refusal('createAgent', host.creation({
+      requestId: 'req-ui-only',
+      pluginPermissions: { '@moonweaveai/orsus-experimental-cot-translation-bundle': 'write' },
+    }))).toMatchObject({ code: 'resident-profile/invalid-agent' })
+
+    const before = host.ctx.residents.get(ResidentId(created.residentId))!
+    const amendCharter = host.ctx.agentManagement.amendCharter
+    if (amendCharter === undefined) throw new Error('expected agentManagement.amendCharter')
+    await amendCharter(
+      { spaceId: host.identity.spaceId, principalId: host.identity.owner.principalId },
+      before.id,
+      before.charterRevision,
+      { capabilities: { ...before.charter.capabilities!, skills: ['deploy-check', 'incident-runbook'] } },
+    )
+    const afterSeed = host.ctx.residents.get(ResidentId(created.residentId))!
+    await host.must('updateAgent', {
+      residentId: created.residentId,
+      expectedRevision: afterSeed.charterRevision,
+      name: 'Renamed Analyst',
+      systemPrompt: 'Updated instructions.',
+    })
+    expect(host.ctx.residents.get(ResidentId(created.residentId))?.charter.capabilities?.skills).toEqual([
+      'deploy-check',
+      'incident-runbook',
+    ])
   })
 })

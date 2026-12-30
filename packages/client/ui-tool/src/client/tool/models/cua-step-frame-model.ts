@@ -8,6 +8,8 @@
 import { isRecord, readNonEmptyString } from './json-readers.ts'
 import type { AttachmentId, ImageAttachmentRef, ImageMediaType } from '@moonweaveai/orsus-attachment'
 import type { ToolCallBlock } from '@moonweaveai/orsus-client-ui-chat/client'
+import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
+import type { CuaToolKey } from '../../locales.ts'
 import type {
   ComputerDockFocusFrameDetail, CuaStepMark, CuaSurfaceKind,
 } from '../../contract/slots.ts'
@@ -161,6 +163,139 @@ function normalizeMethodName(toolName: string, explicitMethod: string | undefine
   const cuaMatch = /^(?:cua|computer|screen|desktop)[._](.+)$/iu.exec(toolName)
   if (cuaMatch?.[1] !== undefined) return cuaMatch[1]
   return toolName
+}
+
+const KNOWN_CUA_ACTION_KEYS: Readonly<Record<string, CuaToolKey>> = {
+  click: 'step.action.click',
+  left_click: 'step.action.click',
+  leftclick: 'step.action.click',
+  double_click: 'step.action.double_click',
+  doubleclick: 'step.action.double_click',
+  right_click: 'step.action.right_click',
+  rightclick: 'step.action.right_click',
+  middle_click: 'step.action.middle_click',
+  middleclick: 'step.action.middle_click',
+  move: 'step.action.move',
+  mouse_move: 'step.action.move',
+  mousemove: 'step.action.move',
+  hover: 'step.action.move',
+  type: 'step.action.type',
+  type_text: 'step.action.type',
+  typetext: 'step.action.type',
+  set_value: 'step.action.type',
+  setvalue: 'step.action.type',
+  paste: 'step.action.type',
+  key: 'step.action.key',
+  press_key: 'step.action.press_key',
+  presskey: 'step.action.press_key',
+  hotkey: 'step.action.press_key',
+  key_combo: 'step.action.press_key',
+  keycombo: 'step.action.press_key',
+  scroll: 'step.action.scroll',
+  drag: 'step.action.drag',
+  left_click_drag: 'step.action.drag',
+  leftclickdrag: 'step.action.drag',
+  screenshot: 'step.action.screenshot',
+  capture: 'step.action.screenshot',
+  get_state: 'step.action.screenshot',
+  getstate: 'step.action.screenshot',
+  snapshot: 'step.action.snapshot',
+  a11y_snapshot: 'step.action.snapshot',
+  a11ysnapshot: 'step.action.snapshot',
+  navigate: 'step.action.navigate',
+  open_url: 'step.action.navigate',
+  openurl: 'step.action.navigate',
+  goto: 'step.action.navigate',
+  wait: 'step.action.wait',
+  sleep: 'step.action.wait',
+  back: 'step.action.back',
+  go_back: 'step.action.back',
+  goback: 'step.action.back',
+  forward: 'step.action.forward',
+  go_forward: 'step.action.forward',
+  goforward: 'step.action.forward',
+  reload: 'step.action.reload',
+  refresh: 'step.action.reload',
+  tabs: 'step.action.tabs',
+  switch_tab: 'step.action.tabs',
+  switchtab: 'step.action.tabs',
+  new_tab: 'step.action.tabs',
+  newtab: 'step.action.tabs',
+  close_tab: 'step.action.tabs',
+  closetab: 'step.action.tabs',
+  get_capabilities: 'step.action.capabilities',
+  getcapabilities: 'step.action.capabilities',
+  list_windows: 'step.action.inspect_windows',
+  listwindows: 'step.action.inspect_windows',
+  list_apps: 'step.action.inspect_windows',
+  listapps: 'step.action.inspect_windows',
+  get_app: 'step.action.inspect_windows',
+  getapp: 'step.action.inspect_windows',
+  focus: 'step.action.focus_app',
+  focus_window: 'step.action.focus_app',
+  focuswindow: 'step.action.focus_app',
+  open_app: 'step.action.focus_app',
+  openapp: 'step.action.focus_app',
+  launch_app: 'step.action.focus_app',
+  launchapp: 'step.action.focus_app',
+  select: 'step.action.select',
+  select_option: 'step.action.select',
+  selectoption: 'step.action.select',
+}
+
+const KEYBOARD_OR_WAIT_METHODS: ReadonlySet<string> = new Set([
+  'type', 'type_text', 'typetext', 'set_value', 'setvalue', 'paste',
+  'key', 'press_key', 'presskey', 'hotkey', 'key_combo', 'keycombo',
+  'wait', 'sleep',
+])
+
+/**
+ * Localize a raw CUA or browser method name (camelCase or snake_case) into user-facing copy.
+ * @param method - Raw method or action identifier.
+ * @param tc - Localized CUA tool translator.
+ * @returns Localized action label.
+ */
+export function localizedCuaActionLabel(method: string, tc: TranslateNS<'toolCua'>): string {
+  const trimmed = method.trim()
+  if (trimmed === '') return tc('title.computer')
+  const normalized = trimmed.toLowerCase().replace(/[\s-]+/gu, '_')
+  const compact = normalized.replace(/_/gu, '')
+  const key = KNOWN_CUA_ACTION_KEYS[normalized] ?? KNOWN_CUA_ACTION_KEYS[compact]
+  if (key !== undefined) return tc(key)
+  return trimmed.replace(/([a-z0-9])([A-Z])/gu, '$1 $2').replace(/[_-]+/gu, ' ')
+}
+
+/**
+ * Extract the best available method name from a preparing, running, or settled CUA tool block.
+ * @param toolName - Wire tool name.
+ * @param block - Current tool call block.
+ * @returns Normalized method name, or `undefined` when unavailable.
+ */
+export function extractCuaMethodFromBlock(toolName: string, block: ToolCallBlock): string | undefined {
+  const argMethod = block.args.text('method') ?? block.args.text('action')
+  if (argMethod !== undefined && argMethod.trim() !== '') return argMethod.trim()
+  const argsRaw = 'kind' in block ? block.call?.argsRaw : block.phase === 'start' ? block.argsRaw : undefined
+  const parsed = parseArgsJson(argsRaw)
+  const explicit = readNonEmptyString(parsed?.['method']) ?? readNonEmptyString(parsed?.['action'])
+  const normalized = normalizeMethodName(toolName, explicit)
+  return normalized === 'cua' || normalized === 'computer' || normalized === 'browser' ? undefined : normalized
+}
+
+/**
+ * Whether a consecutive keyboard or wait step repeats the exact same unannotated screenshot as the previous step.
+ * @param step - Current step frame model.
+ * @param previous - Immediately preceding step frame model, if any.
+ * @returns `true` when the repeated unannotated screenshot should be suppressed.
+ */
+export function isRepeatUnannotatedFrame(
+  step: CuaStepFrameModel,
+  previous: CuaStepFrameModel | undefined,
+): boolean {
+  if (previous === undefined) return false
+  if (step.marks.length > 0 || step.frameAttachmentId === undefined) return false
+  if (previous.frameAttachmentId !== step.frameAttachmentId) return false
+  const normalized = step.method.trim().toLowerCase().replace(/[\s-]+/gu, '_')
+  return KEYBOARD_OR_WAIT_METHODS.has(normalized) || KEYBOARD_OR_WAIT_METHODS.has(normalized.replace(/_/gu, ''))
 }
 
 /**

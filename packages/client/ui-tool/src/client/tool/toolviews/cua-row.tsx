@@ -16,12 +16,13 @@ import { ToolRow } from '../components/ToolRow.tsx'
 import { cuaRefusalCode } from '../models/cua-refusal.ts'
 import {
   classifyComputerSurface, COMPUTER_DOCK_BACK_TO_LIVE_EVENT, COMPUTER_DOCK_FOCUS_FRAME_EVENT,
-  cuaStepFrameModel,
+  cuaStepFrameModel, extractCuaMethodFromBlock, localizedCuaActionLabel,
 } from '../models/cua-step-frame-model.ts'
 import { toolRowModel, toolTiming } from '../models/tool-call-model.ts'
 
 type CuaRowInjected = {
   readonly tc: TranslateNS<'toolCua'>
+  readonly hasLiveViewport?: boolean | undefined
   readonly onFocusStepFrame?: ((detail: ComputerDockFocusFrameDetail) => void) | undefined
   readonly onBackToLive?: ((detail: ComputerDockBackToLiveDetail) => void) | undefined
 }
@@ -83,13 +84,13 @@ function createDockHandlers(ctx: Context): {
 const STEPS_FOLDED_KEY = 'orsus.computerSteps.folded'
 
 function readStepsFolded(): boolean {
-  try { return globalThis.localStorage.getItem(STEPS_FOLDED_KEY) === '1' } catch (_error) {
-    // Restricted storage keeps the default: steps open.
-    return false
+  try { return globalThis.localStorage.getItem(STEPS_FOLDED_KEY) !== '0' } catch (_error) {
+    // Restricted storage keeps the default: steps folded.
+    return true
   }
 }
 
-/** Disclosure of one computer step: open until the reader folds a step, which later steps remember. */
+/** Disclosure of one computer step: folded by default until the reader expands a step, which later steps remember. */
 function useStepDisclosure(): ReturnType<ToolCallViewProps['useDisclosure']> {
   const [expanded, setOpen] = useState(() => !readStepsFolded())
   const setExpanded = useCallback((open: boolean) => {
@@ -108,21 +109,23 @@ function useStepDisclosure(): ReturnType<ToolCallViewProps['useDisclosure']> {
  * @returns Collapsible tool row with embedded {@link CuaStepFrameCard}.
  */
 export function CuaStepRow({
-  toolName, block, sessionId, loadImage, inspect, t, tc, onFocusStepFrame, onBackToLive,
+  toolName, block, sessionId, loadImage, inspect, t, tc, hasLiveViewport = false, onFocusStepFrame, onBackToLive,
 }: CuaRowProps) {
   const model = toolRowModel(toolName, block)
   const stepModel = cuaStepFrameModel(toolName, block)
   const surface = stepModel?.surface ?? classifyComputerSurface(toolName) ?? 'computer'
   const title = surface === 'browser' ? tc('title.browser') : tc('title.computer')
+  const rawMethod = stepModel?.method ?? extractCuaMethodFromBlock(toolName, block)
+  const actionLabel = rawMethod === undefined ? undefined : localizedCuaActionLabel(rawMethod, tc)
   // A running step moves like the screen bar does; a finished one keeps the surface's still icon.
   const icon = model.state === 'running'
-    ? <ActivityGlyph kind={activityOfMethod(stepModel?.method ?? toolName)} />
+    ? <ActivityGlyph kind={activityOfMethod(rawMethod ?? toolName)} />
     : surface === 'browser'
       ? <IconGlobeOutlineRegular size={14} />
       : <IconFollowsystemOutlineRegular size={14} />
   const summaryParts = stepModel === null
-    ? [model.summary]
-    : [stepModel.method, stepModel.targetApp, stepModel.targetLabel]
+    ? [actionLabel]
+    : [actionLabel, stepModel.targetApp, stepModel.targetLabel]
   const summary = summaryParts.filter((part): part is string => part !== undefined && part !== '').join(' · ')
 
   // The collapsed line says what to do next; the recorded error stays in the row's output.
@@ -138,14 +141,15 @@ export function CuaStepRow({
       icon={icon}
       title={title}
       summary={summary}
-      bodyRaw={model.bodyRaw}
-      output={model.output}
+      bodyRaw={model.state === 'error' ? model.bodyRaw : null}
+      output={model.state === 'error' ? model.output : null}
       errorSummary={errorSummary}
       cuaStep={stepModel === null ? null : {
         model: stepModel,
         tc,
         sessionId: String(sessionId),
         loadImage,
+        showDockControls: hasLiveViewport,
         onFocusInSidePanel: onFocusStepFrame,
         onBackToLive,
       }}
@@ -186,6 +190,7 @@ export const cuaStepToolview = {
     const { onFocusStepFrame, onBackToLive } = createDockHandlers(ctx)
     const injectDeps = (): CuaRowInjected => ({
       tc: bindCuaTranslator(ctx),
+      hasLiveViewport: readComputerDock(ctx) !== undefined,
       onFocusStepFrame,
       onBackToLive,
     })

@@ -29,9 +29,6 @@
     // under its own tsconfig boundary.
     "paths": {
       "@moonweaveai/orsus-experimental-session-search": ["./packages/experimental/session-search/src/index.ts"],
-      "@moonweaveai/orsus-experimental-client-ui-messages": ["./packages/experimental/client-ui-messages/src/index.ts"],
-      "@moonweaveai/orsus-experimental-client-ui-messages/client": ["./packages/experimental/client-ui-messages/src/client/index.ts"],
-      "@moonweaveai/orsus-experimental-messages-profile": ["./packages/experimental/messages-profile/src/index.ts"],
       "@moonweaveai/orsus-experimental-messages": ["./packages/experimental/messages/src/index.ts"],
       "@moonweaveai/orsus-experimental-messages/capture-types": ["./packages/experimental/messages/src/capture-types.ts"],
       "@moonweaveai/orsus-experimental-api-messages": ["./packages/experimental/api-messages/src/index.ts"],

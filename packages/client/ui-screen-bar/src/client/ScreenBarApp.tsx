@@ -319,8 +319,9 @@ export function ScreenBarApp({
           setCommandError('bar.reviewUnavailable')
           return
         }
+        const showError = voiceController.getSnapshot().inputMode === 'voice' || voiceController.getSnapshot().pushToTalkActive
         voiceController.setInputMode('text')
-        voiceController.handleVoiceEvent(event)
+        if (showError) voiceController.handleVoiceEvent(event)
         return
       }
       if (event.kind !== 'provider' && !voiceAllowed.current) return

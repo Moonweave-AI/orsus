@@ -194,11 +194,18 @@ export interface AccountSpaceOwnerIdentity {
   readonly name: string
   /** Optional account email used as display fallback when name is blank. */
   readonly email?: string | undefined
+  /** Optional account handle (such as a GitHub username). */
+  readonly handle?: string | null | undefined
+  /** Optional account avatar URL (HTTP(S) or data URL). */
+  readonly avatarUrl?: string | null | undefined
+  /** Optional linked authentication providers. */
+  readonly providers?: readonly ('google' | 'github' | 'apple' | 'email')[] | undefined
 }
 
 /** Account visibility scope controlling which Spaces host-scoped listings expose. */
 export type SpaceAccountScope =
   | { readonly mode: 'unrestricted' }
+  | { readonly mode: 'local-owner' }
   | { readonly mode: 'account'; readonly principalId: string }
   | { readonly mode: 'signed-out' }
 
@@ -509,7 +516,7 @@ export class SpaceStateError extends Error {
    * @param message - what the caller can change.
    * @param options - `cause` carries the underlying failure, such as the value a view-kind validator threw.
    */
-  constructor(readonly code: 'directory-run/unavailable' | 'directory-run/inactive' | 'directory-run/widening' | 'directory-run/unwritable' | 'directory-run/read-only' | 'directory-run/outside-reference' | 'illegal-transition' | 'self-accept' | 'not-a-task' | 'not-member' | 'forbidden' | 'active-run' | 'dependency' | 'space/not-member' | 'page/forbidden' | 'page/not-found' | 'page/revision-conflict' | 'page/cycle' | 'page/mount-escape' | 'confirm/required' | 'task/active-run' | 'mount/workspace-taken' | 'view/unknown-kind' | 'view/invalid-config' | 'view/validator-failed' | 'property/invalid-value' | 'project/link-unknown' | 'project/link-unverifiable' | 'activity/not-undoable' | 'activity/changed-since', message: string, options?: ErrorOptions) {
+  constructor(readonly code: 'cannot-remove-self' | 'directory-run/unavailable' | 'directory-run/inactive' | 'directory-run/widening' | 'directory-run/unwritable' | 'directory-run/read-only' | 'directory-run/outside-reference' | 'illegal-transition' | 'self-accept' | 'not-a-task' | 'not-member' | 'forbidden' | 'active-run' | 'dependency' | 'space/not-member' | 'page/forbidden' | 'page/not-found' | 'page/revision-conflict' | 'page/cycle' | 'page/mount-escape' | 'confirm/required' | 'task/active-run' | 'mount/workspace-taken' | 'view/unknown-kind' | 'view/invalid-config' | 'view/validator-failed' | 'property/invalid-value' | 'project/link-unknown' | 'project/link-unverifiable' | 'activity/not-undoable' | 'activity/changed-since', message: string, options?: ErrorOptions) {
     super(message, options)
   }
 }
@@ -896,6 +903,7 @@ export default class SpaceRegistry extends Service {
       await this.comments.put(commentId, { ...comment, replyState: answered ? 'answered' : 'failed',
         replyError: answered ? null : 'The reply was interrupted by a host restart. Mention the AI member again to retry.' })
     }
+    await this.healSpaceIdentitiesLocked()
     await this.ctx.inject(['workspaceRegistry'], async (scope) => {
       let active = true
       scope.effect(() => () => { active = false }, 'space.localMountWriters')
@@ -3404,17 +3412,98 @@ export default class SpaceRegistry extends Service {
       const space = this.getSpace(spaceId)
       if (space === undefined || space.deleted || space.archived || space.lifecycle !== 'active') return undefined
       const principalId = accountOwnerPrincipalId(identity.userId)
-      const displayName = identity.name.trim() || identity.email?.trim() || 'Owner'
-      await this.upsertAccountPrincipal(principalId, displayName, identity.userId)
+      await this.upsertAccountPrincipal(principalId, identity)
       const existing = this.listMembers(spaceId).find(member => member.principalId === principalId && member.role === 'owner')
-      if (existing !== undefined) return existing
-      return await this.setMember(spaceId, principalId, 'owner')
+      const member = existing ?? await this.setMember(spaceId, principalId, 'owner')
+      await this.absorbSyntheticPrincipalsLocked(spaceId, principalId)
+      return member
     })
   }
 
   /**
-   * Ensure a verified account owns at least one active Space. Migrates an unclaimed local-only Space
-   * when no account owns it yet; otherwise creates a dedicated clean personal Space for the account.
+   * Claim all pending email invitations matching `identity.email` across active Spaces so a newly signed-in
+   * or registered account immediately becomes an active member with its assigned role.
+   * @param identity - verified account identity.
+   * @returns claimed memberships with their Space id, canonical principal id, and role.
+   */
+  async claimPendingInvitations(
+    identity: AccountSpaceOwnerIdentity,
+  ): Promise<readonly { readonly spaceId: string; readonly principalId: string; readonly role: MemberRecord['role'] }[]> {
+    const normalizedEmail = identity.email?.trim().toLowerCase()
+    if (normalizedEmail === undefined || normalizedEmail === '') return []
+    return this.exclusive('account-space', async () => this.claimPendingInvitationsLocked(identity, normalizedEmail))
+  }
+
+  private async claimPendingInvitationsLocked(
+    identity: AccountSpaceOwnerIdentity,
+    normalizedEmail: string,
+  ): Promise<readonly { readonly spaceId: string; readonly principalId: string; readonly role: MemberRecord['role'] }[]> {
+    const principalId = accountOwnerPrincipalId(identity.userId)
+    await this.upsertAccountPrincipal(principalId, identity)
+    const effectiveEmail = normalizedEmail.trim().toLowerCase() || identity.email?.trim().toLowerCase()
+    const normalizedHandle = identity.handle?.trim().replace(/^@/u, '').toLowerCase()
+    const matchableAddresses = new Set<string>()
+    if (effectiveEmail !== undefined && effectiveEmail !== '') matchableAddresses.add(effectiveEmail)
+    if (normalizedHandle !== undefined && normalizedHandle !== '') {
+      matchableAddresses.add(normalizedHandle)
+      matchableAddresses.add(`@${normalizedHandle}`)
+      matchableAddresses.add(`${normalizedHandle}@users.noreply.github.com`)
+    }
+    const claimed: { readonly spaceId: string; readonly principalId: string; readonly role: MemberRecord['role'] }[] = []
+    if (matchableAddresses.size === 0) return claimed
+    const roleRank: Readonly<Record<MemberRecord['role'], number>> = { guest: 0, member: 1, admin: 2, owner: 3 }
+    const matching = [...this.requireCredentials().entries()].filter(([, credential]) => {
+      if (credential.email === undefined) return false
+      const credEmail = credential.email.trim().toLowerCase()
+      if (!matchableAddresses.has(credEmail)) return false
+      if (!credential.passwordHash.startsWith(invitationHashPrefix)) return false
+      const space = this.getSpace(credential.spaceId)
+      return space !== undefined && !space.deleted && !space.archived && space.lifecycle === 'active'
+    })
+    for (const [credentialKey, credential] of matching) {
+      const { spaceId } = credential
+      const placeholderKey = `${spaceId}\0${credential.principalId}`
+      const placeholderMember = this.requireMembers().get(placeholderKey)
+      if (placeholderMember?.status !== 'active') continue
+      const accountMemberKey = `${spaceId}\0${principalId}`
+      const existingAccountMember = this.requireMembers().get(accountMemberKey)
+      const effectiveRole = existingAccountMember?.status === 'active'
+        && roleRank[existingAccountMember.role] > roleRank[credential.role]
+        ? existingAccountMember.role
+        : credential.role
+      const at = new Date().toISOString()
+      await this.ready(this.domain).transaction((tx) => {
+        tx.table('members').put(accountMemberKey, {
+          spaceId,
+          principalId,
+          role: effectiveRole,
+          status: 'active',
+          responsibility: existingAccountMember?.responsibility || placeholderMember.responsibility || '',
+          roleDescription: existingAccountMember?.roleDescription || placeholderMember.roleDescription || '',
+          collaboratorIds: existingAccountMember?.collaboratorIds.length
+            ? existingAccountMember.collaboratorIds
+            : placeholderMember.collaboratorIds,
+          addedAt: existingAccountMember?.addedAt || placeholderMember.addedAt || at,
+          addedBy: existingAccountMember?.addedBy ?? placeholderMember.addedBy ?? null,
+          removedAt: null,
+        })
+        if (credential.principalId !== principalId) {
+          tx.table('members').delete(placeholderKey)
+          tx.table('principals').delete(credential.principalId)
+        }
+        // Invalidate the one-time invite token immediately so zero duplicate pending rows remain.
+        tx.table('credentials').delete(credentialKey)
+      })
+      await this.absorbSyntheticPrincipalsLocked(spaceId, principalId, [credential.principalId])
+      this.changed(spaceId, 'member')
+      claimed.push({ spaceId, principalId, role: effectiveRole })
+    }
+    return claimed
+  }
+
+  /**
+   * Ensure a verified account owns at least one active Space. Claims any pending email invitations first,
+   * migrates an unclaimed local-only Space when no account owns it yet, or creates a dedicated clean personal Space.
    * @param identity - verified account identity.
    * @returns the resolved or created Space and its canonical account principal id.
    */
@@ -3423,25 +3512,27 @@ export default class SpaceRegistry extends Service {
   ): Promise<{ readonly space: Stored<SpaceRecord>; readonly principalId: string }> {
     return this.exclusive('account-space', async () => {
       const principalId = accountOwnerPrincipalId(identity.userId)
-      const displayName = identity.name.trim() || identity.email?.trim() || 'Owner'
-      await this.upsertAccountPrincipal(principalId, displayName, identity.userId)
+      await this.upsertAccountPrincipal(principalId, identity)
+      const normalizedEmail = identity.email?.trim().toLowerCase() ?? ''
+      if (normalizedEmail !== '' || (identity.handle !== undefined && identity.handle !== null && identity.handle.trim() !== '')) {
+        await this.claimPendingInvitationsLocked(identity, normalizedEmail)
+      }
+      await this.healSpaceIdentitiesLocked()
       const activeSpaces = this.listSpaces().filter(space => !space.deleted && !space.archived && space.lifecycle === 'active')
       const owned = activeSpaces.find(space => this.listMembers(space.id)
         .some(member => member.principalId === principalId && member.role === 'owner'))
         ?? activeSpaces.find(space => this.listMembers(space.id)
           .some(member => member.principalId === principalId))
-      if (owned !== undefined) return { space: owned, principalId }
+      if (owned !== undefined) {
+        await this.absorbSyntheticPrincipalsLocked(owned.id, principalId)
+        return { space: this.getSpace(owned.id) ?? owned, principalId }
+      }
       const unclaimed = activeSpaces.find(space => !this.listMembers(space.id)
         .some(member => this.getPrincipal(member.principalId)?.kind === 'account'))
       if (unclaimed !== undefined) {
         await this.setMember(unclaimed.id, principalId, 'owner')
-        const syntheticLocalId = `local-owner-${unclaimed.id}`
-        const syntheticKey = `${unclaimed.id}\0${syntheticLocalId}`
-        if (this.requireMembers().get(syntheticKey) !== undefined) {
-          await this.requireMembers().delete(syntheticKey)
-          this.changed(unclaimed.id, 'member')
-        }
-        return { space: unclaimed, principalId }
+        await this.absorbSyntheticPrincipalsLocked(unclaimed.id, principalId)
+        return { space: this.getSpace(unclaimed.id) ?? unclaimed, principalId }
       }
       const title = identity.name.trim() ? `${identity.name.trim()} Personal` : 'Personal'
       const created = await this.createSpace(title, null, principalId, 'automatic')
@@ -3451,7 +3542,282 @@ export default class SpaceRegistry extends Service {
   }
 
   /**
+   * Synchronize a remote Space and its verified account members from a Coordination Hub snapshot.
+   * Creates the Space with its canonical Hub id when absent locally, updates title/members/principals,
+   * and absorbs any synthetic `local-owner-*` placeholders.
+   * @param hubSpace - canonical Space and member snapshot from the Coordination Hub.
+   * @returns the local Space record after synchronization.
+   */
+  async syncHubSpace(hubSpace: {
+    readonly id: string
+    readonly title: string
+    readonly ownerUserId: string
+    readonly members: readonly (AccountSpaceOwnerIdentity & { readonly role: MemberRecord['role'] })[]
+  }): Promise<Stored<SpaceRecord>> {
+    return this.exclusive('account-space', async () => {
+      const ownerPrincipalId = accountOwnerPrincipalId(hubSpace.ownerUserId)
+      const now = new Date().toISOString()
+      const existing = this.requireSpaces().get(hubSpace.id)
+      let changed = false
+      if (existing === undefined) {
+        const record: SpaceRecord = {
+          revision: 1,
+          homeNodeId: null,
+          title: hubSpace.title.trim() || 'Space',
+          titleSource: 'manual',
+          mountWorkspaceId: null,
+          deleted: null,
+          archived: false,
+          lifecycle: 'active',
+          archivedAt: null,
+          archivedBy: null,
+          createdBy: ownerPrincipalId,
+          settings: defaultSettings(),
+          createdAt: now,
+          updatedAt: now,
+        }
+        await this.requireSpaces().put(hubSpace.id, record)
+        changed = true
+      } else if (existing.title !== hubSpace.title.trim() && hubSpace.title.trim() !== '') {
+        await this.requireSpaces().put(hubSpace.id, {
+          ...existing,
+          title: hubSpace.title.trim(),
+          revision: existing.revision + 1,
+          updatedAt: now,
+        })
+        changed = true
+      }
+      for (const member of hubSpace.members) {
+        const memberPrincipalId = accountOwnerPrincipalId(member.userId)
+        await this.upsertAccountPrincipal(memberPrincipalId, member)
+        const key = `${hubSpace.id}\0${memberPrincipalId}`
+        const currentMember = this.requireMembers().get(key)
+        if (currentMember === undefined || currentMember.status !== 'active' || currentMember.role !== member.role) {
+          await this.requireMembers().put(key, {
+            spaceId: hubSpace.id,
+            principalId: memberPrincipalId,
+            role: member.role,
+            status: 'active',
+            responsibility: currentMember?.responsibility ?? '',
+            roleDescription: currentMember?.roleDescription ?? '',
+            collaboratorIds: currentMember?.collaboratorIds ?? [],
+            addedAt: currentMember?.addedAt || now,
+            addedBy: currentMember?.addedBy ?? ownerPrincipalId,
+            removedAt: null,
+          })
+          changed = true
+        }
+      }
+      const absorbed = await this.absorbSyntheticPrincipalsLocked(hubSpace.id, ownerPrincipalId)
+      if (changed || absorbed) this.changed(hubSpace.id, 'member')
+      return { id: hubSpace.id, ...this.requireSpace(hubSpace.id) }
+    })
+  }
+
+  /**
+   * Idempotent self-healing for existing local databases: absorbs leftover `local-owner-*` rows onto
+   * active `'account'` owners (migrating Space `createdBy`, `members`, `pages.createdBy`, and `task_meta.ownerPrincipalId`)
+   * and purges leftover pending invitation rows whose email matches an active `'account'` member's email or GitHub handle.
+   */
+  async healSpaceIdentities(): Promise<void> {
+    return this.exclusive('account-space', () => this.healSpaceIdentitiesLocked())
+  }
+
+  private async healSpaceIdentitiesLocked(): Promise<void> {
+    const activeSpaces = this.listSpaces().filter(space => !space.deleted && !space.archived && space.lifecycle === 'active')
+    for (const space of activeSpaces) {
+      const members = this.listMembers(space.id)
+      const accountMembers = members
+        .map(member => ({ member, principal: this.getPrincipal(member.principalId) }))
+        .filter((entry): entry is { readonly member: MemberRecord; readonly principal: PrincipalRecord & { id: string } } =>
+          entry.principal?.kind === 'account',
+        )
+      if (accountMembers.length === 0) continue
+      const owner = accountMembers.find(entry => entry.member.role === 'owner') ?? accountMembers[0]
+      if (owner === undefined) continue
+      await this.absorbSyntheticPrincipalsLocked(space.id, owner.member.principalId)
+
+      // Purge pending invite rows whose email matches any active account member's email or GitHub handle.
+      const matchableByAccount = new Map<string, string>()
+      for (const entry of accountMembers) {
+        const email = entry.principal.email?.trim().toLowerCase()
+        if (email) matchableByAccount.set(email, entry.member.principalId)
+        const handle = entry.principal.handle?.trim().replace(/^@/u, '').toLowerCase()
+        if (handle) {
+          matchableByAccount.set(handle, entry.member.principalId)
+          matchableByAccount.set(`@${handle}`, entry.member.principalId)
+          matchableByAccount.set(`${handle}@users.noreply.github.com`, entry.member.principalId)
+        }
+      }
+      const staleCreds = [...this.requireCredentials().entries()].filter(([, cred]) => {
+        if (cred.spaceId !== space.id || !cred.passwordHash.startsWith(invitationHashPrefix)) return false
+        if (cred.email === undefined) return false
+        const target = matchableByAccount.get(cred.email.trim().toLowerCase())
+        return target !== undefined && target !== cred.principalId
+      })
+      for (const [credKey, cred] of staleCreds) {
+        if (cred.email === undefined) continue
+        const targetId = matchableByAccount.get(cred.email.trim().toLowerCase())
+        if (targetId === undefined) continue
+        await this.ready(this.domain).transaction((tx) => {
+          tx.table('credentials').delete(credKey)
+          tx.table('members').delete(`${space.id}\0${cred.principalId}`)
+          tx.table('principals').delete(cred.principalId)
+        })
+        await this.absorbSyntheticPrincipalsLocked(space.id, targetId, [cred.principalId])
+      }
+    }
+  }
+
+  /**
+   * Read the active pending invitation metadata for a principal in a Space, if any.
+   * @param spaceId - Space id.
+   * @param principalId - candidate member principal id.
+   * @returns pending invitation summary, or undefined when the principal is not a pending invite.
+   */
+  getPendingInvitation(spaceId: string, principalId: string): {
+    readonly principalId: string
+    readonly email?: string
+    readonly inviteToken?: string
+    readonly role: MemberRecord['role']
+  } | undefined {
+    const cred = this.requireCredentials().get(principalId)
+    if (cred === undefined || cred.spaceId !== spaceId || !cred.passwordHash.startsWith(invitationHashPrefix)) {
+      return undefined
+    }
+    return {
+      principalId: cred.principalId,
+      ...(cred.email === undefined ? {} : { email: cred.email }),
+      ...(cred.inviteToken === undefined ? {} : { inviteToken: cred.inviteToken }),
+      role: cred.role,
+    }
+  }
+
+  /**
+   * Read the email recorded on a Space invitation credential, whether pending or accepted.
+   * @param spaceId - Space id.
+   * @param principalId - member principal id.
+   * @returns normalized email address, or undefined when absent.
+   */
+  getInvitationEmail(spaceId: string, principalId: string): string | undefined {
+    const cred = this.requireCredentials().get(principalId)
+    return cred?.spaceId === spaceId ? cred.email : undefined
+  }
+
+  /**
+   * Toggle an invitation credential between pending and accepted in the unified Space ledger.
+   * @param spaceId - Space id.
+   * @param principalId - invited member principal id.
+   * @param accepted - true to mark accepted, false to revert to pending.
+   * @returns true when the credential existed and transitioned, false otherwise.
+   */
+  async setInvitationAccepted(spaceId: string, principalId: string, accepted: boolean): Promise<boolean> {
+    return this.exclusive(`credentials:${spaceId}`, async () => {
+      const cred = this.requireCredentials().get(principalId)
+      if (cred === undefined || cred.spaceId !== spaceId) return false
+      const isPending = cred.passwordHash.startsWith(invitationHashPrefix)
+      if (accepted && !isPending) return false
+      if (!accepted && isPending) return false
+      const nextHash = accepted
+        ? cred.passwordHash.slice(invitationHashPrefix.length)
+        : `${invitationHashPrefix}${cred.passwordHash}`
+      await this.requireCredentials().put(principalId, { ...cred, passwordHash: nextHash })
+      this.changed(spaceId, 'member')
+      return true
+    })
+  }
+
+  /**
+   * Absorb synthetic `local-owner-*` (`kind === 'local-user'`) and claimed placeholder principals in `spaceId`
+   * onto `targetPrincipalId`, migrating `space.createdBy`, `members`, `pages.createdBy`, and `task_meta.ownerPrincipalId`,
+   * and deleting both `members` and unreferenced `principals` rows.
+   */
+  private async absorbSyntheticPrincipalsLocked(
+    spaceId: string,
+    targetPrincipalId: string,
+    extraSyntheticIds: readonly string[] = [],
+  ): Promise<boolean> {
+    const syntheticIds = new Set<string>()
+    for (const id of extraSyntheticIds) {
+      if (id !== '' && id !== targetPrincipalId) syntheticIds.add(id)
+    }
+    const localOwnerId = `local-owner-${spaceId}`
+    if (localOwnerId !== targetPrincipalId) {
+      const localPrincipal = this.requirePrincipals().get(localOwnerId)
+      if (localPrincipal?.kind === 'local-user' || this.requireMembers().get(`${spaceId}\0${localOwnerId}`) !== undefined) {
+        syntheticIds.add(localOwnerId)
+      }
+    }
+    for (const [, member] of this.requireMembers().entries()) {
+      if (member.spaceId !== spaceId || member.principalId === targetPrincipalId) continue
+      if (member.principalId.startsWith('local-owner-') && this.requirePrincipals().get(member.principalId)?.kind === 'local-user') {
+        syntheticIds.add(member.principalId)
+      }
+    }
+    if (syntheticIds.size === 0) return false
+
+    const space = this.requireSpaces().get(spaceId)
+    const spaceMembers = [...this.requireMembers().entries()].filter(([, member]) => member.spaceId === spaceId)
+    const spacePages = [...this.requirePages().entries()].filter(([, page]) => page.spaceId === spaceId)
+    const spacePageIds = new Set(spacePages.map(([pageId]) => pageId))
+    const spaceTaskMetas = [...this.requireTaskMeta().entries()].filter(([pageId]) => spacePageIds.has(pageId))
+    const otherSpaceMembers = [...this.requireMembers().entries()].filter(([, member]) => member.spaceId !== spaceId)
+    const referencedElsewhere = new Set(otherSpaceMembers.map(([, member]) => member.principalId))
+    let mutated = false
+
+    await this.ready(this.domain).transaction((tx) => {
+      if (space !== undefined && space.createdBy !== null && syntheticIds.has(space.createdBy)) {
+        tx.table('spaces').put(spaceId, { ...space, createdBy: targetPrincipalId })
+        mutated = true
+      }
+      for (const [pageId, page] of spacePages) {
+        if (page.createdBy !== null && syntheticIds.has(page.createdBy)) {
+          tx.table('pages').put(pageId, { ...page, createdBy: targetPrincipalId })
+          mutated = true
+        }
+      }
+      for (const [pageId, meta] of spaceTaskMetas) {
+        if (meta.ownerPrincipalId !== null && syntheticIds.has(meta.ownerPrincipalId)) {
+          tx.table('task_meta').put(pageId, { ...meta, ownerPrincipalId: targetPrincipalId })
+          mutated = true
+        }
+      }
+      for (const [key, member] of spaceMembers) {
+        if (syntheticIds.has(member.principalId)) {
+          tx.table('members').delete(key)
+          mutated = true
+          continue
+        }
+        const nextAddedBy = member.addedBy !== null && syntheticIds.has(member.addedBy)
+          ? targetPrincipalId
+          : member.addedBy
+        const nextCollaborators = member.collaboratorIds.map(id => (syntheticIds.has(id) ? targetPrincipalId : id))
+        const dedupedCollaborators = [...new Set(nextCollaborators)]
+        const collabChanged = dedupedCollaborators.length !== member.collaboratorIds.length
+          || dedupedCollaborators.some((id, index) => id !== member.collaboratorIds[index])
+        if (nextAddedBy !== member.addedBy || collabChanged) {
+          tx.table('members').put(key, {
+            ...member,
+            addedBy: nextAddedBy,
+            collaboratorIds: dedupedCollaborators,
+          })
+          mutated = true
+        }
+      }
+      for (const syntheticId of syntheticIds) {
+        if (!referencedElsewhere.has(syntheticId) && this.requirePrincipals().get(syntheticId) !== undefined) {
+          tx.table('principals').delete(syntheticId)
+          mutated = true
+        }
+      }
+    })
+    if (mutated) this.changed(spaceId, 'member')
+    return mutated
+  }
+
+  /**
    * Ensure at least one clean active Space exists on first boot and has a local owner.
+   * In `local-owner` scope, selects or creates a Space not owned by a registered account so account Spaces stay isolated.
    * Creates no sample content or demo entities.
    * @param displayName - display name for the local owner principal.
    * @param title - title of the newly created Space when none exists.
@@ -3463,7 +3829,11 @@ export default class SpaceRegistry extends Service {
   ): Promise<{ readonly space: Stored<SpaceRecord>; readonly principalId: string }> {
     return this.exclusive('clean-personal-space', async () => {
       const activeSpaces = this.listSpaces().filter(space => !space.deleted && !space.archived && space.lifecycle === 'active')
-      const existing = activeSpaces[0]
+      const candidates = this.accountScope.mode === 'local-owner'
+        ? activeSpaces.filter(space => !this.listMembers(space.id)
+          .some(member => member.role === 'owner' && this.getPrincipal(member.principalId)?.kind === 'account'))
+        : activeSpaces
+      const existing = candidates[0]
       const target = existing ?? await this.createSpace(title, null, null, 'automatic')
       const existingOwner = this.listMembers(target.id).find(member => member.role === 'owner'
         && ['local-user', 'account'].includes(this.getPrincipal(member.principalId)?.kind ?? ''))
@@ -3489,14 +3859,50 @@ export default class SpaceRegistry extends Service {
     return this.accountScope
   }
 
-  private async upsertAccountPrincipal(principalId: string, displayName: string, accountId: string): Promise<void> {
+  private async upsertAccountPrincipal(principalId: string, identity: AccountSpaceOwnerIdentity): Promise<void> {
+    const displayName = identity.name.trim() || identity.email?.trim() || 'Owner'
+    const accountId = identity.userId
+    const email = identity.email?.trim() || undefined
+    const handle = identity.handle?.trim() || undefined
+    const avatarUrl = identity.avatarUrl?.trim() || undefined
+    const providers = identity.providers !== undefined && identity.providers.length > 0
+      ? [...new Set(identity.providers)]
+      : undefined
     const existing = this.requirePrincipals().get(principalId)
+    const next: PrincipalRecord = {
+      ...(existing ?? { createdAt: new Date().toISOString() }),
+      kind: 'account',
+      displayName,
+      accountId,
+      ...(email === undefined ? (existing?.email === undefined ? {} : { email: existing.email }) : { email }),
+      ...(handle === undefined ? (existing?.handle === undefined ? {} : { handle: existing.handle }) : { handle }),
+      ...(avatarUrl === undefined ? (existing?.avatarUrl === undefined ? {} : { avatarUrl: existing.avatarUrl }) : { avatarUrl }),
+      ...(providers === undefined ? (existing?.providers === undefined ? {} : { providers: existing.providers }) : { providers }),
+    }
     if (existing === undefined) {
-      await this.ensurePrincipal(principalId, 'account', displayName, accountId)
+      await this.requirePrincipals().put(principalId, next)
       return
     }
-    if (existing.displayName !== displayName || existing.accountId !== accountId || existing.kind !== 'account') {
-      await this.requirePrincipals().put(principalId, { ...existing, kind: 'account', displayName, accountId })
+    const providersChanged = !isDeepStrictEqual(existing.providers ?? [], next.providers ?? [])
+    if (
+      existing.displayName !== next.displayName
+      || existing.accountId !== next.accountId
+      || existing.kind !== next.kind
+      || existing.email !== next.email
+      || existing.handle !== next.handle
+      || existing.avatarUrl !== next.avatarUrl
+      || providersChanged
+    ) {
+      await this.requirePrincipals().put(principalId, next)
+      const affectedSpaces = new Set<string>()
+      for (const [, member] of this.requireMembers().entries()) {
+        if (member.principalId === principalId && member.status === 'active') {
+          affectedSpaces.add(member.spaceId)
+        }
+      }
+      for (const spaceId of affectedSpaces) {
+        this.changed(spaceId, 'member')
+      }
     }
   }
 
@@ -3804,34 +4210,45 @@ export default class SpaceRegistry extends Service {
     actorId: string | null,
     name: string,
     role: CredentialRecord['role'],
-    password: string,
+    password: string = '',
     email?: string,
-  ): Promise<Pick<CredentialRecord, 'spaceId' | 'principalId' | 'name' | 'role' | 'email'> & { id: string }> {
+  ): Promise<Pick<CredentialRecord, 'spaceId' | 'principalId' | 'name' | 'role' | 'email' | 'inviteToken'> & { id: string }> {
     return this.exclusive(`credentials:${spaceId}`, async () => {
       this.requireSpace(spaceId)
-      const address = email?.trim().toLowerCase()
+      const trimmedEmail = email?.trim().toLowerCase()
+      const address = trimmedEmail === undefined || trimmedEmail === '' ? undefined : trimmedEmail
+      const passwordless = password === ''
       if (address !== undefined && (address.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(address))) {
         throw new SpaceStateError('not-member', 'Enter a valid email address.')
       }
-      if (address === undefined && password.length < 4) throw new Error('password must be at least 4 characters')
-      if (address !== undefined && (password.length < 8 || password.length > 128)) {
+      if (!passwordless && address === undefined && password.length < 4) throw new Error('password must be at least 4 characters')
+      if (!passwordless && address !== undefined && (password.length < 8 || password.length > 128)) {
         throw new SpaceStateError('not-member', 'Choose a password of 8 to 128 characters.')
       }
       const credentials = [...this.requireCredentials().entries()].flatMap(([, row]) => row.spaceId === spaceId ? [row] : [])
-      if (credentials.some(row => address === undefined && row.email === undefined
-        ? name === row.name : (address ?? name.trim().toLowerCase()) === (row.email ?? row.name.toLowerCase()))) {
+      if (address !== undefined && credentials.some(row => address === (row.email ?? row.name.toLowerCase()))) {
+        throw new SpaceStateError('not-member', 'A login with this name or email already exists in the Space.')
+      }
+      if (!passwordless && address === undefined && credentials.some(row => row.email === undefined && name === row.name)) {
         throw new SpaceStateError('not-member', 'A login with this name or email already exists in the Space.')
       }
       const principalId = randomUUID()
       const salt = randomBytes(16).toString('hex')
-      const passwordHash = this.passwordHash(password, salt)
+      const effectiveSecret = passwordless ? randomBytes(24).toString('base64url') : password
+      const passwordHash = this.passwordHash(effectiveSecret, salt)
+      const isTokenInvitation = passwordless || address !== undefined
+      const inviteToken = isTokenInvitation ? randomBytes(12).toString('base64url') : undefined
       const at = new Date().toISOString()
-      const displayName = address === undefined ? name : name.trim()
-      const record: CredentialRecord = { spaceId, principalId, name: displayName, role, salt,
-        ...(address === undefined ? { passwordHash } : { email: address, passwordHash: invitationHashPrefix + passwordHash }) }
+      const displayName = (name.trim() || address?.slice(0, address.indexOf('@')) || 'Invited Member').slice(0, 40)
+      const record: CredentialRecord = {
+        spaceId, principalId, name: displayName, role, salt,
+        ...(address === undefined ? {} : { email: address }),
+        ...(inviteToken === undefined ? {} : { inviteToken }),
+        passwordHash: isTokenInvitation ? invitationHashPrefix + passwordHash : passwordHash,
+      }
       await this.ready(this.domain).transaction((tx) => {
         const inviter = this.roleOf(spaceId, actorId)
-        if (inviter !== 'owner' && (address === undefined || inviter !== 'admin' || role === 'owner' || role === 'admin')) {
+        if (inviter !== 'owner' && (!isTokenInvitation || inviter !== 'admin' || role === 'owner' || role === 'admin')) {
           throw new SpaceStateError('forbidden', 'This member cannot invite to the requested role.')
         }
         tx.table('principals').put(principalId, { kind: 'local-user', displayName, accountId: null, createdAt: at })
@@ -3842,10 +4259,127 @@ export default class SpaceRegistry extends Service {
       this.changed(spaceId, 'member')
       await this.note(spaceId, 'invite', actorId ?? 'owner', 'succeeded', [{
         targetId: principalId, result: 'written', message: displayName,
-        // Name-only invites historically retained a receipt without an activity row.
-        ...(address === undefined ? { logActivity: false } : {}),
+        // Name-only legacy invites retained a receipt without an activity row.
+        ...(!isTokenInvitation ? { logActivity: false } : {}),
       }])
-      return { id: principalId, spaceId, principalId, name: displayName, role, ...(address === undefined ? {} : { email: address }) }
+      return {
+        id: principalId, spaceId, principalId, name: displayName, role,
+        ...(address === undefined ? {} : { email: address }),
+        ...(inviteToken === undefined ? {} : { inviteToken }),
+      }
+    })
+  }
+
+  /**
+   * Extract a raw invitation token from a bare code, `#/join/<token>` URL, or `orsus://join/<token>` URI.
+   * @param raw - user-pasted invite link or token.
+   * @returns normalized token string, or empty string when blank.
+   */
+  private parseInviteToken(raw: string): string {
+    const trimmed = raw.trim()
+    if (trimmed === '') return ''
+    const match = /(?:orsus:\/\/join\/|#\/join\/|\/join\/)([A-Za-z0-9_-]{6,128})/u.exec(trimmed)
+    return match?.[1] ?? trimmed
+  }
+
+  /**
+   * Look up an active pending invitation by its shareable invite token or link.
+   * @param tokenOrLink - invite token, code, `#/join/<token>` URL, or `orsus://join/<token>` URI.
+   * @returns invitation summary, or undefined when not found, expired, or already accepted.
+   */
+  lookupInvitationByToken(tokenOrLink: string): {
+    readonly spaceId: string
+    readonly spaceTitle: string
+    readonly email?: string
+    readonly role: CredentialRecord['role']
+    readonly inviteToken: string
+  } | undefined {
+    const token = this.parseInviteToken(tokenOrLink)
+    if (token === '') return undefined
+    const hit = [...this.requireCredentials().entries()].find(([, credential]) => {
+      if (credential.inviteToken !== token) return false
+      if (!credential.passwordHash.startsWith(invitationHashPrefix)) return false
+      const space = this.getSpace(credential.spaceId)
+      if (space === undefined || space.deleted || space.archived || space.lifecycle !== 'active') return false
+      return this.requireMembers().get(`${credential.spaceId}\0${credential.principalId}`)?.status === 'active'
+    })
+    if (hit === undefined) return undefined
+    const credential = hit[1]
+    const space = this.getSpace(credential.spaceId)
+    if (space === undefined) return undefined
+    return {
+      spaceId: credential.spaceId,
+      spaceTitle: space.title,
+      ...(credential.email === undefined ? {} : { email: credential.email }),
+      role: credential.role,
+      inviteToken: token,
+    }
+  }
+
+  /**
+   * Accept an active invitation by link or token for a verified account identity.
+   * @param tokenOrLink - invite token, code, `#/join/<token>` URL, or `orsus://join/<token>` URI.
+   * @param identity - verified account identity joining the Space.
+   * @returns the joined Space id, canonical principal id, and assigned role.
+   */
+  async acceptInvitationByToken(
+    tokenOrLink: string,
+    identity: AccountSpaceOwnerIdentity,
+  ): Promise<{ readonly spaceId: string; readonly principalId: string; readonly role: MemberRecord['role'] }> {
+    const token = this.parseInviteToken(tokenOrLink)
+    if (token === '') throw new SpaceStateError('not-member', 'Enter a valid invite link or code.')
+    return this.exclusive('account-space', async () => {
+      const hit = [...this.requireCredentials().entries()].find(([, credential]) => {
+        if (credential.inviteToken !== token) return false
+        if (!credential.passwordHash.startsWith(invitationHashPrefix)) return false
+        const space = this.getSpace(credential.spaceId)
+        return space !== undefined && !space.deleted && !space.archived && space.lifecycle === 'active'
+      })
+      if (hit === undefined) {
+        throw new SpaceStateError('not-member', 'This invitation link is invalid or has already been used.')
+      }
+      const [credentialKey, credential] = hit
+      const { spaceId } = credential
+      const placeholderKey = `${spaceId}\0${credential.principalId}`
+      const placeholderMember = this.requireMembers().get(placeholderKey)
+      if (placeholderMember?.status !== 'active') {
+        throw new SpaceStateError('not-member', 'This invitation link is no longer active.')
+      }
+      const principalId = accountOwnerPrincipalId(identity.userId)
+      await this.upsertAccountPrincipal(principalId, identity)
+      const roleRank: Readonly<Record<MemberRecord['role'], number>> = { guest: 0, member: 1, admin: 2, owner: 3 }
+      const accountMemberKey = `${spaceId}\0${principalId}`
+      const existingAccountMember = this.requireMembers().get(accountMemberKey)
+      const effectiveRole = existingAccountMember?.status === 'active'
+        && roleRank[existingAccountMember.role] > roleRank[credential.role]
+        ? existingAccountMember.role
+        : credential.role
+      const at = new Date().toISOString()
+      await this.ready(this.domain).transaction((tx) => {
+        tx.table('members').put(accountMemberKey, {
+          spaceId,
+          principalId,
+          role: effectiveRole,
+          status: 'active',
+          responsibility: existingAccountMember?.responsibility || placeholderMember.responsibility || '',
+          roleDescription: existingAccountMember?.roleDescription || placeholderMember.roleDescription || '',
+          collaboratorIds: existingAccountMember?.collaboratorIds.length
+            ? existingAccountMember.collaboratorIds
+            : placeholderMember.collaboratorIds,
+          addedAt: existingAccountMember?.addedAt || placeholderMember.addedAt || at,
+          addedBy: existingAccountMember?.addedBy ?? placeholderMember.addedBy ?? null,
+          removedAt: null,
+        })
+        if (credential.principalId !== principalId) {
+          tx.table('members').delete(placeholderKey)
+          tx.table('principals').delete(credential.principalId)
+        }
+        // Invalidate the one-time invite token immediately so zero duplicate pending rows remain.
+        tx.table('credentials').delete(credentialKey)
+      })
+      await this.absorbSyntheticPrincipalsLocked(spaceId, principalId, [credential.principalId])
+      this.changed(spaceId, 'member')
+      return { spaceId, principalId, role: effectiveRole }
     })
   }
 
@@ -7559,6 +8093,7 @@ export default class SpaceRegistry extends Service {
         && (privileged || credential.principalId === viewerPrincipalId) ? [{ spaceId: credential.spaceId,
           principalId: credential.principalId, name: credential.name, role: credential.role,
           ...(credential.email === undefined ? {} : { email: credential.email,
+            ...(privileged && credential.inviteToken !== undefined ? { inviteToken: credential.inviteToken } : {}),
             pendingInvitation: credential.passwordHash.startsWith(invitationHashPrefix) }) }] : []),
       pageMeta: visiblePages.map(page => ({ pageId: page.id, createdBy: page.createdBy, verified: false,
         audience: 'space' as const, properties: [], propertyRevision: 0, ...this.requirePageMeta().get(page.id) })),
@@ -8405,6 +8940,11 @@ export default class SpaceRegistry extends Service {
           return [...this.requireMembers().entries()].some(([, member]) => member.spaceId === space.id
             && member.principalId === scopedPrincipal && member.status === 'active')
         }
+        if (this.accountScope.mode === 'local-owner') {
+          return ![...this.requireMembers().entries()].some(([, member]) => member.spaceId === space.id
+            && member.role === 'owner' && member.status === 'active'
+            && this.getPrincipal(member.principalId)?.kind === 'account')
+        }
         return true
       }
       return [...this.requireMembers().entries()].some(([, member]) => member.spaceId === space.id
@@ -8637,6 +9177,9 @@ export default class SpaceRegistry extends Service {
    */
   async removeMember(spaceId: string, actorId: string, principalId: string): Promise<MemberRecord> {
     return this.exclusive(`credentials:${spaceId}`, () => this.exclusive(`membership:${spaceId}`, async () => {
+      if (actorId !== undefined && principalId === actorId) {
+        throw new SpaceStateError('cannot-remove-self', 'You cannot remove yourself from the Space.')
+      }
       this.assertRole(spaceId, actorId, 'admin')
       const key = `${spaceId}\0${principalId}`
       const member = this.requireMembers().get(key)

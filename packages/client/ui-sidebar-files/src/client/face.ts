@@ -18,7 +18,7 @@
  * record goes away the bucket and the tab's listing bookkeeping are forgotten,
  * so no later settlement writes to it.
  */
-import type { ClientRemote, RemoteResult } from '@moonweaveai/orsus-api-remotes/client'
+import type { ClientRemote, RemoteResult, WorkspaceLocation } from '@moonweaveai/orsus-api-remotes/client'
 import type { BoundActions } from '@moonweaveai/orsus-client-store'
 import type { TabId } from '@moonweaveai/orsus-client-ui-dockkit'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
@@ -141,17 +141,21 @@ export interface FilesInjected {
    * @param signal - the tab record's lifetime.
    */
   readonly toggle: (tabId: TabId, parentPath: string, path: string, expanded: readonly string[], signal: AbortSignal) => void
+  /** Optional resolver returning the backing remote execution location for this session/root. */
+  readonly resolveLocation?: ((sessionId: SessionId, root: string) => WorkspaceLocation | undefined) | undefined
 }
 
 /**
  * Bind the tree's face to one directory listing.
  * @param list - the bound `workspaceFiles.list` call.
  * @param watch - target-scoped directory observation.
+ * @param resolveLocation - optional resolver returning the backing remote execution location.
  * @returns the Slot `inject` factory: session and bound actions in, face out.
  */
 export function filesFace(
   list: ListWorkspaceDirectory,
   watch: WatchWorkspaceDirectory,
+  resolveLocation?: (sessionId: SessionId, root: string) => WorkspaceLocation | undefined,
 ): (sessionId: SessionId, actions: BoundActions<ReturnType<typeof createFilesStore>>) => FilesInjected {
   return (
     sessionId: SessionId,
@@ -216,6 +220,7 @@ export function filesFace(
         else parent?.expand(path, next)
         actions.toggled(tabId, path)
       },
+      ...(resolveLocation === undefined ? {} : { resolveLocation }),
     }
   }
 }

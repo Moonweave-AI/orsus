@@ -122,6 +122,19 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
+.locationBadge {
+  flex: none;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: var(--dsw-radius-full);
+  background: var(--dsw-state-hover);
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-11);
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
 /* The 40% share only protects a snippet; a snippetless match keeps the row. */
 .searchResultWorkspace:only-child {
   max-width: 100%;

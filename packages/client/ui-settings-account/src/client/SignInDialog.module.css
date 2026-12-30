@@ -222,3 +222,76 @@
   outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 2px;
 }
+.coordSection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--dsw-border-subtle);
+}
+.coordToggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  padding: 6px 8px;
+  border-radius: var(--dsw-radius-8);
+  background: var(--dsw-field);
+  color: var(--dsw-text-2);
+  font: inherit;
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+}
+.coordToggle:hover:not(:disabled) {
+  background: var(--dsw-field-hover);
+  color: var(--dsw-text-1);
+}
+.coordToggle > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.coordBadge {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: var(--dsw-radius-6);
+  background: var(--dsw-bg-surface);
+  color: var(--dsw-text-2);
+  font-size: var(--dsw-font-size-11, 11px);
+  font-weight: 500;
+}
+.coordPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: var(--dsw-radius-8);
+  background: var(--dsw-field);
+}
+.coordModes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.coordActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.coordStatusOk {
+  font-size: var(--dsw-font-size-12);
+  color: var(--dsw-success-fg);
+  font-weight: 500;
+}
+.coordStatusErr {
+  font-size: var(--dsw-font-size-12);
+  color: var(--dsw-danger-fg);
+  font-weight: 500;
+}

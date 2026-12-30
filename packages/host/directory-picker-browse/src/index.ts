@@ -11,27 +11,29 @@
 
 import { mkdir, opendir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, dirname, join, posix, resolve, win32 } from 'node:path'
+import { join, posix, resolve, win32 } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import {
   DirectoryPicker, DirectoryPickerError,
 } from '@moonweaveai/orsus-host-directory-picker'
 import type {
-  DirectoryEntry, DirectoryListing, DirectoryPickerCapability,
+  DirectoryEntry, DirectoryListing, DirectoryPickerCapability, DirectoryPickerTarget, WorkspaceLocation,
 } from '@moonweaveai/orsus-host-directory-picker'
+import type {} from '@moonweaveai/orsus-workspace'
 
 /**
  * Ancestor chain from the filesystem root to `target` inclusive — the
  * breadcrumb rows of a listing, every one a jump target.
  */
-function ancestryCrumbs(target: string): DirectoryEntry[] {
+function ancestryCrumbs(target: string, platform: NodeJS.Platform = process.platform): DirectoryEntry[] {
+  const pathApi = platform === 'win32' ? win32 : posix
   const crumbs: DirectoryEntry[] = []
   let current = target
   for (;;) {
-    const parent = dirname(current)
+    const parent = pathApi.dirname(current)
     // basename of a root is '' — label the root crumb by its full path ('/', 'C:\').
-    crumbs.unshift({ name: parent === current ? current : basename(current), path: current, hidden: false })
+    crumbs.unshift({ name: parent === current ? current : pathApi.basename(current), path: current, hidden: false })
     if (parent === current) return crumbs
     current = parent
   }
@@ -198,8 +200,9 @@ export default class BrowseDirectoryPicker extends DirectoryPicker {
 
   private readonly browseCapability: DirectoryPickerCapability = {
     kind: 'browse',
-    list: (path, signal) => this.list(path, signal),
-    createDirectory: (path, name) => this.createDirectory(path, name),
+    listTargets: signal => this.listTargets(signal),
+    list: (path, signal, location) => this.list(path, signal, location),
+    createDirectory: (path, name, location) => this.createDirectory(path, name, location),
   }
 
   constructor(ctx: Context, private readonly config: Config) {
@@ -214,7 +217,23 @@ export default class BrowseDirectoryPicker extends DirectoryPicker {
     return this.browseCapability
   }
 
-  private async list(path?: string, signal?: AbortSignal): Promise<DirectoryListing> {
+  private async listTargets(signal?: AbortSignal): Promise<readonly DirectoryPickerTarget[]> {
+    signal?.throwIfAborted()
+    const hostTarget: DirectoryPickerTarget = {
+      location: { kind: 'host' },
+      label: 'This Computer',
+      online: true,
+    }
+    const resolver = this.ctx.get('workspaceLocationResolver')
+    if (resolver?.listTargets === undefined) return [hostTarget]
+    const remoteTargets = await resolver.listTargets(signal)
+    return [hostTarget, ...remoteTargets]
+  }
+
+  private async list(path?: string, signal?: AbortSignal, location?: WorkspaceLocation): Promise<DirectoryListing> {
+    if (location !== undefined && location.kind !== 'host') {
+      return this.listRemote(location, path, signal)
+    }
     const home = homedir()
     // The seam contract takes fully qualified paths only; resolve() would
     // silently rebase a relative or empty wire value under the host process
@@ -296,7 +315,67 @@ export default class BrowseDirectoryPicker extends DirectoryPicker {
     return { path: target, home, crumbs: ancestryCrumbs(target), entries, truncated }
   }
 
-  private async createDirectory(path: string, name: string): Promise<string> {
+  private async listRemote(
+    location: WorkspaceLocation,
+    path?: string,
+    signal?: AbortSignal,
+  ): Promise<DirectoryListing> {
+    signal?.throwIfAborted()
+    const resolver = this.ctx.get('workspaceLocationResolver')
+    if (resolver === undefined) {
+      throw new DirectoryPickerError(
+        'directory-unreadable',
+        path ?? '/',
+        'Remote directory browsing requires a mounted workspaceLocationResolver service.',
+      )
+    }
+    const resolved = await resolver.resolve(location, signal)
+    try {
+      const targetPlatform = resolved.platform
+      if (path !== undefined && !fullyQualified(path, targetPlatform)) {
+        throw new DirectoryPickerError('directory-unreadable', path, `cannot list "${path}": not a fully qualified path`)
+      }
+      const home = resolved.defaultRootPath
+      const requested = path ?? home
+      let targetPath = requested
+      try {
+        const fsTarget = await resolved.fs.resolve(requested, signal === undefined ? undefined : { signal })
+        targetPath = resolved.fs.processPath(fsTarget)
+        const children = await resolved.fs.listDir(fsTarget, signal)
+        const entries: DirectoryEntry[] = []
+        let truncated = false
+        for (const child of children) {
+          signal?.throwIfAborted()
+          if (child.type !== 'directory') continue
+          const childPath = targetPlatform === 'win32' ? win32.join(targetPath, child.name) : posix.join(targetPath, child.name)
+          if (entries.length === this.config.maxEntries) {
+            truncated = true
+            break
+          }
+          entries.push({ name: child.name, path: childPath, hidden: child.name.startsWith('.') })
+        }
+        return {
+          path: targetPath,
+          home,
+          crumbs: ancestryCrumbs(targetPath, targetPlatform),
+          entries,
+          truncated,
+          location,
+        }
+      } catch (error: unknown) {
+        signal?.throwIfAborted()
+        if (error instanceof DirectoryPickerError) throw error
+        throw new DirectoryPickerError('directory-unreadable', targetPath, `cannot list ${targetPath}: ${messageOf(error)}`)
+      }
+    } finally {
+      await resolved.release?.().catch(() => undefined)
+    }
+  }
+
+  private async createDirectory(path: string, name: string, location?: WorkspaceLocation): Promise<string> {
+    if (location !== undefined && location.kind !== 'host') {
+      return this.createRemoteDirectory(location, path, name)
+    }
     // Same fully-qualified fence as list: never rebase a parent under the
     // cwd or the current drive.
     if (!fullyQualified(path)) {
@@ -319,6 +398,50 @@ export default class BrowseDirectoryPicker extends DirectoryPicker {
         throw new DirectoryPickerError('directory-exists', target, `${target} already exists`)
       }
       throw new DirectoryPickerError('directory-create-failed', target, `cannot create ${target}: ${messageOf(error)}`)
+    }
+  }
+
+  private async createRemoteDirectory(location: WorkspaceLocation, path: string, name: string): Promise<string> {
+    const resolver = this.ctx.get('workspaceLocationResolver')
+    if (resolver === undefined) {
+      throw new DirectoryPickerError(
+        'directory-create-failed',
+        path,
+        'Remote directory creation requires a mounted workspaceLocationResolver service.',
+      )
+    }
+    const resolved = await resolver.resolve(location)
+    try {
+      const targetPlatform = resolved.platform
+      if (!fullyQualified(path, targetPlatform)) {
+        throw new DirectoryPickerError('directory-create-failed', path, `cannot create under "${path}": not a fully qualified parent path`)
+      }
+      const pathApi = targetPlatform === 'win32' ? win32 : posix
+      if (name.trim() === '' || name === '.' || name === '..' || /[/\\]/.test(name)) {
+        throw new DirectoryPickerError('directory-create-failed', pathApi.join(path, name), `"${name}" is not a single path segment`)
+      }
+      const targetPath = pathApi.join(path, name)
+      const fs = resolved.fs as typeof resolved.fs & {
+        createDirectory?(
+          target: Awaited<ReturnType<typeof resolved.fs.resolve>>,
+          opts?: { recursive?: boolean },
+        ): Promise<Awaited<ReturnType<typeof resolved.fs.resolve>>>
+      }
+      if (typeof fs.createDirectory !== 'function') {
+        throw new DirectoryPickerError('directory-create-failed', targetPath, 'Remote filesystem does not support directory creation')
+      }
+      const existing = await resolved.fs.lstat(targetPath).catch(() => undefined)
+      if (existing !== undefined) {
+        throw new DirectoryPickerError('directory-exists', targetPath, `${targetPath} already exists`)
+      }
+      const target = await resolved.fs.resolve(targetPath)
+      const created = await fs.createDirectory(target, { recursive: false })
+      return resolved.fs.processPath(created)
+    } catch (error: unknown) {
+      if (error instanceof DirectoryPickerError) throw error
+      throw new DirectoryPickerError('directory-create-failed', path, `cannot create under ${path}: ${messageOf(error)}`)
+    } finally {
+      await resolved.release?.().catch(() => undefined)
     }
   }
 }

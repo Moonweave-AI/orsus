@@ -522,13 +522,16 @@ describe('thinking and reading', () => {
   const working = (kind: 'think' | 'read'): ScreenOverlayUpdatePayload =>
     ({ displayId: 1, scaleFactor: 2, state: { kind: 'working' }, activity: { kind } })
 
-  it('circles three dots at the top of the screen before there is a pointer', () => {
+  it('does not draw rotating thinking dots or animate solely for think activity', async () => {
     const { ctx, calls } = createRecordingCanvasContext()
     const raf = createFakeRafHost({ reducedMotion: true })
     const renderer = new ScreenOverlayCanvasRenderer(ctx, raf.host)
     renderer.applyUpdate(working('think'))
     expect(renderer.renderFrame(0)).toBe(false)
-    expect(calls.filter(call => call.op === 'arc' && call.args[2] === 2.6)).toHaveLength(3)
+    expect(calls.filter(call => call.op === 'arc' && call.args[2] === 2.6)).toHaveLength(0)
+
+    const html = await serveScreenOverlayDocument(new Request(SCREEN_OVERLAY_URL)).text()
+    expect(html).not.toContain("activity.kind === 'think'")
   })
 
   it('moves a line down the screen while it reads, and keeps animating', () => {

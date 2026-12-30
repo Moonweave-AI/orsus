@@ -74,6 +74,8 @@ export interface OrsusCtxLlmAdapterOptions {
   readonly localRetrieval?: OrsusLocalRetrievalPort | undefined
   /** Per-call timeout for `ctx.llm` JSON calls in milliseconds. Defaults to the pipeline LLM deadline. */
   readonly timeoutMs?: number | undefined
+  /** Optional getter returning the live per-call timeout in milliseconds. */
+  readonly getTimeoutMs?: (() => number) | undefined
   /** Default max output tokens for structured JSON calls when caller omits `max_output_tokens`. */
   readonly defaultMaxOutputTokens?: number | undefined
 }
@@ -420,6 +422,7 @@ Use null for optional output fields without a value.`
 export function createOrsusCtxLlmAdapter(options: OrsusCtxLlmAdapterOptions): MemoryModelPort {
   const { ctx, localRetrieval } = options
   const timeoutMs = options.timeoutMs ?? DEFAULT_PIPELINE_CONFIG.runtime.llm_deadline_ms
+  const resolveTimeoutMs = (): number => options.getTimeoutMs?.() ?? timeoutMs
   const defaultMaxOutputTokens = options.defaultMaxOutputTokens
     ?? DEFAULT_PIPELINE_CONFIG.runtime.retain_max_output_tokens
   const getOverrides = options.getRoleOverrides ?? (() => ({}))
@@ -485,7 +488,7 @@ export function createOrsusCtxLlmAdapter(options: OrsusCtxLlmAdapterOptions): Me
       const { llm, route } = await requireRoute(input.role)
       const schema = describeRequestedTask(input)
       const maxTokens = input.max_output_tokens ?? defaultMaxOutputTokens
-      const signal = AbortSignal.timeout(timeoutMs)
+      const signal = AbortSignal.timeout(resolveTimeoutMs())
       const { prepared, maxTokens: effectiveMaxTokens } = await prepareMemoryCall(llm, route, maxTokens, signal)
         .catch((error: unknown) => { throw toMemoryError(error, signal) })
       const contextWindow = prepared?.context?.contextWindow
@@ -522,7 +525,8 @@ Use null for optional output fields without a value.`
       const { llm, route } = await requireRoute(input.role)
       const schema = describeStructuredTask(input)
       const maxTokens = input.max_output_tokens ?? defaultMaxOutputTokens
-      const deadline = AbortSignal.timeout(Math.min(timeoutMs, input.deadline_ms ?? timeoutMs))
+      const effectiveTimeoutMs = resolveTimeoutMs()
+      const deadline = AbortSignal.timeout(Math.min(effectiveTimeoutMs, input.deadline_ms ?? effectiveTimeoutMs))
       const signal = input.signal === undefined ? deadline : AbortSignal.any([deadline, input.signal])
       const invoke = (user: string) => invokeOrsusLlmOnce(llm, route, input.system, user, schema, maxTokens, signal)
       try {

@@ -19,7 +19,7 @@ import type {} from '@moonweaveai/orsus-agent-preset-registry'
 import { SessionId, type Session, type SessionUseAuthority, type UserMessage } from '@moonweaveai/orsus-session'
 import { createAssistantMessage, type LlmCallConfig } from '@moonweaveai/orsus-llm'
 import type {} from '@moonweaveai/orsus-skill'
-import type {} from '@moonweaveai/orsus-tools'
+import { RUN_CODE_NAME, type ToolDefinition, type ToolExecution } from '@moonweaveai/orsus-tools'
 import type {} from '@moonweaveai/orsus-system-prompt'
 import { SessionPersistenceNotFoundError } from '@moonweaveai/orsus-session-persistence'
 import type { Domain } from '@moonweaveai/orsus-storage-domain'
@@ -37,7 +37,7 @@ import type { ResidentTriageRequest } from './service.ts'
 import { ResidentTriageOwned } from './threads-errors.ts'
 import { threadKindOf } from './threads-schema.ts'
 import type { ResidentThreadRecord } from './threads-types.ts'
-import { SKILL_PLUGIN_ID, TopicKey, resolveResidentHarnessId } from './types.ts'
+import { MCP_PLUGIN_PREFIX, SKILL_PLUGIN_ID, TopicKey, resolveResidentHarnessId } from './types.ts'
 import type { AgentCapabilityConfig, ResidentId, ResidentView } from './types.ts'
 import { latestSessionModelSelectionEvent, primeResidentModelCache, resolveResidentCallConfig, resolveResidentModel, resolveResidentModelAsync } from './model-resolution.ts'
 
@@ -745,6 +745,87 @@ export class ResidentThreads {
     }
     let applied = !mountDefault && !charter().capabilities ? selection() : undefined
     let pending: Promise<void> = Promise.resolve()
+    let removeRestriction: (() => void) | undefined
+    let updatingRestriction = false
+    const hiddenTools = new Map<string, ToolDefinition>()
+    const shouldHideTool = (tool: Readonly<ToolDefinition>, current: AgentCapabilityConfig): boolean => {
+      if (tool.name === RUN_CODE_NAME) return false
+      if (hostCtx.get('residentToolPolicy')?.admitted(agent, tool) !== undefined) return false
+      const attestation = ctx.tools.attestedEffect(tool)
+      const mcpServer = mcpServerOfTool(tool, attestation)
+      if (mcpServer !== undefined) return !current.mcpServers.includes(mcpServer)
+      const perms = current.pluginPermissions
+      if (perms === undefined || attestation === undefined || attestation.intrinsic) return false
+      const plugin = attestation.plugin
+      if (!Object.hasOwn(perms, plugin)) return !CORE_EXEMPT_PLUGINS.has(plugin)
+      return perms[plugin] === 'read' && attestation.effect === 'write'
+    }
+    const syncToolRestriction = (forceRecompute: boolean): void => {
+      if (updatingRestriction || !attached || this.disposed) return
+      if (typeof ctx.tools.restrict !== 'function') return
+      const currentResident = this.options.resident(residentId)
+      if (currentResident === undefined || currentResident.state === 'archived') return
+      const current = currentResident.charter.capabilities
+      if (!forceRecompute) {
+        if (current === undefined) {
+          if (removeRestriction === undefined) return
+        } else {
+          const newlyDenied = ctx.tools.schemas(agent).some((schema) => {
+            const def = ctx.tools.get(schema.name, agent)
+            return def !== undefined && shouldHideTool(def, current)
+          })
+          if (!newlyDenied) return
+        }
+      }
+      updatingRestriction = true
+      try {
+        removeRestriction?.()
+        removeRestriction = undefined
+        hiddenTools.clear()
+        if (current === undefined) return
+        const deny: string[] = []
+        for (const schema of ctx.tools.schemas(agent)) {
+          const def = ctx.tools.get(schema.name, agent)
+          if (def === undefined || !shouldHideTool(def, current)) continue
+          deny.push(def.name)
+          hiddenTools.set(def.name, def)
+        }
+        if (deny.length > 0) {
+          removeRestriction = ctx.tools.restrict({ deny }, { includeLocal: true })
+        }
+      } finally {
+        updatingRestriction = false
+      }
+    }
+    const evaluateToolRefusal = (execution: Readonly<ToolExecution>, tool: Readonly<ToolDefinition>): string | undefined => {
+      if (applied !== selection()) return 'The resident plugin selection has changed. Prepare the next request before running tools.'
+      const current = charter().capabilities
+      if (!current) return undefined
+      if (hostCtx.get('residentToolPolicy')?.admitted(agent, tool) !== undefined) return undefined
+      const resource = MCP_RESOURCE_TOOL_NAMES.has(execution.name)
+      const args = execution.arguments
+      const attestation = ctx.tools.attestedEffect(tool)
+      const server = mcpServerOfTool(tool, attestation)
+        ?? (resource && args && typeof args === 'object' && 'server' in args && typeof args.server === 'string' ? args.server : undefined)
+      if (server !== undefined) {
+        if (!current.mcpServers.includes(server)) return 'The resident charter does not grant this MCP server.'
+      } else if (resource) {
+        return 'Select a charter-approved MCP server.'
+      }
+      const perms = current.pluginPermissions
+      if (perms !== undefined && attestation !== undefined && !attestation.intrinsic
+        && !attestation.plugin.startsWith(MCP_PLUGIN_PREFIX)) {
+        const plugin = attestation.plugin
+        if (!Object.hasOwn(perms, plugin)) {
+          if (!CORE_EXEMPT_PLUGINS.has(plugin)) return `The resident charter does not grant plugin '${plugin}'.`
+        } else if (perms[plugin] === 'read') {
+          const lease = ctx.tools.effectLease(tool, execution.arguments)
+          const effect = lease?.effect ?? (attestation.effect === 'write' ? 'write' : undefined)
+          if (effect === 'write') return `The resident charter only allows read access for plugin '${plugin}'.`
+        }
+      }
+      return undefined
+    }
     const refresh = (): Promise<void> => {
       const result = pending.then(async () => {
         if (!attached || this.disposed) return
@@ -755,11 +836,13 @@ export class ResidentThreads {
         if (capabilities) await presets.mountSelection(ctx, presetId, capabilities.plugins)
         else await presets.mount(ctx, presetId)
         applied = wanted
+        syncToolRestriction(true)
       })
       pending = result.catch(() => undefined)
       return result
     }
     await refresh()
+    syncToolRestriction(true)
     const attachmentDisposers: (() => void)[] = []
     const attachment = { claimed: false }
     await hostCtx.serial('resident/charter-attach', {
@@ -810,6 +893,7 @@ export class ResidentThreads {
       if (change.domain !== 'resident' || change.table !== 'residents' || change.key !== residentId) return
       const currentResident = this.options.resident(residentId)
       if (currentResident === undefined || currentResident.state === 'archived') return
+      syncToolRestriction(true)
       const currentModel = currentResident.charter.capabilities?.model
       if (currentModel !== observedCharterModel) {
         observedCharterModel = currentModel
@@ -819,6 +903,9 @@ export class ResidentThreads {
         removeModel()
         removeModel = installModelSelection(ctx, modelRef)
       }
+    })
+    const removeToolsWatch = hostCtx.on('tools/change', () => {
+      syncToolRestriction(false)
     })
     const removeAssembly = ctx.on('system-prompt/assemble', async (_assembly, _request, next) => {
       await refresh()
@@ -837,16 +924,12 @@ export class ResidentThreads {
       control.signal.addEventListener('abort', dispose, { once: true })
       return { name: 'resident-charter', admits: candidate => admitsSkill(charter().capabilities, candidate.name) }
     })
-    const removeGuard = ctx.tools.guardBody((execution, tool) => {
-      if (applied !== selection()) return 'The resident plugin selection has changed. Prepare the next request before running tools.'
-      const current = charter().capabilities
-      if (!current) return undefined
-      const resource = ['list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource'].includes(execution.name)
-      const args = execution.arguments
-      const server = tool.mcpServer ?? (resource && args && typeof args === 'object' && 'server' in args && typeof args.server === 'string' ? args.server : undefined)
-      if (server === undefined) return resource ? 'Select a charter-approved MCP server.' : undefined
-      return current.mcpServers.includes(server) ? undefined : 'The resident charter does not grant this MCP server.'
+    const removePreGuard = ctx.tools.guard((execution) => {
+      const tool = ctx.tools.get(execution.name, agent) ?? hiddenTools.get(execution.name) ?? ctx.tools.get(execution.name)
+      if (tool === undefined) return undefined
+      return evaluateToolRefusal(execution, tool)
     })
+    const removeGuard = ctx.tools.guardBody((execution, tool) => evaluateToolRefusal(execution, tool))
     const removeHarnessDelegation = ctx.on(
       'agent/pre-step',
       async ({ messages, turn, step, signal }, next): Promise<PreStepDecision> => {
@@ -906,6 +989,11 @@ export class ResidentThreads {
       for (const dispose of attachmentDisposers) dispose()
       removeHarnessDelegation()
       removeGuard()
+      removePreGuard()
+      removeToolsWatch()
+      removeRestriction?.()
+      removeRestriction = undefined
+      hiddenTools.clear()
       removeSkills?.()
       removeAssembly()
       removeCharterModelWatch()
@@ -990,6 +1078,49 @@ function extractPromptTextFromMessages(messages: readonly UserMessage[]): string
     }
   }
   return parts.join('\n\n')
+}
+
+const MCP_RESOURCE_TOOL_NAMES: ReadonlySet<string> = new Set([
+  'list_mcp_resources',
+  'list_mcp_resource_templates',
+  'read_mcp_resource',
+])
+
+/** Support and core organization infrastructure plugins never hidden when omitted from `pluginPermissions`. */
+const CORE_EXEMPT_PLUGINS: ReadonlySet<string> = new Set([
+  '@moonweaveai/orsus-skill-filesystem',
+  '@moonweaveai/orsus-agent-instructions',
+  '@moonweaveai/orsus-time-context',
+  '@moonweaveai/orsus-tool-jobs',
+  '@moonweaveai/orsus-compaction-basic',
+  '@moonweaveai/orsus-compaction-tool-result-pruner',
+  '@moonweaveai/orsus-workflow-ptc',
+  '@moonweaveai/orsus-experimental-tool-resident',
+  '@moonweaveai/orsus-experimental-tool-agent-bus',
+  '@moonweaveai/orsus-experimental-human-inbox',
+  '@moonweaveai/orsus-experimental-workspace-people',
+  '@moonweaveai/orsus-experimental-workspace-comms',
+  '@moonweaveai/orsus-experimental-workspace-domain',
+  '@moonweaveai/orsus-experimental-workspace-knowledge',
+  '@moonweaveai/orsus-experimental-space-chat',
+  '@moonweaveai/orsus-experimental-duty',
+  '@moonweaveai/orsus-experimental-org',
+  '@moonweaveai/orsus-experimental-workforce',
+])
+
+function parseMcpServerFromToolName(toolName: string): string | undefined {
+  if (!toolName.startsWith('mcp__')) return undefined
+  const sep = toolName.indexOf('__', 5)
+  return sep > 5 ? toolName.slice(5, sep) : undefined
+}
+
+function mcpServerOfTool(
+  tool: Readonly<ToolDefinition>,
+  attestation: { readonly plugin: string } | undefined,
+): string | undefined {
+  if (tool.mcpServer !== undefined && tool.mcpServer !== '') return tool.mcpServer
+  if (attestation?.plugin.startsWith(MCP_PLUGIN_PREFIX)) return attestation.plugin.slice(MCP_PLUGIN_PREFIX.length)
+  return parseMcpServerFromToolName(tool.name)
 }
 
 /** Apply the skill allowlist of {@link AgentCapabilityConfig.skills}; a charter without capabilities admits every skill. */

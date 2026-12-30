@@ -5,7 +5,7 @@
 import { defineStore, type EngineStoreHandle } from '@moonweaveai/orsus-client-store'
 import type { MainPanelId } from './service.ts'
 import {
-  clampWidth, RIGHTBAR_MAX, RIGHTBAR_MIN,
+  clampWidth, rightbarMax, RIGHTBAR_MIN,
   SIDEBAR_AUTO_COLLAPSE, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN,
 } from './columns.ts'
 
@@ -119,7 +119,7 @@ export function createLayoutStore(options?: LayoutStoreOptions): EngineStoreHand
         d.layoutInfo.viewportWidth = width
       },
       setRightbar: (d, px: number | null) => {
-        d.layoutInfo.rightbar = px === null ? null : clampWidth(px, RIGHTBAR_MIN, RIGHTBAR_MAX)
+        d.layoutInfo.rightbar = px === null ? null : clampWidth(px, RIGHTBAR_MIN, rightbarMax(d.layoutInfo.viewportWidth))
       },
       openRightbar: (d, wide: boolean) => {
         if (!d.layoutInfo.rightbarShown && d.layoutInfo.viewportWidth < SIDEBAR_AUTO_COLLAPSE) d.layoutInfo.narrowExpanded = false

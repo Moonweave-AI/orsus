@@ -4,6 +4,9 @@
  * @module @moonweaveai/orsus-file-reference-local
  */
 
+import { posix } from 'node:path'
+import type {} from '@moonweaveai/orsus-agent-preset-registry'
+import type { FileSystem } from '@moonweaveai/orsus-fs'
 import type {} from '@moonweaveai/orsus-working-directory'
 import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
@@ -118,7 +121,13 @@ export class LocalFileReferenceService extends FileReferenceService {
     query: string,
     signal: AbortSignal,
   ): Promise<FileReferenceCandidate[]> {
-    const cwd = await this.ctx.workingDirectory.ensure(agent, signal)
+    const presets = this.ctx.get('agentPresets') ?? agent.ctx.get('agentPresets')
+    const isolatedFs = presets?.serviceFor(agent, 'fs')
+    const workingDirectory = presets?.serviceFor(agent, 'workingDirectory') ?? this.ctx.workingDirectory
+    const cwd = await workingDirectory.ensure(agent, signal)
+    if (isolatedFs !== undefined && isolatedFs.processPathFromHostPath(cwd) === undefined) {
+      return listRemoteFileReferences(isolatedFs, cwd, query, this.config, signal)
+    }
     let cached = this.searches.get(agent)
     if (cached?.cwd !== cwd) {
       cached?.search.dispose()
@@ -127,6 +136,51 @@ export class LocalFileReferenceService extends FileReferenceService {
     }
     return cached.search.list(query, signal)
   }
+}
+
+async function listRemoteFileReferences(
+  fs: FileSystem,
+  cwd: string,
+  query: string,
+  config: FileSearchConfig,
+  signal: AbortSignal,
+): Promise<FileReferenceCandidate[]> {
+  signal.throwIfAborted()
+  const excluded = new Set(config.excludedDirectories)
+  const normalizedQuery = query.trim().toLowerCase()
+  const candidates: FileReferenceCandidate[] = []
+  const queue: { readonly dirPath: string; readonly relPrefix: string }[] = [{ dirPath: cwd, relPrefix: '' }]
+  let visited = 0
+  while (queue.length > 0 && visited < config.maxEntries) {
+    signal.throwIfAborted()
+    const next = queue.shift()
+    if (next === undefined) break
+    let entries
+    try {
+      entries = await fs.listDir(await fs.resolve(next.dirPath, { signal }), signal)
+    } catch {
+      continue
+    }
+    for (const entry of entries) {
+      if (visited >= config.maxEntries) break
+      if (excluded.has(entry.name)) continue
+      const rel = next.relPrefix === '' ? entry.name : `${next.relPrefix}/${entry.name}`
+      visited += 1
+      if (entry.type === 'directory') {
+        queue.push({ dirPath: posix.join(next.dirPath, entry.name), relPrefix: rel })
+      }
+      if (entry.type === 'file' || entry.type === 'directory') {
+        if (normalizedQuery === '' || rel.toLowerCase().includes(normalizedQuery)) {
+          candidates.push({
+            path: rel,
+            kind: entry.type,
+          })
+        }
+      }
+    }
+  }
+  candidates.sort((left, right) => left.path.localeCompare(right.path))
+  return candidates.slice(0, config.maxResults)
 }
 
 function validateConfig(config: FileSearchConfig): void {

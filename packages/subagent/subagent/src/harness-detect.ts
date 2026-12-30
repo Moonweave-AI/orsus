@@ -153,14 +153,56 @@ function isPosixShebangOnWindows(candidate: string, extension: string, at: Harne
 }
 
 /**
- * Resolve the first executable among the given names on `PATH` and the usual install folders.
+ * Discover Windows Codex Desktop binary candidates from `CODEX_CLI_PATH`, `~/.codex/config.toml`
+ * (`CODEX_CLI_PATH` hint or `WindowsApps\OpenAI.Codex_*` package references), and
+ * `C:\Program Files\WindowsApps\OpenAI.Codex_*\app\resources\codex.exe`.
+ */
+function windowsCodexDesktopCandidates(at: HarnessPlatform): readonly string[] {
+  if (at.platform !== 'win32') return []
+  const candidates: string[] = []
+  const envPath = environment(at, 'CODEX_CLI_PATH')?.trim()
+  if (envPath !== undefined && envPath.length > 0) {
+    candidates.push(envPath.replace(/^"|"$/gu, ''))
+  }
+  const read = at.readText ?? readTextFile
+  const configToml = read(win32.join(at.home, '.codex', 'config.toml'))
+  if (configToml !== undefined && configToml.length > 0) {
+    const hint = /(?:^|\r?\n)\s*#?\s*CODEX_CLI_PATH\s*=\s*["']?([^"'\r\n#]+)["']?/iu.exec(configToml)?.[1]?.trim()
+    if (hint !== undefined && hint.length > 0) {
+      candidates.push(hint)
+    }
+    for (const match of configToml.matchAll(/([a-z]:[\\/][^"'\r\n;]*?WindowsApps[\\/]OpenAI\.Codex_[^"'\\/;\r\n]+)/giu)) {
+      const root = match[1]?.trim()
+      if (root !== undefined && root.length > 0) {
+        candidates.push(win32.join(root.replaceAll('/', '\\'), 'app', 'resources', 'codex.exe'))
+      }
+    }
+  }
+  const programFiles = environment(at, 'ProgramFiles') ?? 'C:\\Program Files'
+  const windowsApps = win32.join(programFiles, 'WindowsApps')
+  const codexPackages = listDirectory(at, windowsApps)
+    .filter(entry => /^OpenAI\.Codex_/iu.test(entry))
+    .toSorted((left, right) => right.localeCompare(left, undefined, { numeric: true }))
+  for (const pkg of codexPackages) {
+    candidates.push(win32.join(windowsApps, pkg, 'app', 'resources', 'codex.exe'))
+  }
+  return candidates
+}
+
+/**
+ * Discover all distinct executable paths matching the given names on `PATH`, vendor install folders,
+ * and platform-specific app locations (including Windows Codex Desktop under `WindowsApps`).
  * On Windows, `.ps1` shims are searched after `PATHEXT`, while extensionless POSIX `#!` scripts are skipped.
  * @param binaries - executable names or explicit paths, tried in order.
  * @param at - platform facts.
  * @param homeDirs - vendor installer folders under the home directory.
- * @returns the absolute path, or `undefined` when the CLI is not installed on the host OS.
+ * @returns all discovered executable paths in discovery order without duplicates.
  */
-export function findExecutable(binaries: readonly string[], at: HarnessPlatform, homeDirs?: readonly string[]): string | undefined {
+export function findAllExecutables(
+  binaries: readonly string[],
+  at: HarnessPlatform,
+  homeDirs?: readonly string[],
+): readonly string[] {
   const windows = at.platform === 'win32'
   const path = windows ? win32 : posix
   const isExecutable = at.isExecutable ?? executableOnDisk(at.platform)
@@ -172,6 +214,20 @@ export function findExecutable(binaries: readonly string[], at: HarnessPlatform,
   // Windows allows a quoted `PATH` entry.
   const inherited = (environment(at, 'PATH') ?? '').split(path.delimiter).map(folder => windows ? folder.replace(/^"|"$/gu, '') : folder)
   const folders = [...inherited.filter(Boolean), ...installFolders(at, homeDirs)].filter(folder => !isWindowsFolderInWsl(at, folder))
+  const found: string[] = []
+  const seen = new Set<string>()
+  const add = (candidate: string): void => {
+    const key = windows ? candidate.toLowerCase() : candidate
+    if (seen.has(key)) return
+    seen.add(key)
+    found.push(candidate)
+  }
+  const hasCodexBare = windows && binaries.some(binary => binary.trim().toLowerCase() === 'codex')
+  if (hasCodexBare) {
+    for (const candidate of windowsCodexDesktopCandidates(at)) {
+      if (isExecutable(candidate)) add(candidate)
+    }
+  }
   for (const binary of binaries) {
     const name = binary.trim()
     if (name === '') continue
@@ -179,18 +235,130 @@ export function findExecutable(binaries: readonly string[], at: HarnessPlatform,
     if (name.includes('/') || name.includes('\\')) {
       for (const extension of !windows || named ? [''] : [...extensions, '']) {
         const candidate = `${name}${extension}`
-        if (isExecutable(candidate) && !isPosixShebangOnWindows(candidate, extension, at)) return candidate
+        if (isExecutable(candidate) && !isPosixShebangOnWindows(candidate, extension, at)) add(candidate)
       }
       continue
     }
     for (const folder of folders) {
       for (const extension of named ? [''] : extensions) {
         const candidate = path.join(folder, `${name}${extension}`)
-        if (isExecutable(candidate)) return candidate
+        if (isExecutable(candidate)) add(candidate)
       }
     }
   }
-  return undefined
+  return found
+}
+
+/**
+ * Resolve the first executable among the given names on `PATH` and the usual install folders.
+ * On Windows, `.ps1` shims are searched after `PATHEXT`, while extensionless POSIX `#!` scripts are skipped.
+ * @param binaries - executable names or explicit paths, tried in order.
+ * @param at - platform facts.
+ * @param homeDirs - vendor installer folders under the home directory.
+ * @returns the absolute path, or `undefined` when the CLI is not installed on the host OS.
+ */
+export function findExecutable(binaries: readonly string[], at: HarnessPlatform, homeDirs?: readonly string[]): string | undefined {
+  return findAllExecutables(binaries, at, homeDirs)[0]
+}
+
+interface ParsedSemver {
+  readonly major: number
+  readonly minor: number
+  readonly patch: number
+  readonly prerelease: readonly (number | string)[]
+}
+
+function parseSemver(version: string | undefined): ParsedSemver | undefined {
+  if (version === undefined) return undefined
+  const match = /\b(\d+)\.(\d+)(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?/u.exec(version.trim())
+  if (match === null) return undefined
+  const major = Number(match[1])
+  const minor = Number(match[2])
+  const patch = match[3] === undefined ? 0 : Number(match[3])
+  const prerelease = match[4] === undefined
+    ? []
+    : match[4].split('.').map(part => (/^\d+$/u.test(part) ? Number(part) : part))
+  return { major, minor, patch, prerelease }
+}
+
+/**
+ * Compare two semantic version strings (`major.minor.patch` with optional `-prerelease`).
+ * @param left - First version string.
+ * @param right - Second version string.
+ * @returns Positive when `left > right`, negative when `left < right`, `0` when equal.
+ */
+export function compareSemverVersions(left: string | undefined, right: string | undefined): number {
+  const a = parseSemver(left)
+  const b = parseSemver(right)
+  if (a === undefined && b === undefined) return 0
+  if (a === undefined) return -1
+  if (b === undefined) return 1
+  if (a.major !== b.major) return a.major - b.major
+  if (a.minor !== b.minor) return a.minor - b.minor
+  if (a.patch !== b.patch) return a.patch - b.patch
+  const aPre = a.prerelease
+  const bPre = b.prerelease
+  if (aPre.length === 0 && bPre.length === 0) return 0
+  if (aPre.length === 0) return 1
+  if (bPre.length === 0) return -1
+  const len = Math.min(aPre.length, bPre.length)
+  for (let i = 0; i < len; i += 1) {
+    const ai = aPre[i]
+    const bi = bPre[i]
+    if (ai === undefined || bi === undefined || ai === bi) continue
+    if (typeof ai === 'number' && typeof bi === 'number') return ai - bi
+    if (typeof ai === 'number') return -1
+    if (typeof bi === 'number') return 1
+    return ai.localeCompare(bi)
+  }
+  return aPre.length - bPre.length
+}
+
+/**
+ * Whether an executable path is a native binary rather than a Windows script shim (`.cmd`, `.bat`, `.ps1`).
+ * @param path - Candidate executable path.
+ * @param platform - Target OS platform.
+ * @returns `true` for native binaries (`.exe` on Windows, any executable on POSIX).
+ */
+export function isNativeExecutablePath(path: string, platform: NodeJS.Platform): boolean {
+  if (platform !== 'win32') return true
+  return /\.exe$/iu.test(path)
+}
+
+/** Probed binary candidate evaluated by {@link selectBestBinaryCandidate}. */
+export interface ProbedBinaryCandidate {
+  readonly path: string
+  readonly version?: string | undefined
+  readonly working: boolean
+}
+
+/**
+ * Select the newest working binary among probed candidates, preferring native `.exe` binaries
+ * over `.cmd`/`.bat`/`.ps1` shims on version ties.
+ * @param candidates - Probed binary candidates in discovery order.
+ * @param platform - Target OS platform.
+ * @returns The preferred candidate, or `undefined` when `candidates` is empty.
+ */
+export function selectBestBinaryCandidate<T extends ProbedBinaryCandidate>(
+  candidates: readonly T[],
+  platform: NodeJS.Platform,
+): T | undefined {
+  if (candidates.length === 0) return undefined
+  const working = candidates.filter(candidate => candidate.working)
+  const pool = working.length > 0 ? working : candidates
+  let best = pool[0]
+  if (best === undefined) return undefined
+  for (const candidate of pool.slice(1)) {
+    const cmp = compareSemverVersions(candidate.version, best.version)
+    if (cmp > 0) {
+      best = candidate
+      continue
+    }
+    if (cmp === 0 && isNativeExecutablePath(candidate.path, platform) && !isNativeExecutablePath(best.path, platform)) {
+      best = candidate
+    }
+  }
+  return best
 }
 
 // Prints each asked program that a folder of the WSL `PATH` or a usual install folder holds. Folders under

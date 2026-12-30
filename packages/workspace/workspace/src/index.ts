@@ -15,17 +15,45 @@ import { WorkspaceEntity } from './entity.ts'
 import type { WorkspaceEntityHost } from './entity.ts'
 
 export { WorkspaceMoveInvalidError } from './entity.ts'
-import { defaultWorkspaceTitle, fullyQualifiedWorkspacePath, realpathNormalize } from './paths.ts'
-import { workspaceDomainSpec } from './spec.ts'
+import {
+  defaultWorkspaceTitle,
+  fullyQualifiedWorkspacePath,
+  normalizeWorkspacePath,
+  platformForLocation,
+  realpathNormalize,
+  workspaceLocationKey,
+} from './paths.ts'
+import { DEFAULT_HOST_LOCATION, workspaceDomainSpec } from './spec.ts'
 import type { WorkspaceDomainState, WorkspaceRecord } from './spec.ts'
-import type { SessionActivity, Workspace, WorkspaceId as WorkspaceIdBrand } from './types.ts'
+import type {
+  SessionActivity,
+  Workspace,
+  WorkspaceId as WorkspaceIdBrand,
+  WorkspaceLocation,
+} from './types.ts'
 
 export type {
-  SessionActivity, SessionActivityItem, SessionActivityKind, SessionActivityKindMap, Workspace,
+  SessionActivity,
+  SessionActivityItem,
+  SessionActivityKind,
+  SessionActivityKindMap,
+  Workspace,
+  WorkspaceCreateInput,
+  WorkspaceLocation,
+  WorkspaceLocationTarget,
 } from './types.ts'
-export { workspaceDomainState, workspaceRecord, workspaceDomainSpec } from './spec.ts'
+export type { ResolvedWorkspaceLocation, WorkspaceLocationResolver } from './location.ts'
+export { DEFAULT_HOST_LOCATION, workspaceDomainState, workspaceLocation, workspaceRecord, workspaceDomainSpec } from './spec.ts'
 export type { WorkspaceDomainState, WorkspaceRecord } from './spec.ts'
-export { realpathNormalize, namesRepositoryMetadata } from './paths.ts'
+export {
+  defaultWorkspaceTitle,
+  fullyQualifiedWorkspacePath,
+  namesRepositoryMetadata,
+  normalizeWorkspacePath,
+  platformForLocation,
+  realpathNormalize,
+  workspaceLocationKey,
+} from './paths.ts'
 
 /** Identifies one workspace record (see `src/types.ts` for the brand rationale). */
 export type WorkspaceId = WorkspaceIdBrand
@@ -197,6 +225,21 @@ export class WorkspaceRegistry extends Service {
       this.missingSessionPaths.delete(id)
       this.invalidSessionPaths.delete(id)
     },
+    remoteStatus: async (path, location) => {
+      const resolver = this.ctx.get('workspaceLocationResolver')
+      if (resolver === undefined) return 'missing-dir'
+      let resolved: Awaited<ReturnType<typeof resolver.resolve>> | undefined
+      try {
+        resolved = await resolver.resolve(location)
+        const target = await resolved.fs.resolve(path)
+        const info = await resolved.fs.stat(target)
+        return info?.type === 'directory' ? 'ok' : 'missing-dir'
+      } catch {
+        return 'missing-dir'
+      } finally {
+        await resolved?.release?.().catch(() => undefined)
+      }
+    },
   }
 
   constructor(ctx: Context) {
@@ -236,6 +279,7 @@ export class WorkspaceRegistry extends Service {
    * Different canonical paths may share a display title.
    * @param path - Existing directory to own, in a fully qualified path spelling.
    * @param title - Display title used only when a new record is created.
+   * @param location - Execution location owning the directory (defaults to host).
    * @returns the existing or newly durable workspace.
    */
   // TODO: `title` lost its last production caller when the gateway's
@@ -243,12 +287,34 @@ export class WorkspaceRegistry extends Service {
   // (.agents/notes/archived/simplification/2026-07-31-one-route-to-add-a-workspace.md);
   // drop the parameter with its @param clause and the `create(path, title?)`
   // lines in this package's README pair.
-  async create(path: string, title?: string): Promise<Workspace> {
-    const canonical = await realpathNormalize(path)
-    if (!(await stat(canonical)).isDirectory()) {
-      throw new Error(`cannot create a workspace at '${canonical}': path is not a directory`)
+  async create(path: string, title?: string, location: WorkspaceLocation = DEFAULT_HOST_LOCATION): Promise<Workspace> {
+    if (location.kind === 'host') {
+      const canonical = await realpathNormalize(path)
+      if (!(await stat(canonical)).isDirectory()) {
+        throw new Error(`cannot create a workspace at '${canonical}': path is not a directory`)
+      }
+      return await this.enqueueOperation(() => this.createCanonical(canonical, title, false, location))
     }
-    return await this.enqueueOperation(() => this.createCanonical(canonical, title))
+    const targetPlatform = platformForLocation(location)
+    if (!fullyQualifiedWorkspacePath(path, targetPlatform)) {
+      throw new TypeError(`Workspace path is not fully qualified: '${path}'`)
+    }
+    let canonical = normalizeWorkspacePath(path, location)
+    const resolver = this.ctx.get('workspaceLocationResolver')
+    if (resolver !== undefined) {
+      const resolved = await resolver.resolve(location)
+      try {
+        const target = await resolved.fs.resolve(canonical)
+        const info = await resolved.fs.stat(target)
+        if (info?.type !== 'directory') {
+          throw new Error(`cannot create a workspace at '${canonical}': path is not a directory`)
+        }
+        canonical = normalizeWorkspacePath(resolved.fs.processPath(target), location)
+      } finally {
+        await resolved.release?.().catch(() => undefined)
+      }
+    }
+    return await this.enqueueOperation(() => this.createCanonical(canonical, title, false, location))
   }
 
   /**
@@ -521,22 +587,32 @@ export class WorkspaceRegistry extends Service {
    * workspace. A missing path rejects during `realpath`; an existing unowned
    * directory returns `undefined`.
    * @param path - Existing directory path in a fully qualified spelling.
+   * @param location - Execution location owning the directory (defaults to host).
    * @returns the workspace owning the canonical path, when one exists.
    */
-  async resolveByPath(path: string): Promise<Workspace | undefined> {
-    const canonical = await realpathNormalize(path)
+  async resolveByPath(path: string, location: WorkspaceLocation = DEFAULT_HOST_LOCATION): Promise<Workspace | undefined> {
+    const canonical = location.kind === 'host'
+      ? await realpathNormalize(path)
+      : normalizeWorkspacePath(path, location)
+    const wantedKey = workspaceLocationKey(canonical, location)
     for (const entity of this.entities.values()) {
-      if (entity.path === canonical) return entity
+      if (workspaceLocationKey(entity.path, entity.location) === wantedKey) return entity
     }
     return undefined
   }
 
-  private async createCanonical(canonical: string, title?: string, firstUse = false): Promise<WorkspaceEntity> {
+  private async createCanonical(
+    canonical: string,
+    title?: string,
+    firstUse = false,
+    location: WorkspaceLocation = DEFAULT_HOST_LOCATION,
+  ): Promise<WorkspaceEntity> {
+    const wantedKey = workspaceLocationKey(canonical, location)
     for (const entity of this.entities.values()) {
-      if (entity.path === canonical) return entity
+      if (workspaceLocationKey(entity.path, entity.location) === wantedKey) return entity
     }
 
-    const workspaceName = title ?? defaultWorkspaceTitle(canonical)
+    const workspaceName = title ?? defaultWorkspaceTitle(canonical, platformForLocation(location))
     const table = this.requireTable()
     const state = this.requireState()
     const id = WorkspaceId(randomUUID())
@@ -544,6 +620,7 @@ export class WorkspaceRegistry extends Service {
     const record: WorkspaceRecord = {
       path: canonical,
       title: workspaceName,
+      location,
       sessionIds: [],
       createdAt: now,
       updatedAt: now,
@@ -708,6 +785,7 @@ export class WorkspaceRegistry extends Service {
         const record: WorkspaceRecord = {
           path: group.path,
           title: defaultWorkspaceTitle(group.path),
+          location: DEFAULT_HOST_LOCATION,
           sessionIds,
           createdAt,
           updatedAt: createdAt,
@@ -787,14 +865,15 @@ export class WorkspaceRegistry extends Service {
     const paths = new Map<string, WorkspaceId>()
     const accounted = new Map<SessionId, WorkspaceId>()
     for (const [id, record] of table.entries()) {
-      const pathHolder = paths.get(record.path)
+      const key = workspaceLocationKey(record.path, record.location)
+      const pathHolder = paths.get(key)
       if (pathHolder !== undefined) {
         throw new Error(
           `workspace domain is inconsistent: path '${record.path}' is claimed `
           + `by both workspace '${pathHolder}' and workspace '${id}'`,
         )
       }
-      paths.set(record.path, id)
+      paths.set(key, id)
       for (const sessionId of record.sessionIds) {
         const holder = accounted.get(sessionId)
         if (holder !== undefined) {

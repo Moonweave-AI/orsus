@@ -237,7 +237,7 @@ describe('directory-picker-browse client half', () => {
     const entry = overlays[0]!
     const Overlay = entry.component as ComponentType<Record<string, unknown>>
     const injected = (entry.inject as () => {
-      hooks: { pickerOpen: { subscribe: (fn: () => void) => () => void; getSnapshot: () => boolean } }
+      hooks: { pickerOpen: { subscribe: (fn: () => void) => () => void; getSnapshot: () => { open: boolean } } }
       [key: string]: unknown
     })()
     const pickerOpenHook = injected.hooks.pickerOpen
@@ -245,16 +245,16 @@ describe('directory-picker-browse client half', () => {
     expect(picker).toBeDefined()
 
     function Harness() {
-      const usePickerOpen = <S,>(selector: (v: boolean) => S): S =>
+      const usePickerOpen = <S,>(selector: (v: { open: boolean }) => S): S =>
         selector(useSyncExternalStore(pickerOpenHook.subscribe, pickerOpenHook.getSnapshot))
       return <Overlay {...injected} usePickerOpen={usePickerOpen} />
     }
     render(<Harness />)
     const firstPick = picker!.pick()
-    const openButton = await screen.findByRole<HTMLButtonElement>('button', { name: '打开' })
+    const openButton = await screen.findByRole<HTMLButtonElement>('button', { name: '使用此文件夹' })
     await waitFor(() => { expect(openButton.disabled).toBe(false) })
     fireEvent.click(openButton)
-    await expect(firstPick).resolves.toBe(HOME)
+    await expect(firstPick).resolves.toEqual({ path: HOME, location: { kind: 'host' } })
 
     const secondPick = picker!.pick()
     const cancelButton = await screen.findByRole('button', { name: '取消' })

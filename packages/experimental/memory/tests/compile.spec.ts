@@ -4,7 +4,7 @@ import { SessionId } from '@moonweaveai/orsus-session'
 import { describe, expect, it } from 'vitest'
 import {
   EpisodeId, FactId, MemoryService, ProcedureId, ResidentId, comparePreferred, conflictPart, conflictingGroups, describeConflict,
-  estimateTokens, packBundle, resolveCompile, selectEpisodes,
+  estimateTokens, isValidRecallSize, packBundle, resolveCompile, selectEpisodes,
   type BundleInput, type MemoryEpisodeItem, type MemoryFact, type MemoryItem, type Trust,
   formatCompiledMemoryPrompt,
   recallTokenCeiling,
@@ -241,9 +241,20 @@ describe('the in-memory provider', () => {
 })
 
 describe('the size of a recalled block', () => {
-  it('follows the model window when automatic and the person\'s choice otherwise', () => {
+  it('follows the model window when automatic, named presets, and custom numeric token budgets', () => {
     expect([undefined, 32_000, 200_000, 1_000_000].map(window => recallTokenCeiling('auto', window))).toEqual([2000, 1500, 2000, 6000])
     expect((['small', 'medium', 'large'] as const).map(size => recallTokenCeiling(size, 1_000_000))).toEqual([800, 2000, 6000])
+    expect(recallTokenCeiling(3500, 1_000_000)).toBe(3500)
+    expect(recallTokenCeiling(10)).toBe(64)
+    expect(recallTokenCeiling(500_000)).toBe(128_000)
+    expect(recallTokenCeiling(Number.NaN)).toBe(2000)
+    expect(isValidRecallSize('auto')).toBe(true)
+    expect(isValidRecallSize(64)).toBe(true)
+    expect(isValidRecallSize(128_000)).toBe(true)
+    expect(isValidRecallSize(63)).toBe(false)
+    expect(isValidRecallSize(128_001)).toBe(false)
+    expect(isValidRecallSize(100.5)).toBe(false)
+    expect(isValidRecallSize('huge')).toBe(false)
   })
 
   it('says how many matches were left out and how to read them', () => {

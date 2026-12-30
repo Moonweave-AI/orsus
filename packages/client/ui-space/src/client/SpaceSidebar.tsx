@@ -1,10 +1,10 @@
 /** Space selection and the current Space's compact navigation tree. */
-import { useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import {
-  IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular,
+  Button, ErrorBar, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular,
   IconDatabaseOutlineRegular, IconDeliverDocRegular, IconEditOutlineRegular, IconFolderCloseRegular,
-  IconFolderOpenOutlineRegular, IconPlusOutlineRegular, IconSettingsOutlineRegular, IconTrashOutlineRegular,
-  IconUsersOutlineRegular, Menu, MenuItemButton, Tooltip, TreeRow, useTreeKeys,
+  IconFolderOpenOutlineRegular, IconLinkOutlineRegular, IconPlusOutlineRegular, IconSettingsOutlineRegular,
+  IconTrashOutlineRegular, IconUsersOutlineRegular, Input, Menu, MenuItemButton, Modal, Tag, Tooltip, TreeRow, useTreeKeys,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { SpaceInjected } from './index.ts'
@@ -13,6 +13,13 @@ import { SpaceIconValue } from './SpaceIconPicker.tsx'
 import { spaceDirectory, type SpaceDirectoryPage } from './ordinary-navigation.ts'
 import { displayPageTitle } from './page-title.ts'
 import css from './SpaceSidebar.module.css'
+
+const HASH_JOIN_RE = /^#\/join\/([A-Za-z0-9_-]{6,128})$/u
+
+function readHashJoinToken(): string {
+  if (typeof window === 'undefined') return ''
+  return HASH_JOIN_RE.exec(window.location.hash)?.[1] ?? ''
+}
 
 type SwitcherProps = Pick<SpaceInjected, 'useSpace' | 'actions' | 't' | 'navigate'> & { readonly wide: boolean }
 
@@ -34,10 +41,22 @@ export function SpaceRootCrumb({ useSpace }: Pick<SpaceInjected, 'useSpace'>): R
 export function SpaceSwitcher({ wide, useSpace, actions, t, navigate }: SwitcherProps): ReactNode {
   const screen = useSpace(value => value)
   const [open, setOpen] = useState(false)
+  const [joinOpen, setJoinOpen] = useState(false)
+  const [joinInput, setJoinInput] = useState('')
+  const [joinBusy, setJoinBusy] = useState(false)
+  const [joinError, setJoinError] = useState<string | null>(null)
   const spaces = screen.spaces.filter(space => !space.archived)
   const current = spaces.find(space => space.id === screen.spaceId)
   const name = current?.title ?? t('create.title')
   const loadedSnapshot = screen.snapshot
+  const viewerRoleFor = (spaceId: string): 'owner' | 'admin' | 'member' | 'guest' | undefined => {
+    if (loadedSnapshot?.space.id !== spaceId) return undefined
+    const activeMembers = loadedSnapshot.members.filter(member => member.status === 'active')
+    if (screen.actorId !== null) {
+      return activeMembers.find(member => member.principalId === screen.actorId)?.role
+    }
+    return activeMembers.find(member => member.role === 'owner')?.role
+  }
   const factsFor = (spaceId: string): string | null => {
     if (loadedSnapshot?.space.id !== spaceId) return null
     const pages = loadedSnapshot.pages.filter(page =>
@@ -48,63 +67,154 @@ export function SpaceSwitcher({ wide, useSpace, actions, t, navigate }: Switcher
       members: t(members === 1 ? 'space.cardFacts.members.one' : 'space.cardFacts.members', { count: members }),
     })
   }
+  const acceptJoinToken = useCallback(async (rawToken: string, fromHash = false): Promise<void> => {
+    const token = rawToken.trim()
+    if (token === '' || typeof fetch !== 'function') return
+    setJoinBusy(true)
+    setJoinError(null)
+    try {
+      const response = await fetch('/api/space-peer.join', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ token }),
+        cache: 'no-store',
+      })
+      if (response.status === 401) {
+        setJoinInput(token)
+        setJoinError(t('space.joinSpaceSignInRequired'))
+        setJoinOpen(true)
+        return
+      }
+      if (!response.ok) {
+        setJoinInput(token)
+        setJoinError(t('space.joinSpaceInvalid'))
+        if (fromHash) setJoinOpen(true)
+        return
+      }
+      const parsed: unknown = await response.json()
+      const joinedSpaceId = typeof parsed === 'object' && parsed !== null && 'joined' in parsed
+        && typeof (parsed as { joined?: { spaceId?: unknown } }).joined?.spaceId === 'string'
+        ? (parsed as { joined: { spaceId: string } }).joined.spaceId
+        : undefined
+      if (typeof window !== 'undefined' && HASH_JOIN_RE.test(window.location.hash)) {
+        window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
+      }
+      setJoinOpen(false)
+      setJoinInput('')
+      if (joinedSpaceId !== undefined) {
+        await actions.selectSpace(joinedSpaceId)
+      }
+    } catch {
+      setJoinInput(token)
+      setJoinError(t('space.joinSpaceInvalid'))
+      if (fromHash) setJoinOpen(true)
+    } finally {
+      setJoinBusy(false)
+    }
+  }, [actions, t])
+  useEffect(() => {
+    const checkHash = (): void => {
+      const token = readHashJoinToken()
+      if (token !== '') void acceptJoinToken(token, true)
+    }
+    checkHash()
+    if (typeof window === 'undefined') return undefined
+    window.addEventListener('hashchange', checkHash)
+    return () => { window.removeEventListener('hashchange', checkHash) }
+  }, [acceptJoinToken])
   const choose = (destination: 'create' | 'members-invite' | 'settings' | 'all'): void => {
     setOpen(false)
+    if (destination === 'members-invite' && typeof document !== 'undefined') {
+      const peopleNav = document.querySelector<HTMLElement>('[data-nav-panel="people"], [data-panel-id="people"], a[href="#/org"]')
+      if (peopleNav !== null) {
+        window.location.hash = '#/org/invite'
+        return
+      }
+    }
     navigate(destination)
   }
-  return <Menu open={open} onClose={() => { setOpen(false) }} portal align="start" listClassName={css.switcherMenu}
-    anchor={<button type="button" className={css.switcher} data-compact={!wide || undefined}
-      aria-label={t('space.switcher', { name })} aria-haspopup="menu" aria-expanded={open}
-      title={wide ? undefined : name} onClick={() => { setOpen(value => !value) }}>
-      <SpaceIdentityTile icon={current?.settings.icon} size={16} />
-      {wide && <>
-        <span className={css.switcherText}><strong>{name}</strong></span>
-        <IconChevronDownOutlineRegular size={14} className={css.switcherChevron} />
-      </>}
-    </button>}
-  >
-    <div className={css.menuLabel}>{t('space.spacesLabel')}</div>
-    {spaces.map((space) => {
-      const active = space.id === current?.id
-      const facts = factsFor(space.id)
-      return (
-        <button
-          key={space.id}
-          type="button"
-          role="menuitemradio"
-          aria-checked={active}
-          className={css.spaceCard}
-          data-active={active || undefined}
-          onClick={() => {
-            setOpen(false)
-            void actions.selectSpace(space.id)
-          }}
-        >
-          <SpaceIdentityTile icon={space.settings.icon} size={16} />
-          <span className={css.spaceCardBody}>
-            <span className={css.spaceCardName}>{space.title}</span>
-            {facts !== null && <span className={css.spaceCardMeta}>{facts}</span>}
-          </span>
-          {active && <span className={css.menuCheck}><IconCheckOutlineRegular size={14} /></span>}
-        </button>
-      )
-    })}
-    <div className={css.menuSep} role="separator" />
-    <MenuItemButton icon={<IconPlusOutlineRegular size={14} />} onSelect={() => { choose('create') }}>
-      {t('create.title')}
-    </MenuItemButton>
-    <MenuItemButton icon={<IconUsersOutlineRegular size={14} />} onSelect={() => { choose('members-invite') }}>
-      {t('space.inviteMembers')}
-    </MenuItemButton>
-    {current !== undefined && (
-      <MenuItemButton icon={<IconSettingsOutlineRegular size={14} />} onSelect={() => { choose('settings') }}>
-        {t('settings.heading')}
+  return <>
+    <Menu open={open} onClose={() => { setOpen(false) }} portal align="start" listClassName={css.switcherMenu}
+      anchor={<button type="button" className={css.switcher} data-compact={!wide || undefined}
+        aria-label={t('space.switcher', { name })} aria-haspopup="menu" aria-expanded={open}
+        title={wide ? undefined : name} onClick={() => { setOpen(value => !value) }}>
+        <SpaceIdentityTile icon={current?.settings.icon} size={16} />
+        {wide && <>
+          <span className={css.switcherText}><strong>{name}</strong></span>
+          <IconChevronDownOutlineRegular size={14} className={css.switcherChevron} />
+        </>}
+      </button>}
+    >
+      <div className={css.menuLabel}>{t('space.spacesLabel')}</div>
+      {spaces.map((space) => {
+        const active = space.id === current?.id
+        const facts = factsFor(space.id)
+        const role = viewerRoleFor(space.id)
+        return (
+          <button
+            key={space.id}
+            type="button"
+            role="menuitemradio"
+            aria-checked={active}
+            className={css.spaceCard}
+            data-active={active || undefined}
+            onClick={() => {
+              setOpen(false)
+              void actions.selectSpace(space.id)
+            }}
+          >
+            <SpaceIdentityTile icon={space.settings.icon} size={16} />
+            <span className={css.spaceCardBody}>
+              <span className={css.spaceCardName}>{space.title}</span>
+              {facts !== null && <span className={css.spaceCardMeta}>{facts}</span>}
+            </span>
+            {role !== undefined && <Tag tone="neutral">{t(`role.${role}`)}</Tag>}
+            {active && <span className={css.menuCheck}><IconCheckOutlineRegular size={14} /></span>}
+          </button>
+        )
+      })}
+      <div className={css.menuSep} role="separator" />
+      <MenuItemButton icon={<IconPlusOutlineRegular size={14} />} onSelect={() => { choose('create') }}>
+        {t('create.title')}
       </MenuItemButton>
+      <MenuItemButton icon={<IconLinkOutlineRegular size={14} />} onSelect={() => {
+        setOpen(false)
+        setJoinError(null)
+        setJoinOpen(true)
+      }}>
+        {t('space.joinSpace')}
+      </MenuItemButton>
+      <MenuItemButton icon={<IconUsersOutlineRegular size={14} />} onSelect={() => { choose('members-invite') }}>
+        {t('space.inviteMembers')}
+      </MenuItemButton>
+      {current !== undefined && (
+        <MenuItemButton icon={<IconSettingsOutlineRegular size={14} />} onSelect={() => { choose('settings') }}>
+          {t('settings.heading')}
+        </MenuItemButton>
+      )}
+      <MenuItemButton icon={<IconEditOutlineRegular size={14} />} onSelect={() => { choose('all') }}>
+        {t('space.manageSpaces')}
+      </MenuItemButton>
+    </Menu>
+    {joinOpen && (
+      <Modal open title={t('space.joinSpaceTitle')} description={t('space.joinSpaceDesc')} closeLabel={t('confirm.cancel')}
+        onClose={() => { if (!joinBusy) { setJoinOpen(false); setJoinError(null) } }}
+        footer={<>
+          <Button size="sm" variant="ghost" disabled={joinBusy} onClick={() => { setJoinOpen(false); setJoinError(null) }}>
+            {t('confirm.cancel')}
+          </Button>
+          <Button size="sm" variant="primary" disabled={joinBusy || joinInput.trim() === ''} onClick={() => { void acceptJoinToken(joinInput) }}>
+            {t(joinBusy ? 'space.joinSpaceBusy' : 'space.joinSpaceSubmit')}
+          </Button>
+        </>}>
+        <form onSubmit={(event) => { event.preventDefault(); void acceptJoinToken(joinInput) }}>
+          <Input data-modal-autofocus aria-label={t('space.joinSpaceInput')} placeholder={t('space.joinSpacePlaceholder')}
+            value={joinInput} disabled={joinBusy} onChange={(event) => { setJoinInput(event.target.value); setJoinError(null) }} />
+          {joinError !== null && <ErrorBar onDismiss={() => { setJoinError(null) }}>{joinError}</ErrorBar>}
+        </form>
+      </Modal>
     )}
-    <MenuItemButton icon={<IconEditOutlineRegular size={14} />} onSelect={() => { choose('all') }}>
-      {t('space.manageSpaces')}
-    </MenuItemButton>
-  </Menu>
+  </>
 }
 
 /**

@@ -141,6 +141,14 @@ export const ChatGroupSeat = memo(function ChatGroupSeat({ groupKey, useChatGrou
   const closed = useChatGroup(groupKey, group => group?.data.closed)
   // Reasoning names and folds itself, so a finished range without a tool call needs no title of its own.
   const onlyThought = useChatGroup(groupKey, group => group?.data.closed === true && group.data.summary.tools === undefined)
+  // Multi-step browser or computer runs always fold into a single collapsible progress block.
+  const multiStepCuaRun = useChatGroup(groupKey, (group) => {
+    const summary = group?.data.summary
+    if (summary === undefined || (summary.tools?.calls ?? 0) < 2) return false
+    return summary.counts.length > 0 && summary.counts.every(
+      entry => entry.kind === 'browser' || entry.kind === 'computer' || entry.kind === 'ownComputer',
+    )
+  })
   const foldCompleted = props.usePresentation(policy => policy.foldCompletedTurns)
   const { expanded: open, setExpanded: setOpen } = useDisclosure()
   const firstKey = members?.[0]?.key ?? ''
@@ -151,8 +159,9 @@ export const ChatGroupSeat = memo(function ChatGroupSeat({ groupKey, useChatGrou
     const location = node?.location
     return location?.kind === 'turn' || location?.kind === 'step' ? location.turn : undefined
   })
-  // Detailed keeps the latest completed Turn flat, like a running one, until the next input.
-  const grouped = props.usePresentation(policy => !onlyThought && (policy.stepGrouping === 'collapsed'
+  // Detailed keeps the latest completed Turn flat, like a running one, until the next input,
+  // except multi-step CUA runs which always collapse into one progress block.
+  const grouped = props.usePresentation(policy => !onlyThought && (multiStepCuaRun || policy.stepGrouping === 'collapsed'
     || (policy.stepGrouping === 'history' && turnLocation?.status !== 'open' && !deferCollapse)))
   const reason = turnLocation?.end?.data.reason.kind
   const alwaysOpen = presentation?.turnClosed === false || presentation?.hasInterleavedInput === true

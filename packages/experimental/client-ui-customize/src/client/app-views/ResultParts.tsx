@@ -4,12 +4,12 @@
  * @module @moonweaveai/orsus-experimental-client-ui-customize/app-views/ResultParts
  */
 
-import type { MouseEvent, ReactNode } from 'react'
-import { Check, ChevronRight, ExternalLink } from 'lucide-react'
+import type { KeyboardEvent, MouseEvent, ReactNode } from 'react'
+import { Check, ChevronRight, ExternalLink, Film, Image as ImageIcon, Paperclip, Volume2 } from 'lucide-react'
 import { Avatar, Tag, useMarkdownDelegate, type TagTone } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ResultView, StateField, StateTone } from '@moonweaveai/orsus-experimental-integrations'
 import { formatShortTime, readField, readTags, readText, safeResultUrl, type JsonObject } from './fields.ts'
-import { pickLocalText, type AppViewsT } from './locales.ts'
+import { pickLocalText, type AppViewsKey, type AppViewsT } from './locales.ts'
 import css from './app-views.module.css'
 
 /** Optional per-row controls supplied by `LiveViews` when a `LiveView` declares an `action`. */
@@ -110,7 +110,7 @@ function detailText(row: JsonObject, field: string): string | undefined {
  * @param props - `items` view spec, rows, locale helpers, link settings, and optional row actions.
  * @returns grouped or flat list of item rows.
  */
-export function ItemsView({ view, rows, t, zh, baseUrl, onOpen, rowActions }: {
+export function ItemsView({ view, rows, t, zh, baseUrl, onOpen, rowActions, onSelectRow }: {
   readonly view: Extract<ResultView, { readonly kind: 'items' }>
   readonly rows: readonly JsonObject[]
   readonly t: AppViewsT
@@ -118,6 +118,7 @@ export function ItemsView({ view, rows, t, zh, baseUrl, onOpen, rowActions }: {
   readonly baseUrl?: string | undefined
   readonly onOpen?: ((url: string) => void) | undefined
   readonly rowActions?: RowActionRenderers | undefined
+  readonly onSelectRow?: ((row: JsonObject, index: number) => void) | undefined
 }): ReactNode {
   const indexed = rows.map((row, index) => ({ row, index }))
   const groups: { readonly name: string | undefined; readonly items: typeof indexed }[] = []
@@ -159,9 +160,31 @@ export function ItemsView({ view, rows, t, zh, baseUrl, onOpen, rowActions }: {
               const href = view.url === undefined ? undefined : safeResultUrl(readField(row, view.url), baseUrl)
               const done = state.kind === 'tick' && state.done
               const titleClass = `${css.itemTitle ?? ''}${done ? ` ${css.itemTitleDone ?? ''}` : ''}`
+              const selectable = onSelectRow !== undefined
+              const handleRowClick = selectable
+                ? (event: MouseEvent<HTMLDivElement>): void => {
+                  const target = event.target as HTMLElement | null
+                  if (target?.closest('a, button, input, select, textarea') !== null) return
+                  onSelectRow(row, index)
+                }
+                : undefined
+              const handleRowKeyDown = selectable
+                ? (event: KeyboardEvent<HTMLDivElement>): void => {
+                  if (event.key !== 'Enter' && event.key !== ' ') return
+                  if ((event.target as HTMLElement | null)?.closest('a, button') !== null) return
+                  event.preventDefault()
+                  onSelectRow(row, index)
+                }
+                : undefined
               return (
                 <li key={index} className={css.itemEntry}>
-                  <div className={css.itemRow}>
+                  <div
+                    className={`${css.itemRow ?? ''}${selectable ? ` ${css.itemRowClickable ?? ''}` : ''}`}
+                    role={selectable ? 'button' : undefined}
+                    tabIndex={selectable ? 0 : undefined}
+                    onClick={handleRowClick}
+                    onKeyDown={handleRowKeyDown}
+                  >
                     {state.kind === 'tick' && (
                       <span
                         className={`${css.tick ?? ''}${state.done ? ` ${css.tickDone ?? ''}` : ''}`}
@@ -185,6 +208,7 @@ export function ItemsView({ view, rows, t, zh, baseUrl, onOpen, rowActions }: {
                       {person !== undefined && <Avatar kind="human" name={person} size={20} />}
                       {when !== undefined && <span className={css.itemTime}>{when}</span>}
                       {rowActions?.renderEnd(row, index)}
+                      {selectable && <ChevronRight size={14} className={css.itemTime} aria-hidden="true" />}
                     </div>
                   </div>
                   {rowActions?.renderBelow(row, index)}
@@ -198,8 +222,52 @@ export function ItemsView({ view, rows, t, zh, baseUrl, onOpen, rowActions }: {
   )
 }
 
+const MESSAGE_TYPE_KEYS: Readonly<Record<string, AppViewsKey>> = {
+  image: 'msg.type.image',
+  sticker: 'msg.type.sticker',
+  file: 'msg.type.file',
+  voice: 'msg.type.voice',
+  audio: 'msg.type.audio',
+  video: 'msg.type.video',
+  link: 'msg.type.link',
+  miniapp: 'msg.type.miniapp',
+  miniprogram: 'msg.type.miniapp',
+  channel: 'msg.type.channel',
+  card: 'msg.type.card',
+  location: 'msg.type.location',
+  forward: 'msg.type.forward',
+  quote: 'msg.type.quote',
+  reply: 'msg.type.quote',
+  announcement: 'msg.type.announcement',
+  transfer: 'msg.type.transfer',
+  redpacket: 'msg.type.redpacket',
+  recall: 'msg.type.recall',
+  pat: 'msg.type.pat',
+  voip: 'msg.type.voip',
+  solitaire: 'msg.type.solitaire',
+  gift: 'msg.type.gift',
+  system: 'msg.type.system',
+  markdown: 'msg.type.markdown',
+}
+
+function formatByteSize(bytes: unknown): string | undefined {
+  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes <= 0) return undefined
+  if (bytes < 1024) return `${Math.round(bytes)} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
+}
+
+function AttachmentIcon({ kind }: { readonly kind: string }): ReactNode {
+  if (kind === 'image' || kind === 'sticker') return <ImageIcon size={12} aria-hidden="true" />
+  if (kind === 'video') return <Film size={12} aria-hidden="true" />
+  if (kind === 'audio' || kind === 'voice') return <Volume2 size={12} aria-hidden="true" />
+  return <Paperclip size={12} aria-hidden="true" />
+}
+
 /**
- * Render the `messages` form: channel/topic place headers, author avatar and name, timestamp, and plain message text.
+ * Render the `messages` form: channel/topic place headers, author avatar and name, timestamp, message-type badge,
+ * multi-line text, external link, and structured media/file attachments.
  * @param props - `messages` view spec, rows, translator, and link settings.
  * @returns message list grouped by consecutive place runs.
  */
@@ -220,7 +288,14 @@ export function MessagesView({ view, rows, t, baseUrl, onOpen }: {
         const author = readText(row, view.author)
         const text = readText(row, view.text)
         const when = view.at === undefined ? undefined : formatShortTime(readField(row, view.at), t)
-        const href = view.url === undefined ? undefined : safeResultUrl(readField(row, view.url), baseUrl)
+        const declaredHref = view.url === undefined ? undefined : safeResultUrl(readField(row, view.url), baseUrl)
+        const rowHref = declaredHref ?? safeResultUrl(readField(row, 'url'), baseUrl)
+        const msgType = readText(row, 'messageType')?.toLowerCase()
+        const typeKey = msgType !== undefined && msgType !== 'text' ? MESSAGE_TYPE_KEYS[msgType] : undefined
+        const rawAttachments = readField(row, 'attachments')
+        const attachments = Array.isArray(rawAttachments)
+          ? rawAttachments.filter((entry): entry is JsonObject => typeof entry === 'object' && entry !== null && !Array.isArray(entry))
+          : []
         const placeParts = place?.split(/\s*[›>]\s*/).filter(part => part !== '') ?? []
         return (
           <div key={index}>
@@ -239,15 +314,50 @@ export function MessagesView({ view, rows, t, baseUrl, onOpen }: {
               <div className={css.messageBody}>
                 <div className={css.messageMeta}>
                   {author !== undefined && <span className={css.messageAuthor}>{author}</span>}
+                  {typeKey !== undefined && <Tag tone="neutral">{t(typeKey)}</Tag>}
                   {when !== undefined && <span className={css.itemTime}>{when}</span>}
-                  {href !== undefined && (
-                    <SafeExternalLink href={href} onOpen={onOpen} className={css.safeLinkAccent}>
+                  {rowHref !== undefined && (
+                    <SafeExternalLink href={rowHref} onOpen={onOpen} className={css.safeLinkAccent}>
                       <ExternalLink size={12} aria-hidden="true" />
                       <span>{t('view.open')}</span>
                     </SafeExternalLink>
                   )}
                 </div>
                 {text !== undefined && <div className={css.messageText}>{text}</div>}
+                {attachments.length > 0 && (
+                  <div className={css.messageAttachments}>
+                    {attachments.map((att, attIdx) => {
+                      const kind = readText(att, 'kind') ?? 'file'
+                      const name = readText(att, 'name')
+                      const sizeLabel = formatByteSize(readField(att, 'bytes'))
+                      const duration = readField(att, 'durationSec')
+                      const durLabel = typeof duration === 'number' && Number.isFinite(duration) && duration > 0
+                        ? t('msg.durationSec', { n: duration })
+                        : undefined
+                      const state = readText(att, 'state')
+                      const localPath = state === 'local' ? readText(att, 'path') : undefined
+                      const attUrl = safeResultUrl(readField(att, 'url'), baseUrl)
+                      const metaBits = [sizeLabel, durLabel, localPath !== undefined ? t('msg.localFile') : undefined]
+                        .filter((bit): bit is string => bit !== undefined)
+                      const labelKey = MESSAGE_TYPE_KEYS[kind]
+                      const displayName = name ?? (labelKey !== undefined ? t(labelKey) : kind)
+                      return (
+                        <div key={attIdx} className={css.attachmentChip}>
+                          <AttachmentIcon kind={kind} />
+                          <span className={css.attachmentName}>{displayName}</span>
+                          {metaBits.length > 0 && <span className={css.attachmentMeta}>{metaBits.join(' · ')}</span>}
+                          {localPath !== undefined && <span className={css.attachmentPath}>{localPath}</span>}
+                          {attUrl !== undefined && (
+                            <SafeExternalLink href={attUrl} onOpen={onOpen} className={css.safeLinkAccent}>
+                              <ExternalLink size={11} aria-hidden="true" />
+                              <span>{t('view.open')}</span>
+                            </SafeExternalLink>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           </div>

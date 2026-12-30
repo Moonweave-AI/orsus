@@ -294,6 +294,32 @@ describe('delete and restore', () => {
     expect(reopened.preferences(h.human).get(other.id)?.pinned).toBe(true)
     expect(reopened.unreadCounts(h.human).get(other.id)).toBe(0)
   })
+
+  it('purges legacy integration:* auto-bridged channels on plugin start while preserving real channels', async () => {
+    const h = await boot()
+    const realGroup = await group(h)
+    const dm = await h.chat.openDirect(h.human, h.agentA)
+    const legacy = await h.chat.createChannel({
+      scope: { kind: 'group', ref: 'integration:conn-wechat-1:49328159726@chatroom' },
+      topic: 'WeChat · Auto Group',
+      members: [h.human, h.agentA, h.agentB],
+    })
+    const legacyMsg = (await h.chat.postMessage(h.human, { channelId: legacy.id, content: 'auto-bridged noise' })).message
+    await h.chat.markRead(legacy.id, legacyMsg.id, h.human)
+    await h.chat.setPreference(legacy.id, { muted: true }, h.human)
+    await h.chat.linkSession(legacy.id, 'sess-legacy', h.human)
+    await h.chat.postMessage(h.human, { channelId: realGroup.id, content: 'real message' })
+
+    const reopened = await h.reopenChat()
+    expect(reopened.channel(legacy.id, h.human)).toBeUndefined()
+    expect(reopened.channels(h.human).map(c => c.id).toSorted()).toEqual([realGroup.id, dm.id].toSorted())
+    expect(reopened.messages(realGroup.id, h.human)).toHaveLength(1)
+    expect([...h.ctx.storageDomain.get('chat_message')!.table('message').entries()].some(([, m]) =>
+      typeof m === 'object' && m !== null && 'channelId' in m && m.channelId === legacy.id)).toBe(false)
+    expect([...h.ctx.storageDomain.get('chat_read')!.table('cursor').entries()].some(([k]) => k.includes(legacy.id))).toBe(false)
+    expect([...h.ctx.storageDomain.get('chat_link')!.table('link').entries()].some(([k]) => k.includes(legacy.id))).toBe(false)
+    expect([...h.ctx.storageDomain.get('chat_preference')!.table('preference').entries()].some(([k]) => k.includes(legacy.id))).toBe(false)
+  })
 })
 
 describe('mute preference', () => {

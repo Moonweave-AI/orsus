@@ -5,12 +5,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
 import SubprocessLocal from '@moonweaveai/orsus-subprocess-local'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { handleWorkbenchWorktree, resolveRecordedSessionCwd } from '../src/index.ts'
+
+if (process.platform === 'win32') vi.setConfig({ testTimeout: 30_000 })
 
 const tempDirs: string[] = []
 afterEach(() => {
-  while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true })
+  while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
 })
 
 function repo(): string {
@@ -18,6 +20,7 @@ function repo(): string {
   tempDirs.push(root)
   const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', ...args], { cwd: root })
   git('init', '-q', '-b', 'main')
+  git('config', 'core.autocrlf', 'false')
   writeFileSync(join(root, 'a'), '1')
   git('add', '-A')
   git('commit', '-q', '-m', 'init')

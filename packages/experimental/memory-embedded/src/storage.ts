@@ -3155,11 +3155,80 @@ export class EmbeddedMemoryStorage {
       limit,
     )
     const out: EpisodeRecord[] = []
+    const seenIds = new Set<string>()
     for (const r of rows) {
-      if (this.#isTombstonedInTx(tenantId, colString(r['episode_id']))) continue
+      const episodeId = colString(r['episode_id'])
+      if (this.#isTombstonedInTx(tenantId, episodeId)) continue
       out.push(parseJsonGuarded(r['record_json'], 'episodes.record_json', isEpisodeRecord))
+      seenIds.add(episodeId)
     }
-    return out
+
+    const nsMap = new Map<string, QualifiedNamespace>(namespaces.map(ns => [ns, ns]))
+    const v9Rows = queryAllRows(
+      this.#db,
+      `SELECT episode_id, tenant_id, namespace, session_id, seq_start, seq_end,
+              valid_from, valid_to, recorded_from, recorded_to, narrative_text,
+              retention_status, content_sha256
+       FROM v9_episodes
+       WHERE tenant_id = ? AND namespace IN (${placeholders})
+         AND retention_status = 'active'
+         AND recorded_to IS NULL
+         AND NOT EXISTS (
+           SELECT 1 FROM v9_tombstones vt
+           WHERE vt.tenant_id = v9_episodes.tenant_id
+             AND vt.target_type = 'v9_episode'
+             AND vt.target_id = v9_episodes.episode_id
+         )
+       ORDER BY recorded_from DESC
+       LIMIT ?`,
+      tenantId,
+      ...namespaces,
+      limit,
+    )
+    for (const r of v9Rows) {
+      const episodeId = colString(r['episode_id'])
+      if (seenIds.has(episodeId) || this.#isTombstonedInTx(tenantId, episodeId)) continue
+      const namespace = nsMap.get(colString(r['namespace']))
+      if (namespace === undefined) continue
+      const narrative = colString(r['narrative_text'])
+      const firstLine = narrative.split(/\r?\n/u).map(line => line.trim()).find(line => line.length > 0) ?? episodeId
+      const title = firstLine.length > 120 ? `${firstLine.slice(0, 117)}...` : firstLine
+      out.push({
+        episode_id: episodeId,
+        revision: 1,
+        tenant_id: colString(r['tenant_id']),
+        namespace,
+        session_id: colString(r['session_id']),
+        span_id: episodeId,
+        start_seq: colNumber(r['seq_start']),
+        end_seq: colNumber(r['seq_end']),
+        observation_ids: [],
+        title,
+        prediction_cue_title: title,
+        summary: narrative,
+        summary_claims: [],
+        entities: [],
+        key_identifiers: [],
+        time_anchors: [],
+        unresolved: [],
+        search_text: narrative,
+        content_hash: colString(r['content_sha256']),
+        processing_status: 'active',
+        retention_status: 'active',
+        embedding_space_id: null,
+        chunks: [],
+        multimodal_refs: [],
+        fsrs_state: null,
+        model_run_ids: [],
+        event_start_time: colNullableString(r['valid_from']),
+        event_end_time: colNullableString(r['valid_to']),
+        created_at: colString(r['recorded_from']),
+      })
+      seenIds.add(episodeId)
+    }
+
+    out.sort((a, b) => b.created_at.localeCompare(a.created_at))
+    return out.slice(0, limit)
   }
 
   // ---------------------------------------------------------------------------

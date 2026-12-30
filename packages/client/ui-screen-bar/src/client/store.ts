@@ -91,7 +91,7 @@ export function createScreenBarPreferencesStore(
   let snapshot: ScreenBarPreferencesSnapshot = {
     firstUse: { completed, show: !completed },
     snapPosition: initialSnap,
-    stepsFolded: storage?.getItem(STEPS_STORAGE_KEY) === '1',
+    stepsFolded: storage?.getItem(STEPS_STORAGE_KEY) !== '0',
   }
   const listeners = new Set<() => void>()
 

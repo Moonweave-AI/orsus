@@ -50,6 +50,7 @@ export const environmentOwnerSchema: z.ZodType<EnvironmentOwner> = z.discriminat
   z.object({ kind: z.literal('session'), id: nonEmptyString }),
   z.object({ kind: z.literal('project'), id: nonEmptyString }),
   z.object({ kind: z.literal('human'), id: nonEmptyString }),
+  z.object({ kind: z.literal('ssh-profile'), id: nonEmptyString }),
 ])
 
 /** Durable schema for {@link EnvironmentActor}. */

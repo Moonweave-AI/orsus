@@ -29,9 +29,8 @@ import { assertNever } from '@moonweaveai/orsus-util-values'
 import { RemoteError, remoteErrorOf, type RemoteCallAdmission, type RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
 import {
   assertCallerMayCreateInSpace,
-  earliestActiveSpaceId,
-  readSpaceRegistry,
   readSpaceRoot,
+  resolveCallerDefaultSpaceId,
   resolveSpaceCaller,
 } from './space-rights.ts'
 import type { Workspace } from '@moonweaveai/orsus-workspace'
@@ -155,9 +154,14 @@ export class SessionCommandController {
    * blank Session while it is an unarchived member of the requested Workspace.
    * @param request - optional blank Session to reuse, location, and Agent preset.
    * @param peer - Gateway caller bound to the Remote method, required for mounted projects.
+   * @param options - optional Space override already resolved by an enclosing command such as `forWork`.
    * @returns the created or reused Session identity and its preset when configured.
    */
-  async create(request: SessionCreateRequest, peer?: RemoteCallAdmission['peer']): Promise<SessionCreateValue> {
+  async create(
+    request: SessionCreateRequest,
+    peer?: RemoteCallAdmission['peer'],
+    options?: { readonly spaceId?: string },
+  ): Promise<SessionCreateValue> {
     if (request.workspaceId !== undefined && request.cwd !== undefined) {
       throw new RemoteError('gateway/bad-request', 'session.create accepts workspaceId or cwd, not both', {})
     }
@@ -180,11 +184,15 @@ export class SessionCommandController {
         throw projectRefusal(cause)
       }
     }
+    const workspaceLocation: Workspace['location'] | undefined = workspace?.location
+    const isRemoteWorkspace = workspaceLocation !== undefined
+      && (workspaceLocation.kind === 'ssh' || workspaceLocation.kind === 'environment')
     const cwd = workspace?.path ?? request.cwd ?? this.defaultCwd
     const verifyProject = (): void => {
       try {
         project?.verify()
-        if (!workspace || workspace.path !== cwd || this.ctx.workspaceRegistry.get(workspace.id) !== workspace) throw projectRefusal()
+        if (!workspace || (!isRemoteWorkspace && workspace.path !== cwd)
+          || this.ctx.workspaceRegistry.get(workspace.id) !== workspace) throw projectRefusal()
       } catch (cause) {
         throw projectRefusal(cause)
       }
@@ -194,6 +202,7 @@ export class SessionCommandController {
       created = await this.agents.createSession({
         ...(request.sessionId === undefined ? {} : { sessionId: request.sessionId }),
         cwd,
+        ...(isRemoteWorkspace ? { skipLocalCwdEnsure: true } : {}),
         ...(project === undefined ? {} : { verifyProject }),
         ...(request.agentPreset === undefined ? {} : { agentPreset: request.agentPreset }),
         reusable: sessionId => !this.ctx.workspaceRegistry.archivedSessionIds.includes(sessionId)
@@ -201,6 +210,9 @@ export class SessionCommandController {
       })
     } catch (error) {
       this.rejectCreation(error)
+    }
+    if (isRemoteWorkspace && workspace !== undefined) {
+      await bindRemoteWorkspaceEnvironment(this.ctx, created.agent, workspace)
     }
     const sessionId = created.agent.id
     if (project !== undefined) {
@@ -210,6 +222,23 @@ export class SessionCommandController {
         throw projectRefusal(cause)
       }
       verifyProject()
+    }
+    const spaceRoot = readSpaceRoot(this.ctx)
+    if (spaceRoot?.noteSessionStarter !== undefined && spaceRoot.starterOfSession?.(sessionId) === undefined) {
+      const invocation = this.ctx.root.reflect.props['invocation']?.type === 'accessor'
+        ? this.ctx.invocation
+        : this.ctx.get('invocation')
+      const effectivePeer = peer ?? invocation?.peer
+      const caller = resolveSpaceCaller(this.ctx, effectivePeer === undefined ? undefined : { peer: effectivePeer })
+      if (caller.kind === 'person') {
+        const targetSpaceId = options?.spaceId
+          ?? request.mountedProject?.spaceId
+          ?? (isRemoteWorkspace ? undefined : spaceRoot.locatePath?.(cwd)?.spaceId)
+          ?? resolveCallerDefaultSpaceId(this.ctx, caller)
+        if (targetSpaceId !== undefined) {
+          await spaceRoot.noteSessionStarter(targetSpaceId, sessionId, caller.principalId)
+        }
+      }
     }
     if (workspace !== undefined) {
       try {
@@ -405,12 +434,9 @@ export class SessionCommandController {
    */
   async fork(request: SessionForkRequest, invocation?: RemoteInvocation): Promise<SessionForkValue> {
     const spaceRoot = readSpaceRoot(this.ctx)
-    const spaceRegistry = readSpaceRegistry(this.ctx)
     const caller = resolveSpaceCaller(this.ctx, invocation)
     const sourceSpaceId = spaceRoot?.spaceOfSession?.(request.sessionId)
-    const targetSpaceId = sourceSpaceId
-      ?? (caller.kind === 'person' ? caller.spaceId : undefined)
-      ?? earliestActiveSpaceId(spaceRegistry)
+    const targetSpaceId = sourceSpaceId ?? resolveCallerDefaultSpaceId(this.ctx, caller)
     assertCallerMayCreateInSpace(this.ctx, caller, targetSpaceId, 'session/fork')
     const denied = this.ctx.sessions.checkUse(request.sessionId, 'fork')
     if (denied !== undefined) throw apiSessionUseError(denied)
@@ -900,4 +926,88 @@ function referencedImage(
     if (found !== undefined) return found
   }
   return undefined
+}
+
+interface EnvironmentBindingsLike {
+  current?(agent: Agent): unknown
+  bindSsh?(
+    agent: Agent,
+    alias: string,
+    options?: {
+      readonly source?: 'command' | 'default'
+      readonly owner?: { readonly kind: 'ssh-profile'; readonly id: string }
+      readonly workspacePath?: string
+    },
+  ): Promise<unknown>
+  bind?(
+    agent: Agent,
+    section: { readonly mode: 'own'; readonly request?: { readonly provider?: string; readonly image?: string } },
+    options: {
+      readonly source: 'command' | 'default'
+      readonly owner?: { readonly kind: string; readonly id: string }
+      readonly environmentId?: string
+      readonly workspacePath?: string
+    },
+  ): Promise<unknown>
+  rebind?(
+    agent: Agent,
+    section: { readonly mode: 'own'; readonly request?: { readonly provider?: string; readonly image?: string } },
+    options: {
+      readonly source: 'command' | 'default'
+      readonly owner?: { readonly kind: string; readonly id: string }
+      readonly environmentId?: string
+      readonly workspacePath?: string
+    },
+    reason: 'command',
+  ): Promise<unknown>
+}
+
+interface EnvironmentsLookupLike {
+  get?(id: string): {
+    readonly provider: string
+    readonly image: string
+    readonly owner: { readonly kind: string; readonly id: string }
+  } | undefined
+}
+
+interface SshProfilesLookupLike {
+  getProfile?(idOrAlias: string): { readonly alias: string } | undefined
+}
+
+async function bindRemoteWorkspaceEnvironment(
+  ctx: Context,
+  agent: Agent,
+  workspace: Workspace,
+): Promise<void> {
+  const location = workspace.location
+  if (location.kind === 'host') return
+  const bindings = ctx.get('environmentBindings' as string) as EnvironmentBindingsLike | undefined
+  if (bindings === undefined) return
+  if (location.kind === 'ssh') {
+    if (typeof bindings.bindSsh !== 'function') return
+    const sshProfiles = ctx.get('sshProfiles' as string) as SshProfilesLookupLike | undefined
+    const alias = sshProfiles?.getProfile?.(location.profileId)?.alias ?? location.profileId
+    await bindings.bindSsh(agent, alias, {
+      source: 'command',
+      owner: { kind: 'ssh-profile', id: location.profileId },
+      workspacePath: workspace.path,
+    })
+    return
+  }
+  const environments = ctx.get('environments' as string) as EnvironmentsLookupLike | undefined
+  const record = environments?.get?.(location.environmentId)
+  const section = record === undefined
+    ? { mode: 'own' as const }
+    : { mode: 'own' as const, request: { provider: record.provider, image: record.image } }
+  const options = {
+    source: 'command' as const,
+    environmentId: location.environmentId,
+    workspacePath: workspace.path,
+    ...(record === undefined ? {} : { owner: record.owner }),
+  }
+  if (bindings.current?.(agent) !== undefined && typeof bindings.rebind === 'function') {
+    await bindings.rebind(agent, section, options, 'command')
+  } else if (typeof bindings.bind === 'function') {
+    await bindings.bind(agent, section, options)
+  }
 }

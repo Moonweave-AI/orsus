@@ -12,7 +12,7 @@
  */
 import type { ShortcutCommandId } from '@moonweaveai/orsus-client-shortcuts/client'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/orsus-api-remotes/client'
+import type { WorkspaceLocation } from '@moonweaveai/orsus-api-remotes/client'
 import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 import type {} from '@moonweaveai/orsus-client-ui-session/client'
 import type {} from '@moonweaveai/orsus-client-ui-sidebar-right/client'
@@ -76,7 +76,24 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-sidebar-files: dictionaries')
 
   const store = createFilesStore()
-  const inject = filesFace(createList(ctx.remote), createWatch(ctx.remote))
+  const resolveLocation = (sessionId: string, root: string): WorkspaceLocation | undefined => {
+    const workspaces = (ctx as { get?: (name: string) => unknown }).get?.('workspaces') as {
+      readonly list?: {
+        readonly getSnapshot: () => {
+          readonly items: readonly {
+            readonly path: string
+            readonly sessionIds: readonly string[]
+            readonly location?: WorkspaceLocation
+          }[]
+        }
+      }
+    } | undefined
+    const items = workspaces?.list?.getSnapshot().items
+    if (items === undefined) return undefined
+    const match = items.find(item => item.sessionIds.includes(sessionId)) ?? items.find(item => item.path === root)
+    return match?.location
+  }
+  const inject = filesFace(createList(ctx.remote), createWatch(ctx.remote), resolveLocation)
   ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register(
     {
       name: 'sidebar.right.pane.tab', key: FILES_ID, locale: NS, store, inject,

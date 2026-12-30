@@ -69,9 +69,6 @@ const EXTENDED_BAR_IPC = {
 
 const SCREEN_BAR_ORB_SIZE = 56
 
-/** States in which the bar rests as its icon unless the pointer is on it. */
-const DOCKABLE_KINDS: ReadonlySet<ScreenState['kind']> = new Set(['working', 'paused'])
-
 const VALID_PERMISSION_KINDS = new Set<string>(['screen-recording', 'accessibility', 'input-monitoring', 'microphone'])
 
 /** Validated layout geometry defaults for the floating screen bar window. */
@@ -140,6 +137,7 @@ export interface ScreenBarBrowserWindowLike {
   showInactive(): void
   hide(): void
   focus(): void
+  moveTop?(): void
   destroy(): void
   isDestroyed(): boolean
   isVisible(): boolean
@@ -589,7 +587,6 @@ export class ScreenBarWindow {
     } else if (this.platform === 'linux') {
       window.setVisibleOnAllWorkspaces(true)
     }
-    window.setContentProtection(true)
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     window.webContents.on('will-navigate', (event, url) => {
       if (!isAllowedBarDocumentUrl(url, this.documentHref)) event.preventDefault()
@@ -750,6 +747,14 @@ export class ScreenBarWindow {
   /** Whether the bar window is currently visible. */
   get isVisible(): boolean { return this.visible }
 
+  /**
+   * Report whether the bar window is currently alive and focused.
+   * @returns `true` when the underlying window exists, is not destroyed, and holds OS focus.
+   */
+  isFocused(): boolean {
+    return this.window !== undefined && !this.window.isDestroyed() && this.window.isFocused?.() === true
+  }
+
   /** Display id currently hosting the bar window. */
   get currentDisplayId(): number { return this.displayId }
 
@@ -822,21 +827,27 @@ export class ScreenBarWindow {
   }
 
   /**
-   * Reveal the pre-created bar window without stealing focus (`showInactive`).
-   * Focuses the window only when the active state requires text input (`ready`/`teaching` with text focus) or `review`.
+   * Reveal the pre-created bar window, using `show()` + `moveTop()` + `focus()` when the active state
+   * accepts focus (`ready`/`teaching` with `focusInput` or `review`), and `showInactive()` otherwise.
    * @param options - Optional target display id and explicit text-input focus request.
    */
   show(options: { readonly displayId?: number; readonly focusInput?: boolean } = {}): void {
     const window = this.liveWindow()
     if (window === undefined) return
     if (options.displayId !== undefined) this.moveToDisplay(options.displayId)
-    this.levelController.apply(window, this.state)
-    const changed = !this.visible
+    const wasVisible = this.visible
+    const changed = !wasVisible
     this.visible = true
     if (this.syncDock()) this.repositionOnDisplay(this.resolveDisplay(this.displayId))
-    window.showInactive()
     if (stateAllowsFocus(this.state, options.focusInput === true)) {
+      window.show()
+      this.levelController.apply(window, this.state, wasVisible)
+      window.moveTop?.()
       window.focus()
+    } else {
+      window.showInactive()
+      this.levelController.apply(window, this.state, wasVisible)
+      window.moveTop?.()
     }
     this.traceWindow('show')
     this.pushState()
@@ -918,7 +929,12 @@ export class ScreenBarWindow {
       || (previous.kind === 'review' && nextState.kind === 'review' && previous.approval !== nextState.approval)
     if (window !== undefined && this.visible && (focusChanged || options.focusInput === true)
       && stateAllowsFocus(nextState, options.focusInput === true)) {
+      window.show()
+      this.levelController.apply(window, nextState)
+      window.moveTop?.()
       window.focus()
+    } else if (window !== undefined && this.visible && nextState.kind !== 'idle') {
+      window.moveTop?.()
     }
     this.pushState()
   }
@@ -932,6 +948,9 @@ export class ScreenBarWindow {
     const window = this.liveWindow()
     if (window === undefined || !this.visible) return false
     if (!stateAllowsFocus(this.state, true)) return false
+    window.show()
+    this.levelController.apply(window, this.state, true)
+    window.moveTop?.()
     window.focus()
     return true
   }
@@ -1241,8 +1260,7 @@ export class ScreenBarWindow {
   private syncDock(): boolean {
     const before = this.dock.docked
     const collapsed = this.orbMode === true
-    const eligible = this.visible && this.state.kind !== 'review' && !this.firstUse.show
-      && (collapsed || DOCKABLE_KINDS.has(this.state.kind))
+    const eligible = this.visible && this.state.kind !== 'review' && !this.firstUse.show && collapsed
     this.dock.update(eligible, collapsed)
     return before !== this.dock.docked
   }
@@ -1286,8 +1304,7 @@ export class ScreenBarWindow {
     }
     if (command.action === 'snapPosition') {
       this.setSnapPosition(command.position, command.displayId ?? this.displayId)
-    } else if (command.action === 'hide' || (command.action === 'openConversation' && this.state.kind !== 'finished')) {
-      // A finished result stays until the person closes it, also while Orsus is open.
+    } else if (command.action === 'hide') {
       this.hide()
     } else if (command.action === 'show') {
       this.show()

@@ -37,6 +37,7 @@ export interface DomAuthMetadata {
 
 /** Minimal Accessibility tree node shape returned by CDP `Accessibility.getFullAXTree`. */
 export interface AxNodeLike {
+  readonly ignored?: boolean | undefined
   readonly role?: { readonly value?: unknown } | undefined
   readonly name?: { readonly value?: unknown } | undefined
   readonly description?: { readonly value?: unknown } | undefined
@@ -110,18 +111,20 @@ export interface CompleteSignInHandoffResult {
 const PASSWORD_AUTOCOMPLETE = new Set(['current-password', 'new-password'])
 const OTP_HINT_RE = /\b(otp|2fa|mfa|totp|one[- ]?time|verification\s+code|security\s+code|authenticator\s+code|passcode)\b/iu
 const WEBAUTHN_HINT_RE = /\b(passkey|webauthn|security\s+key|fido2|biometric\s+sign[- ]?in)\b/iu
-const SSO_HOST_PATTERNS = [
-  'accounts.google.com',
-  'login.microsoftonline.com',
-  'login.live.com',
-  'appleid.apple.com',
-  'github.com',
-  'okta.com',
-  'auth0.com',
-  'onelogin.com',
-  'duo.com',
-] as const
-const SSO_PATH_RE = /\/(oauth2?|saml2?|oidc|sso|authorize|login\/oauth|signin|sign-in)\b/iu
+const NON_AUTH_NAVIGATION_KEYS: ReadonlySet<string> = new Set([
+  'PageDown',
+  'PageUp',
+  'ArrowDown',
+  'ArrowUp',
+  'ArrowLeft',
+  'ArrowRight',
+  'Space',
+  ' ',
+  'Home',
+  'End',
+  'Tab',
+  'Escape',
+])
 
 /**
  * CDP methods that mutate page input, focus, or DOM values and MUST be locked out during human sign-in handoff.
@@ -159,7 +162,12 @@ export function isTabAuthSensitiveInputCommand(method: string, params?: Record<s
   if (method === 'Input.insertText') return true
   if (method === 'Input.dispatchKeyEvent') {
     const type = typeof params?.type === 'string' ? params.type : ''
-    return type === 'keyDown' || type === 'rawKeyDown' || type === 'char'
+    if (type !== 'keyDown' && type !== 'rawKeyDown' && type !== 'char') return false
+    const key = typeof params?.key === 'string' ? params.key : ''
+    const code = typeof params?.code === 'string' ? params.code : ''
+    if (NON_AUTH_NAVIGATION_KEYS.has(key) || NON_AUTH_NAVIGATION_KEYS.has(code)) return false
+    if (key === '' && code === '' && typeof params?.text !== 'string') return false
+    return true
   }
   if (method === 'DOM.setAttributeValue') {
     return params?.name === 'value'
@@ -216,6 +224,7 @@ export function detectAuthSurfaceFromDomMetadata(meta: DomAuthMetadata): AuthSur
   const siteOrigin = typeof meta.origin === 'string' && meta.origin.length > 0 && meta.origin !== 'null'
     ? meta.origin
     : undefined
+  const activeTag = (meta.activeTag ?? '').trim().toLowerCase()
   const activeType = (meta.activeType ?? '').trim().toLowerCase()
   const autocompleteTokens = (meta.activeAutocomplete ?? '').trim().toLowerCase().split(/\s+/u).filter(Boolean)
   const hint = (meta.activeFieldHint ?? '').trim()
@@ -227,28 +236,20 @@ export function detectAuthSurfaceFromDomMetadata(meta: DomAuthMetadata): AuthSur
   if (passwordAc !== undefined) {
     return { detected: true, kind: 'password', ...(siteOrigin === undefined ? {} : { siteOrigin }), cue: `autocomplete=${passwordAc}` }
   }
-  if (autocompleteTokens.includes('webauthn') || meta.hasWebAuthnCue === true || WEBAUTHN_HINT_RE.test(hint)) {
+  if (autocompleteTokens.includes('webauthn')
+    || ((activeTag === 'button' || activeTag === 'a' || activeTag === 'input') && WEBAUTHN_HINT_RE.test(hint))) {
     return { detected: true, kind: 'webauthn', ...(siteOrigin === undefined ? {} : { siteOrigin }), cue: 'webauthn' }
   }
-  if (autocompleteTokens.includes('one-time-code') || meta.hasOtpCue === true
-    || ((meta.activeInputMode === 'numeric' || activeType === 'tel' || activeType === 'number') && OTP_HINT_RE.test(hint))
-    || OTP_HINT_RE.test(hint)) {
+  if (autocompleteTokens.includes('one-time-code')
+    || (activeTag === 'input' && OTP_HINT_RE.test(hint))) {
     return { detected: true, kind: 'otp', ...(siteOrigin === undefined ? {} : { siteOrigin }), cue: 'one-time-code' }
-  }
-  if (meta.hasVisiblePasswordInput === true) {
-    return { detected: true, kind: 'password', ...(siteOrigin === undefined ? {} : { siteOrigin }), cue: 'visible-password-input' }
-  }
-  const parsedHost = siteOrigin !== undefined && URL.canParse(siteOrigin) ? new URL(siteOrigin).hostname.toLowerCase() : ''
-  const isKnownSsoHost = SSO_HOST_PATTERNS.some(host => parsedHost === host || parsedHost.endsWith(`.${host}`))
-  const isSsoPath = typeof meta.pathname === 'string' && SSO_PATH_RE.test(meta.pathname)
-  if ((isKnownSsoHost && isSsoPath) || (meta.hasSsoCue === true && isSsoPath)) {
-    return { detected: true, kind: 'sso', ...(siteOrigin === undefined ? {} : { siteOrigin }), cue: 'sso-signin' }
   }
   return { detected: false, ...(siteOrigin === undefined ? {} : { siteOrigin }) }
 }
 
 /**
- * Inspect CDP Accessibility tree nodes (`Accessibility.getFullAXTree`) for protected password, OTP, or passkey cues.
+ * Inspect CDP Accessibility tree nodes (`Accessibility.getFullAXTree`) for focused password, OTP, or passkey cues.
+ * Skips ignored nodes and unfocused controls so background login forms on public pages never trigger handoff.
  * @param nodes - Accessibility nodes from CDP.
  * @param siteOrigin - Optional active page origin.
  * @returns Structured detection result.
@@ -258,12 +259,15 @@ export function detectAuthSurfaceFromAxNodes(
   siteOrigin?: string,
 ): AuthSurfaceDetection {
   for (const node of nodes) {
+    if (node.ignored === true) continue
+    const props = node.properties ?? []
+    const isFocused = props.some(prop => prop.name === 'focused' && prop.value?.value === true)
+    if (!isFocused) continue
     const role = typeof node.role?.value === 'string' ? node.role.value.toLowerCase() : ''
     const label = [
       typeof node.name?.value === 'string' ? node.name.value : '',
       typeof node.description?.value === 'string' ? node.description.value : '',
     ].join(' ').trim()
-    const props = node.properties ?? []
     const isProtected = props.some(prop => prop.name === 'protected' && prop.value?.value === true)
     const autocompleteProp = props.find(prop => prop.name === 'autocomplete')?.value?.value
     const autocomplete = typeof autocompleteProp === 'string' ? autocompleteProp.toLowerCase() : ''
@@ -301,13 +305,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Inspect an open Electron agent browser tab over its CDP bridge using DOM metadata + Accessibility tree.
+ * Inspect an open Electron agent browser tab over its CDP bridge using DOM metadata, falling back to
+ * the Accessibility tree only when DOM evaluation is unavailable or throws.
  * Never reads or logs input `.value` or typed credentials.
  * @param bridge - Electron tab bridge executing read-only CDP queries.
  * @param tabId - Logical tab identifier.
  * @param signal - Cancels inspection commands.
  * @param fallbackOrigin - Optional known page origin if DOM inspection is unavailable.
- * @returns Combined DOM and AX authentication detection result.
+ * @returns Combined DOM or fallback AX authentication detection result.
  */
 export async function inspectTabAuthSurface(
   bridge: ElectronTabBridge,
@@ -331,11 +336,11 @@ export async function inspectTabAuthSurface(
     if (meta !== undefined) {
       const domHit = detectAuthSurfaceFromDomMetadata(meta)
       if (domHit.siteOrigin !== undefined) detectedOrigin = domHit.siteOrigin
-      if (domHit.detected) return domHit
+      return domHit
     }
   } catch (_domUnavailable) {
     signal.throwIfAborted()
-    // Fall through to Accessibility inspection when DOM evaluation is unavailable.
+    // Fall through to Accessibility inspection only when DOM evaluation failed.
   }
 
   try {

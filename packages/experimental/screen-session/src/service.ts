@@ -1235,6 +1235,13 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
     this.emitState(entry)
   }
 
+  reveal(id: ScreenSessionId): void {
+    const entry = this.requireEntry(id)
+    entry.hidden = false
+    this.emitState(entry)
+    this.ctx.root.emit('screen/reveal', { id: entry.id, session: entry.spec.session })
+  }
+
   finish(id: ScreenSessionId, outcome: 'done' | 'failed', summary?: string): void {
     const entry = this.requireEntry(id)
     if (entry.state.kind === 'finished') {

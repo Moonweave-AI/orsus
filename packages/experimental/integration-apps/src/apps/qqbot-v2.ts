@@ -954,22 +954,73 @@ function extractOneBotEndpointsFromConfig(parsed: unknown): LocalOneBotEndpoint[
   const ob11 = asRecord(root['ob11'])
   if (ob11 !== undefined) {
     push(ob11['httpPort'], ob11['token'] ?? root['token'], ob11['httpHost'], ob11['enableHttp'])
+    if (Array.isArray(ob11['connect'])) {
+      for (const item of ob11['connect']) {
+        const conn = asRecord(item)
+        if (conn !== undefined && conn['type'] === 'http' && conn['enable'] !== false) {
+          push(conn['port'], conn['token'] ?? ob11['token'] ?? root['token'], conn['host'], conn['enable'])
+        }
+      }
+    }
+  }
+  if (Array.isArray(root['Implementations'])) {
+    for (const item of root['Implementations']) {
+      const impl = asRecord(item)
+      if (impl !== undefined && impl['Type'] === 'Http') {
+        push(impl['Port'], impl['AccessToken'] ?? root['AccessToken'], impl['Host'])
+      }
+    }
   }
   return found
 }
 
+async function expandSubdirs(parentDir: string, namePrefix?: string): Promise<string[]> {
+  let entries: { readonly name: string; isDirectory(): boolean }[]
+  try {
+    entries = await readdir(parentDir, { withFileTypes: true })
+  } catch (_err: unknown) {
+    // Parent directory absent or inaccessible on this computer.
+    return []
+  }
+  const prefix = namePrefix?.toLowerCase()
+  const out: string[] = []
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue
+    if (prefix !== undefined && !entry.name.toLowerCase().startsWith(prefix)) continue
+    const child = join(parentDir, entry.name)
+    out.push(child, join(child, 'config'), join(child, 'data'))
+  }
+  return out
+}
+
 /**
- * Scan standard local NapCat and LLOneBot config directories to auto-discover loopback HTTP ports and access tokens,
- * so users never have to hunt for generated local OneBot tokens.
+ * Scan standard local NapCat, LLOneBot, and Lagrange config directories to auto-discover loopback HTTP ports and
+ * access tokens, so users never have to hunt for generated local OneBot tokens.
  * @param osHome - user home directory (defaults to `os.homedir()`).
  * @param platform - target OS platform (defaults to `process.platform`).
+ * @param env - environment variables for resolving platform and Orsus data directories (defaults to `process.env`).
  * @returns deduplicated local loopback endpoints in discovery order.
  */
 export async function discoverLocalOneBotEndpoints(
   osHome: string = homedir(),
   platform: NodeJS.Platform = process.platform,
+  env: Readonly<Record<string, string | undefined>> = process.env,
 ): Promise<readonly LocalOneBotEndpoint[]> {
-  const dirs = platform === 'darwin'
+  const winAppData = env['APPDATA']?.trim() || join(osHome, 'AppData', 'Roaming')
+  const winLocalAppData = env['LOCALAPPDATA']?.trim() || join(osHome, 'AppData', 'Local')
+  const orsusHome = env['ORSUS_HOME']?.trim()
+
+  const wildcardParents: string[] = [
+    ...(orsusHome ? [join(orsusHome, 'messages', 'qq-provider')] : []),
+    join(osHome, '.orsus', 'messages', 'qq-provider'),
+    ...(platform === 'win32' ? [join(winAppData, 'Orsus', 'qq-provider')] : []),
+  ]
+  const providerDirs = (await Promise.all([
+    ...wildcardParents.map(parent => expandSubdirs(parent)),
+    ...(platform === 'win32' ? [expandSubdirs(winLocalAppData, 'lagrange')] : []),
+  ])).flat()
+
+  const baseDirs = platform === 'darwin'
     ? [
       join(osHome, 'Library', 'Application Support', 'QQ', 'NapCat', 'config'),
       join(osHome, 'Library', 'Containers', 'com.tencent.qq', 'Data', 'Library', 'Application Support', 'QQ', 'NapCat', 'config'),
@@ -977,6 +1028,9 @@ export async function discoverLocalOneBotEndpoints(
     ]
     : platform === 'win32'
       ? [
+        join(winAppData, 'QQ', 'NapCat', 'config'),
+        join(winAppData, 'QQ', 'LLOneBot'),
+        join(winAppData, 'LLOneBot'),
         join(osHome, 'AppData', 'Roaming', 'QQ', 'NapCat', 'config'),
         join(osHome, 'AppData', 'Roaming', 'QQ', 'LLOneBot'),
       ]
@@ -984,6 +1038,7 @@ export async function discoverLocalOneBotEndpoints(
         join(osHome, '.config', 'QQ', 'NapCat', 'config'),
         join(osHome, '.config', 'QQ', 'LLOneBot'),
       ]
+  const dirs = [...new Set([...baseDirs, ...providerDirs])]
 
   const byOrigin = new Map<string, LocalOneBotEndpoint>()
   let inspectedFiles = 0
@@ -995,9 +1050,16 @@ export async function discoverLocalOneBotEndpoints(
       // Directory absent or inaccessible on this computer.
       continue
     }
-    const matching = entries.filter(name => /^(?:onebot11_|config_).+\.json$/iu.test(name) || name === 'onebot11.json' || name === 'config.json').sort()
+    const matching = entries.filter((name) => {
+      const lower = name.toLowerCase()
+      return /^(?:onebot11_|config_).+\.json$/iu.test(name)
+        || lower === 'onebot11.json'
+        || lower === 'config.json'
+        || lower === 'appsettings.json'
+        || lower === 'default_config.json'
+    }).sort()
     for (const name of matching) {
-      if (inspectedFiles >= 16) break
+      if (inspectedFiles >= 32) break
       inspectedFiles += 1
       const fullPath = join(dir, name)
       try {
@@ -1026,17 +1088,19 @@ export async function discoverLocalOneBotEndpoints(
  * @returns active loopback OneBot endpoint or `undefined` when no local bridge is running.
  */
 export async function probeActiveLocalOneBot(options?: {
+  readonly expectedUserId?: string | undefined
   readonly preferredUrl?: string | undefined
   readonly explicitToken?: string | undefined
   readonly signal?: AbortSignal | undefined
   readonly osHome?: string | undefined
   readonly platform?: NodeJS.Platform | undefined
+  readonly env?: Readonly<Record<string, string | undefined>> | undefined
   readonly fetchImpl?: typeof fetch | undefined
 }): Promise<(LocalOneBotEndpoint & { readonly userId?: string; readonly nickname?: string }) | undefined> {
   const signal = options?.signal
   const fetchImpl = options?.fetchImpl ?? fetch
   const explicitToken = options?.explicitToken?.trim() || undefined
-  const discovered = await discoverLocalOneBotEndpoints(options?.osHome, options?.platform)
+  const discovered = await discoverLocalOneBotEndpoints(options?.osHome, options?.platform, options?.env)
   const seen = new Set<string>()
   const candidates: LocalOneBotEndpoint[] = []
   const addCandidate = (baseUrl: string, token?: string): void => {
@@ -1060,7 +1124,7 @@ export async function probeActiveLocalOneBot(options?: {
     try {
       const headers: Record<string, string> = {}
       if (candidate.token !== undefined) headers['authorization'] = `Bearer ${candidate.token}`
-      const res = await fetchImpl(`${candidate.baseUrl}/get_login_info`, { method: 'GET', headers, signal: controller.signal })
+      const res = await fetchImpl(`${candidate.baseUrl}/get_login_info`, { method: 'GET', headers, redirect: 'error', signal: controller.signal })
       if (!res.ok) continue
       const parsed: unknown = JSON.parse((await res.text()).trim() || '{}')
       const env = asRecord(parsed)
@@ -1069,10 +1133,11 @@ export async function probeActiveLocalOneBot(options?: {
         const data = asRecord(env['data'])
         const rawUid = data?.['user_id']
         const uid = typeof rawUid === 'string' || typeof rawUid === 'number' ? String(rawUid) : undefined
+        if (!uid || !/^[1-9]\d{4,15}$/u.test(uid) || (options?.expectedUserId && uid !== options.expectedUserId)) continue
         const nick = typeof data?.['nickname'] === 'string' && data['nickname'].trim() !== '' ? data['nickname'].trim() : undefined
         return {
           ...candidate,
-          ...(uid === undefined ? {} : { userId: uid }),
+          userId: uid,
           ...(nick === undefined ? {} : { nickname: nick }),
         }
       }
@@ -1105,6 +1170,7 @@ export async function callDiscoveredLoopbackOneBot(
   signal: AbortSignal,
   fetchImpl: typeof fetch = fetch,
 ): Promise<unknown> {
+  signal.throwIfAborted()
   const origin = discoveredBaseUrl.replace(/\/+$/u, '')
   if (!isAllowedLoopbackOneBotOrigin(origin)) {
     throw new IntegrationError('Refused non-loopback OneBot discovery target.', 'INTEGRATION_INVALID_INPUT')
@@ -1120,6 +1186,7 @@ export async function callDiscoveredLoopbackOneBot(
   timer.unref()
   try {
     const res = await fetchImpl(`${origin}/${cleanAction}`, {
+      redirect: 'error',
       method: params === undefined ? 'GET' : 'POST',
       headers,
       ...(params === undefined ? {} : { body: JSON.stringify(params) }),

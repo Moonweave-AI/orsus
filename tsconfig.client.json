@@ -56,7 +56,6 @@
     "packages/client/ui-screen-bar/tests/voice-bridge.spec.ts"
   ],
   "references": [
-    { "path": "./packages/experimental/client-ui-messages" },
     { "path": "./packages/storage/storage-sqlite" },
     { "path": "./packages/workspace/data-files" },
     { "path": "./packages/experimental/client-ui-cot-translation/tsconfig.client.json" },

@@ -550,13 +550,42 @@ export interface EngineStatusSnapshot {
   readonly modelUse?: EngineModelUse | undefined
   /** Chosen size of the memory block added to a request. */
   readonly recallSize?: RecallSize | undefined
+  /** Active pipeline tuning overrides and defaults exposed for Memory Settings. */
+  readonly pipelineTuning?: EnginePipelineTuning | undefined
   readonly localModel: EngineLocalModelStatus
   readonly doctor: EngineDoctorReport
   readonly experimental?: EngineExperimentalFlags | undefined
 }
 
-/** How much recalled memory one request may carry; `auto` follows the model's context window. */
-export type RecallSize = 'auto' | 'small' | 'medium' | 'large'
+/**
+ * How much recalled memory one request may carry: `'auto'` follows the model's context window,
+ * named presets select standard ceilings, and a positive integer sets a custom token budget.
+ */
+export type RecallSize = 'auto' | 'small' | 'medium' | 'large' | number
+
+/** Optional validated pipeline tuning overrides applied to the active memory engine. */
+export interface EnginePipelineTuning {
+  /** Idle delay in ms after a turn ends before automatic retain flush (`0` disables). */
+  readonly idleFlushMs?: number | undefined
+  /** Token threshold triggering background Reflect consolidation. */
+  readonly consolidateTriggerTokens?: number | undefined
+  /** Recall context packing ceiling in estimated tokens. */
+  readonly maxContextTokens?: number | undefined
+  /** Candidate count sent to the cross-encoder reranker. */
+  readonly rerankCandidates?: number | undefined
+  /** Maximum multi-hop agentic recall gap-filling rounds (`0` disables). */
+  readonly maxGapRounds?: number | undefined
+  /** Per-step LLM call timeout in milliseconds. */
+  readonly llmDeadlineMs?: number | undefined
+  /** Per-step reranker timeout in milliseconds. */
+  readonly rerankDeadlineMs?: number | undefined
+  /** PostgreSQL connection pool ceiling (`1..128`). */
+  readonly pgMaxConnections?: number | undefined
+  /** Optional mirror URL used when downloading local retrieval model packs. */
+  readonly localModelMirror?: string | undefined
+  /** Local filesystem directory storing compact retrieval model packs. */
+  readonly localModelDir?: string | undefined
+}
 
 /** What memory asked its models for in the last sixty minutes. */
 export interface EngineModelUse {
@@ -579,6 +608,8 @@ export interface EngineSettingsPatch {
   readonly modelCallsPerHour?: number | undefined
   /** Size of the memory block added to a request. */
   readonly recallSize?: RecallSize | undefined
+  /** Optional advanced pipeline tuning overrides. */
+  readonly pipelineTuning?: EnginePipelineTuning | undefined
 }
 
 /** Receipt returned after creating a consistent local SQLite backup snapshot. */

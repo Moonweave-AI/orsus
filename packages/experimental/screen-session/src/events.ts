@@ -78,6 +78,14 @@ declare module '@moonweaveai/orsus-session/types' {
   }
 }
 
+/** Root-bus notification emitted on `screen/reveal` when an existing screen session is explicitly revealed. */
+export interface ScreenRevealEvent {
+  /** Full-screen session whose floating bar should be revealed. */
+  readonly id: ScreenSessionId
+  /** Bound work Session identifier. */
+  readonly session: SessionId
+}
+
 declare module '@moonweaveai/cordis' {
   interface Events {
     /**
@@ -88,6 +96,12 @@ declare module '@moonweaveai/cordis' {
      * @mode emit
      */
     'screen/state'(event: ScreenStateEvent): void
+    /**
+     * Root-bus request to reveal the floating bar for an already-open screen session.
+     * @param event - screen session id and bound work Session identifier to reveal.
+     * @mode emit
+     */
+    'screen/reveal'(event: ScreenRevealEvent): void
   }
 }
 

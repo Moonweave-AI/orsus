@@ -174,6 +174,7 @@ describe('agent actions', () => {
       '@moonweaveai/orsus-experimental-capability-catalog': 'write',
       '@moonweaveai/orsus-experimental-deep-research': 'write',
       '@moonweaveai/orsus-experimental-evidence': 'write',
+      '@moonweaveai/orsus-experimental-integrations': 'write',
       '@moonweaveai/orsus-experimental-render': 'write',
       '@moonweaveai/orsus-experimental-research-loop': 'write',
       '@moonweaveai/orsus-experimental-scholar': 'write',
@@ -305,14 +306,16 @@ describe('agent actors and failures', () => {
 })
 
 describe('member actions', () => {
-  it('invites a member with a temporary password and requires manager approval for agent callers', async () => {
+  it('invites a member with a passwordless invite token (and optional open link) and requires manager approval for agent callers', async () => {
     const host = await fixture()
     const { act, undo, human, owner, agent, domain, registry, space } = host
     const approveLast = lastApprover(host)
     const invited = await act('inviteMember', { email: 'New@Example.com', name: 'Newt', role: 'guest' }, human(owner))
-    expect(invited.ok && (invited.value as { tempPassword: string }).tempPassword.length).toBeGreaterThan(8)
+    expect(invited.ok && (invited.value as { inviteToken: string }).inviteToken.length).toBeGreaterThan(8)
     const id = invited.ok ? (invited.value as { id: string }).id : ''
     expect(domain.get('person', EntityId(id), human(owner))).toMatchObject({ name: 'Newt', role: 'viewer', status: 'invited', email: 'new@example.com' })
+    const openLink = await act('inviteMember', { role: 'member' }, human(owner))
+    expect(openLink.ok && (openLink.value as { inviteToken: string }).inviteToken.length).toBeGreaterThan(8)
     expect((await undo(invited, human(owner))).ok).toBe(true)
     expect(domain.get('person', EntityId(id), human(owner))).toMatchObject({ status: 'removed' })
     expect(registry.listMembers(space.id).some(row => row.principalId === id)).toBe(false)
@@ -462,7 +465,7 @@ describe('profile fields', () => {
     const bare = domain.get('person', EntityId(id), human(owner))!
     for (const field of ['about', 'avatar', 'title']) expect(bare).not.toHaveProperty(field)
     await expect(act('updateAgent', { id, patch: { prompt: 'Only the prompt' } }, human(owner))).resolves.toMatchObject({ ok: true })
-    await expect(act('updateAgent', { id, patch: { avatar: 'x'.repeat(257) } }, human(owner))).resolves.toMatchObject({ status: 'invalid' })
+    await expect(act('updateAgent', { id, patch: { avatar: 'x'.repeat(65537) } }, human(owner))).resolves.toMatchObject({ status: 'invalid' })
   })
 
   it('stores title, avatar, and email of a member, with undo', async () => {
@@ -687,6 +690,7 @@ describe('autonomy', () => {
       '@moonweaveai/orsus-experimental-capability-catalog': 'write',
       '@moonweaveai/orsus-experimental-deep-research': 'write',
       '@moonweaveai/orsus-experimental-evidence': 'write',
+      '@moonweaveai/orsus-experimental-integrations': 'write',
       '@moonweaveai/orsus-experimental-render': 'write',
       '@moonweaveai/orsus-experimental-research-loop': 'write',
       '@moonweaveai/orsus-experimental-scholar': 'write',
@@ -709,6 +713,7 @@ describe('autonomy', () => {
       '@moonweaveai/orsus-tool-subagent-control': 'write',
       '@moonweaveai/orsus-tool-todo': 'write',
       '@moonweaveai/orsus-tool-web': 'write',
+      '@moonweaveai/orsus-tool-workflow': 'write',
       '@moonweaveai/orsus-tool-working-directory': 'write',
     })
     expect(residents.get('legacy-custom')?.charter.capabilities?.pluginPermissions).not.toHaveProperty('@moonweaveai/orsus-tool-bash')
@@ -957,7 +962,8 @@ describe('purge', () => {
   it('delegates other areas, refuses active/unknown persons and plain members, and asks for an agent', async () => {
     const { act, human, agent, owner, member, inbox, domain } = await fixture()
     expect(await act('purge', { kind: 'doc', id: 'd' }, human(owner))).toMatchObject({ ok: false, status: 'invalid', reason: { key: 'act.unknown-action' } })
-    expect(await act('purge', { kind: 'person', id: owner }, human(owner))).toMatchObject({ reason: { key: 'purge.not-retired' } })
+    expect(await act('purge', { kind: 'person', id: owner }, human(owner))).toMatchObject({ reason: { key: 'person.cannot-remove-self' } })
+    expect(await act('purge', { kind: 'person', id: member }, human(owner))).toMatchObject({ reason: { key: 'purge.not-retired' } })
     expect(await act('purge', { kind: 'person', id: 'ghost' }, human(owner))).toMatchObject({ reason: { key: 'person.not-found' } })
     expect(await act('purge', { kind: 'person', id: 'ask' }, human(member))).toMatchObject({ reason: { key: 'people.manager-only' } })
     await act('retireAgent', { id: 'ask' }, human(owner))
@@ -1166,5 +1172,14 @@ describe('purge', () => {
       level: 'write',
     }, human(owner))
     expect(rejected).toMatchObject({ ok: false, status: 'invalid', reason: { key: 'agent.access-ungrantable' } })
+
+    // Granting 'read' to a write-only plugin succeeds instead of throwing agent.access-ungrantable.
+    const writeOnlyRead = await act('setAccess', {
+      agent: 'ask',
+      plugin: '@moonweaveai/orsus-experimental-agent-team-profile',
+      level: 'read',
+    }, human(owner))
+    expect(writeOnlyRead.ok).toBe(true)
+    expect(residents.get('ask')!.charter.capabilities!.pluginPermissions?.['@moonweaveai/orsus-experimental-tool-agent-team']).toBe('read')
   })
 })

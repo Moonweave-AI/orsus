@@ -16,6 +16,7 @@
     { "name": "x11vnc", "argv": ["x11vnc", "-version"] },
     { "name": "novnc", "argv": ["sh", "-c", "command -v websockify && test -d /usr/share/novnc"] },
     { "name": "xfce4", "argv": ["sh", "-c", "command -v xfce4-session && command -v xfwm4"] },
+    { "name": "xfce4-terminal", "argv": ["sh", "-c", "command -v xfce4-terminal"] },
     { "name": "dbus", "argv": ["sh", "-c", "command -v dbus-daemon && command -v dbus-launch"] },
     { "name": "xdotool", "argv": ["sh", "-c", "command -v xdotool"] },
     { "name": "imagemagick", "argv": ["convert", "-version"] },
@@ -35,6 +36,6 @@
     { "name": "desktop", "argv": ["env", "HOME=/tmp", "XDG_DATA_HOME=/tmp/gui-desktop/xdg-data", "DISPLAY=:99", "DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/orsus-dbus.sock", "XDG_CONFIG_HOME=/tmp/gui-desktop/xdg-config", "XDG_CACHE_HOME=/tmp/gui-desktop/xdg-cache", "xfce4-session"], "settleMs": 1500 },
     { "name": "vnc", "argv": ["x11vnc", "-display", ":99", "-localhost", "-rfbport", "5900", "-forever", "-shared", "-nopw"], "settleMs": 1000 },
     { "name": "novnc", "argv": ["websockify", "--web=/usr/share/novnc", "127.0.0.1:6080", "127.0.0.1:5900"], "settleMs": 1000 },
-    { "name": "browser", "argv": ["env", "HOME=/tmp", "XDG_DATA_HOME=/tmp/gui-browser/xdg-data", "DISPLAY=:99", "DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/orsus-dbus.sock", "XDG_CONFIG_HOME=/workspace/.chromium-profile/.xdg-config", "XDG_CACHE_HOME=/tmp/gui-browser/xdg-cache", "chromium", "--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--user-data-dir=/workspace/.chromium-profile", "--remote-debugging-address=127.0.0.1", "--remote-debugging-port=9222", "about:blank"], "settleMs": 2000 }
+    { "name": "browser", "argv": ["env", "HOME=/tmp", "XDG_DATA_HOME=/tmp/gui-browser/xdg-data", "DISPLAY=:99", "DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/orsus-dbus.sock", "XDG_CONFIG_HOME=/workspace/.chromium-profile/.xdg-config", "XDG_CACHE_HOME=/tmp/gui-browser/xdg-cache", "chromium", "--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--proxy-server=http://127.0.0.1:3128", "--proxy-bypass-list=localhost,127.0.0.1", "--user-data-dir=/workspace/.chromium-profile", "--remote-debugging-address=127.0.0.1", "--remote-debugging-port=9222", "about:blank"], "settleMs": 2000 }
   ]
 }

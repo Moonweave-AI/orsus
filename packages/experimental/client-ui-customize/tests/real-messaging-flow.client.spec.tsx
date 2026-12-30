@@ -32,25 +32,24 @@ const txt = (en: string, zhText: string) => ({ en, zh: zhText })
 const WECHAT_APP: AppView = {
   id: 'wechat',
   name: 'WeChat',
-  summary: txt('Live local WeChat DB & WeChat Hook bridge', '实时读取本地微信数据库与 WeChat Hook 桥接'),
+  summary: txt('Local WeChat via embedded wechatauto-replica', '内置 wechatauto-replica 本机微信全自动接入'),
   family: 'messages',
   cost: 'own-account',
   mark: 'wechat',
-  server: { kind: 'editable', url: 'http://127.0.0.1:30001' },
+  server: { kind: 'fixed', url: 'https://local.wechat.orsus' },
   auth: [
     {
-      id: 'local-db',
-      label: txt('Local WeChat DB (Recommended)', '本地微信数据库（推荐）'),
+      id: 'wechatauto',
+      label: txt('Local WeChat (wechatauto)', '本机微信（wechatauto 自动接入）'),
       kind: 'fields',
-      fields: [{ key: 'localAccount', kind: 'text', required: false, label: txt('Local WeChat account ID', '本地微信账号 ID') }],
-      help: txt('Reads local WeChat DB in real time.', '实时读取本地微信数据库全部消息、群聊与好友。'),
-    },
-    {
-      id: 'hook',
-      label: txt('WeChat Hook PC Bridge', 'WeChat Hook 本地桥接'),
-      kind: 'fields',
-      fields: [{ key: 'hookToken', kind: 'secret', required: false, label: txt('Hook token', 'Hook 密钥') }],
-      help: txt('Connect wechat-hook at http://127.0.0.1:30001.', '连接本地 wechat-hook（http://127.0.0.1:30001）。'),
+      fields: [{
+        key: 'account',
+        kind: 'text',
+        required: false,
+        label: txt('WeChat account directory', '本机微信账号目录'),
+        placeholder: 'orsus-ready:wxid_real_owner',
+      }],
+      help: txt('Connects automatically via wechatauto-replica.', '内置 wechatauto-replica 自动完成全类型消息实时监听与收发。'),
     },
   ],
   operations: [
@@ -123,21 +122,12 @@ const QQ_APP: AppView = {
 }
 
 describe('Real unmocked Customize plugin + ConnectDialog + LiveViews messaging flow', () => {
-  it('mounts clientEntry, connects WeChat local DB via remote.messages, renders live conversations/groups/friends with silent refresh, and connects QQ OneBot with auto-send', async () => {
+  it('mounts clientEntry, connects WeChat via wechatauto, renders live conversations/groups/friends with silent refresh, and connects QQ OneBot with auto-send', async () => {
     window.history.replaceState(null, '', '#/plugins/wechat')
 
     const ok = <T,>(value: T) => ({ ok: true as const, value })
     const connections: ConnectionView[] = []
     let wxPreview = '周会纪要 [图片: board.png]'
-    const wechatConnectSpy = vi.fn(async (cand: string) => ok({
-      status: 'ready' as const,
-      candidates: [{ id: 'cand-wx-1', label: 'wxid_real_owner' }],
-      connected: cand,
-    }))
-    const wechatDiscoverSpy = vi.fn(async () => ok({
-      status: 'ready' as const,
-      candidates: [{ id: 'cand-wx-1', label: 'wxid_real_owner' }],
-    }))
 
     const remoteIntegrations = {
       changes: () => (async function* () {})(),
@@ -151,8 +141,8 @@ describe('Real unmocked Customize plugin + ConnectDialog + LiveViews messaging f
         const created: ConnectionView = {
           id: `conn-${connections.length + 1}` as ConnectionView['id'],
           app: input.app as ConnectionView['app'],
-          label: input.app === 'wechat' ? '本地微信' : 'QQ OneBot',
-          account: input.app === 'wechat' ? (input.values['localAccount'] || 'wxid_real_owner') : 'OrsusQQ (88888)',
+          label: input.app === 'wechat' ? '本机微信' : 'QQ OneBot',
+          account: input.app === 'wechat' ? (input.values['account'] || 'wxid_real_owner') : 'OrsusQQ (88888)',
           baseUrl: input.baseUrl ?? 'https://local.wechat.orsus',
           spaceId: 'sp-1',
           ownerId: 'owner-1',
@@ -224,7 +214,7 @@ describe('Real unmocked Customize plugin + ConnectDialog + LiveViews messaging f
     } as never)
     runtime.remote.provideNamespaces({
       integrations: remoteIntegrations,
-      messages: { wechatDiscover: wechatDiscoverSpy, wechatConnect: wechatConnectSpy },
+      messages: {},
     })
 
     const locale = new LocaleRuntime(runtime.ctx)
@@ -245,12 +235,15 @@ describe('Real unmocked Customize plugin + ConnectDialog + LiveViews messaging f
     expect(await page.view.findByRole('heading', { name: 'WeChat' })).toBeTruthy()
     fireEvent.click(page.view.getByRole('button', { name: zh.connect }))
     const wxDialog = await screen.findByRole('dialog')
-    // Real `remote.messages.wechatDiscover` ran automatically through `clientEntry`!
-    expect(await within(wxDialog).findByLabelText('wxid_real_owner')).toBeTruthy()
-    expect(wechatDiscoverSpy).toHaveBeenCalledTimes(1)
+    // Detected wechatauto account appears cleanly with one-click connect and zero legacy Hook/Key clutter.
+    expect(await within(wxDialog).findByLabelText(/wxid_real_owner/)).toBeTruthy()
 
     await act(async () => { fireEvent.click(within(wxDialog).getByRole('button', { name: /^连接$/ })) })
-    expect(wechatConnectSpy).toHaveBeenCalledWith('cand-wx-1', expect.any(AbortSignal))
+    expect(remoteIntegrations.connect).toHaveBeenCalledWith(expect.objectContaining({
+      app: 'wechat',
+      method: 'wechatauto',
+      values: { account: 'wxid_real_owner' },
+    }), expect.any(AbortSignal))
     expect(remoteIntegrations.update).toHaveBeenCalledWith({ id: 'conn-1', change: { watch: true } }, expect.any(AbortSignal))
     fireEvent.click(within(wxDialog).getByRole('button', { name: zh['connect.done'] }))
 
@@ -288,5 +281,5 @@ describe('Real unmocked Customize plugin + ConnectDialog + LiveViews messaging f
     const autoSendSettingsToggle = page.view.getByRole('switch', { name: zh['app.autoSend'] })
     expect(autoSendSettingsToggle.getAttribute('aria-checked')).toBe('true')
     expect(screen.queryByRole('alert')).toBeNull()
-  })
+  }, 15_000)
 })

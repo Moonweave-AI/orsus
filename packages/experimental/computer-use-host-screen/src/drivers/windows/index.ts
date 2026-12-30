@@ -667,12 +667,49 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     combined.throwIfAborted()
     const monitor = await this.resolveMonitor(displayId, combined)
     const { physX, physY, scaleFactor, scaleY } = this.logicalToPhysicalPoint(monitor, x, y)
-    const element = await this.backend.inspectElementAtPoint(physX, physY, combined)
+    const pids = this.orsusPids(this.config.orsusProcessPids)
+    let element = await this.backend.inspectElementAtPoint(physX, physY, combined)
+    const hitOrsus = (element?.pid !== undefined && pids.has(element.pid))
+      || await this.isOrsusAt({ x: physX, y: physY }, combined)
+    if (hitOrsus) {
+      const underlying = await this.underlyingNonOrsusWindow({ x: physX, y: physY }, combined)
+      if (underlying !== undefined) {
+        await this.requestFront(underlying.hwnd, combined)
+        const refreshed = await this.backend.inspectElementAtPoint(physX, physY, combined)
+        if (refreshed !== undefined && (refreshed.pid === undefined || !pids.has(refreshed.pid))) {
+          element = refreshed
+        } else {
+          return {
+            app: {
+              displayId: String(monitor.id),
+              pid: underlying.pid,
+            },
+            isSecureField: false,
+          }
+        }
+      }
+    }
     return this.buildTargetInspection(monitor, element, scaleFactor, scaleY)
   }
 
   private async inputTarget(signal: AbortSignal): Promise<WindowsUiaElementInfo | undefined> {
+    const pids = this.orsusPids(this.config.orsusProcessPids)
     const focus = await this.backend.getFocusedElement(signal)
+    if (focus?.pid !== undefined && pids.has(focus.pid)) {
+      const underlying = await this.underlyingNonOrsusWindow(undefined, signal)
+      if (underlying !== undefined && await this.backend.getWindowProcessToken(underlying.hwnd, signal) !== undefined) {
+        await this.requestFront(underlying.hwnd, signal)
+        const refreshed = await this.backend.getFocusedElement(signal)
+        if (refreshed !== undefined && (refreshed.pid === undefined || !pids.has(refreshed.pid))) {
+          return refreshed
+        }
+        return {
+          hwnd: underlying.hwnd,
+          pid: underlying.pid,
+          isPassword: false,
+        }
+      }
+    }
     const previous = this.lastTargetPoint
     if (!this.config.preserveUserFocus || !previous || !this.lastTargetHwnd) return focus
     if (focus?.hwnd !== undefined && hwndKey(focus.hwnd) === hwndKey(this.lastTargetHwnd)) return focus
@@ -1264,13 +1301,40 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     return hit !== undefined && this.isOrsusWindow(hit, pids)
   }
 
-  /** The agent never operates Orsus's own windows. The main window is asked to step aside first. */
+  private async underlyingNonOrsusWindow(
+    point: { readonly x: number; readonly y: number } | undefined,
+    signal: AbortSignal,
+  ): Promise<WindowsScreenWindow | undefined> {
+    const pids = this.orsusPids(this.config.orsusProcessPids)
+    const windows = await this.screenWindows(signal)
+    const usable = windows.filter(window => !window.minimized && !window.cloaked && !this.isOrsusWindow(window, pids))
+    if (point !== undefined) {
+      return usable.find(window => !window.clickThrough
+        && intersect(window.bounds, { x: point.x, y: point.y, width: 1, height: 1 }) !== undefined)
+    }
+    const lastTargetHwnd = this.lastTargetHwnd
+    if (lastTargetHwnd !== undefined) {
+      const remembered = usable.find(window => hwndKey(window.hwnd) === hwndKey(lastTargetHwnd))
+      if (remembered !== undefined) return remembered
+    }
+    return usable[0]
+  }
+
+  /** The agent never operates Orsus's own windows. Raise the underlying target window first, then ask Orsus to step aside if needed. */
   private async keepOffOrsus(points: readonly { readonly x: number; readonly y: number }[], signal: AbortSignal): Promise<void> {
     const onOrsus = async (): Promise<boolean> => {
       for (const point of points) if (await this.isOrsusAt(point, signal)) return true
       return false
     }
     if (!await onOrsus()) return
+    const first = points[0]
+    if (first !== undefined) {
+      const underlying = await this.underlyingNonOrsusWindow(first, signal)
+      if (underlying !== undefined) {
+        await this.requestFront(underlying.hwnd, signal)
+        if (!await onOrsus()) return
+      }
+    }
     if (this.requestWindowProtection !== undefined) {
       await this.requestWindowProtection(true, signal)
       for (let waited = 0; waited < this.config.windowProtectionWaitMs; waited += PROTECTION_POLL_MS) {

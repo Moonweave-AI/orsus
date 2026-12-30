@@ -17,6 +17,10 @@ export const cliFailureZh = {
   'worker.failure.exitCode': '{name} 中途退出了（退出代码 {code}）。请查看详细信息中的错误输出，处理后再发一条消息重试。',
   'worker.failure.connection': '与 {name} 的连接中断了。再发一条消息即可重试。',
   'worker.failure.limit': '{name} 已达到用量上限。',
+  'worker.failure.productError': '{name} 执行时返回了错误。请查看详细信息中的错误输出。',
+  'worker.failure.service': '{name} 的后端服务暂时不可用或过载。请稍后重试。',
+  'worker.failure.accessPolicy': '{name} 因访问策略或沙箱限制拒绝了此次操作。请查看详细信息。',
+  'worker.failure.timeout': '{name} 长时间没有响应，已超时中止。再发一条消息即可重试。',
   'worker.failure.other': '{name} 报告了 Orsus 无法识别的错误。它自己的信息在“详细信息”中。',
   'worker.failure.proxy': '{name} 无法通过代理连接网络。请确认代理软件正在运行，然后重试。',
   'worker.failure.wslOnly': '{name} 只安装在 WSL 里，Orsus 无法在那里启动它。请在 Windows 中也安装它。',
@@ -41,6 +45,10 @@ export const cliFailureEn = {
   'worker.failure.exitCode': '{name} stopped before it finished (exit code {code}). Read its error output under Details, fix that, then send another message.',
   'worker.failure.connection': 'The connection to {name} was lost. Send another message to try again.',
   'worker.failure.limit': '{name} has reached its usage limit.',
+  'worker.failure.productError': '{name} returned an error while running the task. Check Details for its error output.',
+  'worker.failure.service': '{name} reported a temporary service outage or overload. Try again shortly.',
+  'worker.failure.accessPolicy': '{name} blocked this operation due to an access policy or sandbox restriction. Check Details.',
+  'worker.failure.timeout': '{name} stopped responding and timed out. Send another message to try again.',
   'worker.failure.other': '{name} reported an error that Orsus does not recognise. Its own message is under Details.',
   'worker.failure.proxy': '{name} could not reach the network through the proxy. Check that the proxy program is running, then try again.',
   'worker.failure.wslOnly': '{name} is installed only inside WSL, where Orsus cannot start it. Install it in Windows too.',
@@ -68,6 +76,10 @@ const WORDS = {
   'missing-terminal': 'worker.failure.connection',
   'invalid-result': 'worker.failure.connection',
   limit: 'worker.failure.limit',
+  'product-error': 'worker.failure.productError',
+  service: 'worker.failure.service',
+  'access-policy': 'worker.failure.accessPolicy',
+  timeout: 'worker.failure.timeout',
   proxy: 'worker.failure.proxy',
   'wsl-only': 'worker.failure.wslOnly',
   'script-blocked': 'worker.failure.scriptBlocked',
@@ -79,6 +91,14 @@ const WORDS = {
 export interface CliFailureWords {
   readonly text: string
   readonly signIn: boolean
+  /** Sanitized CLI error output extracted from the recorded failure, when present. */
+  readonly details?: string | undefined
+}
+
+function extractRecordedDetails(recorded: string): string | undefined {
+  const marker = /\r?\nError output:\r?\n([\s\S]+)$/u.exec(recorded)
+  const details = marker?.[1]?.trim()
+  return details !== undefined && details.length > 0 ? details : undefined
 }
 
 /**
@@ -99,7 +119,9 @@ export function cliFailureWords(
   const osCode = /(?:^|; )code: ([A-Z0-9_]+)/u.exec(fields)?.[1]
   const exitCode = /exit code: (-?\d+)/u.exec(fields)?.[1]
   const signIn = category === 'sign-in'
-  if (key === 'worker.failure.start' && osCode !== undefined) return { text: t('worker.failure.startCode', { name, code: osCode }), signIn }
-  if (key === 'worker.failure.exit' && exitCode !== undefined) return { text: t('worker.failure.exitCode', { name, code: exitCode }), signIn }
-  return { text: t(key, { name }), signIn }
+  const details = extractRecordedDetails(recorded)
+  const extra = details === undefined ? {} : { details }
+  if (key === 'worker.failure.start' && osCode !== undefined) return { text: t('worker.failure.startCode', { name, code: osCode }), signIn, ...extra }
+  if (key === 'worker.failure.exit' && exitCode !== undefined) return { text: t('worker.failure.exitCode', { name, code: exitCode }), signIn, ...extra }
+  return { text: t(key, { name }), signIn, ...extra }
 }

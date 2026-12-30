@@ -650,8 +650,23 @@ export class AgentOperations {
   }
 
   private async scroll(run: Run, params: Extract<CuaOperation, { method: 'scroll' }>['params'], native: Record<string, JsonValue>): Promise<JsonValue> {
-    const [x, y] = await this.target(run, 'scroll', params, native)
-    await this.sequenceOf(run, this.input.scroll(x, y, params.deltaLinesX, params.deltaLinesY, this.glideStart()))
+    const deltaLinesX = params.deltaLinesX ?? 0
+    const deltaLinesY = params.deltaLinesY ?? (params.deltaLinesX === undefined ? -3 : 0)
+    let x: number
+    let y: number
+    if ('elementIndex' in params || 'targetId' in params || ('x' in params && typeof native.x === 'number' && typeof native.y === 'number')) {
+      ;[x, y] = await this.target(run, 'scroll', params, native)
+    } else if ('appHandle' in params && 'windowId' in params) {
+      this.pid(run, params.appHandle)
+      const bounds = await this.geometry(run, params.windowId)
+      x = Math.round(bounds.x + bounds.width / 2)
+      y = Math.round(bounds.y + bounds.height / 2)
+    } else {
+      this.requireFullDisplay('scroll')
+      x = Math.round(this.config.width / 2)
+      y = Math.round(this.config.height / 2)
+    }
+    await this.sequenceOf(run, this.input.scroll(x, y, deltaLinesX, deltaLinesY, this.glideStart()))
     return this.pointerResult(await this.pointerAt(run, x, y))
   }
 

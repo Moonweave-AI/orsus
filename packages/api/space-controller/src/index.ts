@@ -37,7 +37,8 @@ declare module '@moonweaveai/orsus-typert-protocol' {
     'space/changed': true
   }
 }
-import { WorkspaceId, realpathNormalize, namesRepositoryMetadata } from '@moonweaveai/orsus-workspace'
+import type { FileSystem } from '@moonweaveai/orsus-fs'
+import { WorkspaceId, realpathNormalize, namesRepositoryMetadata, type Workspace } from '@moonweaveai/orsus-workspace'
 import { ProjectEntryError, moveProjectEntry, resolveTrashLocation, trashProjectEntry, type TrashLocation } from './project-files.ts'
 import SpaceRegistry, { TaskEvidenceCandidateId, VerificationTargetId, SpaceRevisionConflictError, SpaceStateError, SpaceProjectLinkError,
   pageMutationRevision, sameHostPath, transitionTask, watchProjectDirectory, type ProjectWatch } from '@moonweaveai/orsus-space'
@@ -1655,8 +1656,11 @@ export class SpaceController extends TypertRemoteService {
   @Remote('project')
   async project(request: SpaceProjectRequest): Promise<SpaceProjectValue> {
     const mountId = request.mountId ?? null
-    const root = this.authorizedProjectRoot({ ...request, mountId, relativePath: '' }, 'read')
-    const { paths, unreadable } = await listProjectFiles(root, this.config.projectListLimit)
+    const { paths, unreadable } = await this.withAuthorizedProjectFs(
+      { ...request, mountId, relativePath: '' },
+      'read',
+      (root, fs) => listProjectFiles(root, this.config.projectListLimit, fs),
+    )
     const pages = this.registry.snapshot(request.spaceId, request.actorId).pages.filter(page => this.pageMount(page.id) === mountId)
     return { paths: paths.map(relativePath => ({ relativePath,
       pageId: pages.find(page => page.mountRelativePath === relativePath)?.id ?? null })),
@@ -1670,9 +1674,14 @@ export class SpaceController extends TypertRemoteService {
    */
   @Remote('browseProject')
   async browseProject(request: SpaceProjectPathRequest): Promise<SpaceProjectDirectoryValue> {
-    const root = this.authorizedProjectRoot(request, 'read')
-    try { return await browseProjectDirectory(root, request.relativePath, this.config.projectListLimit) }
-    catch (cause) {
+    try {
+      return await this.withAuthorizedProjectFs(
+        request,
+        'read',
+        (root, fs) => browseProjectDirectory(root, request.relativePath, this.config.projectListLimit, fs),
+      )
+    } catch (cause) {
+      if (remoteErrorOf(cause)?.code.startsWith('space-project/')) throw cause
       const reason = projectReadFailure(cause)
       throw new RemoteError('space-project/invalid-path', 'The project directory is unavailable or outside its linked root.',
         { relativePath: request.relativePath, ...reason === undefined ? {} : { reason } }, { cause })
@@ -1688,19 +1697,46 @@ export class SpaceController extends TypertRemoteService {
   @Remote('readProject')
   async readProject(request: SpaceProjectPathRequest, signal?: AbortSignal): Promise<SpaceProjectFileValue> {
     signal?.throwIfAborted()
-    const absolute = await this.projectLocation(request, 'read')
-    await this.projectWrites.get(absolute)
-    const mediaType = mediaTypeFor(request.relativePath)
-    const read = await readProjectSnapshot(absolute, mediaType, this.config.maxInlineBytes)
-    await this.projectLocation(request, 'read')
-    const body = await this.presentFile(read.digest, request.relativePath, read.body, signal)
-    signal?.throwIfAborted()
-    await this.projectLocation(request, 'read')
-    const mount = this.registry.authorizeProject(request.spaceId, request.mountId, request.actorId)
-    const metadata = await isProtectedProjectPath(this.authorizedProjectRoot(request, 'read'), request.relativePath, absolute)
-    return { relativePath: request.relativePath, body, digest: read.digest, byteSize: read.byteSize, mediaType,
-      writable: body.kind === 'text' && !metadata && mount.access !== 'read',
-      desktopAvailable: this.ctx.get('sessionController')?.workspaceDesktop().available ?? false }
+    return await this.withAuthorizedProjectFs(request, 'read', async (root, fs) => {
+      if (fs !== undefined) {
+        let absolute: string
+        try {
+          absolute = await resolveInside(root, request.relativePath, fs)
+          const resolvedTarget = await fs.resolve(absolute, signal === undefined ? undefined : { signal })
+          const info = await fs.stat(resolvedTarget, signal)
+          if (info?.type !== 'file') throw new Error('the project source is not a regular file')
+        } catch (cause) {
+          throw new RemoteError('space-project/invalid-path', 'The file is unavailable or outside its linked project.',
+            { relativePath: request.relativePath }, { cause })
+        }
+        const mediaType = mediaTypeFor(request.relativePath)
+        const read = await readProjectSnapshot(absolute, mediaType, this.config.maxInlineBytes, fs)
+        const body = await this.presentFile(read.digest, request.relativePath, read.body, signal)
+        signal?.throwIfAborted()
+        return {
+          relativePath: request.relativePath,
+          body,
+          digest: read.digest,
+          byteSize: read.byteSize,
+          mediaType,
+          writable: false,
+          desktopAvailable: false,
+        }
+      }
+      const absolute = await this.projectLocation(request, 'read')
+      await this.projectWrites.get(absolute)
+      const mediaType = mediaTypeFor(request.relativePath)
+      const read = await readProjectSnapshot(absolute, mediaType, this.config.maxInlineBytes)
+      await this.projectLocation(request, 'read')
+      const body = await this.presentFile(read.digest, request.relativePath, read.body, signal)
+      signal?.throwIfAborted()
+      await this.projectLocation(request, 'read')
+      const mount = this.registry.authorizeProject(request.spaceId, request.mountId, request.actorId)
+      const metadata = await isProtectedProjectPath(this.authorizedProjectRoot(request, 'read'), request.relativePath, absolute)
+      return { relativePath: request.relativePath, body, digest: read.digest, byteSize: read.byteSize, mediaType,
+        writable: body.kind === 'text' && !metadata && mount.access !== 'read',
+        desktopAvailable: this.ctx.get('sessionController')?.workspaceDesktop().available ?? false }
+    }, signal)
   }
 
   /**
@@ -3965,6 +4001,7 @@ export class SpaceController extends TypertRemoteService {
     writerHost: string } }> {
     const mount = await this.registry.attachMount(request.spaceId, request.directoryWorkspaceId, request.label,
       request.beforeMountId ?? null, hostname())
+    this.ctx.emit('space/changed', { spaceId: request.spaceId, reason: 'mount-attached' })
     return { mount: { id: mount.id, writerHost: mount.writerHost } }
   }
 
@@ -4016,6 +4053,7 @@ export class SpaceController extends TypertRemoteService {
   }): Promise<{ mountId: string }> {
     try {
       const mount = await this.registry.setPrimaryMount(request.spaceId, request.mountId, request.actorId)
+      this.ctx.emit('space/changed', { spaceId: request.spaceId, reason: 'mount-primary-changed' })
       return { mountId: mount.id }
     } catch (cause) {
       throw new RemoteError('space-project/forbidden', 'The linked project could not be made primary.',
@@ -5294,6 +5332,42 @@ export class SpaceController extends TypertRemoteService {
 
   private activeSession(sessionId: string | null): Agent['session'] | undefined {
     return sessionId === null ? undefined : this.ctx.get('agents')?.get(SessionId(sessionId))?.session
+  }
+
+  private authorizedProjectWorkspace(spaceId: string, mountId: string | null = null): Workspace | undefined {
+    const space = this.registry.getSpace(spaceId)
+    const mount = mountId === null ? undefined : this.registry.snapshot(spaceId).mounts.find(item => item.id === mountId)
+    if (mountId !== null && (mount === undefined || mount.status !== 'active')) return undefined
+    const workspaceId = mount?.directoryWorkspaceId ?? space?.mountWorkspaceId
+    if (workspaceId == null) return undefined
+    return this.ctx.get('workspaceRegistry')?.get(WorkspaceId(workspaceId))
+  }
+
+  private async withAuthorizedProjectFs<T>(
+    request: SpaceProjectPathRequest,
+    mode: 'read' | 'write',
+    run: (root: string, fs: FileSystem | undefined) => Promise<T>,
+    signal?: AbortSignal,
+  ): Promise<T> {
+    const root = this.authorizedProjectRoot(request, mode)
+    const workspace = this.authorizedProjectWorkspace(request.spaceId, request.mountId)
+    if (workspace?.location !== undefined && workspace.location.kind !== 'host') {
+      const resolver = this.ctx.get('workspaceLocationResolver')
+      if (resolver === undefined) {
+        throw new RemoteError(
+          'space-project/invalid-path',
+          'Remote workspace filesystem resolver is unavailable.',
+          { relativePath: request.relativePath },
+        )
+      }
+      const resolved = await resolver.resolve(workspace.location, signal)
+      try {
+        return await run(root || resolved.defaultRootPath, resolved.fs)
+      } finally {
+        await resolved.release?.().catch(() => undefined)
+      }
+    }
+    return await run(root, undefined)
   }
 
   private projectRoot(spaceId: string, mountId: string | null = null): string {

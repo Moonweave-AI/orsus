@@ -14,7 +14,7 @@ import {
   Button, IconFolderCloseRegular, IconPlusOutlineRegular, Menu, Modal, type MenuEntry,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
-  WorkspaceId, WorkspaceSnapshot, WorkspaceView,
+  WorkspaceId, WorkspaceLocation, WorkspaceSnapshot, WorkspaceView,
 } from '@moonweaveai/orsus-api-workspace-controller/client'
 import {
   canStartUnfiled,
@@ -41,8 +41,8 @@ export interface WorkspacePickFlowProps {
   anchorRef?: RefObject<HTMLElement | null> | undefined
   /** Selector hook over the workspace list (framework standard hook). */
   useWorkspaces: <S>(selector: (state: WorkspaceSnapshot) => S) => S
-  /** Adopt a picked host directory as a real Workspace. */
-  createWorkspace: (input: { path: string }) => Promise<WorkspaceView>
+  /** Adopt a picked directory as a real Workspace. */
+  createWorkspace: (input: { path: string; location?: WorkspaceLocation }) => Promise<WorkspaceView>
   /** Bound occupancy selector hook for this surface's directory-flow hole (empty leaves the surface with no add action). */
   useDirectoryFlow: SnapshotSelectorHook<boolean>
   /** Render this surface's directory-flow hole with the owner conversation (the entry's narrowed renderSlot). */
@@ -131,12 +131,21 @@ export function WorkspacePickFlow({
     : []
   const listed = !addOnly && (workspaces.length > 0 || noneEntries.length > 0)
   const items: MenuEntry[] = listed
-    ? [...workspaces.map(workspace => ({
-      id: workspace.workspaceId,
-      label: formatWorkspaceDisplayLabel(workspace.title, t('workspace.defaultName'), spaceScope.activeSpaceTitle),
-      icon: <IconFolderCloseRegular size={16} />,
-      disabled: flowBusy,
-    })), ...noneEntries]
+    ? [...workspaces.map((workspace) => {
+      const baseLabel = formatWorkspaceDisplayLabel(workspace.title, t('workspace.defaultName'), spaceScope.activeSpaceTitle)
+      const loc = workspace.location
+      const suffix = loc === undefined || loc.kind === 'host'
+        ? ''
+        : loc.kind === 'ssh'
+          ? ` · ${t('location.ssh', { host: loc.hostLabel ?? loc.profileId })}`
+          : ` · ${loc.label !== undefined && loc.label !== '' ? t('location.environmentNamed', { name: loc.label }) : t('location.environment')}`
+      return {
+        id: workspace.workspaceId,
+        label: `${baseLabel}${suffix}`,
+        icon: <IconFolderCloseRegular size={16} />,
+        disabled: flowBusy,
+      }
+    }), ...noneEntries]
     : addEntries
   // Nothing listed and nothing to add with (a composition that mounts this
   // package without any directory-picker): an empty popover would claim a
@@ -149,8 +158,8 @@ export function WorkspacePickFlow({
   }
 
   /** Adopt a picked directory; failures land in the folder-error dialog (Choose again reopens the flow). */
-  const adoptDirectory = (path: string): Promise<void> =>
-    createWorkspace({ path }).then((workspace) => {
+  const adoptDirectory = (path: string, location?: WorkspaceLocation): Promise<void> =>
+    createWorkspace(location === undefined || location.kind === 'host' ? { path } : { path, location }).then((workspace) => {
       setFlowOpen(false)
       onPick(workspace.workspaceId)
     }).catch((reason: unknown) => {
@@ -186,9 +195,9 @@ export function WorkspacePickFlow({
   const flowOwner: DirectoryFlowOwnerProps = {
     open: flowOpen,
     busy: pickingFolder,
-    onPicked: (path) => {
+    onPicked: (path, location) => {
       setPickingFolder(true)
-      void adoptDirectory(path).finally(() => { setPickingFolder(false) })
+      void adoptDirectory(path, location).finally(() => { setPickingFolder(false) })
     },
     onCancel: () => { setFlowOpen(false) },
     onError: (message) => {

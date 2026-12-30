@@ -6,7 +6,7 @@ import {
   SquareTerminal,
 } from 'lucide-react'
 import {
-  MenuSurface, useAnchoredPosition, useDismissOnOutsidePointer, isComposingKey, Button,
+  ErrorBar, MenuSurface, useAnchoredPosition, useDismissOnOutsidePointer, isComposingKey, Button,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { HostObservable } from '@moonweaveai/orsus-client-ui-slots'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
@@ -33,8 +33,12 @@ export interface EnvironmentTargetPillInjected {
   readonly operatesBrowserTab?: HostObservable<boolean> | undefined
   /** Kind of device the Session log records. */
   readonly recordedDevice?: HostObservable<ExecutionTargetKind | null> | undefined
+  /** Whether the Session has already started; when true, mid-session target switching is locked. */
+  readonly sessionStarted?: HostObservable<boolean> | undefined
   /** Updates the shared SSH Profile Manager modal open state when provided. */
   readonly setSshModalOpen?: ((open: boolean) => void) | undefined
+  /** Called after a user-initiated switch to a non-host execution target completes. */
+  readonly onTargetActivated?: ((targetId: string) => Promise<void>) | undefined
   /** Reactive observables bound to hooks by the slot engine. */
   readonly hooks: {
     /** Reactive environment view state. */
@@ -60,6 +64,8 @@ export interface EnvironmentTargetPillProps {
   readonly operatesBrowserTab?: HostObservable<boolean> | undefined
   /** Kind of device the Session log records; names the device until the Host has listed the devices. */
   readonly recordedDevice?: HostObservable<ExecutionTargetKind | null> | undefined
+  /** Whether the Session has already started; locks mid-session target switching when true. */
+  readonly sessionStarted?: boolean | HostObservable<boolean> | undefined
   /** Content of the Environment tab title; when present the trigger is the title's desktop switcher. */
   readonly title?: ReactNode | undefined
   /** Reactive selector over {@link EnvironmentViewState}. */
@@ -68,6 +74,8 @@ export interface EnvironmentTargetPillProps {
   readonly useSshModalOpen?: (<Selected>(selector: (open: boolean) => Selected) => Selected) | undefined
   /** Optional setter for the shared SSH modal open flag. */
   readonly setSshModalOpen?: ((open: boolean) => void) | undefined
+  /** Called after a user-initiated switch to a non-host execution target completes. */
+  readonly onTargetActivated?: ((targetId: string) => Promise<void>) | undefined
   /** Localized translator bound to the `environmentView` namespace. */
   readonly t: EnvironmentTranslate
 }
@@ -117,10 +125,16 @@ const TITLE_PRESS_SLOP_PX = 4
  * @returns Picker trigger, portaled device menu, and SSH profile modal.
  */
 export function EnvironmentTargetPill({
-  sessionId, model, sshProfiles, onOpenWorkstation, onOpenBrowser, title, useView, useSshModalOpen, setSshModalOpen, operatesBrowserTab,
-  recordedDevice, t,
+  sessionId, model, sshProfiles, onOpenWorkstation, onOpenBrowser, title, useView, useSshModalOpen, setSshModalOpen, onTargetActivated,
+  operatesBrowserTab, recordedDevice, sessionStarted, t,
 }: EnvironmentTargetPillProps): ReactNode {
   const state = useView(value => value)
+  const sessionStartedObs = typeof sessionStarted === 'object' && sessionStarted !== null ? sessionStarted : undefined
+  const observedSessionStarted = useSyncExternalStore(
+    useCallback((changed: () => void) => sessionStartedObs?.subscribe(changed) ?? noSubscription, [sessionStartedObs]),
+    () => sessionStartedObs?.getSnapshot() === true,
+  )
+  const locked = typeof sessionStarted === 'boolean' ? sessionStarted : observedSessionStarted
   const sharedModalOpen = useSshModalOpen?.(value => value)
   const [localModalOpen, setLocalModalOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -128,6 +142,8 @@ export function EnvironmentTargetPill({
   const [side, setSide] = useState<'left' | 'right' | null>(null)
   const [sideAt, setSideAt] = useState({ top: 0, left: 0 })
   const [aliasError, setAliasError] = useState<string | undefined>(undefined)
+  const [pillError, setPillError] = useState<string | undefined>(undefined)
+  const [dismissedNotice, setDismissedNotice] = useState<string | undefined>(undefined)
   // The server the last connection had no key for; connecting to it needs the person's confirmation.
   const [untrusted, setUntrusted] = useState<{ readonly alias: string; readonly hostKey: SshHostKey }>()
   const [addingHost, setAddingHost] = useState(false)
@@ -160,7 +176,6 @@ export function EnvironmentTargetPill({
       .catch((_checkFailed: unknown) => { /* The list keeps the last results; connecting reports its own failure. */ })
   }, [page, sshProfiles, model])
   const closeMenu = (): void => {
-    connection.current++
     setMenuOpen(false)
     setPage(null)
     setSearchQuery('')
@@ -175,11 +190,16 @@ export function EnvironmentTargetPill({
 
   const menuOpenRef = useRef(menuOpen)
   menuOpenRef.current = menuOpen
+  useEffect(() => {
+    if (locked && menuOpen) closeMenu()
+  }, [locked, menuOpen])
   const toggleMenu = (): void => {
+    if (locked) return
     if (menuOpenRef.current) closeMenu()
     else {
       setMenuOpen(true)
       setAliasError(undefined)
+      setPillError(undefined)
       void model.refreshControlPlane()
       void model.refreshDesks()
     }
@@ -231,7 +251,7 @@ export function EnvironmentTargetPill({
   }, [menuOpen, page, positioned])
 
   const openPage = (next: DevicePage, focus: boolean): void => {
-    if (next !== page) { connection.current++; setAliasError(undefined) }
+    if (next !== page) setAliasError(undefined)
     takeFocus.current = focus
     if (next === 'agent' || next === 'ssh') returnGroup.current = next
     setPage(next)
@@ -241,7 +261,6 @@ export function EnvironmentTargetPill({
       openPage('agent', true)
       return
     }
-    connection.current++
     returnGroup.current = group
     setPage(null)
     if (side !== null) menuRef.current?.querySelector<HTMLButtonElement>(`[data-device-group="${group}"]`)?.focus()
@@ -249,6 +268,15 @@ export function EnvironmentTargetPill({
 
   const targets = state.controlPlane?.targets ?? []
   const activeTarget = targets.find(target => target.active)
+  const reconciledTargetRef = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (locked || onTargetActivated === undefined) return
+    if (activeTarget === undefined || activeTarget.kind === 'host') return
+    const key = `${sessionId}\0${activeTarget.id}`
+    if (reconciledTargetRef.current === key) return
+    reconciledTargetRef.current = key
+    void onTargetActivated(activeTarget.id)
+  }, [activeTarget, locked, onTargetActivated, sessionId])
   const environment = state.status?.environment
   const recorded = useSyncExternalStore(
     useCallback((changed: () => void) => recordedDevice?.subscribe(changed) ?? noSubscription, [recordedDevice]),
@@ -307,11 +335,27 @@ export function EnvironmentTargetPill({
     void sshProfiles?.cancelConnect?.(alias).catch(showFailure)
   }
 
-  const handleConnectProfile = (profileId: string): Promise<void> => connectSshProfile(model, sshProfiles, sessionId, profileId, t)
+  const handleConnectProfile = async (profileId: string): Promise<void> => {
+    await connectSshProfile(model, sshProfiles, sessionId, profileId, t)
+    const activeAfter = model.state.getSnapshot().controlPlane?.targets.find(target => target.active)
+    void onTargetActivated?.(activeAfter?.kind === 'ssh' ? activeAfter.id : `ssh:${profileId}`)
+  }
 
   const selectTarget = (targetId: string, alreadyActive = false): void => {
     closeAndFocus()
-    if (!alreadyActive) void model.switchTarget(targetId)
+    if (alreadyActive) {
+      if (targetId !== 'host') void onTargetActivated?.(targetId)
+      return
+    }
+    setPillError(undefined)
+    setDismissedNotice(undefined)
+    void model.switchTarget(targetId).then((failure) => {
+      if (failure !== undefined) {
+        setPillError(typeof failure === 'string' ? failure : sshProblemText(t, failure))
+      } else {
+        void onTargetActivated?.(targetId)
+      }
+    })
   }
 
   // Which Agents still need a computer arrives with the desk list, so the choice waits for it.
@@ -330,21 +374,32 @@ export function EnvironmentTargetPill({
 
   const showFailure = (error: unknown): void => {
     if (cancelled.current) return
-    setAliasError(error instanceof SshConnectError ? sshProblemText(t, error)
-      : error instanceof Error ? error.message : String(error))
+    const text = error instanceof SshConnectError ? sshProblemText(t, error)
+      : error instanceof Error ? error.message : String(error)
+    setAliasError(text)
+    if (!menuOpenRef.current) setPillError(text)
   }
 
   // A saved host keeps the menu open until the Session is bound, so a failed connection states its reason there.
   const selectHost = async (targetId: string, alreadyActive: boolean): Promise<void> => {
     if (alreadyActive) {
       closeAndFocus()
+      if (targetId !== 'host') void onTargetActivated?.(targetId)
       return
     }
     setAliasError(undefined)
+    setPillError(undefined)
+    setDismissedNotice(undefined)
     cancelled.current = false
     const failure = await model.switchTarget(targetId)
-    if (failure !== undefined) setAliasError(typeof failure === 'string' ? failure : sshProblemText(t, failure))
-    else if (menuOpenRef.current) closeAndFocus()
+    if (failure !== undefined) {
+      const text = typeof failure === 'string' ? failure : sshProblemText(t, failure)
+      setAliasError(text)
+      if (!menuOpenRef.current) setPillError(text)
+    } else {
+      if (menuOpenRef.current) closeAndFocus()
+      void onTargetActivated?.(targetId)
+    }
   }
 
   const giveComputer = async (desks: DeskListSnapshot, residentId: string): Promise<void> => {
@@ -377,9 +432,10 @@ export function EnvironmentTargetPill({
     if (adding || sshProfiles === undefined) return
     const current = ++connection.current
     cancelled.current = false
-    const stillOpen = (): boolean => current === connection.current && menuOpenRef.current
+    const stillMounted = (): boolean => current === connection.current
     setAdding(true)
     setAliasError(undefined)
+    setPillError(undefined)
     setUntrusted(undefined)
     try {
       if (savedHost.current?.alias !== name) {
@@ -391,20 +447,20 @@ export function EnvironmentTargetPill({
         }
         savedHost.current = { alias: name, id: profile.id }
       }
-      if (!stillOpen()) return
+      if (!stillMounted()) return
       const id = savedHost.current.id
       const verified = await (trustFingerprint === undefined
         ? sshProfiles.test(id) : sshProfiles.test(id, undefined, trustFingerprint))
       if (!verified.ok) {
-        if (verified.hostKey !== undefined && stillOpen()) setUntrusted({ alias: name, hostKey: verified.hostKey })
+        if (verified.hostKey !== undefined && stillMounted()) setUntrusted({ alias: name, hostKey: verified.hostKey })
         throw new Error(sshFailureOf(t, verified, undefined).text)
       }
-      if (!stillOpen()) return
+      if (!stillMounted()) return
       await handleConnectProfile(id)
       savedHost.current = undefined
-      if (stillOpen()) closeAndFocus()
+      if (stillMounted() && menuOpenRef.current) closeAndFocus()
     } catch (error) {
-      if (current === connection.current) showFailure(error)
+      if (stillMounted()) showFailure(error)
     } finally {
       setAdding(false)
     }
@@ -460,8 +516,14 @@ export function EnvironmentTargetPill({
       disabled={state.controlBusy} data-target-menu-id={tabDesk.id} aria-current={inBrowserTab || undefined}
       onClick={() => {
         closeAndFocus()
-        model.selectDesk(tabDesk.id)
-        onOpenBrowser?.()
+        void (async () => {
+          if (activeKind !== 'host') {
+            const failure = await model.switchTarget('host')
+            if (failure !== undefined) return
+          }
+          model.selectDesk(tabDesk.id)
+          onOpenBrowser?.()
+        })()
       }}
     >
       <TargetIcon kind="tab" />
@@ -471,7 +533,13 @@ export function EnvironmentTargetPill({
   )
 
   const targetItem = (
-    id: string, kind: ExecutionTargetSummary['kind'], label: string, active: boolean, detail?: string, lost = false,
+    id: string,
+    kind: ExecutionTargetSummary['kind'],
+    label: string,
+    active: boolean,
+    detail?: string,
+    lost = false,
+    overlayProvider?: 'tailscale' | 'netbird',
   ): ReactNode => (
     <button
       key={id} type="button" role="menuitem" className={css.deviceItem}
@@ -488,6 +556,11 @@ export function EnvironmentTargetPill({
     >
       <TargetIcon kind={kind} />
       <span className={css.deviceItemText}>{label}</span>
+      {overlayProvider !== undefined && (
+        <span className={css.overlayBadge} data-overlay-provider={overlayProvider}>
+          {t(overlayProvider === 'tailscale' ? 'ssh.overlay.tailscale' : 'ssh.overlay.netbird')}
+        </span>
+      )}
       {detail !== undefined && <span className={css.deviceItemDetail}>{detail}</span>}
       {active && <Check size={16} aria-hidden="true" />}
     </button>
@@ -584,7 +657,10 @@ export function EnvironmentTargetPill({
       {page === 'ssh' && (
         <>
           {sshTargets.map(target =>
-            targetItem(target.id, target.kind, target.label || sshLabel, target.active, formatTargetSub(target), target.health === 'offline'))}
+            targetItem(
+              target.id, target.kind, target.label || sshLabel, target.active,
+              formatTargetSub(target), target.health === 'offline', target.overlayProvider,
+            ))}
           {adding && !sshTargets.some(target => target.setup !== undefined)
             && <div className={css.deviceAddHost}><small role="status">{t('connection.connecting')}</small></div>}
           {sshTargets.map(target => (
@@ -617,6 +693,35 @@ export function EnvironmentTargetPill({
     </div>
   )
 
+  const canOpenLockedView = inBrowserTab
+    || activeKind === 'container'
+    || activeKind === 'ssh'
+    || (environment !== null && environment !== undefined && environment.surfaces.length > 0)
+  const pillDeviceName = inBrowserTab && tabDesk?.agentName !== undefined ? t('targetPill.agentBrowserTab', { agent: tabDesk.agentName })
+    : activeKind === 'ssh' && activeTarget?.label ? `SSH · ${activeTarget.label}`
+      : boundAgent !== undefined && !inBrowserTab ? t('targetPill.agentComputerOf', { agent: boundAgent }) : activeLabel
+  const lockedTitle = t(canOpenLockedView ? 'targetPill.lockedOpen' : 'targetPill.locked', { device: pillDeviceName })
+  const handleLockedActivate = (): void => {
+    if (!canOpenLockedView) return
+    if (inBrowserTab) (onOpenBrowser ?? onOpenWorkstation)()
+    else onOpenWorkstation()
+  }
+
+  const modelSwitchError = state.notice === 'switch-failed'
+    ? (state.switchFailure !== undefined
+      ? sshProblemText(t, state.switchFailure)
+      : state.switchErrorCode === 'ENVIRONMENT_PROVIDER_UNAVAILABLE' ? t('targets.switchError.ENVIRONMENT_PROVIDER_UNAVAILABLE')
+        : state.switchErrorCode === 'IMAGE_NOT_PINNED' ? t('targets.switchError.IMAGE_NOT_PINNED')
+          : state.switchErrorCode === 'ENVIRONMENT_CAPACITY' ? t('targets.switchError.ENVIRONMENT_CAPACITY')
+            : state.switchErrorCode === 'ENVIRONMENT_EXEC_FAILED' ? t('targets.switchError.ENVIRONMENT_EXEC_FAILED')
+              : state.switchErrorCode === 'ENVIRONMENT_INVALID_STATE' ? t('targets.switchError.ENVIRONMENT_INVALID_STATE')
+                : state.switchErrorMessage || t('targets.switchFailed'))
+    : undefined
+  const modelErrorKey = modelSwitchError === undefined ? undefined : `${state.switchErrorCode ?? ''}:${modelSwitchError}`
+  const visibleClosedError = !menuOpen
+    ? (pillError ?? (modelErrorKey !== undefined && modelErrorKey !== dismissedNotice ? modelSwitchError : undefined))
+    : undefined
+
   return (
     <div
       ref={rootRef} className={title === undefined ? css.targetPillWrap : css.titlePickerWrap} data-device-picker="true"
@@ -628,18 +733,20 @@ export function EnvironmentTargetPill({
     >
       <button
         ref={buttonRef} type="button" className={title === undefined ? css.targetPillButton : css.titlePickerButton}
-        aria-label={title !== undefined ? t('targetPill.switchDesktop')
-          : t('targetPill.aria', {
-            device: inBrowserTab && tabDesk?.agentName !== undefined ? t('targetPill.agentBrowserTab', { agent: tabDesk.agentName })
-              : activeKind === 'ssh' && activeTarget?.label ? `SSH · ${activeTarget.label}`
-                : boundAgent !== undefined && !inBrowserTab ? t('targetPill.agentComputerOf', { agent: boundAgent }) : activeLabel,
-          })}
-        aria-expanded={menuOpen} aria-controls={menuOpen ? menuId : undefined} aria-haspopup="menu"
-        title={activeTarget?.limit !== undefined ? t('ssh.filesOnly', { host: activeLabel, reason: t(`ssh.limit.${activeTarget.limit.reason}`) })
-          : title === undefined ? activeLabel : t('targetPill.switchDesktop')}
+        aria-label={locked ? lockedTitle : title !== undefined ? t('targetPill.switchDesktop')
+          : t('targetPill.aria', { device: pillDeviceName })}
+        aria-expanded={locked ? undefined : menuOpen}
+        aria-controls={!locked && menuOpen ? menuId : undefined}
+        aria-haspopup={locked ? undefined : 'menu'}
+        aria-disabled={locked && !canOpenLockedView ? true : undefined}
+        title={locked ? lockedTitle
+          : activeTarget?.limit !== undefined ? t('ssh.filesOnly', { host: activeLabel, reason: t(`ssh.limit.${activeTarget.limit.reason}`) })
+            : title === undefined ? activeLabel : t('targetPill.switchDesktop')}
         data-environment-target-pill={title === undefined ? '' : undefined}
-        data-environment-title-picker={title === undefined ? undefined : ''} data-target-kind={activeKind}
-        onPointerDown={title === undefined ? undefined : (event) => {
+        data-environment-title-picker={title === undefined ? undefined : ''}
+        data-target-kind={activeKind}
+        data-target-locked={locked ? 'true' : undefined}
+        onPointerDown={title === undefined || locked ? undefined : (event) => {
           if (event.button !== 0) return
           const { clientX, clientY } = event
           // The tab chip captures the pointer for its drag, so no click reaches this button: a release in place opens.
@@ -648,10 +755,15 @@ export function EnvironmentTargetPill({
           }, { once: true })
         }}
         onClick={(event) => {
+          if (locked) {
+            handleLockedActivate()
+            return
+          }
           // On the title only a keyboard activation reaches here with a zero click count.
           if (title === undefined || event.detail === 0) toggleMenu()
         }}
         onKeyDown={(event) => {
+          if (locked) return
           if (event.key === 'ArrowDown' && !menuOpen && !event.nativeEvent.isComposing) {
             event.preventDefault()
             toggleMenu()
@@ -667,10 +779,24 @@ export function EnvironmentTargetPill({
         ) : (
           <>
             {title}
-            <ChevronDown size={12} aria-hidden="true" />
+            {!locked && <ChevronDown size={12} aria-hidden="true" />}
           </>
         )}
       </button>
+      {visibleClosedError !== undefined && createPortal(
+        <div
+          data-target-switch-error=""
+          style={{ position: 'fixed', insetBlockEnd: 16, insetInlineEnd: 16, zIndex: 70, maxWidth: 'min(360px, calc(100vw - 24px))' }}
+        >
+          <ErrorBar onDismiss={() => {
+            setPillError(undefined)
+            if (modelErrorKey !== undefined) setDismissedNotice(modelErrorKey)
+          }}>
+            {visibleClosedError}
+          </ErrorBar>
+        </div>,
+        document.body,
+      )}
       {menuOpen && createPortal(
         <MenuSurface
           ref={menuRef} id={menuId} className={css.targetPillMenu}
@@ -698,7 +824,10 @@ export function EnvironmentTargetPill({
               ) : (
                 <>
                   {filteredSsh.map(target =>
-                    targetItem(target.id, target.kind, target.label || sshLabel, target.active, formatTargetSub(target), target.health === 'offline'))}
+                    targetItem(
+                      target.id, target.kind, target.label || sshLabel, target.active,
+                      formatTargetSub(target), target.health === 'offline', target.overlayProvider,
+                    ))}
                   {tabDesk !== undefined && matchesSearch(query, tabLabel) && browserItem}
                   {filteredContainers.map(target =>
                     targetItem(target.id, target.kind, computerName(target), target.active, formatTargetSub(target)))}

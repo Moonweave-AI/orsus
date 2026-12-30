@@ -1,14 +1,12 @@
-/** Space member list and credential management. */
-import { useId, useRef, useState } from 'react'
+/** Space member list and passwordless invitation management. */
+import { useEffect, useId, useRef, useState } from 'react'
 import { ErrorBar, Tag,
   Button, EmptyState, Input, Menu, Modal, Sheet, IconEllipsisOutlineRegular, IconPlusOutlineRegular,
-  IconCopyOutlineRegular, IconSearchOutlineRegular, IconSettingsOutlineRegular, IconShareOutlineRegular, IconUsersOutlineRegular,
+  IconCopyOutlineRegular, IconSearchOutlineRegular, IconShareOutlineRegular, IconUsersOutlineRegular,
   type MenuEntry,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
-import { randomUUID } from '@moonweaveai/orsus-util-crypto'
-import { SpaceJoin } from './SpaceJoin.tsx'
 import flowCss from './SpaceManagementFlows.module.css'
 import type { SpaceActions } from './store.ts'
 import { SpaceValuePicker } from './SpaceDocumentBlocks.tsx'
@@ -20,7 +18,33 @@ import css from './SpacePage.module.css'
 import descriptionCss from './SpaceMemberRoleDescription.module.css'
 
 type Role = SpaceMemberRole
-type MemberAction = 'name' | 'password' | 'remove' | 'description'
+type MemberAction = 'name' | 'remove' | 'description'
+
+function isImageUrl(value: string | undefined): value is string {
+  if (value === undefined) return false
+  const trimmed = value.trim()
+  return /^https?:\/\//iu.test(trimmed) || /^data:image\//iu.test(trimmed)
+}
+
+function SpaceMemberAvatar({ name, avatarUrl }: { readonly name: string; readonly avatarUrl?: string | undefined }) {
+  const [failed, setFailed] = useState(false)
+  useEffect(() => { setFailed(false) }, [avatarUrl])
+  if (isImageUrl(avatarUrl) && !failed) {
+    return (
+      <img
+        src={avatarUrl}
+        alt=""
+        className={landingCss.avatarPhoto}
+        width={24}
+        height={24}
+        draggable={false}
+        referrerPolicy="no-referrer"
+        onError={() => { setFailed(true) }}
+      />
+    )
+  }
+  return <span aria-hidden="true" className={landingCss.initial}>{Array.from(name)[0]}</span>
+}
 
 /**
  * Save a human member's description against the loaded value.
@@ -39,7 +63,7 @@ export type SaveMemberDescription = (
  * @returns the member management surface.
  */
 export function SpaceMembers({
-  store, t, name, spaceId, spaceTitle, startSso, useResource, members, viewerRole, viewerId, credentialIds, error, onBack,
+  store, t, name, members, viewerRole, viewerId, credentialIds, error,
   initialInvite, saveDescription,
 }: Pick<PropsRuntime<'main'>, 'useResource'> & {
   readonly onBack: () => void
@@ -62,19 +86,23 @@ export function SpaceMembers({
     human: boolean
     roleDescription: string
     email?: string
+    handle?: string
+    avatarUrl?: string
+    providers?: readonly ('google' | 'github' | 'apple' | 'email')[]
+    inviteToken?: string
     pendingInvitation?: boolean
   }[]
   readonly saveDescription: SaveMemberDescription | undefined
 }) {
-  const [entry, setEntry] = useState<'invite' | 'sent' | 'login' | null>(initialInvite ? 'invite' : null)
+  const [entry, setEntry] = useState<'invite' | 'sent' | null>(initialInvite ? 'invite' : null)
   const invitePending = useRef(false)
   const [email, setEmail] = useState('')
   const [copied, setCopied] = useState<boolean>()
+  const [copiedMemberId, setCopiedMemberId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<'all' | Role>('all')
   const [rowMenu, setRowMenu] = useState<string>()
   const [memberName, setMemberName] = useState('')
-  const [password, setPassword] = useState('')
   const [role, setRole] = useState<Role>('member')
   const [busy, setBusy] = useState(false)
   const [editor, setEditor] = useState<{ id: string; kind: MemberAction }>()
@@ -87,7 +115,7 @@ export function SpaceMembers({
   const entryForm = useId()
   const active = members.filter(member => member.status === 'active')
   const visible = active.filter(member => (filter === 'all' || filter === member.role)
-    && [member.name, member.email ?? ''].some(value => value.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())))
+    && [member.name, member.email ?? '', member.handle ?? ''].some(value => value.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())))
   const selected = active.find(member => member.principalId === editor?.id)
   const hasOtherOwner = active.filter(member => member.role === 'owner').length > 1
   const viewer = { role: viewerRole, id: viewerId }
@@ -108,15 +136,17 @@ export function SpaceMembers({
     setBusy(true)
     try {
       if (editor.kind === 'remove') {
+        if (viewerId !== null && editor.id === viewerId) {
+          setFailed(true)
+          return
+        }
         if (await store.removeMember(editor.id)) {
           search.current?.focus()
           setEditor(undefined)
         }
         else setFailed(true)
       } else {
-        const saved = await (editor.kind === 'name'
-          ? store.setDisplayName(editor.id, field.trim())
-          : store.resetPassword(editor.id, field))
+        const saved = await store.setDisplayName(editor.id, field.trim())
         if (saved) { setEditor(undefined); setField('') }
         else setFailed(true)
       }
@@ -129,12 +159,14 @@ export function SpaceMembers({
   }
   const dismissEditor = (): void => { if (!editPending.current) setEditor(undefined) }
   const submit = async (): Promise<void> => {
-    if (invitePending.current || memberName.trim() === '' || !email.trim() || password.length < 8) return
+    if (invitePending.current) return
+    const trimmedEmail = email.trim()
+    const display = memberName.trim() || (trimmedEmail !== '' ? trimmedEmail.slice(0, trimmedEmail.indexOf('@') > 0 ? trimmedEmail.indexOf('@') : trimmedEmail.length) : t('member.invite'))
     invitePending.current = true
     setBusy(true)
     setFailed(false)
     try {
-      if (!await store.invite(memberName.trim(), password, role, email.trim())) { setFailed(true); return }
+      if (!await store.invite(display, '', role, trimmedEmail === '' ? undefined : trimmedEmail)) { setFailed(true); return }
       setEntry('sent')
     } catch {
       setFailed(true)
@@ -148,41 +180,40 @@ export function SpaceMembers({
     setEntry(null)
     setMemberName('')
     setEmail('')
-    setPassword('')
     setCopied(undefined)
   }
-  const openForm = (mode: 'invite' | 'login'): void => {
+  const openForm = (): void => {
     setMemberName('')
     setEmail('')
-    setPassword('')
     setRole('member')
     setFailed(false)
-    setEntry(mode)
+    setEntry('invite')
   }
   const optionCounts = ['all', ...roles] as const
-  const sso = useResource<'space-sso'>(spaceId === null || startSso === undefined ? ''
-    : `orsus-resource://space-sso/status?spaceId=${encodeURIComponent(spaceId)}`)
-  const ssoAvailable = startSso !== undefined && sso.status === 'live' && sso.value === true
-  // Only managers see other members' sign-ins, so a member signed in with one here keeps the way to switch.
-  const canSwitchMember = name !== null || ssoAvailable || active.some(
-    member => member.principalId !== viewerId
-      && (credentialIds.includes(member.principalId) || member.pendingInvitation === true),
-  )
+  const inviteLinkFor = (token: string): string => {
+    const origin = typeof window === 'undefined' ? '' : window.location.origin
+    return origin !== '' ? `${origin}/#/join/${token}` : `orsus://join/${token}`
+  }
+  const desktopInviteLinkFor = (token: string): string => `orsus://join/${token}`
+  const latestInviteToken = active.find(
+    member => member.pendingInvitation === true
+      && member.inviteToken !== undefined
+      && (email.trim() === '' || member.email?.toLowerCase() === email.trim().toLowerCase()),
+  )?.inviteToken
+  const copyInviteLink = (token: string, principalId: string): void => {
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Insecure contexts omit the clipboard that the DOM types require.
+    if (navigator.clipboard === undefined) return
+    void navigator.clipboard.writeText(inviteLinkFor(token)).then(() => {
+      setCopiedMemberId(principalId)
+      setTimeout(() => { setCopiedMemberId(current => current === principalId ? null : current) }, 2000)
+    }, () => {})
+  }
   return <section className={landingCss.wide}>
     <SpaceLandingHeading title={t('page.members')} subtitle={t(active.length === 1 ? 'space.membersSubtitle.one' : 'space.membersSubtitle',
       { count: active.length })}
     actions={<>
-      {viewerId === null ? (
-        <Button size="sm" variant="ghost" onClick={() => { openForm('login') }}>
-          {t('member.login')}
-        </Button>
-      ) : canSwitchMember ? (
-        <Button size="sm" variant="ghost" onClick={() => { openForm('login') }}>
-          {t('space.loginSwitchMember')}
-        </Button>
-      ) : null}
       {canInvite && <Button size="sm" variant="primary" icon={<IconPlusOutlineRegular size={16} />}
-        onClick={() => { openForm('invite') }}>{t('space.inviteMember')}</Button>}
+        onClick={openForm}>{t('space.inviteMember')}</Button>}
     </>} />
     {name !== null && <p className={css.note}>{t('member.signed', { name })}</p>}
     <div className={landingCss.filters} data-align="start">
@@ -200,44 +231,63 @@ export function SpaceMembers({
         <thead><tr><th scope="col">{t('page.members')}</th><th scope="col">{t('space.memberRole')}</th>
           <th scope="col">{t('space.memberStatus')}</th><th scope="col" aria-label={t('page.actions')} /></tr></thead>
         <tbody>{visible.map((member) => {
+          const isSelf = viewerId !== null && viewerId === member.principalId
           const actions: MenuEntry[] = []
           const can = rights(member)
           if (can.rename) actions.push({ id: 'name', label: t('space.memberEditName') })
           if (can.describe) actions.push({ id: 'description', label: t('space.memberDescriptionEdit') })
-          if (can.resetPassword) actions.push({ id: 'password', label: t('space.memberResetPassword') })
-          if (can.remove) actions.push({ id: 'remove', label: t('member.remove'), danger: true })
+          if (can.remove && !isSelf) actions.push({ id: 'remove', label: t('member.remove'), danger: true })
+          const identityMeta = [
+            ...(member.handle ? [member.handle.startsWith('@') ? member.handle : `@${member.handle}`] : []),
+            ...(member.email ? [member.email] : []),
+          ].join(' · ')
           return <tr key={member.principalId}>
             <td><span className={landingCss.person}>
-              <span aria-hidden="true" className={landingCss.initial}>{Array.from(member.name)[0]}</span>
+              <SpaceMemberAvatar name={member.name} avatarUrl={member.avatarUrl} />
               <span className={landingCss.tileText}>
-                <strong>{member.name}{viewerId !== null && viewerId === member.principalId && <span className={landingCss.muted}> {t('space.wizardYou')}</span>}</strong>
-                {member.email !== undefined && <span className={landingCss.muted}>{member.email}</span>}
+                <strong>{member.name}</strong>
+                {identityMeta !== '' && <span className={landingCss.muted}>{identityMeta}</span>}
+                {member.providers !== undefined && member.providers.length > 0 && (
+                  <span className={landingCss.providerTags}>
+                    {member.providers.map(provider => <Tag key={provider} tone="neutral">{t(`provider.${provider}`)}</Tag>)}
+                  </span>
+                )}
                 {!member.human || member.roleDescription === '' ? null
                   : <span className={`${landingCss.muted} ${descriptionCss.description}`}>{member.roleDescription}</span>}
               </span>
             </span></td>
-            <td>{!can.setRole
-              ? <Tag tone="neutral">{t(`role.${member.role}`)}</Tag>
+            <td>{isSelf || !can.setRole
+              ? <Tag tone="neutral">{t(isSelf ? `roleYou.${member.role}` : `role.${member.role}`)}</Tag>
               : <SpaceValuePicker label={t('member.role')} value={member.role} locked={busy} t={t}
                 options={roles.map(id => ({ id, label: t(`role.${id}`), icon: <IconUsersOutlineRegular /> }))}
                 onSelect={(next) => { void store.setRole(member.principalId, next) }} />}</td>
-            <td><span className={landingCss.muted}>{t(member.pendingInvitation ? 'space.invitePending' : viewerId !== null && viewerId === member.principalId
+            <td><span className={landingCss.muted}>{t(member.pendingInvitation ? 'space.invitePending' : isSelf
               ? 'space.memberSignedIn' : 'space.memberActive')}</span></td>
-            <td>{actions.length > 0 && <Menu open={rowMenu === member.principalId} onClose={() => { setRowMenu(undefined) }}
-              portal align="end" items={actions} onSelect={(action) => {
-                setRowMenu(undefined)
-                if (action === 'name' || action === 'password' || action === 'remove' || action === 'description') {
-                  edit(member.principalId, action, action === 'name' ? member.name : '')
-                }
-              }}
-              anchor={<Button ref={(element) => {
-                if (element === null) rowAnchors.current.delete(member.principalId)
-                else rowAnchors.current.set(member.principalId, element)
-              }} variant="ghost" size="sm" disabled={busy}
-              aria-label={t('space.memberActions', { name: member.name })} aria-expanded={rowMenu === member.principalId}
-              icon={<IconEllipsisOutlineRegular size={16} />} onClick={() => {
-                setRowMenu(current => current === member.principalId ? undefined : member.principalId)
-              }} />} />}</td>
+            <td>
+              {member.pendingInvitation === true && member.inviteToken !== undefined && (() => {
+                const token = member.inviteToken
+                return (
+                  <Button size="xs" variant="ghost" icon={<IconCopyOutlineRegular size={14} />}
+                    onClick={() => { copyInviteLink(token, member.principalId) }}>
+                    {t(copiedMemberId === member.principalId ? 'space.inviteLinkCopied' : 'space.inviteCopyLink')}
+                  </Button>
+                )
+              })()}
+              {actions.length > 0 && <Menu open={rowMenu === member.principalId} onClose={() => { setRowMenu(undefined) }}
+                portal align="end" items={actions} onSelect={(action) => {
+                  setRowMenu(undefined)
+                  if (action === 'name' || action === 'remove' || action === 'description') {
+                    edit(member.principalId, action, action === 'name' ? member.name : '')
+                  }
+                }}
+                anchor={<Button ref={(element) => {
+                  if (element === null) rowAnchors.current.delete(member.principalId)
+                  else rowAnchors.current.set(member.principalId, element)
+                }} variant="ghost" size="sm" disabled={busy}
+                aria-label={t('space.memberActions', { name: member.name })} aria-expanded={rowMenu === member.principalId}
+                icon={<IconEllipsisOutlineRegular size={16} />} onClick={() => {
+                  setRowMenu(current => current === member.principalId ? undefined : member.principalId)
+                }} />} />}</td>
           </tr>
         })}</tbody>
       </table>
@@ -249,27 +299,20 @@ export function SpaceMembers({
       closeLabel={t('confirm.cancel')} onClose={closeForm}
       footer={<><Button size="sm" variant="ghost" disabled={busy} onClick={closeForm}>{t('confirm.cancel')}</Button>
         <Button form={entryForm} type="submit" variant="primary"
-          disabled={busy || memberName.trim() === '' || !email.trim() || password.length < 8}>{t('member.invite')}</Button></>}>
+          disabled={busy}>{t('member.invite')}</Button></>}>
       <form id={entryForm} className={landingCss.settingsForm} onSubmit={(event) => { event.preventDefault(); void submit() }}>
-        <ManagementField label={t('member.name')} icon={<IconUsersOutlineRegular size={16} />}>
-          <Input data-modal-autofocus aria-label={t('member.name')} placeholder={t('member.name')} value={memberName} maxLength={40}
-            onChange={(event) => { setMemberName(event.target.value) }} required disabled={busy} />
+        <ManagementField label={t('space.inviteEmailOptional')} icon={<IconShareOutlineRegular size={16} />}>
+          <Input data-modal-autofocus aria-label={t('space.inviteEmail')} type="email" placeholder={t('space.inviteEmail')} value={email} maxLength={254}
+            onChange={(event) => { setEmail(event.target.value) }} disabled={busy} />
         </ManagementField>
-        <ManagementField label={t('space.inviteEmail')} icon={<IconShareOutlineRegular size={16} />}>
-          <Input aria-label={t('space.inviteEmail')} type="email" placeholder={t('space.inviteEmail')} value={email} maxLength={254}
-            onChange={(event) => { setEmail(event.target.value) }} required disabled={busy} />
+        <ManagementField label={t('member.name')} icon={<IconUsersOutlineRegular size={16} />}>
+          <Input aria-label={t('member.name')} placeholder={t('member.name')} value={memberName} maxLength={40}
+            onChange={(event) => { setMemberName(event.target.value) }} disabled={busy} />
         </ManagementField>
         <ManagementField label={t('member.role')} icon={<IconShareOutlineRegular size={16} />}>
           <SpaceValuePicker label={t('member.role')} value={role} locked={busy} t={t}
             options={invitableRoles(viewer).map(id => ({ id, label: t(`role.${id}`), icon: <IconUsersOutlineRegular /> }))}
             onSelect={setRole} />
-        </ManagementField>
-        <ManagementField label={t('space.inviteTemporary')} icon={<IconSettingsOutlineRegular size={16} />}>
-          <Input aria-label={t('space.inviteTemporary')} type="password" autoComplete="new-password" value={password} minLength={8} maxLength={128}
-            onChange={(event) => { setPassword(event.target.value) }} required disabled={busy} />
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setPassword(randomUUID().replaceAll('-', '').slice(0, 16)) }}>
-            {t('space.inviteGenerate')}
-          </Button>
         </ManagementField>
         {failed && <ErrorBar>{error ?? t('space.actionError')}</ErrorBar>}
       </form>
@@ -278,28 +321,26 @@ export function SpaceMembers({
       closeLabel={t('confirm.cancel')} onClose={closeForm}
       footer={<><Button size="sm" variant="ghost" icon={<IconCopyOutlineRegular size={16} />} onClick={() => {
         // oxlint-disable-next-line typescript/no-unnecessary-condition -- Insecure contexts omit the clipboard that the DOM types require.
-        if (navigator.clipboard === undefined) { setCopied(false); return }
-        void navigator.clipboard.writeText(`${t('space.inviteEmail')}: ${email.trim()}\n${t('space.inviteTemporary')}: ${password}`)
+        if (navigator.clipboard === undefined || latestInviteToken === undefined) { setCopied(false); return }
+        void navigator.clipboard.writeText(inviteLinkFor(latestInviteToken))
           .then(() => { setCopied(true) }, () => { setCopied(false) })
-      }}>{t('space.inviteCopy')}</Button><Button size="sm" variant="secondary" onClick={closeForm}>{t('space.inviteDone')}</Button></>}>
+      }}>{t('space.inviteCopyLink')}</Button><Button size="sm" variant="secondary" onClick={closeForm}>{t('space.inviteDone')}</Button></>}>
       <dl className={flowCss.credentialSummary}>
-        <div><dt>{t('space.inviteEmail')}</dt><dd>{email.trim()}</dd></div>
-        <div><dt>{t('space.inviteTemporary')}</dt><dd><code data-space-temporary-password>{password}</code></dd></div>
+        {email.trim() !== '' && <div><dt>{t('space.inviteEmail')}</dt><dd>{email.trim()}</dd></div>}
+        {latestInviteToken !== undefined && <>
+          <div><dt>{t('space.inviteLink')}</dt><dd><code>{inviteLinkFor(latestInviteToken)}</code></dd></div>
+          <div><dt>{t('space.inviteDesktopLink')}</dt><dd><code>{desktopInviteLinkFor(latestInviteToken)}</code></dd></div>
+          <div><dt>{t('space.inviteCode')}</dt><dd><code>{latestInviteToken}</code></dd></div>
+        </>}
       </dl>
       {copied !== undefined && <p role="status">{t(copied ? 'space.inviteCopied' : 'space.inviteCopyFailed')}</p>}
     </Sheet>}
-    {entry === 'login' && <SpaceJoin store={store} t={t} spaceId={spaceId} spaceTitle={spaceTitle} startSso={startSso} useResource={useResource}
-      error={error} onClose={closeForm} onFinish={() => {
-        closeForm()
-        onBack()
-      }} />}
     {editor?.kind === 'description' && selected !== undefined && rights(selected).describe && saveDescription !== undefined
       ? <MemberDescriptionEditor key={`${viewerId}:${selected.principalId}`} description={selected.roleDescription}
         save={(draft, expected) => saveDescription(selected.principalId, draft, expected)} t={t}
         onClose={() => { setEditor(undefined) }} /> : null}
     {editor !== undefined && editor.kind !== 'description' && selected !== undefined && <Modal open
-      title={t(editor.kind === 'name' ? 'space.memberEditName'
-        : editor.kind === 'password' ? 'space.memberResetPassword' : 'space.memberRemoveConfirm', { name: selected.name })}
+      title={t(editor.kind === 'name' ? 'space.memberEditName' : 'space.memberRemoveConfirm', { name: selected.name })}
       {...(editor.kind === 'remove' ? { description: t('space.memberRemoveConsequences') } : {})}
       closeLabel={t('confirm.cancel')} onClose={dismissEditor}
       footer={<><Button onClick={dismissEditor} data-modal-autofocus={editor.kind === 'remove' || undefined}
@@ -310,9 +351,9 @@ export function SpaceMembers({
       </Button></>}>
       <form id={editForm} className={css.spaceSettingForm} onSubmit={(event) => { event.preventDefault(); void submitEdit() }}>
         {editor.kind !== 'remove' && <>
-          <label htmlFor={`${editForm}-field`}>{t(editor.kind === 'name' ? 'space.memberNameFor' : 'space.memberPasswordFor', { name: selected.name })}</label>
+          <label htmlFor={`${editForm}-field`}>{t('space.memberNameFor', { name: selected.name })}</label>
           <Input id={`${editForm}-field`} data-modal-autofocus disabled={busy} required
-            type={editor.kind === 'password' ? 'password' : 'text'} minLength={editor.kind === 'password' ? 4 : undefined} autoComplete={editor.kind === 'password' ? 'new-password' : 'off'}
+            type="text" autoComplete="off"
             value={field} onChange={(event) => { setField(event.target.value) }} />
         </>}
         {failed && <ErrorBar>{t('space.actionError')}</ErrorBar>}

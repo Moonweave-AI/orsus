@@ -50,6 +50,20 @@
   color: var(--dsw-text-2);
   font: var(--dsw-type-caption-strong);
 }
+.avatarPhoto {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--dsw-radius-full);
+  object-fit: cover;
+  flex: none;
+  display: block;
+}
+.providerTags {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
 .filters { margin-block: 24px 14px; flex-wrap: wrap; }
 .filters input { min-width: 0; }
 .wide button:focus-visible, .content button:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color); outline-offset: -2px; }

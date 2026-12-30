@@ -9,6 +9,7 @@ import type { MessageImageLoader } from '@moonweaveai/orsus-client-ui-conversati
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import {
   COMPUTER_DOCK_BACK_TO_LIVE_EVENT, COMPUTER_DOCK_FOCUS_FRAME_EVENT,
+  isRepeatUnannotatedFrame,
   type ComputerDockBackToLiveDetail, type ComputerDockFocusFrameDetail,
   type CuaStepFrameModel, type CuaSurfaceKind,
 } from '../models/cua-step-frame-model.ts'
@@ -29,6 +30,8 @@ export interface CuaToolGroupSummaryProps {
   readonly loadImage?: MessageImageLoader | undefined
   /** Initial disclosure state (defaults to collapsed). */
   readonly defaultOpen?: boolean | undefined
+  /** Whether a live side-panel viewport is available for `[View in the side panel]` / `[Back to live]` controls. */
+  readonly showDockControls?: boolean | undefined
   /** Invoked when a step frame is focused in the Computer Dock side panel. */
   readonly onFocusInSidePanel?: ((detail: ComputerDockFocusFrameDetail) => void) | undefined
   /** Invoked when the user returns the Computer Dock to live view. */
@@ -65,7 +68,8 @@ function dispatchWindowEvent(name: string, detail: unknown): void {
  * @returns Collapsible group container, or `null` when `steps` is empty.
  */
 export function CuaToolGroupSummary({
-  surface, steps, tc, sessionId, loadImage, defaultOpen = false, onFocusInSidePanel, onBackToLive,
+  surface, steps, tc, sessionId, loadImage, defaultOpen = false, showDockControls = true,
+  onFocusInSidePanel, onBackToLive,
 }: CuaToolGroupSummaryProps) {
   const [open, setOpen] = useState(defaultOpen)
   const [focusedCallId, setFocusedCallId] = useState<string | null>(null)
@@ -131,13 +135,15 @@ export function CuaToolGroupSummary({
 
       {open && (
         <div className={css.list} data-cua-group-steps>
-          {steps.map(step => (
+          {steps.map((step, index) => (
             <CuaStepFrameCard
               key={step.callId}
               model={step}
               tc={tc}
               sessionId={sessionId}
               loadImage={loadImage}
+              hideFramePreview={isRepeatUnannotatedFrame(step, steps[index - 1])}
+              showDockControls={showDockControls}
               focusedInPanel={focusedCallId === step.callId}
               onFocusInSidePanel={handleFocus}
               onBackToLive={handleBackToLive}

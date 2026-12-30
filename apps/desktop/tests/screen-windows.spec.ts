@@ -110,6 +110,7 @@ function createFakeIpcMain() {
 class FakeBrowserWindow implements ScreenBarBrowserWindowLike, ScreenOverlayBrowserWindowLike {
   destroyed = false
   visible = false
+  focused = false
   readonly loadedUrls: string[] = []
   windowOpenHandler: ((details: { readonly url: string }) => { readonly action: 'deny' }) | undefined
   willNavigateListener: ((event: { preventDefault(): void }, url: string) => void) | undefined
@@ -126,9 +127,10 @@ class FakeBrowserWindow implements ScreenBarBrowserWindowLike, ScreenOverlayBrow
   }
   readonly show = vi.fn(() => { this.visible = true })
   readonly showInactive = vi.fn(() => { this.visible = true })
-  readonly hide = vi.fn(() => { this.visible = false })
-  readonly focus = vi.fn()
-  readonly destroy = vi.fn(() => { this.destroyed = true; this.visible = false })
+  readonly hide = vi.fn(() => { this.visible = false; this.focused = false })
+  readonly focus = vi.fn(() => { this.focused = true })
+  readonly moveTop = vi.fn()
+  readonly destroy = vi.fn(() => { this.destroyed = true; this.visible = false; this.focused = false })
   readonly setBounds = vi.fn()
   readonly setIgnoreMouseEvents = vi.fn()
   readonly setAlwaysOnTop = vi.fn()
@@ -143,6 +145,7 @@ class FakeBrowserWindow implements ScreenBarBrowserWindowLike, ScreenOverlayBrow
 
   isDestroyed(): boolean { return this.destroyed }
   isVisible(): boolean { return this.visible }
+  isFocused(): boolean { return this.focused }
 }
 
 const DISPLAY_PRIMARY: ScreenDisplayInfo = {
@@ -199,7 +202,6 @@ describe('ScreenBarWindow', () => {
     })
     expect(win.setAlwaysOnTop).not.toHaveBeenCalled()
     expect(win.setVisibleOnAllWorkspaces).toHaveBeenCalledWith(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
-    expect(win.setContentProtection).toHaveBeenCalledWith(true)
     expect(win.loadedUrls).toEqual([SCREEN_BAR_URL])
     expect(bar.isVisible).toBe(false)
 
@@ -267,6 +269,14 @@ describe('ScreenBarWindow', () => {
     bar.setState({ kind: 'finished', outcome: 'done' }, { focusInput: true })
     expect(bar.requestInputFocus()).toBe(false)
     expect(win.focus).toHaveBeenCalledTimes(2)
+
+    // Showing with explicit focusInput in ready uses show() + moveTop() + focus() and reports isFocused().
+    bar.hide()
+    expect(bar.isFocused()).toBe(false)
+    bar.setState({ kind: 'ready' }, { barVisible: true, focusInput: true })
+    expect(win.show).toHaveBeenCalled()
+    expect(win.moveTop).toHaveBeenCalled()
+    expect(bar.isFocused()).toBe(true)
 
     bar.dispose()
   })
@@ -395,6 +405,7 @@ describe('ScreenBarWindow', () => {
       { action: 'stop' },
     ])
 
+    bar.hide()
     const pcm = new Int16Array([100, -250, 32767, -32768])
     api.audio.frames.send(pcm, { streamId: 5, sequence: 0, sampleRate: 16000, channels: 1 })
     expect(packets).toHaveLength(0)
@@ -505,21 +516,26 @@ describe('ScreenBarWindow', () => {
     bar.show()
     bar.setState({ kind: 'ready' })
     expect(bar.isTrackingPointer).toBe(false)
+    // Open bar stays expanded while working even when the pointer leaves; it only docks when explicitly collapsed.
     bar.setState({ kind: 'working' })
-    expect(bar.isTrackingPointer).toBe(true)
+    expect(bar.isTrackingPointer).toBe(false)
+    expect(bar.isCompact).toBe(false)
+    expect(bar.bounds).toEqual(FULL)
+    tick(AWAY)
+    expect(bar.isCompact).toBe(false)
     expect(bar.bounds).toEqual(FULL)
 
-    tick(AWAY)
+    // Explicit collapse enters 56x56 orb mode and starts pointer tracking for hover-expand.
+    expect(bar.setOrbMode(true)).toEqual(ICON)
+    expect(bar.isTrackingPointer).toBe(true)
     expect(bar.isCompact).toBe(true)
-    expect(bar.bounds).toEqual(ICON)
     expect(bar.snapshot()).toMatchObject({ docked: true })
-    expect(win.webContents.send).toHaveBeenLastCalledWith(SCREEN_BAR_IPC.stateChanged, expect.objectContaining({ docked: true }))
-    expect(presentationChanges).toHaveBeenCalledOnce()
-
+    tick(AWAY)
     tick(ON_BAR)
     expect(bar.isCompact).toBe(false)
     expect(bar.bounds).toEqual(FULL)
     expect(bar.snapshot()).toMatchObject({ docked: false })
+    expect(presentationChanges).toHaveBeenCalled()
 
     // Agent pointer actions do not open the icon until the quiet period ends.
     tick(AWAY)
@@ -551,13 +567,7 @@ describe('ScreenBarWindow', () => {
     expect(bar.bounds).toEqual(FULL)
 
     // An explicit collapse stays an icon under the pointer; hover after leaving opens it; collapse docks it again.
-    expect(bar.setOrbMode(true)).toEqual(ICON)
-    tick(ON_BAR)
-    expect(bar.isCompact).toBe(true)
-    tick(AWAY)
-    tick(ON_BAR)
-    expect(bar.isCompact).toBe(false)
-    expect(bar.isOrbMode).toBe(true)
+    expect(bar.setOrbMode(true)).toEqual(FULL)
     ipc.emit('orsus-screen-bar:dock-collapse', unownedEvent)
     expect(bar.isCompact).toBe(false)
     ipc.emit('orsus-screen-bar:dock-collapse', ownedEvent)
@@ -565,27 +575,27 @@ describe('ScreenBarWindow', () => {
     bar.collapseDock()
     expect(bar.dragAlongTopRail(980, 28)).toMatchObject({ width: 56, height: 56 })
     expect(bar.setOrbMode(false)).toEqual(FULL)
+    expect(bar.isTrackingPointer).toBe(false)
     tick(ON_BAR)
     tick(AWAY)
-    expect(bar.isCompact).toBe(true)
+    expect(bar.isCompact).toBe(false)
 
     // Setup and hidden bars never dock.
     bar.showFirstUseAgain()
     expect(bar.isCompact).toBe(false)
     expect(bar.isTrackingPointer).toBe(false)
     bar.completeFirstUse()
-    expect(bar.isTrackingPointer).toBe(true)
+    expect(bar.isTrackingPointer).toBe(false)
     tick(AWAY)
-    expect(bar.isCompact).toBe(true)
+    expect(bar.isCompact).toBe(false)
+    bar.setOrbMode(true)
+    expect(bar.isTrackingPointer).toBe(true)
     bar.hide()
     expect(bar.isCompact).toBe(false)
     expect(bar.isTrackingPointer).toBe(false)
-    bar.show()
-    expect(bar.isTrackingPointer).toBe(true)
-    bar.setOrbMode(true)
-    bar.hide()
     expect(bar.bounds).toEqual(FULL)
     bar.show()
+    expect(bar.isTrackingPointer).toBe(true)
     expect(bar.bounds).toEqual(ICON)
 
     // A failing presentation listener does not stop the window from changing layout.

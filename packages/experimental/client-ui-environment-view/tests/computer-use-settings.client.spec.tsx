@@ -161,12 +161,13 @@ describe('CU-11 / BT-3 / DK-7 Settings -> Computer use slot and subsections', ()
     expect(registeredShortcuts.map(cmd => cmd.id)).toEqual([
       'pane.open.environment',
       'computer.dock.toggle',
+      'computer.fullscreen.toggle',
       'computer.desk.previous',
       'computer.desk.next',
     ])
     expect(registeredShortcuts[1]?.defaults).toEqual({})
-    expect(registeredShortcuts[2]?.defaults['desktop:linux']).toEqual({ code: 'PageUp', modifiers: ['control', 'alt'] })
-    expect(registeredShortcuts[3]?.defaults['desktop:linux']).toEqual({ code: 'PageDown', modifiers: ['control', 'alt'] })
+    expect(registeredShortcuts[3]?.defaults['desktop:linux']).toEqual({ code: 'PageUp', modifiers: ['control', 'alt'] })
+    expect(registeredShortcuts[4]?.defaults['desktop:linux']).toEqual({ code: 'PageDown', modifiers: ['control', 'alt'] })
 
     await dispose()
     await ctx.fiber.dispose()

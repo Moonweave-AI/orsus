@@ -8,7 +8,7 @@ import { Fragment, useEffect, useMemo, useState, type CSSProperties, type ReactN
 import { ArrowRight, ChevronDown, CircleAlert, CircleCheck, Clock, MessageSquare, Plus } from 'lucide-react'
 import {
   ErrorBar, Button, ConfirmDialog, Dialog, EmptyState, IconRefreshOutlineRegular,
-  Input, SkeletonRows, Spark, StatCard, StatRow, Switch, Tag, conceptIcons, kit, localDayOf, relativeTime, writeClipboard,
+  Input, SkeletonRows, Spark, StatCard, StatRow, Switch, Tag, Toast, conceptIcons, kit, localDayOf, relativeTime, writeClipboard,
   formatUiPrimitiveText,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { BrandAppMark } from '../BrandAppMark.tsx'
@@ -24,6 +24,7 @@ import type { McpConnectorTemplate } from '../mcp-templates.ts'
 import type { PluginEntity, PluginToolEntry } from '../types.ts'
 import { HookSecret } from '../automations/HookSecret.tsx'
 import type { McpAppCommands } from './ConnectDialog.tsx'
+import { desktopChatRequest } from './desktop-chat.ts'
 import { LiveSyncGuide } from './LiveSyncGuide.tsx'
 import { failureText, plainErrorSentence } from './failure.ts'
 import { ScopeRow } from './ScopeRow.tsx'
@@ -55,6 +56,8 @@ export interface AppPageProps {
   readonly entry?: CatalogueEntry | undefined
   /** Connections of this app the member may use. */
   readonly connections: readonly ConnectionView[]
+  /** All connections in the directory so restricting one app preserves access to other apps. */
+  readonly allConnections?: readonly ConnectionView[] | undefined
   /** Active agents in the Space, used to show real agent names and toggle per-agent access. */
   readonly agents?: readonly AgentRef[] | undefined
   /** Space members and agents for resolving receipt actor IDs to real names. */
@@ -62,8 +65,6 @@ export interface AppPageProps {
   readonly freeOnly: boolean
   readonly commands?: AppsCommands | undefined
   readonly mcpCommands?: McpAppCommands | undefined
-  /** Open the local message settings shown on the WeChat and QQ pages. */
-  readonly onMessageSettings?: (() => void) | undefined
   /** Create or replace the webhook secret used by QQ OneBot v11 automation deliveries. */
   readonly onHookSecret?: ((renew: boolean) => Promise<Outcome>) | undefined
   /** Open a new session with the text in the message box. */
@@ -71,7 +72,7 @@ export interface AppPageProps {
   /** Open the automation editor with this trigger of a connection. */
   readonly onAutomate: (connection: string, trigger: string) => void
   /** Open the unified connect dialog, optionally re-authenticating an existing native connection. */
-  readonly onConnect: (existing?: ConnectionView) => void
+  readonly onConnect: (existing?: ConnectionView, manual?: boolean) => void
 }
 
 const ago = (t: CustomizeT, at: number): string => {
@@ -132,7 +133,7 @@ export function AppExamples({ t, name, mark, examples, onTry }: {
 export function AppPage(props: AppPageProps): ReactNode {
   const {
     t, app, mcpTemplate, mcpConnectors = [], fallbackName, fallbackSummary, mark, entry,
-    connections, agents = [], people = [], freeOnly, commands, mcpCommands, onHookSecret, onMessageSettings, onTry, onConnect,
+    connections, allConnections, agents = [], people = [], freeOnly, commands, mcpCommands, onHookSecret, onTry, onConnect,
   } = props
   const zh = t('locale.code') === 'zh'
   const viewOnly = useViewOnly()
@@ -149,6 +150,8 @@ export function AppPage(props: AppPageProps): ReactNode {
 
   const [selected, setSelected] = useState<string | undefined>(connections[0]?.id)
   const current = connections.find(item => item.id === selected) ?? connections[0]
+  const desktop = desktopChatRequest(app)
+  const localChat = desktop !== undefined && current?.method === desktop.method
   const [failure, setFailure] = useState<AppsFailure | null>(null)
   const [allowing, setAllowing] = useState<{ readonly operations: readonly string[]; readonly title: string } | null>(null)
   const [removing, setRemoving] = useState<ConnectionView | null>(null)
@@ -218,19 +221,35 @@ export function AppPage(props: AppPageProps): ReactNode {
 
   const toggleNativeAgent = async (agentId: string, enableForApp: boolean): Promise<void> => {
     if (commands?.select === undefined || connections.length === 0) return
-    const appConnIds = new Set(connections.map(c => c.id))
+    const appConnIds = new Set<string>(connections.map(c => c.id))
+    const universe = allConnections ?? connections
     const existingSel = commands.selection === undefined ? null : await commands.selection({ kind: 'agent', id: agentId })
-    const currentSelection = existingSel !== null && existingSel.ok ? existingSel.value : null
-    if (currentSelection === null) {
-      if (enableForApp) return
-      // Restricting this app while agent previously had default (null = all) keeps any other selected connections or empty list.
-      await run(commands.select({ kind: 'agent', id: agentId }, []))
+    if (existingSel !== null && !existingSel.ok) {
+      setFailure(existingSel)
       return
     }
-    const next = enableForApp
-      ? [...new Set([...currentSelection, ...appConnIds])]
-      : currentSelection.filter(id => !appConnIds.has(id as ConnectionView['id']))
+    const currentSelection = existingSel !== null ? existingSel.value : null
+    if (currentSelection === null) {
+      if (enableForApp) return
+      const kept = universe.filter(c => !appConnIds.has(c.id)).map(c => c.id)
+      await run(commands.select({ kind: 'agent', id: agentId }, kept))
+      return
+    }
+    if (enableForApp) {
+      const merged = [...new Set([...currentSelection, ...connections.map(c => c.id)])]
+      const mergedSet = new Set<string>(merged)
+      const includesAll = universe.length > 0 && universe.every(c => mergedSet.has(c.id))
+      await run(commands.select({ kind: 'agent', id: agentId }, includesAll ? null : merged))
+      return
+    }
+    const next = currentSelection.filter(id => !appConnIds.has(id))
     await run(commands.select({ kind: 'agent', id: agentId }, next))
+  }
+
+  const toggleMcpAgent = async (agentId: string, enableForApp: boolean): Promise<void> => {
+    if (mcpCommands === undefined || installedMcp.length === 0) return
+    const level = enableForApp ? 'write' : 'off'
+    await Promise.all(installedMcp.map(server => mcpCommands.setAccess(agentId, server.id, level)))
   }
 
   const accountMenu = (connection: ConnectionView): MoreItems => [
@@ -315,6 +334,11 @@ export function AppPage(props: AppPageProps): ReactNode {
           >
             {!hasAnyAccount ? (isColab ? t('connect.colabAction') : t('connect')) : t('dir.addAccount')}
           </Button>
+          {!hasAnyAccount && commands && desktop && (
+            <Button variant="secondary" disabled={viewOnly !== undefined || paid} onClick={() => { onConnect(undefined, true) }}>
+              {t('connect.otherWays')}
+            </Button>
+          )}
           {anyConnected && firstExample !== undefined && (
             <Button variant="primary" icon={<MessageSquare size={14} />} onClick={() => { onTry(firstExample) }}>
               {t('app.try')}
@@ -325,58 +349,81 @@ export function AppPage(props: AppPageProps): ReactNode {
 
       {viewOnly !== undefined && <div className={css.notice} role="status">{viewOnly}</div>}
       {paid && <div className={css.notice} role="status">{t('app.paidRefused')}</div>}
-      {failure !== null && <ErrorBar onDismiss={() => { setFailure(null) }}>{failureText(t, failure)}</ErrorBar>}
-      {signedOutConnections.map(conn => (
-        <ErrorBar key={`signed-out:${conn.id}`} tone="warning">
-          <span className={css.lineText}>{`${conn.label} · ${t('connState.expired')} — ${problemLine(conn)}`}</span>
-          {conn.editable && (
-            <Button variant="secondary" size="xs" disabled={viewOnly !== undefined} onClick={() => { onConnect(conn) }}>
-              {t('dir.signInAgain')}
-            </Button>
-          )}
-        </ErrorBar>
-      ))}
-      {unreachableConnections.map(conn => (
-        <ErrorBar key={`unreachable:${conn.id}`} tone="warning">
-          <span className={css.lineText}>{`${conn.label} · ${t('connState.unreachable')} — ${problemLine(conn)}`}</span>
-          {commands !== undefined && (
-            <Button
-              variant="secondary"
-              size="xs"
-              icon={<IconRefreshOutlineRegular size={14} />}
-              disabled={viewOnly !== undefined}
-              onClick={() => { void run(commands.check(conn.id)) }}
-            >
-              {t('retry')}
-            </Button>
-          )}
-        </ErrorBar>
-      ))}
-      {attentionMcp.map((server) => {
-        const plainReason = plainErrorSentence(
-          t,
-          server.connNote,
-          server.conn === 'error' ? 'fail.unreachable' : 'fail.signed-out',
-        )
-        return (
-          <ErrorBar key={server.id} tone={server.conn === 'error' ? 'danger' : 'warning'}>
-            <span className={css.lineText}>
-              {`${t(server.conn === 'error' ? 'connState.unreachable' : 'connState.expired')} — ${plainReason}`}
-            </span>
-            {mcpCommands !== undefined && (
-              <Button
-                variant="secondary"
-                size="xs"
-                icon={server.conn === 'error' ? <IconRefreshOutlineRegular size={14} /> : undefined}
-                disabled={viewOnly !== undefined}
-                onClick={() => { void mcpCommands.reauth(server.id) }}
-              >
-                {server.conn === 'error' ? t('retry') : t('reauthorize')}
-              </Button>
-            )}
-          </ErrorBar>
-        )
-      })}
+      {failure !== null && <Toast text={failureText(t, failure)} onDone={() => { setFailure(null) }} />}
+      {(() => {
+        const primaryMcpError = attentionMcp.find(server => server.conn === 'error')
+        const primarySignedOut = signedOutConnections[0]
+        const primaryUnreachable = unreachableConnections[0]
+        const primaryMcpSignin = attentionMcp.find(server => server.conn === 'signin')
+        if (primaryMcpError !== undefined) {
+          const plainReason = plainErrorSentence(t, primaryMcpError.connNote, 'fail.unreachable')
+          return (
+            <ErrorBar key={primaryMcpError.id} tone="danger">
+              <span className={css.lineText}>{`${t('connState.unreachable')} — ${plainReason}`}</span>
+              {mcpCommands !== undefined && (
+                <Button
+                  variant="secondary"
+                  size="xs"
+                  icon={<IconRefreshOutlineRegular size={14} />}
+                  disabled={viewOnly !== undefined}
+                  onClick={() => { void mcpCommands.reauth(primaryMcpError.id) }}
+                >
+                  {t('retry')}
+                </Button>
+              )}
+            </ErrorBar>
+          )
+        }
+        if (primarySignedOut !== undefined) {
+          return (
+            <ErrorBar key={`signed-out:${primarySignedOut.id}`} tone="warning">
+              <span className={css.lineText}>{`${primarySignedOut.label} · ${t('connState.expired')} — ${problemLine(primarySignedOut)}`}</span>
+              {primarySignedOut.editable && (
+                <Button variant="secondary" size="xs" disabled={viewOnly !== undefined} onClick={() => { onConnect(primarySignedOut) }}>
+                  {t('dir.signInAgain')}
+                </Button>
+              )}
+            </ErrorBar>
+          )
+        }
+        if (primaryUnreachable !== undefined) {
+          return (
+            <ErrorBar key={`unreachable:${primaryUnreachable.id}`} tone="warning">
+              <span className={css.lineText}>{`${primaryUnreachable.label} · ${t('connState.unreachable')} — ${problemLine(primaryUnreachable)}`}</span>
+              {commands !== undefined && (
+                <Button
+                  variant="secondary"
+                  size="xs"
+                  icon={<IconRefreshOutlineRegular size={14} />}
+                  disabled={viewOnly !== undefined}
+                  onClick={() => { void run(commands.check(primaryUnreachable.id)) }}
+                >
+                  {t('retry')}
+                </Button>
+              )}
+            </ErrorBar>
+          )
+        }
+        if (primaryMcpSignin !== undefined) {
+          const plainReason = plainErrorSentence(t, primaryMcpSignin.connNote, 'fail.signed-out')
+          return (
+            <ErrorBar key={primaryMcpSignin.id} tone="warning">
+              <span className={css.lineText}>{`${t('connState.expired')} — ${plainReason}`}</span>
+              {mcpCommands !== undefined && (
+                <Button
+                  variant="secondary"
+                  size="xs"
+                  disabled={viewOnly !== undefined}
+                  onClick={() => { void mcpCommands.reauth(primaryMcpSignin.id) }}
+                >
+                  {t('reauthorize')}
+                </Button>
+              )}
+            </ErrorBar>
+          )
+        }
+        return null
+      })()}
 
       <AppExamples t={t} name={productName} mark={mark} examples={exampleTexts} onTry={onTry} />
 
@@ -393,6 +440,7 @@ export function AppPage(props: AppPageProps): ReactNode {
             <>
               {(app.id === 'wechat' || app.id === 'qq') && (
                 <LiveSyncGuide
+                  key={current.id}
                   t={t}
                   appId={app.id}
                   connection={current}
@@ -589,6 +637,16 @@ export function AppPage(props: AppPageProps): ReactNode {
                   </Button>
                 )}
               />
+              {commands !== undefined && (
+                <Button
+                  size="sm"
+                  variant="danger"
+                  disabled={!connection.editable || viewOnly !== undefined}
+                  onClick={() => { setRemoving(connection) }}
+                >
+                  {t('disconnect')}
+                </Button>
+              )}
               {connection.editable && <MoreMenu label={t('dir.moreFor', { name: connection.label })} items={accountMenu(connection)} />}
             </div>
           )
@@ -643,12 +701,11 @@ export function AppPage(props: AppPageProps): ReactNode {
           <div role="group" aria-label={t('app.agentAccess')}>
             {agents.map((agent) => {
               const nativeAllowed = connections.some(c => (c.agents ?? []).includes(agent.id))
-              const mcpServer = installedMcp[0]
-              const mcpAllowed = mcpServer !== undefined && (
-                (agent.perms?.[mcpServer.id] !== undefined && agent.perms[mcpServer.id] !== 'off')
-                || (mcpServer.agents ?? []).includes(agent.id)
-              )
-              const allowed = connections.length > 0 ? nativeAllowed : mcpAllowed
+              const mcpAllowed = installedMcp.some((server) => {
+                const perm = agent.perms?.[server.id]
+                return perm === undefined ? (server.agents ?? []).includes(agent.id) : perm !== 'off'
+              })
+              const allowed = nativeAllowed || mcpAllowed
               return (
                 <div key={agent.id} className={css.line}>
                   <kit.AgentAvatar live={false} agentId={agent.id} name={agent.name} avatar={agent.avatar} size={24} presence={false} />
@@ -662,9 +719,7 @@ export function AppPage(props: AppPageProps): ReactNode {
                     disabled={viewOnly !== undefined}
                     onChange={(nextOn) => {
                       if (connections.length > 0) void toggleNativeAgent(agent.id, nextOn)
-                      if (mcpServer !== undefined && mcpCommands !== undefined) {
-                        void mcpCommands.setAccess(agent.id, mcpServer.id, nextOn ? 'write' : 'off')
-                      }
+                      if (installedMcp.length > 0 && mcpCommands !== undefined) void toggleMcpAgent(agent.id, nextOn)
                     }}
                   />
                 </div>
@@ -711,7 +766,7 @@ export function AppPage(props: AppPageProps): ReactNode {
             />
           </div>
         )}
-        {current !== undefined && current.editable && app?.family === 'messages' && commands !== undefined && (() => {
+        {!localChat && current !== undefined && current.editable && app?.family === 'messages' && commands !== undefined && (() => {
           const sendOps = nativeOps.filter(op => op.effect === 'send' && op.requireApproval !== true)
           if (sendOps.length === 0) return null
           const autoSendEnabled = sendOps.every(op => current.rules[op.id] === 'allow')
@@ -736,22 +791,13 @@ export function AppPage(props: AppPageProps): ReactNode {
             </div>
           )
         })()}
-        {app?.webhook !== undefined && current !== undefined && current.editable && commands !== undefined && (
+        {!localChat && app?.webhook !== undefined && current !== undefined && current.editable && commands !== undefined && (
           <Deliveries key={current.id} t={t} setup={local(app.webhook, zh)} connection={current} commands={commands} />
         )}
-        {app?.id === 'qq' && onHookSecret !== undefined && (
+        {(!desktop || current?.method === 'onebot') && app?.id === 'qq' && onHookSecret !== undefined && (
           <div className={css.onebotSettings} role="group" aria-label={t('channel.onebotEndpoint')}>
             <div className={css.label}>{t('channel.onebotEndpoint')}</div>
             <HookSecret t={t} address={onebotUrl} hint={t('channel.onebotHint')} disabled={viewOnly !== undefined} onCreate={onHookSecret} />
-          </div>
-        )}
-        {(app?.id === 'wechat' || app?.id === 'qq') && onMessageSettings !== undefined && (
-          <div className={css.line}>
-            <div className={css.lineText}>
-              <div className={css.lineName}>{t('app.localMessages')}</div>
-              <div className={css.meta}>{t('app.localMessagesHint')}</div>
-            </div>
-            <Button size="sm" variant="secondary" onClick={onMessageSettings}>{t('app.localMessagesOpen')}</Button>
           </div>
         )}
         {isColab && (

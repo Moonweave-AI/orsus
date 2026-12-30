@@ -188,6 +188,64 @@ describe('LocalCredentialProvider principal vault isolation', () => {
     expect(await credentials.resolve(orsusRef)).toBeUndefined()
     expect(await credentials.describe(orsusRef)).toEqual({ configured: false, writable: true })
   })
+
+  it('allows only legacyOwnerId to inherit pre-sign-in user-scoped app and OAuth records, preserving secondary-user isolation', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cred-principal-legacy-records-'))
+    dirs.push(dir)
+    const file = join(dir, '.credentials.yaml')
+    const { credentials } = await mount(file)
+    const legacyOwnerId = '95ca8958-85fe-4613-9c3c-d66aaacc4306'
+    const otherUserId = '22222222-3333-4444-8555-666666666666'
+    const appKey = credentialKey('integrations', 'c-wechat-1')
+    const oauthKey = credentialKey('llm-pi-ai', 'anthropic')
+    const identityKey = credentialKey('orsus-account-platform', 'identity')
+
+    // Pre-sign-in local records stored before any account sign-in (principalScope === null).
+    await credentials.modifyRecord(appKey, () => Promise.resolve({ kind: 'grant', payload: { values: { token: 'legacy-app-tok' } } }))
+    await credentials.modifyRecord(oauthKey, () => Promise.resolve({ kind: 'grant', payload: { access: 'legacy-oauth-tok' } }))
+    await credentials.modifyRecord(identityKey, () => Promise.resolve({
+      kind: 'grant',
+      payload: { version: 1, activeUserId: legacyOwnerId, legacyOwnerId },
+    }))
+
+    // Legacy owner signs in: inherits pre-sign-in app and OAuth records.
+    credentials.setPrincipalScope(`account-${legacyOwnerId}`)
+    expect(await credentials.readRecord(appKey)).toEqual({ kind: 'grant', payload: { values: { token: 'legacy-app-tok' } } })
+    expect(await credentials.describeRecord(appKey)).toEqual({ configured: true, kind: 'grant', writable: true })
+    expect(await credentials.readRecord(oauthKey)).toEqual({ kind: 'grant', payload: { access: 'legacy-oauth-tok' } })
+    expect((await credentials.listRecords()).map(entry => String(entry.key)).sort()).toEqual([
+      'integrations/c-wechat-1',
+      'llm-pi-ai/anthropic',
+      'orsus-account-platform/identity',
+    ])
+
+    // Mutating an inherited record passes the legacy record as `current` and writes to the scoped vault.
+    await credentials.modifyRecord(appKey, async (current) => {
+      expect(current).toEqual({ kind: 'grant', payload: { values: { token: 'legacy-app-tok' } } })
+      return { kind: 'grant', payload: { values: { token: 'rotated-app-tok' } } }
+    })
+    expect(await credentials.readRecord(appKey)).toEqual({ kind: 'grant', payload: { values: { token: 'rotated-app-tok' } } })
+
+    // Non-owner account remains strictly isolated from both legacy and legacyOwnerId scoped records.
+    credentials.setPrincipalScope(`account-${otherUserId}`)
+    expect(await credentials.readRecord(appKey)).toBeUndefined()
+    expect(await credentials.describeRecord(appKey)).toEqual({ configured: false, writable: true })
+    expect(await credentials.readRecord(oauthKey)).toBeUndefined()
+    expect((await credentials.listRecords()).map(entry => String(entry.key))).toEqual([
+      'orsus-account-platform/identity',
+    ])
+
+    // Signed-out scope hides everything user-scoped.
+    credentials.setPrincipalScope('signed-out')
+    expect(await credentials.readRecord(appKey)).toBeUndefined()
+    expect(await credentials.describeRecord(appKey)).toEqual({ configured: false, writable: false })
+
+    // Explicit deletion by legacyOwnerId removes both scoped and legacy fallback copies cleanly.
+    credentials.setPrincipalScope(`account-${legacyOwnerId}`)
+    await credentials.deleteRecord(appKey)
+    expect(await credentials.readRecord(appKey)).toBeUndefined()
+    expect(await credentials.describeRecord(appKey)).toEqual({ configured: false, writable: true })
+  })
   it('keeps the sign-ins of connected apps apart for each account', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'cred-principal-apps-'))
     dirs.push(dir)

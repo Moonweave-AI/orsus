@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryStorageMedia } from '@moonweaveai/orsus-agent-loop-testkit'
 import type { PluginInfo } from '@moonweaveai/orsus-plugin-manager'
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
+import * as peoplePlugin from '../src/index.ts'
 import { shownDetail } from '../src/plugins.ts'
 import { setup, type FakeBundle, type FakeServer, type Host } from './harness.ts'
 
@@ -121,9 +122,9 @@ describe('plugin kind', () => {
     expect(await act('setPluginEnabled', { id: 'x', on: true }, human(owner))).toMatchObject({ ok: false, status: 'invalid' })
   })
 
-  it('restores feature *-profile bundles (WeChat/QQ messages, agent-team, inspector) while excluding internal layers and *-app', async () => {
+  it('restores feature *-profile bundles (chat, agent-team, inspector) while excluding internal layers and *-app', async () => {
     const { domain, human, owner } = await fixture([
-      { name: '@moonweaveai/orsus-experimental-messages-profile', official: true, availability: 'installation', enabled: false, rows: [{ rowId: 'messages', moduleName: '@moonweaveai/orsus-experimental-messages' }], meta: { title: { en: 'Messages', zh: '消息来源' }, description: { en: 'WeChat & QQ', zh: '微信与 QQ' }, icon: 'data:image/svg+xml;base64,abc' } },
+      { name: '@moonweaveai/orsus-experimental-chat-profile', official: true, availability: 'installation', enabled: false, rows: [{ rowId: 'chat', moduleName: '@moonweaveai/orsus-experimental-chat' }], meta: { title: { en: 'Chat', zh: '聊天渠道' }, description: { en: 'Team chat & webhooks', zh: '团队聊天与 Webhook' }, icon: 'data:image/svg+xml;base64,abc' } },
       { name: '@moonweaveai/orsus-experimental-agent-team-profile', official: true, availability: 'installation', enabled: false },
       { name: '@moonweaveai/orsus-experimental-inspector-profile', official: true, availability: 'installation', enabled: false },
       { name: '@moonweaveai/orsus-experimental-org-system-profile', availability: 'installation', enabled: true },
@@ -132,13 +133,13 @@ describe('plugin kind', () => {
     ])
     const items = domain.query('plugin', {}, human(owner)).items
     const byId = Object.fromEntries(items.map(item => [item.id, item]))
-    expect(byId['@moonweaveai/orsus-experimental-messages-profile']).toMatchObject({
+    expect(byId['@moonweaveai/orsus-experimental-chat-profile']).toMatchObject({
       group: 'bundle',
-      name: 'Messages',
-      titleLocalized: { en: 'Messages', zh: '消息来源' },
-      descLocalized: { en: 'WeChat & QQ', zh: '微信与 QQ' },
+      name: 'Chat',
+      titleLocalized: { en: 'Chat', zh: '聊天渠道' },
+      descLocalized: { en: 'Team chat & webhooks', zh: '团队聊天与 Webhook' },
       icon: 'data:image/svg+xml;base64,abc',
-      rows: [{ rowId: 'messages', moduleName: '@moonweaveai/orsus-experimental-messages' }],
+      rows: [{ rowId: 'chat', moduleName: '@moonweaveai/orsus-experimental-chat' }],
     })
     expect(byId['@moonweaveai/orsus-experimental-agent-team-profile']).toMatchObject({ name: 'Agent Team' })
     expect(byId['@moonweaveai/orsus-experimental-inspector-profile']).toMatchObject({ name: 'Inspector' })
@@ -151,7 +152,7 @@ describe('plugin kind', () => {
     const host = await setup({
       bundles: [
         {
-          name: '@moonweaveai/orsus-experimental-messages-profile',
+          name: '@moonweaveai/orsus-experimental-chat-profile',
           official: true,
           availability: 'installation',
           enabled: true,
@@ -174,7 +175,7 @@ describe('plugin kind', () => {
     expect(domain.get('plugin', EntityId('@moonweaveai/orsus-working-directory'), admin)).toBeUndefined()
     expect(domain.get('plugin', EntityId('@moonweaveai/orsus-web'), admin)).toBeUndefined()
     // Bundle carries semantic category and joined per-row inventory health/enabled flags.
-    expect(domain.get('plugin', EntityId('@moonweaveai/orsus-experimental-messages-profile'), admin)).toMatchObject({
+    expect(domain.get('plugin', EntityId('@moonweaveai/orsus-experimental-chat-profile'), admin)).toMatchObject({
       group: 'bundle',
       category: 'communication',
       rows: [
@@ -185,7 +186,7 @@ describe('plugin kind', () => {
     expect(await act('setPluginEnabled', { id: 'e-web', on: false }, admin)).toMatchObject({ ok: true })
     expect(manager.setPluginEnabled).toHaveBeenCalledWith('e-web', false)
     // Pages read a component's state from the bundle that lists it, so its switch announces that bundle.
-    const bundleId = EntityId('@moonweaveai/orsus-experimental-messages-profile')
+    const bundleId = EntityId('@moonweaveai/orsus-experimental-chat-profile')
     const webRow = () => domain.get('plugin', bundleId, admin)?.['rows']
     expect(changes.at(-1)?.patches).toMatchObject([{ kind: 'plugin', op: 'put', id: bundleId }])
     expect(webRow()).toMatchObject([{ entryId: 'e-web', enabled: false }, { entryId: 'e-core', enabled: true }])
@@ -876,5 +877,243 @@ describe('connector secrets', () => {
   ])('%s refuses a copied placeholder instead of saving it', async (action, input) => {
     const { act, human, owner } = await fixture(catalog(), servers())
     expect(await act(action, input, human(owner))).toMatchObject({ ok: false, reason: { key: 'extension.hidden-value' } })
+  })
+})
+
+describe('MCP connector lifecycle reliability (M1-M4)', () => {
+  it('resolves include:mcp-<server> entry ids when toggling MCP connectors (M3)', async () => {
+    const host = await setup({
+      servers: [{ name: 'linear', oauth: true, state: { status: 'connected' } }],
+      runtimePlugins: [{
+        entryId: 'include:mcp-linear' as never,
+        moduleName: '@moonweaveai/orsus-mcp-client',
+        enabled: true,
+        fiberPhase: 'active',
+        patchId: 'mcp-linear',
+      }],
+      beforePlugin: (ctx) => {
+        ctx.provide('configEditor' as never, {
+          entries: () => [{
+            options: {
+              id: 'mcp-linear',
+              name: '@moonweaveai/orsus-mcp-client',
+              config: { serverName: 'linear', transport: 'streamable-http', url: 'https://mcp.linear.app/mcp' },
+            },
+          }],
+          addEntry: vi.fn(),
+          removeEntry: vi.fn(),
+        } as never)
+      },
+    })
+    hosts.push(host)
+    await settle()
+    const { act, human, owner, manager, domain } = host
+    expect(await act('setPluginEnabled', { id: 'mcp:linear', on: false }, human(owner))).toMatchObject({ ok: true })
+    expect(manager.setPluginEnabled).toHaveBeenCalledWith('include:mcp-linear', false)
+    expect(domain.get('plugin', EntityId('mcp:linear'), human(owner))).toMatchObject({ on: false })
+  })
+
+  it('updates config via editor.edit and re-enables when re-installing an existing disabled MCP connector (M1)', async () => {
+    const entries: Array<{ options: { id: string; name: string; disabled?: boolean; config?: Record<string, unknown> } }> = [{
+      options: {
+        id: 'mcp-linear',
+        name: '@moonweaveai/orsus-mcp-client',
+        disabled: true,
+        config: { serverName: 'linear', transport: 'streamable-http', url: 'https://old.linear.app/mcp' },
+      },
+    }]
+    const edit = vi.fn(async (
+      entry: { options: { id: string; name: string; disabled?: boolean; config?: Record<string, unknown> } },
+      change: (current: Record<string, unknown>, inherited: Record<string, unknown>) => Record<string, unknown>,
+    ) => {
+      entry.options.config = change(entry.options.config ?? {}, {})
+      entry.options.disabled = false
+    })
+    const host = await setup({
+      servers: [],
+      runtimePlugins: [{
+        entryId: 'include:mcp-linear' as never,
+        moduleName: '@moonweaveai/orsus-mcp-client',
+        enabled: false,
+        fiberPhase: null,
+        patchId: 'mcp-linear',
+      }],
+      beforePlugin: (ctx) => {
+        ctx.provide('configEditor' as never, {
+          entries: () => entries,
+          addEntry: vi.fn(),
+          edit,
+          removeEntry: vi.fn(),
+          describe: () => ({ profileOwned: true }),
+        } as never)
+      },
+    })
+    hosts.push(host)
+    await settle()
+    const { act, human, owner, manager, domain } = host
+    const reinstalled = await act('installPlugin', {
+      id: 'mcp:linear',
+      auth: 'apikey',
+      transport: 'streamable-http',
+      target: 'https://new.linear.app/mcp',
+      headers: { Authorization: 'Bearer fresh-token' },
+    }, human(owner))
+    expect(reinstalled).toMatchObject({ ok: true, value: 'mcp:linear' })
+    expect(manager.setPluginEnabled).toHaveBeenCalledWith('include:mcp-linear', true)
+    expect(edit).toHaveBeenCalledOnce()
+    expect(entries[0]?.options.config).toMatchObject({
+      transport: 'streamable-http',
+      serverName: 'linear',
+      url: 'https://new.linear.app/mcp',
+      headers: { Authorization: 'Bearer fresh-token' },
+    })
+    expect(domain.get('plugin', EntityId('mcp:linear'), human(owner))).toMatchObject({
+      on: true,
+      url: 'https://new.linear.app/mcp',
+    })
+  })
+
+  it('reports truthful conn status for connecting, reconnecting, and inactive enabled connectors (M2)', async () => {
+    const host = await setup({
+      servers: [
+        { name: 'booting', oauth: false, state: { status: 'connecting' } },
+        { name: 'flapping', oauth: false, state: { status: 'reconnecting' } },
+        { name: 'healthy', oauth: false, state: { status: 'connected' } },
+      ],
+    })
+    hosts.push(host)
+    const { act, human, owner, domain } = host
+    const admin = human(owner)
+    // Install a connector with no configEditor and no live tools runtime -> enabled in DB, no live runtime.
+    await act('installPlugin', { id: 'mcp:unmounted', auth: 'oauth', target: 'https://dead.example/mcp' }, admin)
+
+    expect(domain.get('plugin', EntityId('mcp:healthy'), admin)).toMatchObject({ conn: 'ok' })
+    expect(domain.get('plugin', EntityId('mcp:booting'), admin)).toMatchObject({
+      conn: 'error',
+      connNote: expect.stringContaining('Connecting'),
+    })
+    expect(domain.get('plugin', EntityId('mcp:flapping'), admin)).toMatchObject({
+      conn: 'error',
+      connNote: expect.stringContaining('Reconnecting'),
+    })
+    expect(domain.get('plugin', EntityId('mcp:unmounted'), admin)).toMatchObject({
+      on: true,
+      conn: 'error',
+      connNote: 'MCP server runtime is not active.',
+    })
+  })
+
+  it('persists transport, args, cwd, category and ctx.credentials secrets across restart and removePlugin undo (M4)', async () => {
+    const media = new MemoryStorageMedia()
+    const records = new Map<string, { readonly kind: 'grant'; readonly payload: unknown }>()
+    const fakeCredentials = {
+      readRecord: vi.fn(async (key: string) => records.get(key)),
+      modifyRecord: vi.fn(async (
+        key: string,
+        mutate: (cur: unknown) => Promise<{ readonly kind: 'grant'; readonly payload: unknown } | undefined>,
+      ) => {
+        const next = await mutate(records.get(key))
+        if (next !== undefined) records.set(key, next)
+        return next
+      }),
+      deleteRecord: vi.fn(async (key: string) => { records.delete(key) }),
+    }
+    const host1 = await setup({
+      media,
+      servers: [],
+      beforePlugin: (ctx) => { ctx.provide('credentials' as never, fakeCredentials as never) },
+    })
+    hosts.push(host1)
+    const admin1 = host1.human(host1.owner)
+    await host1.act('installPlugin', {
+      id: 'mcp:ops',
+      auth: 'local',
+      transport: 'stdio',
+      target: 'npx',
+      args: ['-y', '@acme/ops-mcp'],
+      cwd: '/srv/ops',
+      category: 'data-ops',
+      env: { OPS_TOKEN: 'secret-ops-val' },
+    }, admin1)
+    expect(records.size).toBe(1)
+    const [storedKey] = [...records.keys()]
+    expect(storedKey).toMatch(/^mcp-connector\/[a-z][a-z0-9-]*$/)
+
+    // Same-session removePlugin -> undo preserves transport, args, cwd, category, AND secrets.
+    const removed = await host1.act('removePlugin', { id: 'mcp:ops' }, admin1)
+    expect(removed).toMatchObject({ ok: true })
+    expect(records.size).toBe(0)
+    expect(await host1.undo(removed, admin1)).toMatchObject({ ok: true })
+    expect(records.size).toBe(1)
+
+    // Remount workspace-people cleanly from persisted SQLite + ctx.credentials to simulate Host restart.
+    const peopleFiber = [...(host1.ctx.registry.get(peoplePlugin)?.fibers ?? [])][0]
+    expect(peopleFiber).toBeDefined()
+    await peopleFiber!.dispose()
+    await host1.ctx.plugin(peoplePlugin, peoplePlugin.Config({ defaultAgentModel: 'mock/mock', defaultAutonomy: 'auto' }))
+
+    const testFn = vi.fn(async () => ({ ok: true, tools: [], durationMs: 2 }))
+    Object.assign(host1.ctx.get('mcpResources')!, { test: testFn })
+    expect(host1.domain.get('plugin', EntityId('mcp:ops'), admin1)).toMatchObject({
+      transport: 'stdio',
+      command: 'npx',
+      args: ['-y', '@acme/ops-mcp'],
+      cwd: '/srv/ops',
+      category: 'data-ops',
+      envKeys: ['OPS_TOKEN'],
+    })
+    expect(await host1.act('testConnector', { id: 'mcp:ops' }, admin1)).toMatchObject({ ok: true })
+    expect(testFn).toHaveBeenCalledWith(expect.objectContaining({
+      transport: 'stdio',
+      command: 'npx',
+      args: ['-y', '@acme/ops-mcp'],
+      cwd: '/srv/ops',
+      env: { OPS_TOKEN: 'secret-ops-val' },
+    }))
+  })
+
+  it('dynamically mounts @moonweaveai/orsus-mcp-client on ctx.root when configEditor is absent and disposes on disable/remove (M4)', async () => {
+    const disposeSpy = vi.fn(async () => true)
+    const host = await setup({
+      servers: [],
+      beforePlugin: (ctx) => {
+        ctx.root.provide('tools' as never, {
+          register: vi.fn(() => () => undefined),
+          schemas: () => [],
+          get: () => undefined,
+          attestedEffect: () => undefined,
+        } as never)
+      },
+    })
+    hosts.push(host)
+    const pluginSpy = vi.spyOn(host.ctx.root, 'plugin').mockResolvedValue({ dispose: disposeSpy } as never)
+    const admin = host.human(host.owner)
+
+    const installed = await host.act('installPlugin', {
+      id: 'mcp:devsrv',
+      auth: 'apikey',
+      transport: 'streamable-http',
+      target: 'https://dev.example/mcp',
+    }, admin)
+    expect(installed).toMatchObject({ ok: true, value: 'mcp:devsrv' })
+    expect(pluginSpy).toHaveBeenCalledTimes(1)
+    expect(pluginSpy.mock.calls[0]?.[1]).toMatchObject({
+      transport: 'streamable-http',
+      serverName: 'devsrv',
+      url: 'https://dev.example/mcp',
+    })
+    expect(host.domain.get('plugin', EntityId('mcp:devsrv'), admin)).toMatchObject({ on: true, conn: 'ok' })
+
+    // Disabling disposes the dynamic fiber cleanly.
+    expect(await host.act('setPluginEnabled', { id: 'mcp:devsrv', on: false }, admin)).toMatchObject({ ok: true })
+    expect(disposeSpy).toHaveBeenCalledTimes(1)
+
+    // Re-enabling mounts a fresh dynamic fiber from persisted connector_config.
+    expect(await host.act('setPluginEnabled', { id: 'mcp:devsrv', on: true }, admin)).toMatchObject({ ok: true })
+    expect(pluginSpy).toHaveBeenCalledTimes(2)
+
+    // Removing disposes the dynamic fiber again.
+    expect(await host.act('removePlugin', { id: 'mcp:devsrv' }, admin)).toMatchObject({ ok: true })
+    expect(disposeSpy).toHaveBeenCalledTimes(2)
   })
 })

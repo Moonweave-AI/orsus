@@ -423,6 +423,9 @@ export const zh = {
   'noMainFolderOption': '暂不自动将其他关联文件夹设为主文件夹',
   'dropImportHint': '松开以导入文件或文件夹副本',
   'uploadMoreItems': '另有 {count} 项将一并导入',
+  'location.ssh': 'SSH · {host}',
+  'location.environment': '智能体电脑',
+  'location.environmentNamed': '智能体电脑 · {name}',
 } satisfies Record<string, string>
 
 /** Keys of the `files` namespace. */
@@ -848,4 +851,7 @@ export const en = {
   'noMainFolderOption': 'Do not promote another linked folder automatically',
   'dropImportHint': 'Drop to import files or folders',
   'uploadMoreItems': '{count} more items queued for import',
+  'location.ssh': 'SSH · {host}',
+  'location.environment': 'Agent Computer',
+  'location.environmentNamed': 'Agent Computer · {name}',
 } satisfies Record<FilesKey, string>

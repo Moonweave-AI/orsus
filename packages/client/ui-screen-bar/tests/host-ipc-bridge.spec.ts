@@ -336,11 +336,11 @@ describe('DesktopScreenHostBridge', () => {
       })
     }
 
-    // Looking at the screen shows reading; a result shows thinking until the next action.
+    // Looking at the screen shows reading; a tool result does not emit a thinking overlay spinner.
     emitRoot(ctx, 'cua/activity', { method: 'getState' })
     expect(ipc.sent).toContainEqual({ type: 'screen.overlay', activity: { kind: 'read' } })
     bus.emit('session/event', { id: 'sess-1' }, { type: 'tool/result', data: { message: {} } })
-    expect(ipc.sent).toContainEqual({ type: 'screen.overlay', activity: { kind: 'think' } })
+    expect(ipc.sent).not.toContainEqual({ type: 'screen.overlay', activity: { kind: 'think' } })
 
     // The guard owns the state transition after the shared decision settles.
     activeSession = { id: 'screen-1', spec: { session: 'sess-1' }, state: { kind: 'review', approval: 'appr-1' }, hidden: false }
@@ -400,6 +400,99 @@ describe('DesktopScreenHostBridge', () => {
     await bridge.dispose()
     expect(ipc.listenerCount()).toBe(0)
     expect(aborted).toHaveBeenCalledWith({ sessionId: 'sess-1' })
+  })
+
+  it('intercepts non-CUA and resident approvals on sidebar-opened sessions, enters/resolves review, and permits deciding', async () => {
+    const ctx = new Context()
+    const ipc = createFakeChannel()
+    let activeSession: {
+      id: string
+      spec: { session: string }
+      state: { readonly kind: string; readonly [key: string]: unknown }
+      hidden: boolean
+    } = {
+      id: 'screen-resident',
+      spec: { session: 'resident-sess-1' },
+      state: { kind: 'working' },
+      hidden: true,
+    }
+    const enterReview = vi.fn((id: string, approval: string) => {
+      if (activeSession.id === id) activeSession = { ...activeSession, state: { kind: 'review', approval } }
+    })
+    const resolveReview = vi.fn((id: string) => {
+      if (activeSession.id === id) activeSession = { ...activeSession, state: { kind: 'working' } }
+    })
+    const setHidden = vi.fn((id: string, hidden: boolean) => {
+      if (activeSession.id === id) activeSession = { ...activeSession, hidden }
+    })
+    const decisions: Array<{ readonly id: string; readonly outcome: string }> = []
+    const pending = [{ sessionId: 'resident-sess-1', toolName: 'shell', requestId: 'appr-shell-1', agentId: 'boqi' }]
+    ctx.provide('approval' as never, {
+      listPending: () => pending,
+      resolvePending: (id: string, outcome: string) => {
+        decisions.push({ id, outcome })
+        return true
+      },
+    } as never)
+    ctx.provide('screenSession' as never, {
+      displayProvider: () => ({}),
+      resolveWithModelCheck: async (req: Record<string, unknown>) => req,
+      open: async () => ({ id: activeSession.id, session: activeSession.spec.session }),
+      list: () => [activeSession],
+      findBySession: (sessionId: string) => activeSession.spec.session === sessionId ? activeSession : undefined,
+      startWorking: vi.fn(),
+      pin: vi.fn(),
+      setHidden,
+      enterReview,
+      resolveReview,
+      escPress: async () => 'none',
+      finish: vi.fn(),
+      stop: vi.fn(),
+      close: vi.fn(),
+    } as never)
+
+    const bridge = new DesktopScreenHostBridge(ctx, { channel: ipc.channel, defaultAgentName: 'Orsus' })
+    const settle = Promise.withResolvers<'allowed-once'>()
+    const approvalPromise = ctx.waterfall('approval/request', {
+      agent: { id: 'resident-sess-1' },
+      requestId: 'appr-shell-1',
+      toolName: 'shell',
+      agentId: 'boqi',
+      actorName: '波奇酱',
+      reason: 'Run git status',
+      capability: 'shell.exec',
+    } as never, async () => settle.promise)
+
+    expect(enterReview).toHaveBeenCalledWith('screen-resident', 'appr-shell-1')
+    expect(setHidden).toHaveBeenCalledWith('screen-resident', false)
+    expect(ipc.sent.at(-1)).toMatchObject({
+      type: 'screen.state',
+      sessionId: 'resident-sess-1',
+      barVisible: true,
+      orbMode: false,
+      agentName: '波奇酱',
+      state: {
+        kind: 'review',
+        approval: 'appr-shell-1',
+        review: {
+          approvalId: 'appr-shell-1',
+          question: 'Run git status',
+          appName: 'shell',
+          whatGoesOut: { summary: 'Run git status' },
+          canDecide: true,
+        },
+      },
+    })
+
+    ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'approve', approvalId: 'appr-shell-1' } })
+    await vi.waitFor(() => { expect(decisions).toEqual([{ id: 'appr-shell-1', outcome: 'allowed-once' }]) })
+
+    settle.resolve('allowed-once')
+    expect(await approvalPromise).toBe('allowed-once')
+    expect(resolveReview).toHaveBeenCalledWith('screen-resident', 'appr-shell-1', 'allowed-once', undefined)
+
+    await bridge.dispose()
+    await ctx.fiber.dispose()
   })
 
   it('streams OAF1 screen.audio packets into ctx.speechToText.openStream and returns screen.voice events', async () => {
@@ -597,14 +690,23 @@ describe('DesktopScreenHostBridge', () => {
 
     ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'stop' }, timestamp: 7 })
     await vi.waitFor(() => { expect(activeSession?.state.kind).toBe('finished') })
-    // 5. Hide/openConversation on ready/finished closes quietly WITHOUT flashing barVisible: true finished.
+    // 5. openConversation keeps the bar open; explicit hide closes quietly WITHOUT flashing barVisible: true finished.
     ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'newTask' }, timestamp: 7 })
     await vi.waitFor(() => { expect(activeSession?.state.kind).toBe('ready') })
     expect(create).toHaveBeenCalledOnce()
-    const beforeClose = ipc.sent.length
+    const beforeReadyOpenConv = ipc.sent.length
     ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'openConversation' }, timestamp: 8 })
     await vi.waitFor(() => {
-      expect(ipc.sent.slice(beforeClose)).toContainEqual({ type: 'screen.open-conversation', sessionId: 'sess-1' })
+      expect(ipc.sent.slice(beforeReadyOpenConv)).toContainEqual({ type: 'screen.open-conversation', sessionId: 'sess-1' })
+    })
+    const beforeClose = ipc.sent.length
+    ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'hide' }, timestamp: 8 })
+    await vi.waitFor(() => {
+      expect(ipc.sent.slice(beforeClose)).toContainEqual(expect.objectContaining({
+        type: 'screen.state',
+        state: { kind: 'idle' },
+        barVisible: false,
+      }))
     })
     const emittedAfterClose = ipc.sent.slice(beforeClose) as Array<{
       readonly type?: string
@@ -612,11 +714,6 @@ describe('DesktopScreenHostBridge', () => {
       readonly barVisible?: boolean
     }>
     expect(emittedAfterClose.some(m => m.type === 'screen.state' && m.state?.kind === 'finished' && m.barVisible === true)).toBe(false)
-    expect(emittedAfterClose).toContainEqual(expect.objectContaining({
-      type: 'screen.state',
-      state: { kind: 'idle' },
-      barVisible: false,
-    }))
 
     ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'open' }, timestamp: 9 })
     await vi.waitFor(() => { expect(activeSession?.state.kind).toBe('ready') })

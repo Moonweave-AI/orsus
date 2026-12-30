@@ -68,6 +68,8 @@ export interface ApiSessionCreateRequest {
   readonly sessionId?: SessionId
   /** Directory the Session owns. */
   readonly cwd: string
+  /** Skip creating/stating `cwd` on the local Host filesystem (used for remote SSH/Agent Computer workspaces). */
+  readonly skipLocalCwdEnsure?: boolean
   /** Preset the Session runs; the configured default when omitted. */
   readonly agentPreset?: string
   /**
@@ -334,7 +336,7 @@ export class ApiSessionAgentController {
     const named = request.sessionId
     if (named === undefined) {
       const composition = await this.composeAgent(request.agentPreset)
-      return this.created(await this.createMinted(request.cwd, composition, request.verifyProject))
+      return this.created(await this.createMinted(request.cwd, composition, request.verifyProject, request.skipLocalCwdEnsure))
     }
     return this.inOrder(named, async () => this.created(await this.claim(named, request)))
   }
@@ -697,7 +699,9 @@ export class ApiSessionAgentController {
       observation = await this.ctx.sessionQuery.observeSession(sessionId)
     } catch (error: unknown) {
       if (!(error instanceof SessionQueryError) || error.code !== 'SESSION_QUERY_SESSION_NOT_FOUND') throw error
-      return (await this.createAgent(sessionId, request.cwd, await this.composeAgent(request.agentPreset))).agent
+      return (await this.createAgent(
+        sessionId, request.cwd, await this.composeAgent(request.agentPreset), this.ctx, undefined, undefined, request.skipLocalCwdEnsure,
+      )).agent
     }
     let reusable: boolean
     {
@@ -793,19 +797,26 @@ export class ApiSessionAgentController {
     return { agent, agentPreset: this.presetForSession(agent.session) }
   }
 
-  private async createMinted(cwd: string, composition: ApiSessionComposition, verifyProject?: () => void): Promise<Agent> {
+  private async createMinted(
+    cwd: string,
+    composition: ApiSessionComposition,
+    verifyProject?: () => void,
+    skipLocalCwdEnsure?: boolean,
+  ): Promise<Agent> {
     const id = brandString<SessionId>(`session-${randomUUID()}`)
-    return (await this.createAgent(id, cwd, composition, this.ctx, undefined, verifyProject)).agent
+    return (await this.createAgent(id, cwd, composition, this.ctx, undefined, verifyProject, skipLocalCwdEnsure)).agent
   }
 
   private async createAgent(sessionId: SessionId, cwd: string, composition: ApiSessionComposition,
-    owner: Context = this.ctx, signal?: AbortSignal, verifyProject?: () => void): Promise<AgentHandle> {
-    try {
-      if (verifyProject === undefined) await mkdir(cwd, { recursive: true })
-      else if (!(await stat(cwd)).isDirectory()) throw new Error('The mounted project is not a directory.')
-    } catch (error: unknown) {
-      if (verifyProject) throw new RemoteError('session/project-forbidden', 'The mounted directory is unavailable.', {}, { cause: error })
-      throw new Error(`failed to ensure project directory "${cwd}": ${String(error)}`, { cause: error })
+    owner: Context = this.ctx, signal?: AbortSignal, verifyProject?: () => void, skipLocalCwdEnsure = false): Promise<AgentHandle> {
+    if (!skipLocalCwdEnsure) {
+      try {
+        if (verifyProject === undefined) await mkdir(cwd, { recursive: true })
+        else if (!(await stat(cwd)).isDirectory()) throw new Error('The mounted project is not a directory.')
+      } catch (error: unknown) {
+        if (verifyProject) throw new RemoteError('session/project-forbidden', 'The mounted directory is unavailable.', {}, { cause: error })
+        throw new Error(`failed to ensure project directory "${cwd}": ${String(error)}`, { cause: error })
+      }
     }
     const configured = this.ctx.agentDefaultModel.currentSelection()
     const effective = await resolveEffectiveDefaultModel(this.ctx, configured)

@@ -22,6 +22,7 @@ import {
   type EngineDeletionRecord,
   type EngineMentalModelItem,
   type EngineMentalModelKind,
+  type EnginePipelineTuning,
   type EngineProceduralSkillItem,
   type EngineSourceCitation,
   type EngineStatusSnapshot,
@@ -388,7 +389,7 @@ export class KnowledgeController extends TypertRemoteService {
           : optionalMemoryRead<readonly MemoryEntitySummary[]>(
             () => this.ctx.memory.listEntitySummaries({
               scopes: allLayerScopes,
-              scopeIds: this.isPrimarySpace(asker.spaceId) ? [asker.spaceId, 'default'] : [asker.spaceId],
+              scopeIds: this.isPrimarySpace(asker.spaceId, asker.principalId) ? [asker.spaceId, 'default'] : [asker.spaceId],
               limit: 120,
             }),
             [],
@@ -2077,6 +2078,7 @@ export class KnowledgeController extends TypertRemoteService {
         ...(parsed.llmRoleOverrides === undefined ? {} : { llmRoleOverrides: parsed.llmRoleOverrides }),
         ...(parsed.modelCallsPerHour === undefined ? {} : { modelCallsPerHour: parsed.modelCallsPerHour }),
         ...(parsed.recallSize === undefined ? {} : { recallSize: parsed.recallSize }),
+        ...(parsed.pipelineTuning === undefined ? {} : { pipelineTuning: parsed.pipelineTuning }),
       })
       signal.throwIfAborted()
       return sanitizeEngineStatus(updated)
@@ -2439,10 +2441,24 @@ export class KnowledgeController extends TypertRemoteService {
     return ResidentId(`space:${spaceId}`)
   }
 
-  private isPrimarySpace(spaceId: string): boolean {
-    const primary = this.ctx.spaceRegistry.listSpaces().find(space =>
-      !space.deleted && !space.archived && space.lifecycle === 'active')
-    return primary?.id === spaceId
+  private isPrimarySpace(spaceId: string, principalId?: string): boolean {
+    const registry = this.ctx.spaceRegistry
+    const spaces = typeof registry.visibleSpaces === 'function'
+      ? registry.visibleSpaces(principalId ?? null)
+      : registry.listSpaces().filter((space) => {
+        if (principalId === undefined || typeof registry.listMembers !== 'function') return true
+        return registry.listMembers(space.id).some(
+          member => member.principalId === principalId && member.status === 'active',
+        )
+      })
+    const active = spaces
+      .filter(space => !space.deleted && !space.archived && space.lifecycle === 'active')
+      .sort((a, b) =>
+        Number(a.titleSource !== 'automatic') - Number(b.titleSource !== 'automatic')
+        || (a.createdAt ?? '').localeCompare(b.createdAt ?? '')
+        || a.id.localeCompare(b.id),
+      )
+    return active[0]?.id === spaceId
   }
 
   /**
@@ -2511,7 +2527,7 @@ export class KnowledgeController extends TypertRemoteService {
   }
 
   private async unboundLocalSessionIds(asker: Asker, signal: AbortSignal): Promise<readonly string[]> {
-    if (!this.isPrimarySpace(asker.spaceId)) return []
+    if (!this.isPrimarySpace(asker.spaceId, asker.principalId)) return []
     const cacheKey = `${asker.spaceId}:${asker.principalId}`
     const cached = this.localSessionCache.get(cacheKey)
     if (cached !== undefined) {
@@ -2535,7 +2551,7 @@ export class KnowledgeController extends TypertRemoteService {
   }
 
   private unboundExplorerSessions(asker: Asker, ids: readonly string[]): readonly string[] {
-    if (!this.isPrimarySpace(asker.spaceId) || !this.readsHostRecords(asker)) return []
+    if (!this.isPrimarySpace(asker.spaceId, asker.principalId) || !this.readsHostRecords(asker)) return []
     const catalog = this.ctx.spaceRegistry.sessionCatalog(asker.principalId)
     const managed = new Set([...catalog.managedSessionIds, ...catalog.bindings.map(binding => binding.sessionId)])
     return ids.filter(id => !managed.has(id))
@@ -2622,9 +2638,12 @@ export class KnowledgeController extends TypertRemoteService {
       add(ResidentId(`session:${sessionId}`))
     }
     add(ResidentId(`global:${asker.principalId}`))
+    if (this.readsHostRecords(asker)) {
+      add(ResidentId(`global:local-owner-${asker.spaceId}`))
+    }
     add(ResidentId(`space:${asker.spaceId}`))
     add(ResidentId(`project:${asker.spaceId}`))
-    if (this.isPrimarySpace(asker.spaceId)) {
+    if (this.isPrimarySpace(asker.spaceId, asker.principalId)) {
       if (this.readsHostRecords(asker)) add(ResidentId('global:default'))
       add(ResidentId('space:default'))
       add(ResidentId('project:default'))
@@ -2651,10 +2670,16 @@ export class KnowledgeController extends TypertRemoteService {
       projectId: asker.spaceId,
       extraSessionIds: [...boundSessions, ...unboundSessions, `space:${asker.spaceId}`],
       extraResidentIds: [...owners, ...previousAgentScopes],
-      includeDefaultWorkspaceFallback: this.isPrimarySpace(asker.spaceId),
+      includeDefaultWorkspaceFallback: this.isPrimarySpace(asker.spaceId, asker.principalId),
       ...(effectiveLayers === undefined ? {} : { layers: effectiveLayers }),
     })
-    if (this.readsHostRecords(asker)) return canonical.readScopes
+    if (this.readsHostRecords(asker)) {
+      const includeGlobalLayer = effectiveLayers === undefined || effectiveLayers.includes('global')
+      if (!includeGlobalLayer) return canonical.readScopes
+      const legacyGlobalScope: MemoryScope = { layer: 'global', id: `local-owner-${asker.spaceId}` }
+      const hasLegacy = canonical.readScopes.some(scope => scope.layer === 'global' && scope.id === legacyGlobalScope.id)
+      return hasLegacy ? canonical.readScopes : [...canonical.readScopes, legacyGlobalScope]
+    }
     return canonical.readScopes.filter(scope => scope.layer !== 'global' || scope.id !== 'default')
   }
 
@@ -3567,16 +3592,68 @@ function parseFlushSessionRequest(value: unknown): MemoryExplorerFlushSessionReq
   return sessionId === undefined ? {} : { sessionId }
 }
 
+function parseOptionalIntRange(value: unknown, min: number, max?: number): number | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min || (max !== undefined && value > max)) {
+    throw badRequest()
+  }
+  return value
+}
+
+function parseOptionalTuningString(value: unknown, maxLen: number): string | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== 'string' || value.length > maxLen) throw badRequest()
+  return value.trim()
+}
+
+function parsePipelineTuning(value: unknown): EnginePipelineTuning | undefined {
+  if (value === undefined) return undefined
+  if (!plain(value)) throw badRequest()
+  assertAllowedKeys(value, new Set([
+    'idleFlushMs', 'consolidateTriggerTokens', 'maxContextTokens', 'rerankCandidates',
+    'maxGapRounds', 'llmDeadlineMs', 'rerankDeadlineMs', 'pgMaxConnections',
+    'localModelMirror', 'localModelDir',
+  ]))
+  const idleFlushMs = parseOptionalIntRange(value.idleFlushMs, 0)
+  const consolidateTriggerTokens = parseOptionalIntRange(value.consolidateTriggerTokens, 1)
+  const maxContextTokens = parseOptionalIntRange(value.maxContextTokens, 128)
+  const rerankCandidates = parseOptionalIntRange(value.rerankCandidates, 1)
+  const maxGapRounds = parseOptionalIntRange(value.maxGapRounds, 0)
+  const llmDeadlineMs = parseOptionalIntRange(value.llmDeadlineMs, 100)
+  const rerankDeadlineMs = parseOptionalIntRange(value.rerankDeadlineMs, 100)
+  const pgMaxConnections = parseOptionalIntRange(value.pgMaxConnections, 1, 128)
+  const localModelMirror = parseOptionalTuningString(value.localModelMirror, 512)
+  const localModelDir = parseOptionalTuningString(value.localModelDir, 512)
+  return {
+    ...(idleFlushMs === undefined ? {} : { idleFlushMs }),
+    ...(consolidateTriggerTokens === undefined ? {} : { consolidateTriggerTokens }),
+    ...(maxContextTokens === undefined ? {} : { maxContextTokens }),
+    ...(rerankCandidates === undefined ? {} : { rerankCandidates }),
+    ...(maxGapRounds === undefined ? {} : { maxGapRounds }),
+    ...(llmDeadlineMs === undefined ? {} : { llmDeadlineMs }),
+    ...(rerankDeadlineMs === undefined ? {} : { rerankDeadlineMs }),
+    ...(pgMaxConnections === undefined ? {} : { pgMaxConnections }),
+    ...(localModelMirror === undefined ? {} : { localModelMirror }),
+    ...(localModelDir === undefined ? {} : { localModelDir }),
+  }
+}
+
+function isValidRecallSizeWireValue(value: unknown): value is 'auto' | 'small' | 'medium' | 'large' | number {
+  if (value === 'auto' || value === 'small' || value === 'medium' || value === 'large') return true
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 64 && value <= 128_000
+}
+
 function parseUpdateEngineSettingsRequest(value: unknown): MemoryExplorerUpdateEngineSettingsRequest {
   if (!plain(value)) throw badRequest()
   assertAllowedKeys(value, new Set([
-    'storageMode', 'postgresUrl', 'sslMode', 'maxPoolSize', 'llmRoleOverrides', 'modelCallsPerHour', 'recallSize',
+    'storageMode', 'postgresUrl', 'sslMode', 'maxPoolSize', 'llmRoleOverrides',
+    'modelCallsPerHour', 'recallSize', 'pipelineTuning',
   ]))
   const { modelCallsPerHour, recallSize } = value
   if (modelCallsPerHour !== undefined
     && (typeof modelCallsPerHour !== 'number' || !Number.isSafeInteger(modelCallsPerHour) || modelCallsPerHour < 0)) throw badRequest()
-  if (recallSize !== undefined && recallSize !== 'auto' && recallSize !== 'small' && recallSize !== 'medium'
-    && recallSize !== 'large') throw badRequest()
+  if (recallSize !== undefined && !isValidRecallSizeWireValue(recallSize)) throw badRequest()
+  const pipelineTuning = parsePipelineTuning(value.pipelineTuning)
   let storageMode: 'embedded' | 'postgres' | undefined
   if (value.storageMode !== undefined) {
     if (value.storageMode !== 'embedded' && value.storageMode !== 'postgres') throw badRequest()
@@ -3610,6 +3687,7 @@ function parseUpdateEngineSettingsRequest(value: unknown): MemoryExplorerUpdateE
     ...(llmRoleOverrides === undefined ? {} : { llmRoleOverrides }),
     ...(modelCallsPerHour === undefined ? {} : { modelCallsPerHour }),
     ...(recallSize === undefined ? {} : { recallSize }),
+    ...(pipelineTuning === undefined ? {} : { pipelineTuning }),
   }
 }
 
@@ -4042,6 +4120,7 @@ function sanitizeEngineStatus(snapshot: EngineStatusSnapshot): MemoryExplorerEng
     ...(snapshot.migration === undefined ? {} : { migration: { ...snapshot.migration } }),
     ...(snapshot.modelUse === undefined ? {} : { modelUse: { ...snapshot.modelUse, byTask: { ...snapshot.modelUse.byTask } } }),
     ...(snapshot.recallSize === undefined ? {} : { recallSize: snapshot.recallSize }),
+    ...(snapshot.pipelineTuning === undefined ? {} : { pipelineTuning: { ...snapshot.pipelineTuning } }),
     llm: {
       configured: snapshot.llm.configured,
       ...(snapshot.llm.defaultProvider === undefined ? {} : { defaultProvider: snapshot.llm.defaultProvider }),

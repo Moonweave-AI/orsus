@@ -182,6 +182,8 @@ export interface ExecutionTargetSummary {
   readonly memoryMiB?: number | undefined
   /** Operating system family when known. */
   readonly os?: string | undefined
+  /** Mesh/overlay VPN provider when this SSH target is reached via Tailscale or NetBird. */
+  readonly overlayProvider?: 'tailscale' | 'netbird' | undefined
   /** The step an SSH connection being opened is at, with the share of a download or transfer done. */
   readonly setup?: { readonly stage: 'connect' | 'examine' | 'download' | 'send' | 'start'; readonly percent?: number | undefined } | undefined
   /** Why an SSH host is connected for files only. */
@@ -901,15 +903,15 @@ declare module '@moonweaveai/orsus-typert-protocol' {
     /** The Host already serves the most view streams it allows. */
     'environmentView/limit': { readonly limit: number }
     /** The view cannot be served now; the message says why without Host paths. */
-    'environmentView/unavailable': Record<string, never>
+    'environmentView/unavailable': { readonly reasonCode?: string | undefined; readonly reason?: string | undefined }
     /** A takeover transition could not be saved to the Session. */
     'environmentView/log-failed': Record<string, never>
     /** The Host could not send the desktop pointer release and kept the takeover paused. */
     'environmentView/input-release-failed': Record<string, never>
     /** The Client sent input outside the accepted ranges. */
-    'environmentView/invalid-input': Record<string, never>
+    'environmentView/invalid-input': { readonly reasonCode?: string | undefined; readonly reason?: string | undefined }
     /** A requested container/computer provider is unavailable on this machine. */
-    'environmentView/provider-unavailable': Record<string, never>
+    'environmentView/provider-unavailable': { readonly reasonCode?: string | undefined; readonly reason?: string | undefined }
   }
 }
 

@@ -9,7 +9,7 @@ import { pickAccountOAuthProps, SignInDialog } from './SignInDialog.tsx'
 export function AccountOnboarding({
   complete, useApiKey, useAccount, useTheme, setOnboarding, showLogin, clearLoginFailure, start, cancel,
   registerAccount, signInWithPassword, startOAuth, configureOAuthProvider, configureAndStartOAuth,
-  signInWithVerifiedToken, startDeviceFlow, recovery, t,
+  signInWithVerifiedToken, startDeviceFlow, setCoordinationServer, probeCoordinationServer, recovery, t,
 }:
   PropsRuntime<'settings.models.sign-in'> & PropsLocale<'settings.account'> & InjectFace<AccountSectionInjected>) {
   const account = useAccount(value => value)
@@ -19,7 +19,10 @@ export function AccountOnboarding({
   if (!account.view || account.view.status === 'credential-stored') return null
   return <SignInDialog account={account} colorScheme={colorScheme} start={start} cancel={cancel} clearLoginFailure={clearLoginFailure} t={t}
     registerAccount={registerAccount} signInWithPassword={signInWithPassword}
-    {...pickAccountOAuthProps({ startOAuth, configureOAuthProvider, configureAndStartOAuth, signInWithVerifiedToken, startDeviceFlow })}
+    {...pickAccountOAuthProps({
+      startOAuth, configureOAuthProvider, configureAndStartOAuth,
+      signInWithVerifiedToken, startDeviceFlow, setCoordinationServer, probeCoordinationServer,
+    })}
     recovery={recovery}
     close={() => { showLogin(false); complete() }} useApiKey={() => { showLogin(false); useApiKey() }} />
 }

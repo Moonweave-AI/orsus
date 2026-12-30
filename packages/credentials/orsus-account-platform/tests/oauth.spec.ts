@@ -38,7 +38,7 @@ it('redeems Google only when the email is verified', async () => {
     return json({ sub: 'google-1', email: 'a@b.co', email_verified: true })
   }))
   await expect(redeemOAuth('google', client, 'http://127.0.0.1:9/oauth/callback', 'code', 'verifier', AbortSignal.timeout(1_000)))
-    .resolves.toEqual({ subject: 'google-1', email: 'a@b.co', name: '' })
+    .resolves.toEqual({ subject: 'google-1', email: 'a@b.co', name: '', handle: 'a' })
   vi.stubGlobal('fetch', vi.fn(async (url: string) => url.includes('token') ? json({ access_token: 'token' }) : json({ sub: 'google-1', email: 'a@b.co', email_verified: false })))
   await expect(redeemOAuth('google', { ...client, clientSecret: '' }, 'http://127.0.0.1:9/oauth/callback', 'code', 'verifier', AbortSignal.timeout(1_000)))
     .rejects.toThrow('oauth: email')
@@ -54,7 +54,7 @@ it('uses a verified GitHub email when the profile email is private', async () =>
     return json([{ email: 'hidden@b.co', primary: true, verified: true }])
   }))
   await expect(redeemOAuth('github', client, 'http://127.0.0.1:9/oauth/callback', 'code', 'verifier', AbortSignal.timeout(1_000)))
-    .resolves.toEqual({ subject: '9', email: 'hidden@b.co', name: 'ada' })
+    .resolves.toEqual({ subject: '9', email: 'hidden@b.co', name: 'ada', handle: 'ada' })
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (url.includes('access_token')) return json({ access_token: 'token' })
     if (url.endsWith('/user')) return json({ id: 9, email: null, name: 'Ada', login: 'ada' })
@@ -95,10 +95,10 @@ it('verifies live Google and GitHub tokens including avatars and verified emails
     return json({}, 404)
   }))
   await expect(verifyProviderToken('google', 'google-tok', AbortSignal.timeout(1_000))).resolves.toEqual({
-    subject: 'g-42', email: 'ada@google.test', name: 'Ada', picture: 'https://lh3.googleusercontent.com/ada.png',
+    subject: 'g-42', email: 'ada@google.test', name: 'Ada', handle: 'ada', picture: 'https://lh3.googleusercontent.com/ada.png',
   })
   await expect(verifyProviderToken('github', 'ghp_tok', AbortSignal.timeout(1_000))).resolves.toEqual({
-    subject: '77', email: 'verified@github.test', name: 'Octo', picture: 'https://avatars.githubusercontent.com/u/77',
+    subject: '77', email: 'verified@github.test', name: 'Octo', handle: 'octo', picture: 'https://avatars.githubusercontent.com/u/77',
   })
   await expect(verifyProviderToken('github', '   ', AbortSignal.timeout(1_000))).rejects.toThrow('oauth: token')
 })

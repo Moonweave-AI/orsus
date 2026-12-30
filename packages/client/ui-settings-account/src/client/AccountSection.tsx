@@ -1,7 +1,7 @@
 /** Account settings renders safe Host state and explicit login actions. */
-import { useState } from 'react'
-import { Button, Modal } from '@moonweaveai/orsus-client-ui-primitives'
-import type { AccountDetails, AccountView, SignInAttemptId } from '@moonweaveai/orsus-account/types'
+import { useEffect, useState } from 'react'
+import { Button, Modal, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import type { AccountCoordinationProbeResult, AccountCoordinationServerView, AccountDetails, AccountView, SetCoordinationServerInput, SignInAttemptId } from '@moonweaveai/orsus-account/types'
 import type { PropsRuntime, PropsLocale, InjectFace, HostObservable } from '@moonweaveai/orsus-client-ui-slots'
 import type { ThemeSnapshot } from '@moonweaveai/orsus-client-ui-theme/client'
 import type { PlatformPages } from './platform-pages.ts'
@@ -12,7 +12,7 @@ import type { AccountAvatarSnapshot } from './account-avatar.ts'
 import { authorizeUrlWithTheme } from './authorize-url.ts'
 import { formatBalance } from './formatBalance.ts'
 import type { BonusNotice } from './bonus-notices.ts'
-import { ProfileHome, SpaceMemberProfileCard } from './ProfileHome.tsx'
+import { ProfileHome } from './ProfileHome.tsx'
 import { SignOutDialog } from './SignOutDialog.tsx'
 import type { AccountOAuthActions } from './SignInDialog.tsx'
 import { UsageBoard } from './UsageBoard.tsx'
@@ -115,10 +115,11 @@ export type AccountSectionProps =
 /** @param props - localized actions, account subscription, and the shared Platform page channel. @returns account settings UI. */
 export function AccountSection({
   t, useAccount, useTheme, showLogin, cancel, avatarFailed, loadUsage, updateProfile,
+  setCoordinationServer, probeCoordinationServer,
   fullPage, signOut, hasRunningAccountTasks, openPlatformPage, refreshAccount, bonusNoticeShown, bonusNoticeDismissed,
 }: AccountSectionProps) {
   const {
-    view: state, details, avatar, failed: streamFailed, notices, onboarding, desktopOnboardingVisible, spaceProfile,
+    view: state, details, avatar, failed: streamFailed, notices, onboarding, desktopOnboardingVisible,
   } = useAccount(value => value)
   const colorScheme = useTheme(snapshot => snapshot.active.colorScheme)
   const [failed, setFailed] = useState(false)
@@ -140,23 +141,6 @@ export function AccountSection({
       : active ? t(attempt.phase === 'initializing' ? 'initializing' : attempt.phase === 'waiting-browser' ? 'waiting' : 'completing')
         : signedIn ? profile?.contact ?? t(details?.profile === undefined ? 'loading' : 'profileUnavailable') : t('signInDescription')
   if (state === undefined || (!signedIn && !active)) {
-    const memberCard = spaceProfile == null ? null : (
-      <SpaceMemberProfileCard
-        member={{
-          name: spaceProfile.name,
-          email: spaceProfile.email,
-          ...(spaceProfile.verified === undefined ? {} : { verified: spaceProfile.verified }),
-          role: spaceProfile.role === 'owner'
-            ? t('roleOwner')
-            : spaceProfile.role === 'admin'
-              ? t('roleAdmin')
-              : spaceProfile.role === 'guest'
-                ? t('roleGuest')
-                : t('roleMember'),
-        }}
-        t={t}
-      />
-    )
     const signInCard = (
       <div className={css.signedOutContent}>
         <div className={css.signedOutCopy}>
@@ -169,18 +153,19 @@ export function AccountSection({
           onClick={() => { showLogin(true) }}>{t('signIn')}</Button>
       </div>
     )
-    if (memberCard !== null) {
-      return (
-        <section className={css.section} aria-label={t('nav')}>
-          {memberCard}
-          <div className={css.signedOutCard}>{signInCard}</div>
-          <UsageBoard loadUsage={loadUsage} t={t} />
-        </section>
-      )
-    }
     return (
       <section className={css.section} aria-label={t('nav')}>
-        <div className={css.signedOutCard}>{signInCard}</div>
+        <div className={css.signedOutCard}>
+          {signInCard}
+          {(state?.coordinationServer !== undefined || setCoordinationServer !== undefined) && (
+            <CoordinationServerCollapsible
+              coordination={state?.coordinationServer}
+              {...(setCoordinationServer === undefined ? {} : { setCoordinationServer })}
+              {...(probeCoordinationServer === undefined ? {} : { probeCoordinationServer })}
+              t={t}
+            />
+          )}
+        </div>
         <UsageBoard loadUsage={loadUsage} t={t} />
       </section>
     )
@@ -226,22 +211,27 @@ export function AccountSection({
           onClick={() => { void run(() => cancel(attempt.id)) }}>{t('cancel')}</Button>
       </div>}
       {signedIn && <>
-        <ProfileHome loadUsage={loadUsage} name={profile?.name ?? null} contact={profile?.contact ?? null}
-          avatar={avatar} avatarFailed={avatarFailed} {...(updateProfile === undefined ? {} : { updateProfile })} t={t} />
-        {fullPage && <div className={`${css.row} ${css.sessionRow}`}>
-          <div className={css.rowCopy}>
-            <span className={css.rowTitle}>{t('sessionRowTitle')}</span>
-            <span className={css.rowDescription}>{profile?.contact ?? t('signOutRowDescription')}</span>
-          </div>
-          <div className={css.actions}>
-            <Button variant="secondary" size="sm" disabled={busy} onClick={() => { showLogin(true) }}>
-              {t('switchAccount')}
-            </Button>
-            <Button variant="secondary" size="sm" disabled={busy} onClick={() => {
+        <ProfileHome
+          loadUsage={loadUsage}
+          name={profile?.name ?? null}
+          contact={profile?.contact ?? null}
+          handle={profile?.handle ?? null}
+          {...(profile?.providers === undefined ? {} : { providers: profile.providers })}
+          avatar={avatar}
+          avatarFailed={avatarFailed}
+          {...(updateProfile === undefined ? {} : { updateProfile })}
+          {...(fullPage ? {
+            onSwitchAccount: () => { showLogin(true) },
+            onSignOut: () => {
               void run(async () => { setSignOutImpact(await hasRunningAccountTasks().catch(() => 'unknown' as const)) })
-            }}>{t('signOut')}</Button>
-          </div>
-        </div>}
+            },
+            actionBusy: busy,
+          } : {})}
+          coordination={state.coordinationServer}
+          {...(setCoordinationServer === undefined ? {} : { setCoordinationServer })}
+          {...(probeCoordinationServer === undefined ? {} : { probeCoordinationServer })}
+          t={t}
+        />
         {bonus !== undefined && <InlineAccountNotice key={bonus.orderId} notice={bonus} title={t('bonusNoticeTitle')}
           dismissLabel={t('bonusNoticeDismiss')} onShown={bonusNoticeShown} onDismiss={bonusNoticeDismissed} />}
         {balance?.status === 'not-provided' && <div className={css.walletHead}>
@@ -287,5 +277,148 @@ export function AccountSection({
           close={() => { setSignOutImpact(undefined) }} t={t} />}
       </>}
     </section>
+  )
+}
+
+function CoordinationServerCollapsible({
+  coordination,
+  setCoordinationServer,
+  probeCoordinationServer,
+  t,
+}: {
+  readonly coordination: AccountCoordinationServerView | undefined
+  readonly setCoordinationServer?: (input: SetCoordinationServerInput) => Promise<void>
+  readonly probeCoordinationServer?: (origin?: string) => Promise<AccountCoordinationProbeResult>
+  readonly t: AccountSectionProps['t']
+}) {
+  const [open, setOpen] = useState(false)
+  const [mode, setMode] = useState<'official' | 'self-hosted'>(coordination?.mode ?? 'official')
+  const [customOrigin, setCustomOrigin] = useState(coordination?.customOrigin ?? '')
+  const [busy, setBusy] = useState(false)
+  const [probe, setProbe] = useState<AccountCoordinationProbeResult | null>(null)
+  const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; key: Parameters<AccountSectionProps['t']>[0] } | null>(null)
+
+  useEffect(() => {
+    if (coordination === undefined) return
+    setMode(coordination.mode)
+    setCustomOrigin(coordination.customOrigin)
+  }, [coordination?.mode, coordination?.customOrigin])
+
+  const effectiveOrigin = coordination?.effectiveOrigin ?? 'https://auth.moonweaveai.org'
+
+  const runProbe = async () => {
+    if (probeCoordinationServer === undefined) return
+    const target = mode === 'self-hosted' ? customOrigin.trim() : coordination?.officialOrigin
+    if (mode === 'self-hosted' && (target === undefined || target === '')) {
+      setNotice({ kind: 'error', key: 'coordServerInvalidUrl' })
+      return
+    }
+    setBusy(true)
+    setNotice(null)
+    try {
+      const result = await probeCoordinationServer(target)
+      setProbe(result)
+      if (!result.ok) setNotice({ kind: 'error', key: 'coordServerUnreachable' })
+    } catch {
+      setProbe({ ok: false, origin: target ?? effectiveOrigin, error: 'Unreachable' })
+      setNotice({ kind: 'error', key: 'coordServerUnreachable' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const runSave = async () => {
+    if (setCoordinationServer === undefined) return
+    const trimmed = customOrigin.trim()
+    if (mode === 'self-hosted' && !/^https?:\/\/[^/\s]+$/iu.test(trimmed)) {
+      setNotice({ kind: 'error', key: 'coordServerInvalidUrl' })
+      return
+    }
+    setBusy(true)
+    setNotice(null)
+    try {
+      await setCoordinationServer({ mode, ...(trimmed === '' ? {} : { customOrigin: trimmed }) })
+      setNotice({ kind: 'ok', key: 'coordServerSaved' })
+    } catch {
+      setNotice({ kind: 'error', key: 'coordServerSaveFailed' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className={css.coordInline}>
+      <div className={css.coordHeader}>
+        <span className={css.rowDescription}>{t('coordServerToggle').replace('{origin}', effectiveOrigin)}</span>
+        <div className={css.coordBadges}>
+          <kit.Badge>{t(coordination?.mode === 'self-hosted' ? 'coordServerModeSelfHosted' : 'coordServerModeOfficial')}</kit.Badge>
+          {probe !== null && (
+            <kit.Badge v={probe.ok ? 'success' : 'danger'}>
+              {t(probe.ok ? 'coordServerReachable' : 'coordServerUnreachable')}
+            </kit.Badge>
+          )}
+          {(setCoordinationServer !== undefined || probeCoordinationServer !== undefined) && (
+            <Button size="xs" variant="ghost" type="button" aria-expanded={open}
+              onClick={() => { setOpen(value => !value); setNotice(null) }}>
+              {t(open ? 'coordServerCollapse' : 'coordServerConfigure')}
+            </Button>
+          )}
+        </div>
+      </div>
+      {open && (
+        <div className={css.coordControls}>
+          <div className={css.coordModes} role="group" aria-label={t('coordServerTitle')}>
+            <Button
+              size="sm"
+              type="button"
+              variant={mode === 'official' ? 'secondary' : 'ghost'}
+              aria-pressed={mode === 'official'}
+              disabled={busy}
+              onClick={() => { setMode('official'); setProbe(null); setNotice(null) }}
+            >
+              {t('coordServerModeOfficial')}
+            </Button>
+            <Button
+              size="sm"
+              type="button"
+              variant={mode === 'self-hosted' ? 'secondary' : 'ghost'}
+              aria-pressed={mode === 'self-hosted'}
+              disabled={busy}
+              onClick={() => { setMode('self-hosted'); setProbe(null); setNotice(null) }}
+            >
+              {t('coordServerModeSelfHosted')}
+            </Button>
+          </div>
+          {mode === 'self-hosted' && (
+            <input
+              type="url"
+              className={css.coordInput}
+              aria-label={t('coordServerUrlLabel')}
+              value={customOrigin}
+              disabled={busy}
+              placeholder={t('coordServerUrlPlaceholder')}
+              onChange={(event) => { setCustomOrigin(event.target.value); setProbe(null); setNotice(null) }}
+            />
+          )}
+          <div className={css.coordActions}>
+            {probeCoordinationServer !== undefined && (
+              <Button size="sm" variant="secondary" type="button" disabled={busy} onClick={() => { void runProbe() }}>
+                {t(busy ? 'coordServerTesting' : 'coordServerTest')}
+              </Button>
+            )}
+            {setCoordinationServer !== undefined && (
+              <Button size="sm" variant="primary" type="button" disabled={busy} onClick={() => { void runSave() }}>
+                {t('coordServerSave')}
+              </Button>
+            )}
+            {notice !== null && (
+              <span className={notice.kind === 'ok' ? css.coordNoticeOk : css.coordNoticeErr} role="status">
+                {t(notice.key)}
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
   )
 }

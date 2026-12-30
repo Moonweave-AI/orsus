@@ -2,7 +2,7 @@
 
 import type { Branded } from '@moonweaveai/orsus-brand'
 import type {
-  EngineLocalModelStatus, EngineStatusSnapshot, MemoryReaderReceipt, MemorySourceEvidence,
+  EngineLocalModelStatus, EnginePipelineTuning, EngineStatusSnapshot, MemoryReaderReceipt, MemorySourceEvidence, RecallSize,
 } from '@moonweaveai/orsus-experimental-memory'
 import type { KnowledgePublicationLanguage } from './publication-locales.ts'
 
@@ -930,6 +930,8 @@ export interface MemoryExplorerEngineStatus extends Pick<EngineStatusSnapshot,
   readonly modelUse?: EngineStatusSnapshot['modelUse']
   /** Chosen size of the memory block added to a request. */
   readonly recallSize?: EngineStatusSnapshot['recallSize']
+  /** Active advanced pipeline tuning values exposed for Memory Settings. */
+  readonly pipelineTuning?: MemoryExplorerPipelineTuning | undefined
   readonly llm: {
     readonly configured: boolean
     readonly defaultProvider?: string | undefined
@@ -952,6 +954,9 @@ export interface MemoryExplorerEngineStatus extends Pick<EngineStatusSnapshot,
   readonly doctor: MemoryExplorerDoctorReport
 }
 
+/** Advanced pipeline tuning overrides accepted by Memory Settings. */
+export type MemoryExplorerPipelineTuning = EnginePipelineTuning
+
 /** Request to update non-secret Orsus memory engine settings (zero API keys). */
 export interface MemoryExplorerUpdateEngineSettingsRequest {
   readonly storageMode?: 'embedded' | 'postgres' | undefined
@@ -961,8 +966,10 @@ export interface MemoryExplorerUpdateEngineSettingsRequest {
   readonly llmRoleOverrides?: MemoryExplorerLlmRoleOverrides | undefined
   /** Model requests memory may make per hour; zero removes the limit. */
   readonly modelCallsPerHour?: number | undefined
-  /** Size of the memory block added to a request. */
-  readonly recallSize?: 'auto' | 'small' | 'medium' | 'large' | undefined
+  /** Size of the memory block added to a request (`'auto'`, preset, or custom token budget `64..128000`). */
+  readonly recallSize?: RecallSize | undefined
+  /** Optional validated advanced pipeline tuning overrides. */
+  readonly pipelineTuning?: MemoryExplorerPipelineTuning | undefined
 }
 
 /** Request to test connectivity to a PostgreSQL + ParadeDB instance. */

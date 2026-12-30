@@ -6,6 +6,7 @@ import type { SessionId } from '@moonweaveai/orsus-session'
 import type {} from '@moonweaveai/orsus-sandbox-policy'
 import type {} from '@moonweaveai/orsus-working-directory'
 import type {} from '@moonweaveai/orsus-agent-preset-registry'
+import type { WorkspaceLocation } from '@moonweaveai/orsus-workspace'
 import { Remote, RemoteError, TypertRemoteService, type RemoteStream } from '@moonweaveai/orsus-typert-protocol'
 import { discoverShells, resolveShell } from './shells.ts'
 import { BrowserTerminal } from './terminal.ts'
@@ -95,6 +96,7 @@ export class TerminalController extends TypertRemoteService {
 
   private readonly owners = new Map<SessionId, OwnedSession>()
   private readonly lifetime = new AbortController()
+  private readonly locationReleases = new Map<WebTerminalId, () => Promise<void>>()
 
   /**
    * @param ctx - Host context carrying typed Remote and execution providers.
@@ -102,6 +104,21 @@ export class TerminalController extends TypertRemoteService {
    */
   constructor(ctx: Context, private readonly config: Config) {
     super(ctx, 'terminalController', { namespace: 'terminal' })
+    const rebindSession = (sessionId: SessionId): void => {
+      const owner = this.owners.get(sessionId)
+      if (owner === undefined) return
+      // Dispose terminals bound to the previous execution world so newly opened terminals
+      // connect cleanly to the newly bound environment or SSH host.
+      void this.disposeOwner(sessionId, owner).catch((error: unknown) => {
+        this.ctx.logger.warn(`terminal-controller: rebinding terminals for session '${sessionId}' failed`, error)
+      })
+    }
+    ctx.on('environment/bound' as never, ((sessionId: SessionId) => {
+      rebindSession(sessionId)
+    }) as never)
+    ctx.on('environment/changed' as never, ((sessionId: SessionId) => {
+      rebindSession(sessionId)
+    }) as never)
     ctx.effect(() => async () => {
       this.lifetime.abort(new Error('Terminal controller disposed'))
       const results = await Promise.allSettled([...this.owners].map(([id, owner]) => this.disposeOwner(id, owner)))
@@ -134,6 +151,22 @@ export class TerminalController extends TypertRemoteService {
   @Remote
   shells(agent: Agent, signal: AbortSignal): Promise<TerminalShell[]> {
     signal.throwIfAborted()
+    const presets = agent.ctx.get('agentPresets')
+    const hasIsolated = presets?.serviceFor(agent, 'subprocess') !== undefined
+    const remoteLocation = hasIsolated ? undefined : this.remoteLocationOf(agent)
+    const resolver = remoteLocation === undefined ? undefined : this.ctx.get('workspaceLocationResolver')
+    if (remoteLocation !== undefined && resolver !== undefined) {
+      return resolver.resolve(remoteLocation, signal).then(async (resolved) => {
+        try {
+          if (resolved.subprocess !== undefined) {
+            return await discoverShells(resolved.subprocess, this.config.shell, this.config.shellCandidates, signal)
+          }
+          return await discoverShells(this.execution(agent).subprocess, this.config.shell, this.config.shellCandidates, signal)
+        } finally {
+          await resolved.release?.().catch(() => undefined)
+        }
+      })
+    }
     return discoverShells(this.execution(agent).subprocess, this.config.shell, this.config.shellCandidates, signal)
   }
 
@@ -181,6 +214,11 @@ export class TerminalController extends TypertRemoteService {
       owner.allocations.delete(request.id)
       terminal.monitor(this.config, () => { owner.closedIds.add(request.id) }, () => {
         owner.terminals.delete(request.id)
+        const release = this.locationReleases.get(request.id)
+        if (release !== undefined) {
+          this.locationReleases.delete(request.id)
+          void release().catch(() => undefined)
+        }
       }, (error) => { this.ctx.logger.error('Browser terminal cleanup failed', error) })
       this.requireOpen(owner, request.id)
       return terminal.info
@@ -250,9 +288,15 @@ export class TerminalController extends TypertRemoteService {
       owner.terminals.delete(id)
     } else {
       const allocation = owner.allocations.get(id)
-      if (allocation === undefined) return
-      await allocation.cleanup.close()
-      owner.allocations.delete(id)
+      if (allocation !== undefined) {
+        await allocation.cleanup.close()
+        owner.allocations.delete(id)
+      }
+    }
+    const release = this.locationReleases.get(id)
+    if (release !== undefined) {
+      this.locationReleases.delete(id)
+      await release().catch(() => undefined)
     }
   }
 
@@ -313,13 +357,78 @@ export class TerminalController extends TypertRemoteService {
     return { subprocess, sandboxPolicy, workingDirectory }
   }
 
+  private remoteLocationOf(agent: Agent): WorkspaceLocation | undefined {
+    const registry = this.ctx.get('workspaceRegistry' as string) as {
+      readonly list?: () => readonly {
+        readonly path: string
+        readonly sessionIds: readonly SessionId[]
+        readonly location?: WorkspaceLocation | undefined
+      }[]
+    } | undefined
+    const workspaces = registry?.list?.() ?? []
+    const bySession = workspaces.find(workspace => workspace.sessionIds.includes(agent.id))
+    if (bySession?.location !== undefined && bySession.location.kind !== 'host') {
+      return bySession.location
+    }
+    const bindings = this.ctx.get('environmentBindings' as string) as {
+      readonly current?: (a: Agent) => {
+        readonly data: { readonly environmentId: string; readonly provider: string; readonly isolation: string }
+      } | undefined
+    } | undefined
+    const current = bindings?.current?.(agent)
+    if (current !== undefined && current.data.isolation !== 'same-world') {
+      return { kind: 'environment', environmentId: current.data.environmentId }
+    }
+    const projections = this.ctx.get('sessionProjections' as string) as {
+      readonly stateOf?: (s: Agent['session'], key: string) => {
+        readonly current?: { readonly environmentId?: string; readonly isolation?: string } | null
+      } | undefined
+    } | undefined
+    const projected = projections?.stateOf?.(agent.session, 'environmentBinding')?.current
+    if (projected?.environmentId !== undefined && projected.isolation !== 'same-world') {
+      return { kind: 'environment', environmentId: projected.environmentId }
+    }
+    return undefined
+  }
+
   private async spawn(agent: Agent, owner: OwnedSession, request: TerminalCreateRequest, signal: AbortSignal): Promise<BrowserTerminal> {
-    const { subprocess, workingDirectory } = this.execution(agent)
-    const cwd = await workingDirectory.ensure(agent, signal)
+    let subprocess: Context['subprocess']
+    let cwd: string
+    let releaseLocation: (() => Promise<void>) | undefined
+    const explicitLocation: WorkspaceLocation | undefined = request.environmentId !== undefined
+      ? { kind: 'environment', environmentId: request.environmentId }
+      : request.sshProfileId !== undefined
+        ? { kind: 'ssh', profileId: request.sshProfileId }
+        : undefined
+    const presets = agent.ctx.get('agentPresets')
+    const hasIsolatedPresetSubprocess = presets?.serviceFor(agent, 'subprocess') !== undefined
+    const effectiveLocation = explicitLocation ?? (hasIsolatedPresetSubprocess ? undefined : this.remoteLocationOf(agent))
+    if (effectiveLocation !== undefined) {
+      const resolver = this.ctx.get('workspaceLocationResolver')
+      if (resolver === undefined) {
+        throw new Error('Opening a terminal in a specific environment or SSH profile requires workspaceLocationResolver')
+      }
+      const resolved = await resolver.resolve(effectiveLocation, signal)
+      if (resolved.subprocess === undefined) {
+        await resolved.release?.().catch(() => undefined)
+        throw new Error('Target environment does not expose a subprocess runtime for terminals')
+      }
+      subprocess = resolved.subprocess
+      cwd = resolved.defaultRootPath
+      releaseLocation = resolved.release
+    } else {
+      const execution = this.execution(agent)
+      subprocess = execution.subprocess
+      cwd = await execution.workingDirectory.ensure(agent, signal)
+    }
     const shell = request.shellPath === undefined
       ? await resolveShell(subprocess, this.config.shell, signal)
-      : (await this.shells(agent, signal)).find(candidate => candidate.path === request.shellPath)
-    if (shell === undefined) throw new Error('Selected shell is not available in this execution environment')
+      : (await discoverShells(subprocess, this.config.shell, this.config.shellCandidates, signal))
+        .find(candidate => candidate.path === request.shellPath)
+    if (shell === undefined) {
+      await releaseLocation?.().catch(() => undefined)
+      throw new Error('Selected shell is not available in this execution environment')
+    }
     const handle = await subprocess.spawnTerminal({
       argv: [shell.path, ...shell.args], cwd, cols: request.cols, rows: request.rows,
       terminalType: 'xterm-256color', env: { ORSUS_SESSION_ID: agent.id },
@@ -332,8 +441,10 @@ export class TerminalController extends TypertRemoteService {
     }
     try {
       signal.throwIfAborted()
+      if (releaseLocation !== undefined) this.locationReleases.set(request.id, releaseLocation)
       return new BrowserTerminal(handle, info, this.config.scrollback, this.config.maxBufferedBytes)
     } catch (error) {
+      await releaseLocation?.().catch(() => undefined)
       const cleanup = new TerminalRetention(this.config, handle.inspectActivity.bind(handle), async () => {
         owner.closedIds.add(request.id)
         await handle.terminate()

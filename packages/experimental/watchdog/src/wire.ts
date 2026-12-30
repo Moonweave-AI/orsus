@@ -137,7 +137,7 @@ export const responseSchemas: { readonly [M in WatchdogMethod]: z.ZodType<Awaite
   enforceLowerAutonomy: enforcement,
   queryEnvironments: z.array(z.object({
     environmentId: z.string().min(1).transform(value => brandString<EnvironmentId>(value)),
-    ownerKind: z.enum(['resident', 'session', 'project', 'human']),
+    ownerKind: z.enum(['resident', 'session', 'project', 'human', 'ssh-profile']),
     cpuSeconds: z.number().nonnegative(),
     diskMiB: z.number().nonnegative().nullable(),
     restarts: z.number().int().nonnegative(),

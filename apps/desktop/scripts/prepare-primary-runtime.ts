@@ -7,6 +7,7 @@ import { parsePrimaryRuntime, workspaceDependencyPaths } from '../../../packages
 import { resolveDesktopBuildTarget, resolveDesktopTargetBuildPaths } from './desktop-build-paths.mjs'
 import { scrubWindowsSigningEnvironment } from './windows-sign.mjs'
 import { prepareSearxngRuntime } from './prepare-searxng-runtime.ts'
+import { prepareWechatautoRuntime } from './prepare-wechatauto-runtime.ts'
 
 /**
  * Prepare Desktop resources for its selected packaging target.
@@ -18,9 +19,10 @@ export async function preparePrimaryRuntime(options: { deferSmoke?: boolean } = 
   const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }
   await preparePayload({ target: resolveDesktopBuildTarget(), output: paths.runtime, cache: paths.downloads, version })
   const target = resolveDesktopBuildTarget()
-  await prepareSearxngRuntime(paths.runtime,
-    target.startsWith('win-') ? 'win32' : target.startsWith('linux-') ? 'linux' : 'darwin',
-    target.endsWith('-arm64') ? 'arm64' : 'x64')
+  const targetPlatform = target.startsWith('win-') ? 'win32' : target.startsWith('linux-') ? 'linux' : 'darwin'
+  const targetArch = target.endsWith('-arm64') ? 'arm64' : 'x64'
+  await prepareSearxngRuntime(paths.runtime, targetPlatform, targetArch)
+  await prepareWechatautoRuntime(paths.runtime, targetPlatform, targetArch)
   if (!options.deferSmoke) smokePrimaryRuntime(join(paths.runtime, 'primary-runtime'))
 }
 

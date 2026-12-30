@@ -91,13 +91,12 @@ it('renders and dismisses the pending Platform bonus in Account settings', () =>
   expect(operations.bonusNoticeDismissed).toHaveBeenCalledExactlyOnceWith(notice.orderId)
 })
 
-it.each([[false, 'signOutDescription'], ['unknown', 'signOutUnknownDescription']] as const)('offers sign-out as one settings row that confirms first (running tasks: %s)', async (running, description) => {
+it.each([[false, 'signOutDescription'], ['unknown', 'signOutUnknownDescription']] as const)('offers switch-account and sign-out inside the unified account card and confirms first (running tasks: %s)', async (running, description) => {
   const operations = mount({ status: 'credential-stored', attempt: null }, en, undefined, undefined, undefined, undefined, true,
     running === 'unknown' ? () => Promise.reject(new Error('unreadable')) : () => Promise.resolve(false))
   fireEvent.click(screen.getByRole('button', { name: en.switchAccount }))
   expect(operations.showLogin).toHaveBeenCalledExactlyOnceWith(true)
-  expect(screen.getByText(en.sessionRowTitle)).toBeTruthy()
-  expect(screen.getByText(en.signOutRowDescription)).toBeTruthy()
+  expect(screen.queryByText(en.sessionRowTitle)).toBeNull()
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.signOut })) })
   expect(screen.getByText(en[description])).toBeTruthy()
 })
@@ -152,7 +151,7 @@ it.each([en, zh])('renders account cards without inventing profile or balance da
   pinSnapshotDate()
   mount({ status: 'credential-stored', attempt: null }, copy)
   expect(screen.getByText(copy.signedIn)).toBeTruthy()
-  expect(screen.getAllByRole('status', { name: copy.usageLoading })[0]).toBeTruthy()
+  expect(screen.getByText(copy.usageHeatTitle)).toBeTruthy()
   expect(screen.queryByRole('link', { name: copy.usage })).toBeNull()
   expect(screen.queryByRole('link', { name: copy.topUp })).toBeNull()
   expect(screen.queryByText(copy.balance)).toBeNull()
@@ -449,7 +448,7 @@ it.each([en, zh])('renders Platform profile and recharge wallet balances', async
   expect(wallet.textContent).toContain(copy.balance)
   expect(wallet.textContent).toContain('¥1,234.56')
   expect(wallet.textContent).toContain('<$0.01')
-  expect(screen.getAllByRole('status', { name: copy.usageLoading })[0]).toBeTruthy()
+  expect(screen.getByText(copy.usageHeatTitle)).toBeTruthy()
   await expect(`${screen.getByRole('region', { name: copy.nav }).textContent}\n`).toMatchFileSnapshot(`./expected/details-${copy === en ? 'en' : 'zh'}.txt`)
 })
 
@@ -471,7 +470,7 @@ it('shows the profile while the balance is still loading', async () => {
   })
   expect(screen.getByText('Ready User')).toBeTruthy()
   expect(screen.queryByText(en.balance)).toBeNull()
-  expect(screen.getAllByRole('status', { name: en.usageLoading })[0]).toBeTruthy()
+  expect(screen.getByText(en.usageHeatTitle)).toBeTruthy()
   await expect(`${screen.getByRole('region').textContent}\n`).toMatchFileSnapshot('./expected/profile-before-balance.txt')
 })
 
@@ -522,11 +521,14 @@ it.each(['desktopOnboardingVisible', 'onboarding'] as const)('defers bonus displ
   expect(screen.getByText(notice.message)).toBeTruthy()
 })
 
-it('names the signed-in contact on the session row', () => {
+it('shows the signed-in contact and handle in the unified account card without a duplicate session row', () => {
   mount({ status: 'credential-stored', attempt: null }, en, {
-    profile: { status: 'ready', value: { id: null, name: 'Chika Komari', contact: 'chika@acme.dev' } },
+    profile: { status: 'ready', value: { id: null, name: 'Chika Komari', contact: 'chika@acme.dev', handle: 'chika', providers: ['github'] } },
   }, undefined, undefined, undefined, true)
-  expect(screen.getByText(en.sessionRowTitle).parentElement?.textContent).toContain('chika@acme.dev')
+  expect(screen.getByText('@chika')).toBeTruthy()
+  expect(screen.getByText('chika@acme.dev')).toBeTruthy()
+  expect(screen.getByText(en.providerNameGitHub)).toBeTruthy()
+  expect(screen.queryByText(en.sessionRowTitle)).toBeNull()
   expect(screen.queryByText(en.signOutRowDescription)).toBeNull()
 })
 
@@ -564,7 +566,7 @@ it('opens the usage page in the native Platform view where the Desktop provides 
   await vi.waitFor(() => { expect(bridge.open).toHaveBeenCalledExactlyOnceWith('usage', expect.any(Object)) })
 })
 
-it('renders guest Space member profiles as read-only without a Verified badge', () => {
+it('renders only one clean signed-out card without stacking a duplicate Space member card', () => {
   const operations = operationsOf({ status: 'signed-out', attempt: null })
   const snapshot = operations.hooks.account.getSnapshot()
   render(<AccountSection {...{} as GlobalStandardProps} {...operations}
@@ -575,7 +577,7 @@ it('renders guest Space member profiles as read-only without a Verified badge', 
     useTheme={selector => selector(themeOf('light'))}
     close={() => {}}
     t={key => key in en ? en[key as AccountKey] : key} />)
-  expect(screen.getByText(en.roleGuest)).toBeTruthy()
+  expect(screen.getByText(en.settingsSignedOutTitle)).toBeTruthy()
+  expect(screen.queryByText(en.roleGuest)).toBeNull()
   expect(screen.queryByText(en.verified)).toBeNull()
-  expect(screen.queryByRole('textbox', { name: en.displayName })).toBeNull()
 })

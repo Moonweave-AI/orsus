@@ -2,6 +2,7 @@ import { connect as connectTcp, createServer, type Server as NetServer, type Soc
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { ToolCallId } from '@moonweaveai/orsus-llm'
+import { credentialKey } from '@moonweaveai/orsus-credentials'
 import { SessionId } from '@moonweaveai/orsus-session'
 import { basicAuth, defineApp, oauth2, operation } from '../src/define.ts'
 import { IntegrationError } from '../src/errors.ts'
@@ -105,6 +106,38 @@ describe('connecting', () => {
     await expect(w.connect()).rejects.toMatchObject({ code: 'INTEGRATION_FAILED', problem: 'signed-out' })
     expect(w.service.connections(ada)).toEqual([])
     expect(await w.ctx.credentials.listRecords()).toEqual([])
+  })
+
+  it('saves a requested watch with a new connection and preserves a later opt-out on recheck', async () => {
+    const w = await boot()
+    world = w
+    const release = vi.fn()
+    const observe = vi.fn(() => release)
+    const auth = demoApp().auth.map((method): AuthMethod => ({
+      ...method,
+      fields: [...method.fields, { key: 'updates', label: { en: 'Updates', zh: '更新' }, kind: 'text', required: false }],
+      watchOnConnect: values => values['updates'] === 'enabled',
+    }))
+    w.service.registerApp(demoApp({
+      auth,
+      check: async () => ({ account: 'local-account' }),
+      events: {
+        triggers: [{ id: 'changed', title: { en: 'Changed', zh: '变更' }, fields: {} }],
+        observe, poll: async () => ({ events: [], cursor: 'initial' }),
+      },
+    }, 'desktop'))
+    const values = { token: TOKEN, updates: 'enabled' }
+    expect((await w.connect(ada, { app: 'desktop' })).watching).toBe(false)
+    expect(observe).not.toHaveBeenCalled()
+    const linked = await w.connect(ada, { app: 'desktop', values })
+    expect(linked.watching).toBe(true)
+    expect(observe).toHaveBeenCalledTimes(1)
+    await w.service.update(ada, linked.id, { watch: false })
+    expect(release).toHaveBeenCalledTimes(1)
+    expect((await w.service.check(ada, linked.id, values, signal())).watching).toBe(false)
+    expect(observe).toHaveBeenCalledTimes(1)
+    expect(() => w.service.registerApp(demoApp({ auth }, 'no-poll'))).toThrow('requires a poll function')
+    expect(w.service.connections(ada)).toHaveLength(2)
   })
 
   it('keeps the secret in the credential store only and removes it on disconnect', async () => {
@@ -842,6 +875,74 @@ describe('agent windows', () => {
     expect(w.service.connections(ada)).toHaveLength(2)
     await w.service.select(ada, session, null)
     expect(w.service.selection(session)).toBeUndefined()
+  })
+
+  it('broadcasts directory changes when select() sets or clears a window selection', async () => {
+    const w = await boot()
+    world = w
+    const { id } = await w.connect()
+    const revisions: number[] = []
+    const stop = w.service.onDirectoryChange((rev) => { revisions.push(rev) })
+    try {
+      await w.service.select(ada, session, [id])
+      expect(revisions).toHaveLength(1)
+      await w.service.select(ada, session, null)
+      expect(revisions).toHaveLength(2)
+      expect(revisions[1]).toBeGreaterThan(revisions[0]!)
+    } finally {
+      stop()
+    }
+  })
+
+  it('preserves and lazily adopts pre-sign-in local-owner connections after account sign-in', async () => {
+    const w = await boot()
+    world = w
+    const localOwner = { kind: 'human' as const, id: 'local-owner-s1', spaceId: 's1' }
+    const signedInOwner = { kind: 'human' as const, id: 'account-u1', spaceId: 's1' }
+    const legacyUid = 'u1'
+    let accountScope: { mode: 'local-owner' } | { mode: 'account'; principalId: string } = { mode: 'local-owner' }
+    vi.spyOn(w.ctx.spaceRegistry, 'listMembers').mockImplementation(() => [
+      { principalId: 'local-owner-s1', role: 'owner', status: 'active' },
+      { principalId: 'account-u1', role: 'owner', status: 'active' },
+      { principalId: 'bob', role: 'member', status: 'active' },
+    ] as never)
+    Object.assign(w.ctx.spaceRegistry, { getAccountScope: () => accountScope })
+
+    // 1. Connect before sign-in (principalScope === null, ownerId === 'local-owner-s1').
+    const created = await w.connect(localOwner, { label: 'Pre-Sign-In Demo' })
+    expect(created.ownerId).toBe('local-owner-s1')
+
+    // 2. Record legacyOwnerId and switch to signed-in account scope.
+    await w.ctx.credentials.modifyRecord(
+      credentialKey('orsus-account-platform', 'identity'),
+      () => Promise.resolve({ kind: 'grant', payload: { version: 1, activeUserId: legacyUid, legacyOwnerId: legacyUid } }),
+    )
+    accountScope = { mode: 'account', principalId: 'account-u1' }
+    w.ctx.credentials.setPrincipalScope(`account-${legacyUid}`)
+
+    // 3. Signed-in owner and autonomous resident both see and can use the pre-sign-in connection.
+    expect(w.service.connections(signedInOwner).map(c => c.id)).toEqual([created.id])
+    expect(w.service.connections(resident).map(c => c.id)).toEqual([created.id])
+
+    const who = await w.service.call({
+      actor: signedInOwner, connection: created.id, operation: 'whoami', input: {}, signal: signal(),
+    })
+    expect(who.data).toEqual({ login: 'ada-bot' })
+
+    // 4. First successful call adopted principalScope and re-homed ownerId from local-owner-s1 to account-u1.
+    const adoptedRow = w.service.connectionRow(created.id)
+    expect(adoptedRow?.principalScope).toBe(`account-${legacyUid}`)
+    expect(adoptedRow?.ownerId).toBe('account-u1')
+
+    // 5. Re-checking with replacement credentials and updating access work seamlessly under the signed-in owner.
+    const rechecked = await w.service.check(signedInOwner, created.id, { token: 'rotated-secret-9999' }, signal())
+    expect(rechecked.ownerId).toBe('account-u1')
+    const shared = await w.service.update(signedInOwner, created.id, { access: 'space' })
+    expect(shared.access).toBe('space')
+
+    // 6. Another signed-in account remains strictly isolated from the adopted connection.
+    w.ctx.credentials.setPrincipalScope('account-other-user')
+    expect(w.service.connections(signedInOwner)).toEqual([])
   })
 
   it('lets only a member who may steer the window choose, and forgets removed accounts', async () => {

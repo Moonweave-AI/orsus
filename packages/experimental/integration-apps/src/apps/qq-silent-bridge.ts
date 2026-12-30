@@ -56,7 +56,7 @@ const MACOS_BRIDGE_BUNDLE_ID = 'ai.moonweave.orsus.qqbridge'
 const TENCENT_MACOS_CODESIGN_REQ = '=anchor apple generic and identifier "com.tencent.qq" and certificate leaf[subject.OU] = "FN2V63AD2J"'
 
 const defaultExecRunner: BridgeExecRunner = async (file, args) => {
-  const res = await execFileAsync(file, [...args], { encoding: 'utf8', timeout: 25_000 })
+  const res = await execFileAsync(file, [...args], { encoding: 'utf8', timeout: 25_000, windowsHide: true })
   return { stdout: res.stdout }
 }
 
@@ -112,6 +112,8 @@ export function candidateOrsusDataRoots(
   const push = (dir: string | undefined): void => {
     if (dir !== undefined && dir !== '' && !roots.includes(dir)) roots.push(dir)
   }
+  push(env['ORSUS_DATA_DIR']?.trim())
+  push(env['ORSUS_HOME']?.trim())
   if (platform === 'darwin') {
     push(join(osHome, 'Library', 'Application Support', 'Orsus'))
     push(join(osHome, 'Library', 'Application Support', 'Cantilune'))
@@ -282,6 +284,9 @@ function snapshotMedia(element) {
     name: value.fileName, size: value.fileSize,
     md5: value.md5HexStr || value.fileMd5 || value.videoMd5,
     width: value.picWidth || value.fileWidth, height: value.picHeight || value.fileHeight,
+    duration: value.duration || value.fileTime,
+    summary: value.summary,
+    transcript: value.text,
   };
 }
 
@@ -296,7 +301,39 @@ function snapshotMessage(message) {
       elementType: element.elementType, elementId: element.elementId, media: snapshotMedia(element),
       textElement: element.textElement && {
         content: element.textElement.content, atType: element.textElement.atType,
-        atUid: element.textElement.atUid, atNtUid: element.textElement.atNtUid,
+        atUid: element.textElement.atUid, atNtUid: element.textElement.atNtUid, atNtName: element.textElement.atNtName,
+      },
+      faceElement: element.faceElement && {
+        faceIndex: element.faceElement.faceIndex, faceText: element.faceElement.faceText, faceType: element.faceElement.faceType,
+      },
+      replyElement: element.replyElement && {
+        replayMsgSeq: element.replyElement.replayMsgSeq, replayMsgId: element.replyElement.replayMsgId,
+        senderUid: element.replyElement.senderUid, senderUidStr: element.replyElement.senderUidStr,
+        sourceMsgText: element.replyElement.sourceMsgText,
+        sourceMsgTextElems: Array.isArray(element.replyElement.sourceMsgTextElems)
+          ? element.replyElement.sourceMsgTextElems.map(e => e && e.textElemContent).filter(Boolean)
+          : undefined,
+      },
+      grayTipElement: element.grayTipElement && {
+        subElementType: element.grayTipElement.subElementType,
+        revokeElement: element.grayTipElement.revokeElement,
+        pokeElement: element.grayTipElement.pokeElement,
+        jsonGrayTipElement: element.grayTipElement.jsonGrayTipElement && {
+          recentAbstract: element.grayTipElement.jsonGrayTipElement.recentAbstract,
+          xmlToJsonParam: element.grayTipElement.jsonGrayTipElement.xmlToJsonParam,
+        },
+        xmlElement: element.grayTipElement.xmlElement && { content: element.grayTipElement.xmlElement.content },
+      },
+      arkElement: element.arkElement && { bytesData: element.arkElement.bytesData },
+      marketFaceElement: element.marketFaceElement && {
+        faceName: element.marketFaceElement.faceName, emojiId: element.marketFaceElement.emojiId,
+      },
+      multiForwardMsgElement: element.multiForwardMsgElement && {
+        resId: element.multiForwardMsgElement.resId, fileName: element.multiForwardMsgElement.fileName,
+        xmlContent: element.multiForwardMsgElement.xmlContent,
+      },
+      avRecordElement: element.avRecordElement && {
+        text: element.avRecordElement.text, time: element.avRecordElement.time, type: element.avRecordElement.type,
       },
     })),
   };
@@ -374,7 +411,23 @@ const server = net.createServer(socket => {
         }
         const session = activeSession;
         const requestEpoch = epoch;
-        const response = await session.getMsgService().getMsgs({ ...peer, privilegeFlag: 0 }, request.before, 20, true);
+        const msgService = session.getMsgService();
+        const targetPeer = { ...peer, privilegeFlag: 0 };
+        let response;
+        if (request.before === '0' && typeof msgService.getAioFirstViewLatestMsgs === 'function') {
+          try {
+            response = await msgService.getAioFirstViewLatestMsgs(targetPeer, 20);
+          } catch (_err) {}
+        }
+        if ((!response || !Array.isArray(response.msgList) || response.msgList.length === 0)
+          && typeof msgService.getMsgsIncludeSelf === 'function') {
+          try {
+            response = await msgService.getMsgsIncludeSelf(targetPeer, request.before, 20, true);
+          } catch (_err) {}
+        }
+        if (!response || !Array.isArray(response.msgList)) {
+          response = await msgService.getMsgs(targetPeer, request.before, 20, true);
+        }
         if (session !== activeSession || requestEpoch !== epoch) throw new Error('stale_session');
         return { result: response.result, msgList: (response.msgList || []).map(snapshotMessage) };
       }
@@ -530,6 +583,71 @@ async function resolveNtqqAppDir(rootDir: string, platform: NodeJS.Platform): Pr
 }
 
 /**
+ * Discover local Windows QQ UINs from `%USERPROFILE%\Documents\Tencent Files\<uin>\nt_qq\nt_db`.
+ * @param osHomes - candidate user home directories.
+ * @param env - environment map for `USERPROFILE`.
+ * @returns deduplicated numeric QQ UINs discovered on disk.
+ */
+export async function discoverLocalWindowsQqUins(
+  osHomes: readonly string[],
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): Promise<readonly string[]> {
+  const found = new Set<string>()
+  const bases = new Set<string>()
+  const userProfile = env['USERPROFILE']?.trim()
+  if (userProfile) bases.add(join(userProfile, 'Documents', 'Tencent Files'))
+  for (const home of osHomes) bases.add(join(home, 'Documents', 'Tencent Files'))
+  for (const base of bases) {
+    let entries
+    try {
+      entries = await readdir(base, { withFileTypes: true })
+    } catch (_err: unknown) {
+      continue
+    }
+    for (const entry of entries) {
+      if (!entry.isDirectory() || !NUMERIC_QQ_ACCOUNT.test(entry.name)) continue
+      try {
+        const ntDb = await lstat(join(base, entry.name, 'nt_qq', 'nt_db'))
+        if (ntDb.isDirectory()) found.add(entry.name)
+      } catch (_err: unknown) {
+        // Not an NTQQ database folder.
+      }
+    }
+  }
+  return [...found]
+}
+
+async function discoverWindowsQqRootsFromSystem(runExec: BridgeExecRunner): Promise<readonly string[]> {
+  const roots: string[] = []
+  const pushDir = (raw: string | undefined): void => {
+    if (!raw) return
+    const cleaned = raw.trim().replace(/^"+|"+$/gu, '').replace(/,0$/u, '')
+    if (cleaned === '') return
+    const dir = /\.exe$/iu.test(cleaned) ? dirname(cleaned) : cleaned
+    if (dir !== '' && !roots.includes(dir)) roots.push(dir)
+  }
+  try {
+    const procOut = await runExec('powershell.exe', [
+      '-NoProfile', '-NonInteractive', '-Command',
+      "Get-Process QQ -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path -notlike '*Orsus-QQ*' } | Select-Object -First 1 -ExpandProperty Path",
+    ])
+    pushDir(procOut.stdout)
+  } catch (_err: unknown) {
+    // QQ.exe not running.
+  }
+  try {
+    const regOut = await runExec('powershell.exe', [
+      '-NoProfile', '-NonInteractive', '-Command',
+      "$keys = @('HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\QQ','HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\QQ','HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\QQ'); foreach ($k in $keys) { if (Test-Path $k) { $p = Get-ItemProperty $k; if ($p.InstallLocation) { Write-Output $p.InstallLocation }; if ($p.DisplayIcon) { Write-Output $p.DisplayIcon }; if ($p.UninstallString) { Write-Output $p.UninstallString } } }",
+    ])
+    for (const line of regOut.stdout.split(/\r?\n/u)) pushDir(line)
+  } catch (_err: unknown) {
+    // Registry lookup unavailable.
+  }
+  return roots
+}
+
+/**
  * Locate the stock desktop NTQQ installation on Windows, macOS, or Linux.
  * @param options - platform, environment map, and optional candidate root overrides for tests.
  * @returns discovered {@link StockQqInstall}, or `undefined` when stock NTQQ is not installed.
@@ -538,27 +656,35 @@ export async function discoverStockQqInstall(options?: {
   readonly platform?: NodeJS.Platform | undefined
   readonly env?: Readonly<Record<string, string | undefined>> | undefined
   readonly candidateRoots?: readonly string[] | undefined
+  readonly runExec?: BridgeExecRunner | undefined
 }): Promise<StockQqInstall | undefined> {
   const platform = options?.platform ?? process.platform
   const env = options?.env ?? process.env
+  const runExec = options?.runExec ?? defaultExecRunner
   const roots: string[] = []
+  const pushRoot = (dir: string | undefined): void => {
+    if (dir !== undefined && dir !== '' && !roots.includes(dir)) roots.push(dir)
+  }
   if (options?.candidateRoots !== undefined) {
-    roots.push(...options.candidateRoots)
+    for (const dir of options.candidateRoots) pushRoot(dir)
   } else if (platform === 'darwin') {
-    roots.push('/Applications/QQ.app')
+    pushRoot('/Applications/QQ.app')
   } else if (platform === 'win32') {
+    for (const dir of await discoverWindowsQqRootsFromSystem(runExec)) pushRoot(dir)
     const pf = env['ProgramFiles']?.trim()
     const pf86 = env['ProgramFiles(x86)']?.trim()
     const localAppData = env['LOCALAPPDATA']?.trim()
-    if (pf) roots.push(join(pf, 'Tencent', 'QQNT'))
-    if (pf86) roots.push(join(pf86, 'Tencent', 'QQNT'))
+    pushRoot('C:\\WorkApp\\QQ')
+    if (pf) pushRoot(join(pf, 'Tencent', 'QQNT'))
+    if (pf86) pushRoot(join(pf86, 'Tencent', 'QQNT'))
     if (localAppData) {
-      roots.push(join(localAppData, 'Programs', 'QQNT'))
-      roots.push(join(localAppData, 'Tencent', 'QQNT'))
-      roots.push(join(localAppData, 'QQNT'))
+      pushRoot(join(localAppData, 'Programs', 'QQ'))
+      pushRoot(join(localAppData, 'Programs', 'QQNT'))
+      pushRoot(join(localAppData, 'Tencent', 'QQNT'))
+      pushRoot(join(localAppData, 'QQNT'))
     }
   } else {
-    roots.push('/opt/QQ', '/usr/lib/linuxqq', '/usr/share/linuxqq', '/opt/qq')
+    for (const dir of ['/opt/QQ', '/usr/lib/linuxqq', '/usr/share/linuxqq', '/opt/qq']) pushRoot(dir)
   }
 
   for (const rootDir of roots) {
@@ -657,10 +783,11 @@ export async function findPreparedQqBridge(options: {
   readonly verifiedCache?: Map<string, number> | undefined
 }): Promise<PreparedQqBridge | undefined> {
   const platform = options.platform ?? process.platform
+  if (platform === 'win32') return undefined
   const env = options.env ?? process.env
   const runExec = options.runExec ?? defaultExecRunner
   const verifiedCache = options.verifiedCache
-  const uid = platform === 'win32' ? undefined : process.getuid?.()
+  const uid = process.getuid?.()
 
   const candidatePaths: string[] = []
   for (const home of options.osHomes) {
@@ -794,6 +921,7 @@ export async function prepareCrossPlatformQqBridge(options: {
   readonly runExec?: BridgeExecRunner | undefined
 }): Promise<PreparedQqBridge | undefined> {
   const platform = options.platform ?? process.platform
+  if (platform === 'win32') return undefined
   const env = options.env ?? process.env
   const runExec = options.runExec ?? defaultExecRunner
   const rawAccount = options.account?.trim() ?? ''
@@ -805,7 +933,7 @@ export async function prepareCrossPlatformQqBridge(options: {
   if (dataRoot === undefined) return undefined
   const stateDirectory = join(dataRoot, 'qq-bridge-probe')
   const ipcEndpoint = qqBridgeIpcEndpoint(stateDirectory, platform)
-  await mkdir(stateDirectory, { recursive: true, ...(platform === 'win32' ? {} : { mode: 0o700 }) })
+  await mkdir(stateDirectory, { recursive: true, mode: 0o700 })
 
   if (platform === 'darwin') {
     const appsDir = join(options.ownerHome, 'Applications')
@@ -888,7 +1016,7 @@ export async function prepareCrossPlatformQqBridge(options: {
     await rm(outputDir, { recursive: true, force: true })
     const { rename } = await import('node:fs/promises')
     await rename(stagingDir, outputDir)
-    const executablePath = platform === 'win32' ? join(outputDir, 'QQ.exe') : join(outputDir, 'qq')
+    const executablePath = join(outputDir, 'qq')
     return {
       platform,
       appPath: outputDir,
@@ -937,61 +1065,99 @@ export async function isStockQqRunningOnPlatform(
 }
 
 /**
- * Gracefully request stock desktop QQ (never Orsus's bridge copy) to quit on Windows, macOS, or Linux.
+ * Gracefully request stock desktop QQ (never Orsus's bridge copy) to quit on macOS or Linux.
+ * Always returns `false` on Windows without touching stock `QQ.exe`.
  * @param platform - target operating system platform.
  * @param runExec - command runner override.
+ * @returns `true` if a quit signal was dispatched; `false` on Windows or on failure.
  */
 export async function quitStockQqGracefully(
   platform: NodeJS.Platform = process.platform,
   runExec: BridgeExecRunner = defaultExecRunner,
-): Promise<void> {
+): Promise<boolean> {
+  if (platform === 'win32') return false
   try {
     if (platform === 'darwin') {
       await runExec('/usr/bin/osascript', ['-e', 'tell application id "com.tencent.qq" to quit'])
-      return
-    }
-    if (platform === 'win32') {
-      await runExec('powershell.exe', [
-        '-NoProfile', '-NonInteractive', '-Command',
-        "Get-Process QQ -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path -notlike '*Orsus-QQ*' } | ForEach-Object { if (-not $_.CloseMainWindow()) { Stop-Process -Id $_.Id -ErrorAction SilentlyContinue } }",
-      ])
-      return
+      return true
     }
     await runExec('/usr/bin/pkill', ['-TERM', '-f', '^/(opt/QQ|usr/lib/linuxqq|usr/share/linuxqq|opt/qq)/qq'])
+    return true
   } catch (_err: unknown) {
     // Caller polls isStockQqRunningOnPlatform to confirm whether exit succeeded.
+    return false
   }
 }
 
 /**
- * Launch a prepared `Orsus-QQ` silent bridge copy on Windows, macOS, or Linux.
+ * Check whether a prepared `Orsus-QQ` bridge process is already running on macOS or Linux.
+ * Always returns `false` on Windows.
+ * @param bridge - verified prepared bridge descriptor.
+ * @param runExec - command runner override.
+ * @returns `true` when an existing bridge process PID is detected.
+ */
+export async function isPreparedQqBridgeRunning(
+  bridge: PreparedQqBridge,
+  runExec: BridgeExecRunner = defaultExecRunner,
+): Promise<boolean> {
+  if (bridge.platform === 'win32') return false
+  try {
+    if (bridge.platform === 'darwin') {
+      const out = await runExec('/bin/ps', ['-ax', '-o', 'comm='])
+      return out.stdout.split('\n').some(line => line.trim() === bridge.executablePath)
+    }
+    const out = await runExec('/bin/ps', ['-ax', '-o', 'args='])
+    return out.stdout.split('\n').some((line) => {
+      const trimmed = line.trim()
+      return trimmed.includes(bridge.appPath) || trimmed.includes(bridge.stateDirectory)
+    })
+  } catch (_err: unknown) {
+    return false
+  }
+}
+
+/**
+ * Launch a prepared `Orsus-QQ` silent bridge copy on macOS or Linux.
+ * Always returns `false` on Windows without spawning `Orsus-QQ\\QQ.exe`.
+ * On non-Windows platforms, detects an already-running bridge PID and honors single-attempt failure circuit breaking.
  * @param bridge - verified prepared bridge descriptor.
  * @param background - when `true`, launches without stealing foreground window focus.
  * @param runExec - command runner override (used on macOS `/usr/bin/open`).
- * @param spawnImpl - subprocess spawner override (used on Windows/Linux).
+ * @param spawnImpl - subprocess spawner override (used on Linux).
+ * @param failedCache - optional set tracking failed bridge paths for single-attempt circuit breaking.
+ * @returns `true` if the bridge is already running or was launched; `false` on Windows or on failure.
  */
 export async function launchPreparedQqBridge(
   bridge: PreparedQqBridge,
   background: boolean,
   runExec: BridgeExecRunner = defaultExecRunner,
   spawnImpl: typeof spawn = spawn,
-): Promise<void> {
-  if (bridge.platform === 'darwin') {
-    const openArgs = background ? ['-g', '-a', bridge.appPath] : ['-a', bridge.appPath]
-    await runExec('/usr/bin/open', openArgs)
-    return
+  failedCache?: Set<string>,
+): Promise<boolean> {
+  if (bridge.platform === 'win32') return false
+  if (failedCache?.has(bridge.appPath) === true) return false
+  if (await isPreparedQqBridgeRunning(bridge, runExec)) return true
+  try {
+    if (bridge.platform === 'darwin') {
+      const openArgs = background ? ['-g', '-a', bridge.appPath] : ['-a', bridge.appPath]
+      await runExec('/usr/bin/open', openArgs)
+      return true
+    }
+    const child = spawnImpl(
+      bridge.executablePath,
+      [`--user-data-dir=${bridge.stateDirectory}`],
+      {
+        cwd: dirname(bridge.executablePath),
+        detached: true,
+        stdio: 'ignore',
+      },
+    )
+    child.unref()
+    return true
+  } catch (_err: unknown) {
+    failedCache?.add(bridge.appPath)
+    return false
   }
-  const child = spawnImpl(
-    bridge.executablePath,
-    [`--user-data-dir=${bridge.stateDirectory}`],
-    {
-      cwd: dirname(bridge.executablePath),
-      detached: true,
-      stdio: 'ignore',
-      ...(bridge.platform === 'win32' ? { windowsHide: background } : {}),
-    },
-  )
-  child.unref()
 }
 
 /**

@@ -1,49 +1,43 @@
 /**
- * Core messaging integrations: WeChat (Local DB + WeChat Hook PC Bridge + Official Account), QQ (OneBot v11 /
+ * Core messaging integrations: WeChat (`wechatauto-replica` embedded Windows 4.x bridge), QQ (OneBot v11 /
  * NapCat / LLOneBot / Lagrange + Local QQ Bridge + Official Bot), Feishu / Lark, WeCom, DingTalk, Slack, Telegram,
  * Discord, and Microsoft Teams.
  * @module @moonweaveai/orsus-experimental-integration-apps/chat-services
  */
 
 import { createHmac } from 'node:crypto'
+import { desktopObserver, desktopRows, desktopSnapshot, desktopUpdates, savedQqNumber, type DesktopSnapshot } from './desktop-chat.ts'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { clip, defineApp, operation, tokenAuth } from '@moonweaveai/orsus-experimental-integrations/define'
 import { IntegrationError } from '@moonweaveai/orsus-experimental-integrations/errors'
 import type {
-  AppContext, AppDefinition, AppEvent, AuthField, AuthMethod, EventSource, LocalText, OperationDefinition, OperationResult,
+  AppContext, AppDefinition, AppEvent, AuthField, AuthMethod, EventSource, LocalText, OperationDefinition,
 } from '@moonweaveai/orsus-experimental-integrations/types'
 import type { AppPresentation, LiveView } from '@moonweaveai/orsus-experimental-integrations'
 import { z } from 'zod'
 import {
-  formatLocalWechatMessage, listLocalQqConversations, listLocalQqMessages, resolveLocalWechatAccount,
-  type LocalMessageHostResolver, type LocalWechatContact, type QqLiveSyncDiagnosis, type WechatLiveSyncDiagnosis,
+  chatTimestamp, listLocalQqConversations, listLocalQqMessages,
+  type LocalMessageHostResolver, type QqLiveSyncDiagnosis,
 } from './local-message-bridge.ts'
 import {
   buildDirectoryUpdatedEvent, buildInboundEvent, decodeDingTalkMessage, decodeDiscordMessage, decodeFeishuMessage,
-  decodeOneBotMessage, decodeSlackMessage, decodeTeamsMessage, decodeTelegramMessage, decodeWechatHookMessage,
+  decodeOneBotMessage, decodeSlackMessage, decodeTeamsMessage, decodeTelegramMessage,
   decodeWecomKfMessage, directoryDigest, parseTimestampMs, readChatWebhook,
 } from './messaging-protocol.ts'
 import {
   asRecord, asStr, buildQqBotMessagePayload, callDiscoveredLoopbackOneBot, probeActiveLocalOneBot, qqBotRoute,
   QqBotGatewaySupervisor, QqBotTokenCache, QqReplySequence, recallQqBotMessage, sendQqBotMedia, type LocalOneBotEndpoint,
 } from './qqbot-v2.ts'
+import type { QqautoClient } from './qqauto-bridge.ts'
 import { watchPosition } from './watch-position.ts'
 import { WechatSendLimit } from './send-limit.ts'
+import { WechatautoSupervisor, type WechatautoClient } from './wechatauto-bridge.ts'
 
 const id = z.string().min(1)
 const target = z.string().regex(/^[\w:@.+=-]{1,256}$/u)
+const wechatChatTarget = z.string().trim().min(1).max(256)
+const qqChatTarget = z.string().trim().min(1).max(256)
 const nameSearch = z.strictObject({ search: z.string().max(120).optional() })
-
-function wechatDiagJson(diag: WechatLiveSyncDiagnosis | undefined): Record<string, JsonValue> {
-  if (diag === undefined) return {}
-  return {
-    liveSync: diag.liveSync,
-    ...(diag.platform === undefined ? {} : { platform: diag.platform }),
-    hostAppName: diag.hostAppName,
-    ...(diag.hostAppPath === undefined ? {} : { hostAppPath: diag.hostAppPath }),
-    ...(diag.latestMessageAt === undefined ? {} : { latestMessageAt: diag.latestMessageAt }),
-  }
-}
 
 function qqDiagJson(diag: QqLiveSyncDiagnosis | undefined): Record<string, JsonValue> {
   if (diag === undefined) return {}
@@ -55,6 +49,13 @@ function qqDiagJson(diag: QqLiveSyncDiagnosis | undefined): Record<string, JsonV
     ...(diag.latestMessageAt === undefined ? {} : { latestMessageAt: diag.latestMessageAt }),
   }
 }
+type ChatAccount = { readonly account: string; readonly [key: string]: JsonValue }
+
+function previewStatus({ account, rows }: DesktopSnapshot): ChatAccount {
+  return { account, platform: 'win32', liveSync: rows.length ? 'desktop-preview' : 'waiting-notifications',
+    latestMessageAt: rows[0]?.occurredAt ?? null }
+}
+
 const accountTitle: LocalText = { en: 'Connected account', zh: '已连接账号' }
 const accountView: LiveView = { id: 'account', title: accountTitle, operation: 'account.get', input: {}, empty: { en: 'No account', zh: '暂无账号' } }
 /** How the shared read operations of chat services are shown. */
@@ -76,6 +77,9 @@ const messageTriggerFields: Readonly<Record<string, LocalText>> = {
   author: { en: 'Sender', zh: '发送人' },
   messageId: { en: 'Message ID', zh: '消息 ID' },
   messageType: { en: 'Message type', zh: '消息类型' },
+}
+const previewTrigger = {
+  id: 'preview.updated', title: { en: 'Desktop preview changed', zh: '桌面会话预览更新' }, fields: messageTriggerFields,
 }
 const directoryTriggerFields: Readonly<Record<string, LocalText>> = {
   digest: { en: 'Directory snapshot hash', zh: '通讯录快照指纹' },
@@ -112,9 +116,14 @@ function field(key: string, en: string, zh: string = en, opts?: { readonly requi
   }
 }
 
-/** The WeChat account typed or picked by the member, else the one this connection signed in with, so that it never changes to another. */
-function wechatAccount(context: AppContext): string | undefined {
-  return context.secret('localAccount')?.trim() || context.connection.account || undefined
+function qqAccount(context: AppContext): string | undefined {
+  return context.secret('localQqAccount')?.trim() || savedQqNumber(context.connection.account)
+}
+
+function desktopFields(hostOf: LocalMessageHostResolver): readonly AuthField[] {
+  return hostOf().windowsPreviews
+    ? [field('desktopPreview', 'Allow Windows chat notifications', '允许读取 Windows 聊天通知', { required: false })]
+    : []
 }
 
 function required(context: AppContext, key: string): string {
@@ -236,381 +245,151 @@ export interface ChatRuntimeServices {
   readonly qqTokenCache?: QqBotTokenCache
   readonly qqGateway?: QqBotGatewaySupervisor
   readonly wechatSendLimit?: WechatSendLimit
+  readonly wechatauto?: WechatautoClient
+  readonly qqauto?: QqautoClient
 }
 
 /* -------------------------------------------------------------------------- */
-/*  1. WeChat — Local DB (SQLCipher/WCDB4) + WeChat Hook PC + Official Acct   */
+/*  1. WeChat — Embedded wechatauto-replica (Sole Listening & Messaging)      */
 /* -------------------------------------------------------------------------- */
 
-type WechatMode = 'local-db' | 'hook' | 'token'
-
-function detectWechatMode(context: AppContext): WechatMode {
-  if (context.secret('token')) return 'token'
-  if (context.secret('hookToken') !== undefined || context.secret('hookAccount') !== undefined || context.secret('watch') !== undefined) {
-    return 'hook'
-  }
-  if (context.secret('localAccount') !== undefined || context.connection.baseUrl.includes('local.wechat.orsus')) {
-    return 'local-db'
-  }
-  return 'hook'
+function wechatautoAccountOf(context: AppContext): string | undefined {
+  const explicit = context.secret('account')?.trim() || context.secret('localAccount')?.trim() || ''
+  if (explicit !== '') return explicit
+  const saved = context.connection.account.trim()
+  if (saved === '') return undefined
+  const paren = /\((wxid_[^)]+)\)$/u.exec(saved)
+  if (paren?.[1] !== undefined) return paren[1]
+  return saved.startsWith('wxid_') ? saved : undefined
 }
 
-async function hookRequest(context: AppContext, paths: readonly { readonly method: 'GET' | 'POST'; readonly path: string; readonly json?: JsonValue }[]): Promise<unknown> {
-  let lastError: unknown
-  for (const step of paths) {
-    try {
-      const res = await context.http.send({
-        method: step.method,
-        path: step.path,
-        ...(step.json === undefined ? {} : { json: step.json }),
-        accept: [404, 405],
-      })
-      if (res.status === 404 || res.status === 405) continue
-      const bodyText = res.text().trim()
-      if (bodyText === '') return {}
-      const parsed: unknown = JSON.parse(bodyText)
-      return parsed
-    } catch (error: unknown) {
-      lastError = error
-    }
-  }
-  if (lastError instanceof IntegrationError) throw lastError
-  throw new IntegrationError(
-    'WeChat Hook endpoint did not respond. Verify wechat-hook is running (default http://127.0.0.1:30001).',
-    'INTEGRATION_FAILED',
-    {
-      problem: 'unreachable',
-      cause: lastError,
-      local: {
-        en: 'WeChat Hook bridge did not respond. Verify wechat-hook is running on http://127.0.0.1:30001 and desktop WeChat is logged in.',
-        zh: 'WeChat Hook 本地桥接未响应。请确认电脑版微信已登录且 wechat-hook 正在运行（默认 http://127.0.0.1:30001）。',
-      },
-    },
-  )
-}
+const wechatautoCursorSchema = z.object({
+  mode: z.literal('wechatauto'),
+  seq: z.number().int().min(0),
+  dirDigest: z.string().optional(),
+})
 
-function extractHookList(raw: unknown): readonly Record<string, unknown>[] {
-  if (Array.isArray(raw)) return raw.map(asRecord).filter(item => item !== undefined)
-  const obj = asRecord(raw)
-  if (obj === undefined) return []
-  for (const key of ['data', 'items', 'list', 'contacts', 'chatrooms', 'rooms', 'messages', 'sessions']) {
-    const val = obj[key]
-    if (Array.isArray(val)) return val.map(asRecord).filter(item => item !== undefined)
-    const nested = asRecord(val)
-    if (nested !== undefined) {
-      for (const inner of ['items', 'list', 'contacts', 'chatrooms', 'messages', 'members']) {
-        const innerList = nested[inner]
-        if (Array.isArray(innerList)) return innerList.map(asRecord).filter(item => item !== undefined)
-      }
-    }
-  }
-  return []
-}
-
-function buildWechatApp(hostOf: LocalMessageHostResolver, sendLimit: WechatSendLimit): AppDefinition {
-  async function localWechatContacts(
-    context: AppContext, kind: 'friend' | 'group', search: string | undefined, row: (contact: LocalWechatContact) => JsonValue,
-  ): Promise<OperationResult> {
-    const { runtime, account } = await resolveLocalWechatAccount(hostOf(), wechatAccount(context), context.signal)
-    const page = await runtime.wechatContacts(account.accountId, {
-      kind,
-      ...(search ? { search } : {}),
-      limit: Math.min(context.maxItems, 200),
-    })
-    return { data: page.items.slice(0, context.maxItems).map(row), more: page.nextCursor !== null }
-  }
-
-  const localDbAuth: AuthMethod = {
-    id: 'local-db',
-    label: { en: 'Local WeChat on this computer (Silent, Recommended)', zh: '一键连接本机微信（静默模式，推荐）' },
+function buildWechatApp(wechatauto: WechatautoClient, sendLimit: WechatSendLimit): AppDefinition {
+  const wechatautoAuth: AuthMethod = {
+    id: 'wechatauto',
+    watchOnConnect: () => true,
+    label: { en: 'Local WeChat (wechatauto)', zh: '本机微信（wechatauto 自动接入）' },
     kind: 'fields',
     get fields(): readonly AuthField[] {
-      const info = hostOf().discovered?.()
-      const ready = info?.wechatAccounts ?? []
-      const meta = [
-        ...(info?.wechatLiveSync === undefined ? [] : [`liveSync=${info.wechatLiveSync}`]),
-        ...(info?.wechatHostApp === undefined ? [] : [`hostApp=${info.wechatHostApp}`]),
-      ]
-      const suffix = meta.length > 0 ? `|${meta.join('|')}` : ''
+      const ready = wechatauto.discoveredAccounts()
       return [
-        field('localAccount', 'Local WeChat account ID (optional — auto-detect)', '本地微信账号 ID（留空自动发现）', {
+        field('account', 'WeChat account directory (optional — auto-detect)', '本机微信账号目录（留空自动识别）', {
           required: false,
-          placeholder: ready.length > 0 ? `orsus-ready:${ready.join(',')}${suffix}` : 'wxid_... (optional)',
+          placeholder: ready.length > 0 ? `orsus-ready:${ready.join(',')}` : 'wxid_... (optional)',
         }),
       ]
     },
     help: {
-      en: [
-        '1. Sign in to desktop WeChat on this computer (Windows, macOS, or Linux).',
-        '2. Orsus silently reads your local WCDB4 database in the background using your OS credential store (Windows Credential Manager, macOS Keychain, or Linux Secret Service) — no keys or screen OCR needed.',
-        '3. This built-in mode is read-only; to send messages automatically, connect via the WeChat Hook bridge tab.',
-      ].join('\n'),
-      zh: [
-        '1. 在这台电脑（Windows、macOS 或 Linux）上登录电脑版微信。',
-        '2. Orsus 通过系统安全凭据库（Windows 凭据管理器 / macOS 钥匙串 / Linux Secret Service）在后台静默直读本地 WCDB4 数据库，无需填写密钥、无需屏幕 OCR。',
-        '3. 内置直读模式为只读实时同步；如需自动发送微信消息，请改用「WeChat Hook 本地桥接」。',
-      ].join('\n'),
+      en: 'Open and sign in to WeChat for Windows (4.1.12+). Orsus uses embedded wechatauto-replica to listen to all message types, decrypt media, read groups, friends, Moments, and recalled messages, and send replies.',
+      zh: '请先在本机打开并登录 Windows 版微信（4.1.12+）。Orsus 内置 wechatauto-replica 自动完成全类型消息实时监听、媒体解密、群聊好友同步、朋友圈、防撤回及自动回复，无需手动配置密钥或第三方桥接。',
     },
     authorize: request => request,
-  }
-
-  const hookAuth: AuthMethod = {
-    id: 'hook',
-    label: { en: 'WeChat Hook PC Bridge', zh: 'WeChat Hook 本地桥接' },
-    kind: 'fields',
-    fields: [
-      field('hookToken', 'Hook API token (optional)', 'Hook 接口密钥（可选，未设密码留空）', { kind: 'secret', required: false }),
-      field('hookAccount', 'Account label / wxid (optional)', '微信号或备注（可选）', { required: false, placeholder: 'wxid_...' }),
-      field('watch', 'Chats to poll (optional, * for all)', '轮询会话（留空或 * 监听全部）', { required: false, placeholder: '*' }),
-    ],
-    help: {
-      en: [
-        'Compatible with github.com/shuziyuxingxing-stack/wechat-hook (and WeChatFerry / Gewechat HTTP bridges):',
-        '1. Log in to PC WeChat and start wechat-hook (default HTTP API: http://127.0.0.1:30001).',
-        '2. Keep http://127.0.0.1:30001 above (or edit the address if running on another port/LAN host).',
-        '3. Leave API token empty unless you enabled token auth in your Hook service.',
-        '4. Supports real-time full-type message reading, full group & friend lists, plus auto-sending text, images, files, voice, and pats.',
-        'These bridges are programs of other authors that change the running WeChat app; Orsus neither ships nor checks them. WeChat may restrict accounts that use them, so decide for yourself and prefer a second account.',
-      ].join('\n'),
-      zh: [
-        '兼容 github.com/shuziyuxingxing-stack/wechat-hook（及同类本地微信 Hook HTTP 桥接）：',
-        '1. 登录电脑版微信并启动 wechat-hook（默认本地 HTTP 服务地址 http://127.0.0.1:30001）。',
-        '2. 上方服务器地址默认 http://127.0.0.1:30001（如修改端口或局域网部署请直接修改）。',
-        '3. 若 Hook 未开启鉴权，密钥留空即可直接连接。',
-        '4. 支持实时全类型消息接收、完整群聊与好友名单同步，以及自动发送文字、图片、文件、语音和拍一拍。',
-        '这类桥接由第三方开发，会改动正在运行的微信；Orsus 不提供也未检验这些程序。微信可能限制使用它们的账号，请自行判断，建议使用小号。',
-      ].join('\n'),
-    },
-    authorize(request, values) {
-      const tok = values['hookToken']
-      if (!tok) return request
-      return { ...request, headers: { ...request.headers, authorization: `Bearer ${tok}`, 'x-hook-token': tok } }
-    },
-  }
-
-  const officialTokenAuth = queryTokenAuth(
-    {
-      en: 'Official Account / Service Account fallback: set server URL to https://api.weixin.qq.com/cgi-bin and paste a current access_token with customer service permissions.',
-      zh: '微信公众号客服回退模式：将上方地址改为 https://api.weixin.qq.com/cgi-bin 并填写具有客服消息权限的 access_token。',
-    },
-    [],
-    { en: 'Official Account Token', zh: '微信公众号 Token' },
-  )
-
-  async function checkWechat(context: AppContext): Promise<string> {
-    const mode = detectWechatMode(context)
-    if (mode === 'token') {
-      const token = required(context, 'token')
-      await context.http.json(z.object({ ip_list: z.array(id).min(1) }), { path: 'getcallbackip', query: { access_token: token } })
-      return 'WeChat Official Account'
-    }
-    if (mode === 'local-db') {
-      const { account } = await resolveLocalWechatAccount(hostOf(), wechatAccount(context), context.signal)
-      return account.accountId
-    }
-    const raw = await hookRequest(context, [
-      { method: 'POST', path: 'GetSelfProfile', json: {} },
-      { method: 'GET', path: 'GetSelfProfile' },
-      { method: 'GET', path: 'api/self' },
-      { method: 'GET', path: 'status' },
-    ])
-    const obj = asRecord(raw)
-    if (obj?.['ok'] === false || (typeof obj?.['code'] === 'number' && obj['code'] !== 0 && obj['code'] !== 200)) {
-      throw new IntegrationError('WeChat Hook returned an error status', 'INTEGRATION_BAD_ANSWER')
-    }
-    const data = asRecord(obj?.['data']) ?? obj
-    const name = asStr(data?.['nickName'] ?? data?.['nickname'] ?? data?.['name'])
-    const wxid = asStr(data?.['wxid'] ?? data?.['account'] ?? data?.['id'])
-    const label = name !== '' && wxid !== '' && name !== wxid ? `${name} (${wxid})` : (name || wxid || context.secret('hookAccount') || 'WeChat Hook')
-    return label
-  }
-
-  async function readHookContactsAndGroups(context: AppContext): Promise<{
-    readonly friends: readonly { readonly id: string; readonly name: string; readonly nickname: string; readonly remark: string; readonly kind: 'friend' }[]
-    readonly groups: readonly { readonly id: string; readonly name: string; readonly memberCount: number; readonly kind: 'group' }[]
-  }> {
-    const [contacts, rooms] = await Promise.allSettled([
-      hookRequest(context, [
-        { method: 'POST', path: 'GetContactList', json: {} },
-        { method: 'GET', path: 'GetContactList' },
-        { method: 'GET', path: 'api/contacts' },
-      ]),
-      hookRequest(context, [
-        { method: 'POST', path: 'GetChatRoomList', json: {} },
-        { method: 'GET', path: 'GetChatRoomList' },
-        { method: 'GET', path: 'api/chatrooms' },
-      ]),
-    ])
-    // A bridge may offer one of the two lists; without either there is nothing to show but the error.
-    if (contacts.status === 'rejected' && rooms.status === 'rejected') throw contacts.reason
-    const contactRaw = contacts.status === 'fulfilled' ? contacts.value : []
-    const roomRaw = rooms.status === 'fulfilled' ? rooms.value : []
-
-    const friendsMap = new Map<string, { readonly id: string; readonly name: string; readonly nickname: string; readonly remark: string; readonly kind: 'friend' }>()
-    const groupsMap = new Map<string, { readonly id: string; readonly name: string; readonly memberCount: number; readonly kind: 'group' }>()
-
-    for (const row of extractHookList(roomRaw)) {
-      const gid = asStr(row['chatroomId'] ?? row['roomid'] ?? row['roomId'] ?? row['wxid'] ?? row['id'])
-      if (gid === '') continue
-      const gname = asStr(row['nickName'] ?? row['nickname'] ?? row['name'] ?? row['roomName']) || gid
-      const countRaw = row['memberCount'] ?? row['member_count'] ?? (Array.isArray(row['members']) ? row['members'].length : 0)
-      groupsMap.set(gid, { id: gid, name: gname, memberCount: Number(countRaw) || 0, kind: 'group' })
-    }
-
-    for (const row of extractHookList(contactRaw)) {
-      const cid = asStr(row['wxid'] ?? row['userName'] ?? row['id'])
-      if (cid === '') continue
-      const nickname = asStr(row['nickName'] ?? row['nickname'] ?? row['name'])
-      const remark = asStr(row['remark'] ?? row['conRemark'])
-      const display = remark || nickname || asStr(row['alias']) || cid
-      if (cid.endsWith('@chatroom')) {
-        if (!groupsMap.has(cid)) {
-          groupsMap.set(cid, { id: cid, name: display, memberCount: Number(row['memberCount'] ?? 0) || 0, kind: 'group' })
-        }
-      } else {
-        friendsMap.set(cid, { id: cid, name: display, nickname, remark, kind: 'friend' })
-      }
-    }
-
-    return { friends: [...friendsMap.values()], groups: [...groupsMap.values()] }
   }
 
   const accountOp = operation({
     id: 'account.get',
     title: accountTitle,
-    description: 'Check the active WeChat connection (local DB, WeChat Hook, or Official Account) and return its account identifier.',
+    description: 'Check the active local WeChat connection via wechatauto-replica and return account, decryption, and listener status.',
     effect: 'read',
     input: z.strictObject({}),
     async run(context) {
-      const mode = detectWechatMode(context)
-      const account = await checkWechat(context)
-      if (mode === 'local-db') {
-        const diag = await hostOf().diagnoseWechatLive?.(wechatAccount(context) ?? account)
-        return { data: [{ account, mode, ...wechatDiagJson(diag) }] }
+      const status = await wechatauto.status(wechatautoAccountOf(context), context.signal)
+      return {
+        data: [{
+          account: status.account,
+          accountDir: status.accountDir,
+          wxid: status.wxid,
+          nickname: status.nickname,
+          keysLoaded: status.keysLoaded,
+          dbTotal: status.dbTotal,
+          weixinRunning: status.weixinRunning,
+          listening: status.listening,
+          latestMessageAt: status.latestMessageAt,
+          mode: 'wechatauto',
+        }],
       }
-      return { data: [{ account, mode }] }
-    },
-  })
-
-  const wechatLiveSyncOp = operation({
-    id: 'live.sync',
-    title: { en: 'Activate live WeChat sync', zh: '开启微信实时同步' },
-    description: 'Open macOS Full Disk Access settings, reveal the host application in Finder, or rescan live WeChat 4.2 databases.',
-    effect: 'write',
-    input: z.strictObject({
-      action: z.enum(['open-fda', 'reveal-host-app', 'resync']),
-    }),
-    preview: ({ action }) => `WeChat live sync · ${action}`,
-    async run(context, { action }) {
-      const diag = await hostOf().runWechatLiveAction?.(action, wechatAccount(context))
-      return { data: diag === undefined ? { liveSync: 'reader-missing', hostAppName: 'Orsus' } : wechatDiagJson(diag) }
     },
   })
 
   const chatsOp = operation({
     id: 'chats.list',
     title: { en: 'Conversations', zh: '最近会话' },
-    description: 'List active WeChat direct and group conversations with latest message previews and real-time timestamps.',
+    description: 'List recent WeChat direct, group, and official conversations with latest message previews and timestamps.',
     effect: 'read',
     input: z.strictObject({}),
     async run(context) {
-      const mode = detectWechatMode(context)
-      if (mode === 'local-db') {
-        const { runtime, account } = await resolveLocalWechatAccount(hostOf(), wechatAccount(context), context.signal)
-        const page = await runtime.wechatConversations(account.accountId, { limit: Math.min(context.maxItems, 200) })
-        const rows = page.items.map((item) => {
-          const formatted = formatLocalWechatMessage(item.lastMessage)
-          return {
-            id: item.conversationId,
-            name: item.name ?? item.conversationId,
-            kind: item.kind ?? 'other',
-            preview: clip(formatted.text, 160),
-            at: item.lastMessage.occurredAt,
-          }
-        })
-        return { data: rows.slice(0, context.maxItems), more: page.nextCursor !== null }
+      const limit = Math.min(context.maxItems, 200)
+      const rows = await wechatauto.listChats({ account: wechatautoAccountOf(context), limit }, context.signal)
+      return {
+        data: rows.slice(0, context.maxItems).map(row => ({
+          id: row.id,
+          name: row.name,
+          kind: row.kind,
+          unread: row.unread,
+          preview: clip(row.preview, 160),
+          lastSender: row.lastSender,
+          at: row.at,
+        })),
+        more: rows.length >= limit,
       }
-      if (mode === 'hook') {
-        const sessionRaw = await hookRequest(context, [
-          { method: 'POST', path: 'GetSessionList', json: { limit: Math.min(context.maxItems, 200) } },
-          { method: 'GET', path: 'GetSessionList' },
-        ]).catch(() => undefined)
-        const sessions = extractHookList(sessionRaw)
-        if (sessions.length > 0) {
-          const rows = sessions.slice(0, context.maxItems).map((row) => {
-            const cid = asStr(row['talker'] ?? row['wxid'] ?? row['roomid'] ?? row['id'])
-            const name = asStr(row['name'] ?? row['nickName'] ?? row['remark'] ?? row['roomName']) || cid
-            const preview = asStr(row['lastMessage'] ?? row['content'] ?? row['summary'])
-            const at = row['timestamp'] !== undefined ? new Date(parseTimestampMs(row['timestamp'])).toISOString() : ''
-            return { id: cid, name, kind: cid.endsWith('@chatroom') ? 'group' : 'friend', preview, at }
-          }).filter(row => row.id !== '')
-          return { data: rows, more: sessions.length >= context.maxItems }
-        }
-        const { groups, friends } = await readHookContactsAndGroups(context)
-        const merged = [
-          ...groups.map(g => ({ id: g.id, name: g.name, kind: 'group', preview: '', at: '' })),
-          ...friends.map(f => ({ id: f.id, name: f.name, kind: 'friend', preview: '', at: '' })),
-        ]
-        return { data: merged.slice(0, context.maxItems), more: merged.length > context.maxItems }
-      }
-      return { data: [] }
     },
   })
 
   const groupsOp = operation({
     id: 'groups.list',
     title: { en: 'WeChat groups', zh: '微信群聊名单' },
-    description: 'List all WeChat group chats with resolved group names and member counts.',
+    description: 'List WeChat group chats with resolved group names, owners, and member counts.',
     effect: 'read',
     input: nameSearch,
     async run(context, { search }) {
-      const mode = detectWechatMode(context)
-      if (mode === 'local-db') {
-        return await localWechatContacts(context, 'group', search, c => ({
-          id: c.conversationId, name: c.name, memberCount: c.memberCount ?? 0, kind: 'group',
-        }))
+      const limit = Math.min(context.maxItems, 200)
+      const rows = await wechatauto.listGroups({
+        account: wechatautoAccountOf(context),
+        ...(search ? { search } : {}),
+        limit,
+      }, context.signal)
+      return {
+        data: rows.slice(0, context.maxItems).map(row => ({
+          id: row.id,
+          name: row.name,
+          owner: row.owner,
+          memberCount: row.memberCount,
+          kind: 'group',
+        })),
+        more: rows.length >= limit,
       }
-      if (mode === 'hook') {
-        const { groups } = await readHookContactsAndGroups(context)
-        const query = search?.trim().toLowerCase() ?? ''
-        const filtered = query === '' ? groups : groups.filter(g => g.name.toLowerCase().includes(query) || g.id.toLowerCase().includes(query))
-        return { data: filtered.slice(0, context.maxItems), more: filtered.length > context.maxItems }
-      }
-      return { data: [] }
     },
   })
 
   const contactsOp = operation({
     id: 'contacts.list',
     title: { en: 'WeChat friends', zh: '微信好友名单' },
-    description: 'List all WeChat friends with resolved remark names, nicknames, and wxids.',
+    description: 'List WeChat friends with resolved remark names, nicknames, aliases, and wxids.',
     effect: 'read',
     input: nameSearch,
     async run(context, { search }) {
-      const mode = detectWechatMode(context)
-      if (mode === 'local-db') {
-        return await localWechatContacts(context, 'friend', search, c => ({
-          id: c.contactId, name: c.name, nickname: c.nickname ?? '', remark: c.remark ?? '', kind: 'friend',
-        }))
-      }
-      if (mode === 'hook') {
-        const { friends } = await readHookContactsAndGroups(context)
-        const query = search?.trim().toLowerCase() ?? ''
-        const filtered = query === '' ? friends : friends.filter(f =>
-          f.name.toLowerCase().includes(query) || f.nickname.toLowerCase().includes(query) || f.id.toLowerCase().includes(query))
-        return { data: filtered.slice(0, context.maxItems), more: filtered.length > context.maxItems }
-      }
-      const token = context.secret('token')
-      if (!token) return { data: [] }
-      try {
-        const res = await context.http.json(z.object({ data: z.object({ openid: z.array(id).optional() }).optional() }), {
-          path: 'user/get', query: { access_token: token },
-        })
-        const ids = res.data?.openid ?? []
-        return { data: ids.slice(0, context.maxItems).map(oid => ({ id: oid, name: oid, nickname: '', remark: '', kind: 'follower' })) }
-      } catch (err: unknown) {
-        void err
-        return { data: [] }
+      const limit = Math.min(context.maxItems, 200)
+      const rows = await wechatauto.listContacts({
+        account: wechatautoAccountOf(context),
+        ...(search ? { search } : {}),
+        limit,
+      }, context.signal)
+      return {
+        data: rows.slice(0, context.maxItems).map(row => ({
+          id: row.id,
+          name: row.name,
+          nickname: row.nickname,
+          remark: row.remark,
+          origNickname: row.origNickname ?? '',
+          alias: row.alias,
+          kind: 'friend',
+        })),
+        more: rows.length >= limit,
       }
     },
   })
@@ -618,348 +397,447 @@ function buildWechatApp(hostOf: LocalMessageHostResolver, sendLimit: WechatSendL
   const groupMembersOp = operation({
     id: 'groups.read',
     title: { en: 'Group members', zh: '微信群成员' },
-    description: 'Read WeChat group details and member display names for one group chat ID.',
+    description: 'Read WeChat group member display names, remarks, nicknames, and owner status for one group chat.',
     effect: 'read',
-    input: z.strictObject({ chat: target.describe('WeChat group ID (e.g. 123456@chatroom)') }),
+    input: z.strictObject({ chat: wechatChatTarget.describe('WeChat group ID (e.g. 123456@chatroom) or exact group name') }),
     async run(context, { chat }) {
-      const mode = detectWechatMode(context)
-      if (mode === 'local-db') {
-        const { runtime, account } = await resolveLocalWechatAccount(hostOf(), wechatAccount(context), context.signal)
-        const page = await runtime.wechatGroup(account.accountId, chat, { limit: Math.min(context.maxItems, 200) })
-        const rows = page.members.map(m => ({
-          id: m.contactId,
+      const limit = Math.min(context.maxItems, 200)
+      const rows = await wechatauto.readGroup(chat, { account: wechatautoAccountOf(context), limit }, context.signal)
+      return {
+        data: rows.slice(0, context.maxItems).map(m => ({
+          id: m.id,
           name: m.name,
-          nickname: m.nickname ?? '',
-          remark: m.remark ?? '',
+          nickname: m.nickname,
+          remark: m.remark,
+          origNickname: m.origNickname ?? '',
           owner: m.owner,
-        }))
-        return { data: rows.slice(0, context.maxItems), more: page.nextCursor !== null }
+        })),
+        more: rows.length >= limit,
       }
-      if (mode === 'hook') {
-        const raw = await hookRequest(context, [
-          { method: 'POST', path: 'GetChatRoomMembers', json: { chatroomId: chat, roomid: chat, wxid: chat } },
-          { method: 'POST', path: 'GetChatRoomDetail', json: { chatroomId: chat, roomid: chat, wxid: chat } },
-        ])
-        const rows = extractHookList(raw).slice(0, context.maxItems).map(m => ({
-          id: asStr(m['wxid'] ?? m['userName'] ?? m['id']),
-          name: asStr(m['displayName'] ?? m['remark'] ?? m['nickName'] ?? m['nickname'] ?? m['name'] ?? m['wxid']),
-          nickname: asStr(m['nickName'] ?? m['nickname']),
-          remark: asStr(m['remark']),
-          owner: m['isOwner'] === true || m['owner'] === true,
-        })).filter(m => m.id !== '')
-        return { data: rows }
-      }
-      throw new IntegrationError('Official Account tokens do not expose personal WeChat group members.', 'INTEGRATION_NOT_ALLOWED')
     },
   })
 
   const messagesOp = operation({
     id: 'messages.list',
     title: { en: 'Recent messages', zh: '最近消息' },
-    description: 'Read recent WeChat messages of all types (text, image, voice, video, file, card, quote, pat) from one friend or group.',
+    description: 'Read recent WeChat messages of all types (text, image, sticker, voice, video, file, link, mini-program, channel, location, card, quote, merged forward, transfer, redpacket, pat, recall) from a friend or group.',
     effect: 'read',
-    input: z.strictObject({ chat: target.describe('WeChat wxid or @chatroom ID') }),
-    async run(context, { chat }) {
-      const mode = detectWechatMode(context)
-      if (mode === 'local-db') {
-        const { runtime, account } = await resolveLocalWechatAccount(hostOf(), wechatAccount(context), context.signal)
-        const page = await runtime.wechatMessages(account.accountId, chat, { limit: Math.min(context.maxItems, 100) })
-        const rows = page.items.map((m) => {
-          const decoded = formatLocalWechatMessage(m)
-          return {
-            id: m.messageId,
-            author: m.senderName ?? m.senderId,
-            text: clip(decoded.text, 2000),
-            messageType: decoded.messageType,
-            at: m.occurredAt,
-          }
-        })
-        return { data: rows.slice(0, context.maxItems), more: page.nextCursor !== null }
+    input: z.strictObject({
+      chat: wechatChatTarget.describe('WeChat wxid, @chatroom ID, filehelper, or contact/group name'),
+      limit: z.number().int().min(1).max(200).optional().describe('Maximum messages to return (default 50)'),
+      offset: z.number().int().min(0).optional().describe('Message pagination offset'),
+    }),
+    async run(context, { chat, limit, offset }) {
+      const maxRows = Math.min(limit ?? context.maxItems, context.maxItems, 200)
+      const res = await wechatauto.listMessages(chat, {
+        account: wechatautoAccountOf(context),
+        limit: maxRows,
+        ...(offset === undefined ? {} : { offset }),
+      }, context.signal)
+      return {
+        data: res.items.slice(0, context.maxItems).map(m => ({
+          id: m.id,
+          localId: m.localId,
+          shard: m.shard,
+          author: m.senderName,
+          senderId: m.senderId,
+          fromSelf: m.fromSelf,
+          text: clip(m.text, 4000),
+          messageType: m.messageType,
+          rawType: m.rawType,
+          at: m.occurredAt,
+          ...(m.attachments && m.attachments.length > 0 ? {
+            attachments: m.attachments.map(a => ({
+              kind: a.kind,
+              name: a.name,
+              state: a.state,
+              ...(a.path ? { path: a.path } : {}),
+              ...(a.url ? { url: a.url } : {}),
+              ...(a.bytes !== undefined && a.bytes > 0 ? { bytes: a.bytes } : {}),
+              ...(a.width !== undefined && a.width > 0 ? { width: a.width } : {}),
+              ...(a.height !== undefined && a.height > 0 ? { height: a.height } : {}),
+              ...(a.durationSec !== undefined && a.durationSec > 0 ? { durationSec: a.durationSec } : {}),
+              ...(a.md5 ? { md5: a.md5 } : {}),
+            })),
+          } : {}),
+          ...(m.filePath ? { filePath: m.filePath } : {}),
+          ...(m.fileName ? { fileName: m.fileName } : {}),
+          ...(m.fileSize !== undefined && m.fileSize > 0 ? { fileSize: m.fileSize } : {}),
+          ...(m.url ? { url: m.url } : {}),
+          ...(m.title ? { title: m.title } : {}),
+          ...(m.description ? { description: m.description } : {}),
+          ...(m.card ? { card: m.card } : {}),
+          ...(m.location ? { location: m.location } : {}),
+          ...(m.quotedMessage ? { quotedMessage: m.quotedMessage } : {}),
+          ...(m.forwardedMessages && m.forwardedMessages.length > 0 ? { forwardedMessages: [...m.forwardedMessages] } : {}),
+        })),
+        more: res.items.length >= maxRows,
       }
-      if (mode === 'hook') {
-        const raw = await hookRequest(context, [
-          { method: 'POST', path: 'GetHistoryMsg', json: { talker: chat, wxid: chat, roomid: chat, limit: Math.min(context.maxItems, 100) } },
-          { method: 'POST', path: 'GetRecentMsgs', json: { talker: chat, wxid: chat, limit: Math.min(context.maxItems, 100) } },
-          { method: 'GET', path: 'api/messages' },
-        ])
-        const rows = extractHookList(raw).slice(0, context.maxItems).map((row) => {
-          const decoded = decodeWechatHookMessage(row)
-          const mid = asStr(row['msgId'] ?? row['id'] ?? row['newMsgId']) || String(parseTimestampMs(row['timestamp'] ?? row['createTime']))
-          return {
-            id: mid,
-            author: asStr(row['senderName'] ?? row['nickName'] ?? row['sender'] ?? row['fromUser'] ?? row['wxid']) || chat,
-            text: clip(decoded.text, 2000),
-            messageType: decoded.messageType,
-            at: new Date(parseTimestampMs(row['timestamp'] ?? row['createTime'] ?? row['at'])).toISOString(),
-          }
-        })
-        return { data: rows }
+    },
+  })
+
+  const mediaDownloadOp = operation({
+    id: 'media.download',
+    title: { en: 'Download decrypted media', zh: '解密并下载微信媒体' },
+    description: 'Decrypt and export a WeChat image, SILK voice (as WAV), video, file, or merged-forward archive using wechatauto MediaDownloader.',
+    effect: 'read',
+    input: z.strictObject({
+      chat: wechatChatTarget.describe('WeChat wxid, @chatroom ID, or display name'),
+      localId: z.number().int().min(1).describe('Message localId returned by messages.list'),
+      kind: z.enum(['auto', 'image', 'voice', 'audio', 'video', 'file', 'forward']).optional(),
+      shard: z.string().max(128).optional().describe('Optional shard name from messages.list'),
+      saveDir: z.string().max(512).optional().describe('Optional target directory on disk'),
+      original: z.boolean().optional().describe('Download full original image via GUI when not already cached'),
+    }),
+    async run(context, input) {
+      const res = await wechatauto.downloadMedia({
+        account: wechatautoAccountOf(context),
+        chat: input.chat,
+        localId: input.localId,
+        ...(input.kind === undefined ? {} : { kind: input.kind }),
+        ...(input.shard === undefined ? {} : { shard: input.shard }),
+        ...(input.saveDir === undefined ? {} : { saveDir: input.saveDir }),
+        ...(input.original === undefined ? {} : { original: input.original }),
+      }, context.signal)
+      return {
+        data: {
+          path: res.path ?? null,
+          exists: res.exists ?? false,
+          bytes: res.bytes ?? 0,
+          ...(res.manifest === undefined ? {} : { manifest: res.manifest }),
+        },
       }
-      return { data: [] }
+    },
+  })
+
+  const recalledOp = operation({
+    id: 'recalled.list',
+    title: { en: 'Recalled messages', zh: '防撤回消息记录' },
+    description: 'Read recalled WeChat messages and preserved original text/media captured by wechatauto RecallGuard.',
+    effect: 'read',
+    input: z.strictObject({
+      chat: wechatChatTarget.optional().describe('Optional wxid, @chatroom ID, or display name to filter'),
+      limit: z.number().int().min(1).max(200).optional(),
+    }),
+    async run(context, { chat, limit }) {
+      const maxRows = Math.min(limit ?? context.maxItems, context.maxItems, 200)
+      const items = await wechatauto.listRecalled({
+        account: wechatautoAccountOf(context),
+        ...(chat === undefined ? {} : { chat }),
+        limit: maxRows,
+      }, context.signal)
+      return { data: [...items.slice(0, context.maxItems)] }
+    },
+  })
+
+  const momentsOp = operation({
+    id: 'moments.list',
+    title: { en: 'WeChat Moments', zh: '微信朋友圈' },
+    description: 'Read recent WeChat Moments feed posts, likes, and comments from MomentDB (optionally downloading decrypted images).',
+    effect: 'read',
+    input: z.strictObject({
+      limit: z.number().int().min(1).max(100).optional(),
+      downloadMedia: z.boolean().optional(),
+    }),
+    async run(context, { limit, downloadMedia }) {
+      const maxRows = Math.min(limit ?? Math.min(context.maxItems, 20), context.maxItems, 100)
+      const items = await wechatauto.listMoments({
+        account: wechatautoAccountOf(context),
+        limit: maxRows,
+        ...(downloadMedia ? { downloadMedia: true } : {}),
+      }, context.signal)
+      return {
+        data: items.slice(0, context.maxItems).map(item => ({
+          id: item.id,
+          publisher: item.publisher,
+          username: item.username,
+          text: clip(item.text, 1000),
+          at: item.at,
+          images: [...item.images],
+          likes: [...item.likes],
+          comments: item.comments.map(c => ({ author: c.author, text: c.text })),
+          ...(item.savedMedia === undefined ? {} : { savedMedia: [...item.savedMedia] }),
+        })),
+      }
+    },
+  })
+
+  const labelsOp = operation({
+    id: 'labels.list',
+    title: { en: 'Contact labels', zh: '微信联系人标签' },
+    description: 'List WeChat contact labels from the database or query members of a specific label.',
+    effect: 'read',
+    input: z.strictObject({
+      label: z.string().trim().min(1).max(128).optional().describe('Optional label name to list members for'),
+    }),
+    async run(context, { label }) {
+      const res = await wechatauto.listLabels({
+        account: wechatautoAccountOf(context),
+        ...(label === undefined ? {} : { label }),
+      }, context.signal)
+      const rec = asRecord(res)
+      if (rec && Array.isArray(rec['items'])) {
+        return { data: rec['items'].slice(0, context.maxItems) as JsonValue[] }
+      }
+      return { data: [res] }
     },
   })
 
   const sendMessageOp = operation({
     id: 'messages.send',
     title: { en: 'Send WeChat message', zh: '发送微信消息' },
-    description: 'Send a WeChat text message via WeChat Hook (friends or groups, with optional @mention/quote) or Official Account customer service API.',
+    description: 'Send a WeChat text message via wechatauto-replica to a friend, group, or File Transfer Assistant, with optional @mention or quote reply.',
     effect: 'send',
     input: z.strictObject({
-      chat: target.describe('WeChat wxid, @chatroom ID, or Official Account openid'),
-      text: z.string().min(1).max(2048).regex(/\S/u),
-      atUser: target.optional().describe('Optional wxid to @mention in a group chat'),
-      replyTo: id.max(128).optional().describe('Optional message ID to quote-reply'),
+      chat: wechatChatTarget.describe('WeChat wxid, @chatroom ID, filehelper, or exact contact/group name'),
+      text: z.string().min(1).max(4096).regex(/\S/u),
+      at: z.union([wechatChatTarget, z.array(wechatChatTarget).min(1).max(20)]).optional().describe('Optional member(s) to @mention in a group chat'),
+      replyTo: z.string().trim().min(1).max(256).optional().describe('Optional message snippet to quote-reply via quick_reply'),
     }),
-    preview: ({ chat, text, atUser }) => `WeChat · ${chat}${atUser ? ` (@${atUser})` : ''}\n\n${text}`,
-    async run(context, { chat, text, atUser, replyTo }) {
-      const mode = detectWechatMode(context)
-      if (mode === 'token') {
-        const token = required(context, 'token')
-        await context.http.json(accepted, {
-          method: 'POST',
-          path: 'message/custom/send',
-          query: { access_token: token },
-          json: { touser: chat, msgtype: 'text', text: { content: text } },
-        })
-        return { data: { chat, receipt: 'accepted' } }
-      }
-      if (mode === 'local-db') {
-        throw new IntegrationError(
-          'Local WeChat DB mode is read-only. Connect WeChat with the WeChat Hook PC Bridge tab (http://127.0.0.1:30001) to send messages automatically.',
-          'INTEGRATION_NOT_ALLOWED',
-          {
-            local: {
-              en: 'Local WeChat DB mode is read-only. To send WeChat messages automatically, connect via the WeChat Hook PC Bridge tab (http://127.0.0.1:30001).',
-              zh: '本地微信数据库模式为只读实时同步。如需自动发送微信消息，请切换到「WeChat Hook 本地桥接」（http://127.0.0.1:30001）方式连接。',
-            },
-          },
-        )
-      }
+    preview: ({ chat, text, at, replyTo }) => {
+      const mention = at === undefined ? '' : ` (@${Array.isArray(at) ? at.join(', @') : at})`
+      const quote = replyTo === undefined ? '' : `\n> ${replyTo}`
+      return `WeChat · ${chat}${mention}${quote}\n\n${text}`
+    },
+    async run(context, { chat, text, at, replyTo }) {
       sendLimit.take(context.connection.id, chat, 'text')
-      const raw = await hookRequest(context, [
-        {
-          method: 'POST',
-          path: 'SendTextMsg',
-          json: {
-            wxid: chat,
-            toWxid: chat,
-            ...(chat.endsWith('@chatroom') ? { roomid: chat } : {}),
-            msg: text,
-            content: text,
-            ...(atUser === undefined ? {} : { atWxid: atUser, atList: [atUser] }),
-            ...(replyTo === undefined ? {} : { replyMsgId: replyTo }),
-          },
-        },
-      ])
-      const obj = asRecord(raw)
-      if (obj?.['ok'] === false || (typeof obj?.['code'] === 'number' && obj['code'] !== 0 && obj['code'] !== 200)) {
-        throw new IntegrationError('WeChat Hook rejected SendTextMsg', 'INTEGRATION_FAILED')
-      }
-      const receipt = asStr(obj?.['msgId'] ?? asRecord(obj?.['data'])?.['msgId'] ?? obj?.['id']) || 'sent'
-      return { data: { chat, receipt } }
+      const res = await wechatauto.sendMessage({
+        account: wechatautoAccountOf(context),
+        chat,
+        text,
+        ...(at === undefined ? {} : { at }),
+        ...(replyTo === undefined ? {} : { replyTo }),
+      }, context.signal)
+      return { data: res }
     },
   })
 
   const sendMediaOp = operation({
     id: 'messages.media',
-    title: { en: 'Send image, file or voice', zh: '发送图片/文件/语音' },
-    description: 'Send an image, file, or voice message through WeChat Hook PC Bridge.',
+    title: { en: 'Send files or images', zh: '发送图片或文件' },
+    description: 'Send one or more local image, video, or document files to a WeChat chat via wechatauto SendFiles.',
     effect: 'send',
     input: z.strictObject({
-      chat: target.describe('WeChat wxid or @chatroom ID'),
-      mediaType: z.enum(['image', 'file', 'voice']),
-      pathOrUrl: z.string().min(1).max(1024).describe('Local file path or URL accessible to WeChat Hook'),
+      chat: wechatChatTarget.describe('WeChat wxid, @chatroom ID, filehelper, or contact/group name'),
+      paths: z.array(z.string().trim().min(1).max(1024)).min(1).max(20).describe('Absolute local file paths to send'),
     }),
-    preview: ({ chat, mediaType, pathOrUrl }) => `WeChat (${mediaType}) · ${chat}\n\n${pathOrUrl}`,
-    async run(context, { chat, mediaType, pathOrUrl }) {
-      const mode = detectWechatMode(context)
-      if (mode !== 'hook') {
-        throw new IntegrationError('Sending WeChat images, files, or voice requires WeChat Hook PC Bridge.', 'INTEGRATION_NOT_ALLOWED')
-      }
+    preview: ({ chat, paths }) => `WeChat (files) · ${chat}\n\n${paths.join('\n')}`,
+    async run(context, { chat, paths }) {
       sendLimit.take(context.connection.id, chat, 'other')
-      const endpoint = mediaType === 'image' ? 'SendImgMsg' : mediaType === 'voice' ? 'SendVoiceMsg' : 'SendFileMsg'
-      const raw = await hookRequest(context, [
-        { method: 'POST', path: endpoint, json: { wxid: chat, toWxid: chat, path: pathOrUrl, filePath: pathOrUrl, url: pathOrUrl } },
-      ])
-      const obj = asRecord(raw)
-      const receipt = asStr(obj?.['msgId'] ?? asRecord(obj?.['data'])?.['msgId'] ?? obj?.['id']) || 'sent'
-      return { data: { chat, mediaType, receipt } }
+      const res = await wechatauto.sendMedia({
+        account: wechatautoAccountOf(context),
+        chat,
+        paths,
+      }, context.signal)
+      return { data: { chat: res.chat, target: res.target, files: [...res.files], receipt: res.receipt } }
+    },
+  })
+
+  const forwardOp = operation({
+    id: 'messages.forward',
+    title: { en: 'Forward message', zh: '转发微信消息' },
+    description: 'Forward a chat message or favorite item to one or more WeChat recipients via wechatauto.',
+    effect: 'send',
+    input: z.strictObject({
+      to: z.array(wechatChatTarget).min(1).max(20).describe('Recipient wxids, @chatroom IDs, or display names'),
+      chat: wechatChatTarget.optional().describe('Source chat when forwarding a chat message'),
+      match: z.string().trim().min(1).max(256).optional().describe('Text substring identifying the message or favorite item'),
+      favorite: z.boolean().optional().describe('Set true to forward from WeChat Favorites'),
+    }),
+    preview: ({ to, chat, match, favorite }) => `WeChat forward -> ${to.join(', ')}${favorite ? ' (favorite)' : chat ? ` from ${chat}` : ''}${match ? `\n${match}` : ''}`,
+    async run(context, { to, chat, match, favorite }) {
+      sendLimit.take(context.connection.id, to[0] ?? 'forward', 'other')
+      const res = await wechatauto.forwardMessage({
+        account: wechatautoAccountOf(context),
+        to,
+        ...(chat === undefined ? {} : { chat }),
+        ...(match === undefined ? {} : { match }),
+        ...(favorite ? { favorite: true } : {}),
+      }, context.signal)
+      return { data: { to: [...res.to], receipt: res.receipt } }
     },
   })
 
   const patOp = operation({
     id: 'messages.pat',
     title: { en: 'Send WeChat pat', zh: '微信拍一拍' },
-    description: 'Send a WeChat pat (拍一拍) in a group or direct chat via WeChat Hook PC Bridge.',
+    description: 'Send a WeChat pat (拍一拍) in a direct or group chat via wechatauto Poke.',
     effect: 'send',
     input: z.strictObject({
-      chat: target.describe('WeChat @chatroom ID or friend wxid'),
-      user: target.describe('Target wxid to pat'),
+      chat: wechatChatTarget.describe('WeChat wxid, @chatroom ID, or display name'),
     }),
-    preview: ({ chat, user }) => `WeChat pat · ${chat} -> ${user}`,
-    async run(context, { chat, user }) {
-      const mode = detectWechatMode(context)
-      if (mode !== 'hook') {
-        throw new IntegrationError('WeChat pat requires WeChat Hook PC Bridge.', 'INTEGRATION_NOT_ALLOWED')
-      }
+    preview: ({ chat }) => `WeChat pat · ${chat}`,
+    async run(context, { chat }) {
       sendLimit.take(context.connection.id, chat, 'other')
-      await hookRequest(context, [
-        { method: 'POST', path: 'SendPatMsg', json: { chatroomId: chat, roomid: chat, wxid: user, pattedUser: user } },
-      ])
-      return { data: { chat, user, receipt: 'patted' } }
+      const res = await wechatauto.pat({
+        account: wechatautoAccountOf(context),
+        chat,
+      }, context.signal)
+      return { data: res }
+    },
+  })
+
+  const recallOp = operation({
+    id: 'messages.recall',
+    title: { en: 'Recall last message', zh: '撤回上一条消息' },
+    description: 'Recall the most recently sent message in a WeChat chat via wechatauto RecallLastMessage.',
+    effect: 'delete',
+    input: z.strictObject({
+      chat: wechatChatTarget.describe('WeChat wxid, @chatroom ID, or display name'),
+    }),
+    preview: ({ chat }) => `WeChat recall last message · ${chat}`,
+    async run(context, { chat }) {
+      const res = await wechatauto.recallLast({
+        account: wechatautoAccountOf(context),
+        chat,
+      }, context.signal)
+      return { data: res }
+    },
+  })
+
+  const momentsInteractOp = operation({
+    id: 'moments.interact',
+    title: { en: 'Like or comment on Moments', zh: '朋友圈点赞或评论' },
+    description: 'Like, unlike, or comment on a matching WeChat Moments post via wechatauto.',
+    effect: 'write',
+    input: z.strictObject({
+      action: z.enum(['like', 'unlike', 'comment']),
+      publisher: z.string().trim().min(1).max(128).optional().describe('Moments author display name or wxid'),
+      keyword: z.string().trim().min(1).max(256).optional().describe('Keyword in the Moments post text'),
+      text: z.string().trim().min(1).max(1024).optional().describe('Comment text (required when action is comment)'),
+      replyTo: z.string().trim().min(1).max(128).optional().describe('Optional commenter name to reply to'),
+    }),
+    preview: ({ action, publisher, keyword, text }) => `WeChat Moments (${action})${publisher ? ` · ${publisher}` : ''}${keyword ? ` · "${keyword}"` : ''}${text ? `\n\n${text}` : ''}`,
+    async run(context, input) {
+      if (input.action === 'comment' && !input.text) {
+        throw new IntegrationError('Comment text is required for Moments comments.', 'INTEGRATION_INVALID_INPUT')
+      }
+      const res = await wechatauto.interactMoment({
+        account: wechatautoAccountOf(context),
+        action: input.action,
+        ...(input.publisher === undefined ? {} : { publisher: input.publisher }),
+        ...(input.keyword === undefined ? {} : { keyword: input.keyword }),
+        ...(input.text === undefined ? {} : { text: input.text }),
+        ...(input.replyTo === undefined ? {} : { replyTo: input.replyTo }),
+      }, context.signal)
+      return { data: res }
+    },
+  })
+
+  const renameContactOp = operation({
+    id: 'contacts.remark',
+    title: { en: 'Rename contact remark', zh: '修改好友备注名' },
+    description: 'Update a WeChat friend remark name via wechatauto RenameMember.',
+    effect: 'write',
+    input: z.strictObject({
+      who: wechatChatTarget.describe('WeChat friend wxid or current display name'),
+      remark: z.string().max(128).describe('New remark name'),
+      allowEmpty: z.boolean().optional().describe('Allow clearing the remark when remark is empty'),
+    }),
+    preview: ({ who, remark }) => `WeChat remark · ${who} -> ${remark || '(clear)'}`,
+    async run(context, { who, remark, allowEmpty }) {
+      const res = await wechatauto.renameContact({
+        account: wechatautoAccountOf(context),
+        who,
+        remark,
+        ...(allowEmpty ? { allowEmpty: true } : {}),
+      }, context.signal)
+      return { data: res }
     },
   })
 
   const events: EventSource = {
+    observe(connection, changed) {
+      const saved = connection.account.trim()
+      const paren = /\((wxid_[^)]+)\)$/u.exec(saved)
+      const acct = paren?.[1] ?? (saved.startsWith('wxid_') ? saved : undefined)
+      return wechatauto.observe(acct, changed)
+    },
     triggers: [
       { id: 'message.received', title: { en: 'New WeChat message', zh: '收到微信新消息' }, fields: messageTriggerFields },
+      { id: 'message.recalled', title: { en: 'WeChat message recalled', zh: '微信消息被撤回' }, fields: messageTriggerFields },
       { id: 'directory.updated', title: { en: 'WeChat groups or friends updated', zh: '微信群聊或好友名单更新' }, fields: directoryTriggerFields },
     ],
-    webhook: readChatWebhook('WeChat', {
-      en: 'Point WeChat Hook HTTP callback or WeChat Official Account callback to Orsus Webhook URL and sign with HMAC-SHA256 (x-orsus-signature / x-wechat-signature) or Bearer secret.',
-      zh: '将 WeChat Hook 消息推送回调或微信公众号回调指向 Orsus 推送地址，并使用连接密钥进行 HMAC-SHA256（x-orsus-signature / x-wechat-signature）或 Bearer 密钥认证。',
-    }),
     async poll(context, cursor) {
-      const mode = detectWechatMode(context)
-      if (mode === 'token') return { events: [], cursor: cursor ?? '' }
-
-      if (mode === 'local-db') {
-        const { runtime, account } = await resolveLocalWechatAccount(hostOf(), wechatAccount(context), context.signal)
-        const marker = await runtime.wechatChangeMarker(account.accountId)
-        const prev = cursor ? z.object({
-          mode: z.literal('local-db'),
-          msgMarker: z.string(),
-          contactMarker: z.string().nullable(),
-          position: z.string(),
-        }).safeParse(JSON.parse(cursor)) : undefined
-        const prevState = prev?.success ? prev.data : undefined
-
-        if (prevState === undefined) {
-          const [convs, groups, friends] = await Promise.all([
-            runtime.wechatConversations(account.accountId, { limit: 60 }),
-            runtime.wechatContacts(account.accountId, { kind: 'group', limit: 200 }),
-            runtime.wechatContacts(account.accountId, { kind: 'friend', limit: 200 }),
-          ])
-          const seed = watchPosition(undefined, 'local-db')
-          for (const { conversationId, lastMessage } of convs.items) {
-            seed.isNew(conversationId, lastMessage.messageId, parseTimestampMs(lastMessage.occurredAt))
-          }
-          const dirDigest = directoryDigest([
-            ...groups.items.map(g => ({ id: g.conversationId, name: g.name })),
-            ...friends.items.map(f => ({ id: f.contactId, name: f.name })),
-          ])
-          return {
-            events: [],
-            cursor: JSON.stringify({ mode: 'local-db', msgMarker: marker.messages, contactMarker: marker.contacts, position: seed.cursor(dirDigest) }),
-          }
-        }
-
-        const emitted: AppEvent[] = []
-        const position = watchPosition(prevState.position, 'local-db')
-
-        if (marker.messages !== prevState.msgMarker) {
-          const convs = await runtime.wechatConversations(account.accountId, { limit: 60 })
-          for (const conv of convs.items.filter(c => !position.knows(c.lastMessage.messageId))) {
-            const page = await runtime.wechatMessages(account.accountId, conv.conversationId, { limit: 50 })
-            const ordered = [...page.items].reverse()
-            for (const msg of ordered) {
-              const at = parseTimestampMs(msg.occurredAt)
-              if (!position.isNew(conv.conversationId, msg.messageId, at) || msg.fromSelf) continue
-              const decoded = formatLocalWechatMessage(msg)
-              emitted.push(...buildInboundEvent({
-                id: `wechat-local:${msg.messageId}`,
-                chat: conv.conversationId,
-                ...(conv.name ? { chatName: conv.name } : {}),
-                author: msg.senderId,
-                ...(msg.senderName ? { authorName: msg.senderName } : {}),
-                text: decoded.text,
-                messageType: decoded.messageType,
-                at,
-                messageId: msg.messageId,
-                group: conv.kind === 'group',
-              }))
-            }
-          }
-        }
-
-        let nextDigest = position.dirDigest
-        if (marker.contacts !== prevState.contactMarker) {
-          const [groups, friends] = await Promise.all([
-            runtime.wechatContacts(account.accountId, { kind: 'group', limit: 200 }),
-            runtime.wechatContacts(account.accountId, { kind: 'friend', limit: 200 }),
-          ])
-          const digest = directoryDigest([
-            ...groups.items.map(g => ({ id: g.conversationId, name: g.name })),
-            ...friends.items.map(f => ({ id: f.contactId, name: f.name })),
-          ])
-          if (position.dirDigest !== undefined && digest !== position.dirDigest) {
-            emitted.push(buildDirectoryUpdatedEvent(digest, groups.items.length, friends.items.length))
-          }
-          nextDigest = digest
-        }
-
-        emitted.sort((a, b) => a.at - b.at)
-        return {
-          events: emitted,
-          cursor: JSON.stringify({
-            mode: 'local-db',
-            msgMarker: marker.messages,
-            contactMarker: marker.contacts,
-            position: position.cursor(nextDigest),
-          }),
+      const account = wechatautoAccountOf(context)
+      let parsedPrev: z.infer<typeof wechatautoCursorSchema> | undefined
+      if (cursor) {
+        try {
+          const check = wechatautoCursorSchema.safeParse(JSON.parse(cursor))
+          if (check.success) parsedPrev = check.data
+        } catch (_err) {
+          // Unrecognized cursor format from an older connection: re-seed cleanly.
         }
       }
 
-      // WeChat Hook polling mode
-      const position = watchPosition(cursor, 'hook')
+      if (parsedPrev === undefined) {
+        const seeded = await wechatauto.pollEvents({ account }, context.signal)
+        return {
+          events: [],
+          cursor: JSON.stringify({ mode: 'wechatauto', seq: seeded.seq, dirDigest: seeded.directory.digest }),
+        }
+      }
+
+      const polled = await wechatauto.pollEvents({ account, sinceSeq: parsedPrev.seq }, context.signal)
       const emitted: AppEvent[] = []
-
-      const [recentRaw, directory] = await Promise.all([
-        hookRequest(context, [
-          { method: 'POST', path: 'GetRecentMsgs', json: { limit: 60 } },
-          { method: 'GET', path: 'GetRecentMsgs' },
-          { method: 'GET', path: 'api/messages' },
-        ]),
-        // Names only decorate the messages, so a refused directory does not hold them up.
-        readHookContactsAndGroups(context).catch((_unnamed: unknown) => undefined),
-      ])
-
-      const nameLookup = new Map<string, string>()
-      for (const entry of [...directory?.groups ?? [], ...directory?.friends ?? []]) nameLookup.set(entry.id, entry.name)
-
-      for (const row of extractHookList(recentRaw)) {
-        const room = asStr(row['roomid'] ?? row['roomId'] ?? row['chatroom'] ?? row['chatroomId'])
-        const sender = asStr(row['sender'] ?? row['fromUser'] ?? row['wxid'] ?? row['talker'])
-        const chat = room !== '' ? room : (asStr(row['talker']) || sender)
-        const mid = asStr(row['msgId'] ?? row['id'] ?? row['newMsgId'])
-        if (chat === '' || mid === '') continue
-        const key = `hook:${mid}`
-        const at = parseTimestampMs(row['timestamp'] ?? row['createTime'] ?? row['at'])
-        if (!position.isNew(chat, key, at) || row['isSelf'] === true || row['fromSelf'] === true) continue
-        const decoded = decodeWechatHookMessage(row)
-        const chatName = asStr(row['roomName'] ?? row['chatName']) || nameLookup.get(chat)
-        const authorName = asStr(row['senderName'] ?? row['nickName']) || nameLookup.get(sender)
+      for (const entry of polled.events) {
+        const row = entry.data
+        const at = parseTimestampMs(row.occurredAt)
+        if (entry.kind === 'recalled') {
+          emitted.push({
+            id: `wechatauto-recalled:${entry.seq}:${row.id}`,
+            trigger: 'message.recalled',
+            title: row.chatName,
+            subject: row.chat,
+            actor: row.senderName || row.senderId,
+            at,
+            data: {
+              chat: row.chat,
+              chatName: row.chatName,
+              author: row.senderName || row.senderId,
+              text: clip(row.originalText || row.text, 2000),
+              messageId: row.id,
+              messageType: 'recall',
+            },
+          })
+          continue
+        }
+        if (row.fromSelf) continue
         emitted.push(...buildInboundEvent({
-          id: key,
-          chat,
-          ...(chatName ? { chatName } : {}),
-          author: sender || chat,
-          ...(authorName ? { authorName } : {}),
-          text: decoded.text,
-          messageType: decoded.messageType,
+          id: `wechatauto:${entry.seq}:${row.id}`,
+          chat: row.chat,
+          chatName: row.chatName,
+          author: row.senderId,
+          authorName: row.senderName,
+          text: clip(row.text, 2000),
+          messageType: row.messageType,
           at,
-          messageId: mid,
-          group: room !== '' || chat.endsWith('@chatroom'),
+          messageId: row.id,
+          group: row.group,
         }))
       }
 
-      const dirDigest = directory === undefined ? undefined : directoryDigest([...directory.groups, ...directory.friends])
-      if (directory !== undefined && dirDigest !== undefined && position.dirDigest !== undefined && position.dirDigest !== dirDigest) {
-        emitted.push(buildDirectoryUpdatedEvent(dirDigest, directory.groups.length, directory.friends.length))
+      if (
+        parsedPrev.dirDigest !== undefined
+        && polled.directory.digest !== ''
+        && polled.directory.digest !== parsedPrev.dirDigest
+      ) {
+        emitted.push(buildDirectoryUpdatedEvent(
+          polled.directory.digest,
+          polled.directory.groupCount,
+          polled.directory.friendCount,
+        ))
       }
 
       emitted.sort((a, b) => a.at - b.at)
-      return { events: emitted, cursor: position.cursor(dirDigest) }
+      return {
+        events: emitted,
+        cursor: JSON.stringify({
+          mode: 'wechatauto',
+          seq: Math.max(parsedPrev.seq, polled.seq),
+          dirDigest: polled.directory.digest || parsedPrev.dirDigest,
+        }),
+      }
     },
   }
 
@@ -970,12 +848,30 @@ function buildWechatApp(hostOf: LocalMessageHostResolver, sendLimit: WechatSendL
     cost: 'own-account',
     mark: 'wechat',
     summary: {
-      en: 'Live local WeChat DB & WeChat Hook bridge — real-time messages (all types), groups, friends & auto-send',
-      zh: '实时读取本地微信数据库与 WeChat Hook 桥接：全类型消息、群聊与好友名单及自动回复',
+      en: 'Local WeChat via embedded wechatauto-replica — real-time all-type messages, media decryption, groups, friends, Moments, anti-recall & replies',
+      zh: '内置 wechatauto-replica 本机微信全自动接入：实时全类型消息监听、媒体解密、群聊好友、朋友圈、防撤回与自动回复',
     },
-    server: { kind: 'fixed', url: 'https://local.wechat.orsus', editable: true },
-    auth: [localDbAuth, hookAuth, officialTokenAuth],
-    operations: [accountOp, wechatLiveSyncOp, chatsOp, groupsOp, contactsOp, groupMembersOp, messagesOp, sendMessageOp, sendMediaOp, patOp],
+    server: { kind: 'fixed', url: 'https://local.wechat.orsus' },
+    auth: [wechatautoAuth],
+    operations: [
+      accountOp,
+      chatsOp,
+      groupsOp,
+      contactsOp,
+      groupMembersOp,
+      messagesOp,
+      mediaDownloadOp,
+      recalledOp,
+      momentsOp,
+      labelsOp,
+      sendMessageOp,
+      sendMediaOp,
+      forwardOp,
+      patOp,
+      recallOp,
+      momentsInteractOp,
+      renameContactOp,
+    ],
     events,
     presentation: {
       accent: '#07c160',
@@ -985,27 +881,33 @@ function buildWechatApp(hostOf: LocalMessageHostResolver, sendLimit: WechatSendL
         { id: 'contacts', title: { en: 'Friends', zh: '好友名单' }, operation: 'contacts.list', input: {}, empty: { en: 'No WeChat friends found', zh: '暂无微信好友' } },
       ],
       results: {
-        'account.get': { kind: 'items', title: 'account', details: ['mode'] },
-        'chats.list': { kind: 'items', title: 'name', details: ['kind', 'preview', 'id'] },
+        'account.get': { kind: 'items', title: 'account', details: ['wxid', 'keysLoaded', 'mode'] },
+        'chats.list': { kind: 'items', title: 'name', details: ['preview', 'id'], at: 'at' },
         'groups.list': { kind: 'items', title: 'name', details: ['id', 'memberCount'] },
-        'contacts.list': { kind: 'items', title: 'name', details: ['id', 'remark', 'nickname'] },
-        'groups.read': { kind: 'items', title: 'name', details: ['id', 'remark', 'nickname'] },
+        'contacts.list': { kind: 'items', title: 'name', details: ['origNickname', 'alias', 'id'] },
+        'groups.read': { kind: 'items', title: 'name', details: ['origNickname', 'id'] },
         'messages.list': { kind: 'messages', author: 'author', text: 'text', at: 'at' },
+        'media.download': { kind: 'table' },
+        'recalled.list': { kind: 'messages', author: 'revoker', text: 'original_content', at: 'revoke_time' },
+        'moments.list': { kind: 'messages', author: 'publisher', text: 'text', at: 'at' },
+        'labels.list': { kind: 'items', title: 'name', details: ['label_id'] },
       },
       drafts: {
         'messages.send': { kind: 'message', to: ['chat'], text: 'text' },
-        'messages.media': { kind: 'message', to: ['chat'], text: 'pathOrUrl' },
-        'messages.pat': { kind: 'message', to: ['chat'], text: 'user' },
+        'messages.media': { kind: 'message', to: ['chat'], text: 'paths' },
+        'messages.forward': { kind: 'message', to: ['to'], text: 'match' },
+        'messages.pat': { kind: 'message', to: ['chat'], text: 'chat' },
       },
     },
     examples: [
       { en: 'Show all my WeChat groups and recent unread messages', zh: '查看我所有的微信群聊名单和最新消息' },
       { en: 'Summarize today\'s messages from my project WeChat group', zh: '总结今天微信项目群里的所有聊天内容' },
-      { en: 'Reply to a WeChat friend via WeChat Hook', zh: '通过 WeChat Hook 自动回复指定微信好友' },
+      { en: 'Check recent WeChat Moments and any recalled messages', zh: '查看最新微信朋友圈和被撤回的消息记录' },
     ],
-    tested: 'Local WeChat DB bridge, WeChat Hook HTTP fixtures & Official Account fixtures',
+    tested: 'Embedded wechatauto-replica (Windows WeChat 4.x) & JSON-RPC fixtures',
     async check(context) {
-      return { account: await checkWechat(context) }
+      const status = await wechatauto.status(wechatautoAccountOf(context), context.signal)
+      return { account: status.account }
     },
   })
 }
@@ -1075,6 +977,7 @@ function createOnebotCaller() {
       ) {
         const discovered = await probeActiveLocalOneBot({
           preferredUrl: context.connection.baseUrl,
+          expectedUserId: savedQqNumber(context.connection.account),
           explicitToken,
           signal: context.signal,
         })
@@ -1104,22 +1007,33 @@ function parseNumericQqId(raw: string): number {
   return num
 }
 
+const qqautoCursorSchema = z.object({
+  mode: z.literal('qqauto'),
+  seq: z.number().int().min(0),
+  dirDigest: z.string().optional(),
+})
+
 function buildQqApp(
   hostOf: LocalMessageHostResolver,
   qqTokenCache: QqBotTokenCache,
   qqGateway: QqBotGatewaySupervisor,
+  qqauto?: QqautoClient,
 ): AppDefinition {
+  const activeQqauto = (): QqautoClient | undefined => (qqauto?.isSupportedPlatform() ? qqauto : undefined)
   const qqBotHeaders = (context: AppContext) => qqTokenCache.getHeaders(context)
   const onebotCall = createOnebotCaller()
   const replies = new QqReplySequence()
   const reply = (messageId: string) => ({ messageId, seq: replies.next(messageId) })
   type ProbedLocalOneBot = LocalOneBotEndpoint & { readonly userId?: string; readonly nickname?: string }
-  let autoOnebotCache: { readonly checkedAt: number; readonly endpoint: ProbedLocalOneBot | undefined } | undefined
-  const findAutoLocalOneBot = async (signal: AbortSignal): Promise<ProbedLocalOneBot | undefined> => {
-    const now = Date.now()
-    if (autoOnebotCache !== undefined && now - autoOnebotCache.checkedAt < 5000) return autoOnebotCache.endpoint
-    const endpoint = await probeActiveLocalOneBot({ signal })
-    autoOnebotCache = { checkedAt: Date.now(), endpoint }
+  let unavailable: { readonly checkedAt: number; readonly account: string | undefined } | undefined
+  const findAutoLocalOneBot = async (context: AppContext): Promise<ProbedLocalOneBot | undefined> => {
+    context.signal.throwIfAborted()
+    const account = qqAccount(context)
+    if (context.connection.account && !account) return undefined
+    if (unavailable && unavailable.account === account && Date.now() - unavailable.checkedAt < 5000) return undefined
+    const endpoint = await probeActiveLocalOneBot({ expectedUserId: account, signal: context.signal })
+    context.signal.throwIfAborted()
+    unavailable = endpoint ? undefined : { checkedAt: Date.now(), account }
     return endpoint
   }
   const autoOnebotAction = async (
@@ -1157,22 +1071,31 @@ function buildQqApp(
 
   const localQqAuth: AuthMethod = {
     id: 'local-qq',
+    watchOnConnect: values => activeQqauto() !== undefined ? true : values['desktopPreview'] === 'enabled',
     label: { en: 'Local QQ on this computer (Silent, Recommended)', zh: '一键连接本机 QQ（静默模式，推荐）' },
     kind: 'fields',
     get fields(): readonly AuthField[] {
+      const qa = activeQqauto()
+      const qaDisc = qa?.discovered()
+      const qaAccounts = qaDisc?.accounts ?? []
+      const qaReady = qaAccounts.length > 0 ? qaAccounts.map(a => a.uin) : (qa?.discoveredAccounts() ?? [])
       const info = hostOf().discovered?.()
-      const ready = info?.qqAccounts ?? []
-      const suffix = info?.qqLiveSync === undefined ? '' : `|liveSync=${info.qqLiveSync}`
+      const ready = qaReady.length > 0 ? qaReady : (info?.qqAccounts ?? [])
+      const liveSync = qaReady.length > 0
+        ? (qaAccounts[0]?.liveSync ?? 'active')
+        : info?.qqLiveSync
+      const suffix = liveSync === undefined ? '' : `|liveSync=${liveSync}`
       return [
         field('localQqAccount', 'QQ number filter (optional)', 'QQ 号筛选（留空读取全部）', {
           required: false,
           placeholder: ready.length > 0 ? `orsus-ready:${ready[0]}${suffix}` : '123456789',
         }),
+        ...(qa !== undefined ? [] : desktopFields(hostOf)),
       ]
     },
     help: {
-      en: 'Automatically connects to local NapCat / LLOneBot (reading local port & token automatically) or Orsus\'s built-in silent NTQQ bridge on this computer. No access keys or URLs required.',
-      zh: '自动连接本机已运行的 NapCat / LLOneBot（自动识别端口与本地密钥）或 Orsus 内置本机 NTQQ 静默采集通道，无需填写任何密钥或地址。',
+      en: 'Sign in to QQ on this computer. On Windows NTQQ, Orsus automatically reads local conversations, groups, friends, and live messages in read-only mode without modifying QQ.',
+      zh: '请先在本机登录电脑版 QQ（NTQQ）。Orsus 自动以只读方式实时同步最近会话、群聊、好友与全类型消息，无需修改 QQ 安装目录或额外配置。',
     },
     authorize: request => request,
   }
@@ -1204,41 +1127,63 @@ function buildQqApp(
     },
   }
 
-  async function checkQq(context: AppContext): Promise<string> {
+  async function checkQq(context: AppContext): Promise<ChatAccount> {
     const mode = detectQqMode(context)
     if (mode === 'bot') {
       await qqBotHeaders(context)
-      return required(context, 'appId')
+      return { account: required(context, 'appId') }
     }
     if (mode === 'local-qq') {
-      const ep = await findAutoLocalOneBot(context.signal)
-      if (ep !== undefined) {
-        const uid = ep.userId ?? ''
-        const nick = ep.nickname ?? ''
-        if (nick !== '' && uid !== '') return `${nick} (${uid})`
-        if (uid !== '' || nick !== '') return uid || nick
+      const ep = await findAutoLocalOneBot(context)
+      if (ep?.userId) {
+        const account = ep.nickname ? `${ep.nickname} (${ep.userId})` : ep.userId
+        return { account, liveSync: 'active-onebot', stockQqRunning: false }
       }
-      const acct = context.secret('localQqAccount')?.trim() || hostOf().discovered?.().qqAccounts[0] || ''
-      const liveDiag = await hostOf().diagnoseQqLive?.(acct || undefined)
-      if (liveDiag?.liveSync === 'bridge-ready-to-start') {
-        void hostOf().runQqLiveAction?.('start-qq-bridge', acct || undefined).catch(() => undefined)
+      const qa = activeQqauto()
+      let qqautoErr: Error | undefined
+      if (qa !== undefined) {
+        try {
+          const st = await qa.status(qqAccount(context), context.signal)
+          return {
+            account: st.account,
+            uin: st.uin,
+            nickname: st.nickname,
+            keysLoaded: st.keysLoaded,
+            dbTotal: st.dbTotal,
+            qqRunning: st.qqRunning,
+            listening: st.listening,
+            liveSync: st.liveSync,
+            ...(st.latestMessageAt === null ? {} : { latestMessageAt: st.latestMessageAt }),
+          }
+        } catch (err: unknown) {
+          context.signal.throwIfAborted()
+          qqautoErr = err instanceof Error ? err : new IntegrationError(String(err), 'INTEGRATION_FAILED')
+        }
       }
-      const bridgeAvailable = liveDiag !== undefined && liveDiag.liveSync !== 'history-only'
-      let convCount = 0
-      try {
-        const convs = await listLocalQqConversations(hostOf(), context.secret('localQqAccount'), 10)
-        convCount = convs.length
-      } catch (err: unknown) {
-        if (!bridgeAvailable) throw err
+      const host = hostOf()
+      const desktop = await desktopSnapshot(host, 'qq', context)
+      if (desktop) return previewStatus(desktop)
+      const requested = qqAccount(context)
+      const accounts = host.discovered?.().qqAccounts ?? []
+      const acct = requested || (accounts.length === 1 ? accounts[0] : undefined)
+      const liveDiag = await host.diagnoseQqLive?.(acct)
+      const available = liveDiag?.liveSync === 'active-bridge' || liveDiag?.liveSync === 'history-only'
+      const convs = host.runtime ? await listLocalQqConversations(host, requested, 10) : []
+      if (!available && convs.length === 0) {
+        if (qqautoErr !== undefined) throw qqautoErr
+        throw new IntegrationError('Local QQ has no readable conversations.', 'INTEGRATION_FAILED', {
+          problem: 'unreachable',
+          local: { en: 'Sign in to desktop QQ and reconnect after the local reader is available.', zh: '未读到 QQ 会话。请确认电脑 QQ 已登录且本机读取器可用。' },
+        })
       }
-      const resolvedAcct = acct || hostOf().discovered?.().qqAccounts[0] || ''
-      return resolvedAcct ? `QQ ${resolvedAcct}` : `Local QQ (${convCount} chats)`
+      const account = acct ? `QQ ${acct}` : `Local QQ (${convs.length} chats)`
+      return { account, ...qqDiagJson(liveDiag), ...(convs[0]?.lastAt ? { latestMessageAt: convs[0].lastAt } : {}) }
     }
     const data = asRecord(await onebotCall(context, 'get_login_info'))
     const uid = asStr(data?.['user_id'])
     const nick = asStr(data?.['nickname'])
     if (uid === '' && nick === '') throw new IntegrationError('Invalid OneBot get_login_info answer', 'INTEGRATION_BAD_ANSWER')
-    return nick !== '' && uid !== '' ? `${nick} (${uid})` : (uid || nick)
+    return { account: nick !== '' && uid !== '' ? `${nick} (${uid})` : (uid || nick) }
   }
 
   function mapOnebotGroups(data: unknown): {
@@ -1279,6 +1224,22 @@ function buildQqApp(
     })
   }
 
+  function onebotAttachments(message: unknown) {
+    if (!Array.isArray(message)) return []
+    return message.flatMap((segment) => {
+      const row = asRecord(segment)
+      const type = asStr(row?.['type'])
+      if (!['image', 'record', 'video', 'file', 'mface'].includes(type)) return []
+      const data = asRecord(row?.['data'])
+      if (!data) return []
+      const kind = type === 'record' ? 'audio' : type === 'mface' ? 'sticker' : type
+      const file = asStr(data['name']) || asStr(data['file'])
+      const name = file && !/^(?:base64|https?|file):/iu.test(file) ? file.split(/[\\/]/u).at(-1) || null : null
+      const mediaId = asStr(data['file_id'])
+      return [{ kind, name, ...(mediaId ? { mediaId } : {}), state: 'reference' }]
+    })
+  }
+
   function mapOnebotMessages(data: unknown): Message[] {
     const rec = asRecord(data)
     const list = Array.isArray(data) ? data : Array.isArray(rec?.['messages']) ? rec['messages'] : []
@@ -1290,16 +1251,50 @@ function buildQqApp(
       const sender = asRecord(row['sender']) ?? {}
       const self = asStr(row['self_id'])
       const author = asStr(sender['card'] ?? sender['nickname'] ?? row['user_id']) || 'QQ'
+      const attachments = onebotAttachments(row['message'])
       const decoded = decodeOneBotMessage(row['message'], typeof row['raw_message'] === 'string' ? row['raw_message'] : undefined)
       return [{
         id: mid,
         author,
         text: clip(decoded.text, 2000),
         messageType: decoded.messageType,
-        at: new Date(parseTimestampMs(row['time'])).toISOString(),
+        at: chatTimestamp(row['time']),
+        ...(attachments.length ? { attachments } : {}),
+        ...(decoded.replyTo ? { quotedMessageId: decoded.replyTo } : {}),
         ...(row['post_type'] === 'message_sent' || (self !== '' && asStr(row['user_id'] ?? sender['user_id']) === self) ? { own: true } : {}),
       }]
     })
+  }
+
+  async function recentOnebotChats(context: AppContext, endpoint: LocalOneBotEndpoint) {
+    let result: unknown
+    try {
+      result = await autoOnebotAction(endpoint, 'get_recent_contact', { count: Math.min(100, context.maxItems) }, context.signal)
+    } catch (error: unknown) {
+      context.signal.throwIfAborted()
+      // OneBot providers without this extension still expose their group and friend lists.
+      if (error instanceof IntegrationError && (error.problem === 'rejected' || error.problem === undefined)) return undefined
+      throw error
+    }
+    if (!Array.isArray(result)) return undefined
+    const seen = new Set<string>()
+    const chats = result.flatMap((raw) => {
+      const row = asRecord(raw)
+      const kind = Number(row?.['chatType'])
+      const peer = asStr(row?.['peerUin'])
+      if (!row || (kind !== 1 && kind !== 2) || !/^[1-9]\d*$/u.test(peer) || !Number.isSafeInteger(Number(peer))) return []
+      const id = (kind === 2 ? 'group:' : 'private:') + peer
+      const last = asRecord(row['lastestMsg'] ?? row['latestMsg'])
+      const message = last && mapOnebotMessages([last])[0]
+      const preview = message?.text ?? asStr(last?.['raw_message'])
+      const at = message?.at || chatTimestamp(row['msgTime'])
+      return [{ id, name: asStr(row['peerName']) || peer, at, preview: clip(preview, 160) }]
+    }).sort((a, b) => b.at.localeCompare(a.at)).filter((item) => {
+      if (seen.has(item.id)) return false
+      seen.add(item.id)
+      return true
+    })
+    return chats.length || !result.length ? chats : undefined
   }
 
   async function listOnebotGroups(context: AppContext) {
@@ -1310,17 +1305,51 @@ function buildQqApp(
     return mapOnebotFriends(await onebotCall(context, 'get_friend_list'))
   }
 
-  async function readOnebotHistory(context: AppContext, chat: string): Promise<Message[]> {
+  async function onebotDirectory(context: AppContext, endpoint?: LocalOneBotEndpoint) {
+    return endpoint
+      ? Promise.all([
+        autoOnebotAction(endpoint, 'get_group_list', undefined, context.signal).then(mapOnebotGroups),
+        autoOnebotAction(endpoint, 'get_friend_list', undefined, context.signal).then(mapOnebotFriends),
+      ])
+      : Promise.all([listOnebotGroups(context), listOnebotFriends(context)])
+  }
+
+  async function readOnebotHistory(
+    context: AppContext, chat: string, endpoint?: LocalOneBotEndpoint, limit = context.maxItems,
+  ): Promise<Message[]> {
     const isGroup = chat.startsWith('group:') || chat.startsWith('qq:group:')
     const numericId = parseNumericQqId(chat)
-    const data = await onebotCall(
-      context,
-      isGroup ? 'get_group_msg_history' : 'get_friend_msg_history',
-      isGroup
-        ? { group_id: numericId, count: Math.min(context.maxItems, 50) }
-        : { user_id: numericId, count: Math.min(context.maxItems, 50) },
-    )
-    return mapOnebotMessages(data)
+    const action = isGroup ? 'get_group_msg_history' : 'get_friend_msg_history'
+    const count = Math.min(limit, 50)
+    const params = isGroup ? { group_id: numericId, count } : { user_id: numericId, count }
+    const data = endpoint
+      ? await autoOnebotAction(endpoint, action, params, context.signal)
+      : await onebotCall(context, action, params)
+    const messages = mapOnebotMessages(data)
+    return endpoint ? messages.sort((a, b) => b.at.localeCompare(a.at)) : messages
+  }
+
+  async function onebotSummaries(context: AppContext, endpoint: LocalOneBotEndpoint, directory: readonly ChatRow[]) {
+    const rows = directory.slice(0, context.maxItems).map(({ id, name }) => ({ id, name, at: '', preview: '' }))
+    const remaining = rows.values()
+    const read = async (): Promise<void> => {
+      for (const item of remaining) {
+        context.signal.throwIfAborted()
+        try {
+          const [last] = await readOnebotHistory(context, item.id, endpoint, 1)
+          if (last) {
+            item.at = last.at
+            item.preview = clip(last.text, 160)
+          }
+        } catch (error: unknown) {
+          context.signal.throwIfAborted()
+          // Some bridges list contacts whose history they cannot read. Keep their dates empty.
+          if (!(error instanceof IntegrationError) || (error.problem && error.problem !== 'rejected')) throw error
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(rows.length, 4) }, read))
+    return { data: rows.sort((a, b) => b.at.localeCompare(a.at)), more: directory.length > rows.length }
   }
 
   const accountOp = operation({
@@ -1330,18 +1359,7 @@ function buildQqApp(
     effect: 'read',
     input: z.strictObject({}),
     async run(context) {
-      const mode = detectQqMode(context)
-      const account = await checkQq(context)
-      if (mode === 'local-qq') {
-        const ep = await findAutoLocalOneBot(context.signal)
-        if (ep !== undefined) {
-          return { data: [{ account, mode, liveSync: 'active-onebot', stockQqRunning: false }] }
-        }
-        const acct = context.secret('localQqAccount')?.trim() || hostOf().discovered?.().qqAccounts[0] || undefined
-        const diag = await hostOf().diagnoseQqLive?.(acct)
-        return { data: [{ account, mode, ...qqDiagJson(diag) }] }
-      }
-      return { data: [{ account, mode }] }
+      return { data: [{ ...(await checkQq(context)), mode: detectQqMode(context) }] }
     },
   })
 
@@ -1355,9 +1373,53 @@ function buildQqApp(
     }),
     preview: ({ action }) => `QQ live sync · ${action}`,
     async run(context, { action }) {
-      const acct = context.secret('localQqAccount')?.trim() || hostOf().discovered?.().qqAccounts[0] || undefined
+      const acct = qqAccount(context) || hostOf().discovered?.().qqAccounts[0] || undefined
       const diag = await hostOf().runQqLiveAction?.(action, acct)
       return { data: diag === undefined ? { liveSync: 'history-only', stockQqRunning: false } : qqDiagJson(diag) }
+    },
+  })
+
+  const chatsOp = operation({
+    id: 'chats.list',
+    title: { en: 'Recent QQ conversations', zh: 'QQ 最近会话' },
+    description: 'List local QQ conversations and available previews. A Windows preview ID is read-only.',
+    effect: 'read',
+    input: z.strictObject({}),
+    async run(context) {
+      const mode = detectQqMode(context)
+      if (mode === 'bot') return { data: [] }
+      const endpoint = mode === 'local-qq' ? await findAutoLocalOneBot(context) : undefined
+      if (mode === 'local-qq' && !endpoint) {
+        const qa = activeQqauto()
+        if (qa !== undefined) {
+          const limit = Math.min(context.maxItems, 200)
+          const rows = await qa.listChats({ account: qqAccount(context), limit }, context.signal)
+          return {
+            data: rows.slice(0, context.maxItems).map(row => ({
+              id: row.id,
+              name: row.name,
+              kind: row.kind,
+              unread: row.unread,
+              preview: clip(row.preview, 160),
+              lastSender: row.lastSender,
+              at: row.at,
+            })),
+            more: rows.length >= limit,
+          }
+        }
+        const desktop = await desktopSnapshot(hostOf(), 'qq', context)
+        if (desktop) return desktopRows(desktop, context.maxItems)
+        const chats = await listLocalQqConversations(hostOf(), qqAccount(context), context.maxItems)
+        return { data: chats.slice(0, context.maxItems).map(item => ({
+          id: item.id, name: item.name, preview: item.lastText ?? '', at: item.lastAt ?? '',
+        })) }
+      }
+      const recent = endpoint && await recentOnebotChats(context, endpoint)
+      if (recent) return { data: recent.slice(0, context.maxItems), more: recent.length >= context.maxItems }
+      const [groups, friends] = await onebotDirectory(context, endpoint)
+      const directory = [...groups, ...friends]
+      if (endpoint) return onebotSummaries(context, endpoint, directory)
+      return { data: directory.slice(0, context.maxItems).map(({ id, name }) => ({ id, name, at: '', preview: '' })) }
     },
   })
 
@@ -1374,12 +1436,26 @@ function buildQqApp(
         return { data: rows.slice(0, context.maxItems), more: rows.length > context.maxItems }
       }
       if (mode === 'local-qq') {
-        const ep = await findAutoLocalOneBot(context.signal)
+        const ep = await findAutoLocalOneBot(context)
         if (ep !== undefined) {
           const rows = mapOnebotGroups(await autoOnebotAction(ep, 'get_group_list', undefined, context.signal))
           return { data: rows.slice(0, context.maxItems), more: rows.length > context.maxItems }
         }
-        const convs = await listLocalQqConversations(hostOf(), context.secret('localQqAccount'), Math.max(context.maxItems, 200))
+        const qa = activeQqauto()
+        if (qa !== undefined) {
+          const limit = Math.min(context.maxItems, 200)
+          const rows = await qa.listGroups({ account: qqAccount(context), limit }, context.signal)
+          return {
+            data: rows.slice(0, context.maxItems).map(g => ({
+              id: g.id,
+              groupId: g.groupId,
+              name: g.name,
+              memberCount: g.memberCount,
+            })),
+            more: rows.length >= limit,
+          }
+        }
+        const convs = await listLocalQqConversations(hostOf(), qqAccount(context), Math.max(context.maxItems, 200))
         const groups = convs.filter(c => c.kind === 'group').map(c => ({ id: c.id, groupId: c.id.replace(/^qq:group:/u, ''), name: c.name, memberCount: 0 }))
         return { data: groups.slice(0, context.maxItems) }
       }
@@ -1418,12 +1494,28 @@ function buildQqApp(
         return { data: rows.slice(0, context.maxItems), more: rows.length > context.maxItems }
       }
       if (mode === 'local-qq') {
-        const ep = await findAutoLocalOneBot(context.signal)
+        const ep = await findAutoLocalOneBot(context)
         if (ep !== undefined) {
           const rows = mapOnebotFriends(await autoOnebotAction(ep, 'get_friend_list', undefined, context.signal))
           return { data: rows.slice(0, context.maxItems), more: rows.length > context.maxItems }
         }
-        const convs = await listLocalQqConversations(hostOf(), context.secret('localQqAccount'), Math.max(context.maxItems, 200))
+        const qa = activeQqauto()
+        if (qa !== undefined) {
+          const limit = Math.min(context.maxItems, 200)
+          const rows = await qa.listContacts({ account: qqAccount(context), limit }, context.signal)
+          return {
+            data: rows.slice(0, context.maxItems).map(f => ({
+              id: f.id,
+              userId: f.userId,
+              name: f.name,
+              remark: f.remark,
+              nickname: f.nickname,
+              origNickname: f.origNickname,
+            })),
+            more: rows.length >= limit,
+          }
+        }
+        const convs = await listLocalQqConversations(hostOf(), qqAccount(context), Math.max(context.maxItems, 200))
         const friends = convs.filter(c => c.kind === 'friend').map(c => ({ id: c.id, userId: c.id.replace(/^qq:private:/u, ''), name: c.name, nickname: c.name, remark: '' }))
         return { data: friends.slice(0, context.maxItems) }
       }
@@ -1434,12 +1526,48 @@ function buildQqApp(
   const groupMembersOp = operation({
     id: 'groups.members',
     title: { en: 'QQ group members', zh: 'QQ 群成员名单' },
-    description: 'List members of one QQ group via OneBot v11 including group card names, nicknames, and roles.',
+    description: 'List members of one QQ group via local NTQQ (qqauto) or OneBot v11 including friend remarks, group cards, nicknames, and roles.',
     effect: 'read',
-    input: z.strictObject({ chat: target.describe('QQ group ID (e.g. group:123456 or 123456)') }),
+    input: z.strictObject({ chat: qqChatTarget.describe('QQ group ID (e.g. group:123456 or 123456) or group name') }),
     async run(context, { chat }) {
-      if (detectQqMode(context) !== 'onebot') {
-        throw new IntegrationError('QQ group member listing requires OneBot v11 bridge mode.', 'INTEGRATION_NOT_ALLOWED')
+      const mode = detectQqMode(context)
+      if (mode === 'local-qq') {
+        const ep = await findAutoLocalOneBot(context)
+        if (ep !== undefined) {
+          const data = await autoOnebotAction(ep, 'get_group_member_list', { group_id: parseNumericQqId(chat) }, context.signal)
+          const arr = Array.isArray(data) ? data : []
+          const rows = arr.slice(0, context.maxItems).flatMap((raw) => {
+            const row = asRecord(raw)
+            const uid = asStr(row?.['user_id'])
+            if (uid === '') return []
+            const card = asStr(row?.['card'])
+            const nickname = asStr(row?.['nickname'])
+            return [{ id: uid, name: card || nickname || uid, nickname, card, role: asStr(row?.['role']) || 'member' }]
+          })
+          return { data: rows, more: arr.length > context.maxItems }
+        }
+        const qa = activeQqauto()
+        if (qa !== undefined) {
+          const limit = Math.min(context.maxItems, 200)
+          const rows = await qa.listGroupMembers(chat, { account: qqAccount(context), limit }, context.signal)
+          return {
+            data: rows.slice(0, context.maxItems).map(m => ({
+              id: m.id,
+              userId: m.userId,
+              name: m.name,
+              remark: m.remark,
+              card: m.card,
+              nickname: m.nickname,
+              origNickname: m.origNickname,
+              role: m.role,
+            })),
+            more: rows.length >= limit,
+          }
+        }
+        throw new IntegrationError('QQ group member listing requires local NTQQ (qqauto) or OneBot v11 bridge mode.', 'INTEGRATION_NOT_ALLOWED')
+      }
+      if (mode !== 'onebot') {
+        throw new IntegrationError('QQ group member listing requires local NTQQ (qqauto) or OneBot v11 bridge mode.', 'INTEGRATION_NOT_ALLOWED')
       }
       const data = await onebotCall(context, 'get_group_member_list', { group_id: parseNumericQqId(chat) })
       const arr = Array.isArray(data) ? data : []
@@ -1460,7 +1588,7 @@ function buildQqApp(
     title: { en: 'Recent QQ messages', zh: 'QQ 历史消息' },
     description: 'Read complete historical and latest QQ messages (all message types) for a group (`group:<id>`) or friend (`private:<id>`).',
     effect: 'read',
-    input: z.strictObject({ chat: target.describe('group:<id>, private:<id>, or qq:group:<id>') }),
+    input: z.strictObject({ chat: qqChatTarget.describe('group:<id>, private:<id>, qq:group:<id>, or group/friend name') }),
     async run(context, { chat }) {
       const mode = detectQqMode(context)
       if (mode === 'onebot') {
@@ -1468,20 +1596,54 @@ function buildQqApp(
         return { data: rows.slice(0, context.maxItems), more: rows.length >= Math.min(context.maxItems, 50) }
       }
       if (mode === 'local-qq') {
-        const ep = await findAutoLocalOneBot(context.signal)
+        const ep = await findAutoLocalOneBot(context)
         if (ep !== undefined) {
-          const isGroup = chat.startsWith('group:') || chat.startsWith('qq:group:')
-          const numericId = parseNumericQqId(chat)
-          const count = Math.min(context.maxItems, 50)
-          const data = await autoOnebotAction(
-            ep,
-            isGroup ? 'get_group_msg_history' : 'get_friend_msg_history',
-            isGroup ? { group_id: numericId, count } : { user_id: numericId, count },
-            context.signal,
-          )
-          return { data: mapOnebotMessages(data).slice(0, context.maxItems) }
+          return { data: (await readOnebotHistory(context, chat, ep)).slice(0, context.maxItems) }
         }
-        const rows = await listLocalQqMessages(hostOf(), chat, context.secret('localQqAccount'), context.maxItems)
+        const qa = activeQqauto()
+        if (qa !== undefined) {
+          const limit = Math.min(context.maxItems, 200)
+          const res = await qa.listMessages(chat, { account: qqAccount(context), limit }, context.signal)
+          return {
+            data: res.items.slice(0, context.maxItems).map(m => ({
+              id: m.id,
+              author: m.author,
+              text: clip(m.text, 4000),
+              messageType: m.messageType,
+              at: m.at,
+              own: m.own,
+              ...(m.attachments.length > 0 ? {
+                attachments: m.attachments.map(a => ({
+                  kind: a.kind,
+                  name: a.name,
+                  state: a.state,
+                  ...(a.path ? { path: a.path } : {}),
+                  ...(a.url ? { url: a.url } : {}),
+                  ...(a.bytes !== undefined && a.bytes > 0 ? { bytes: a.bytes } : {}),
+                  ...(a.width !== undefined && a.width > 0 ? { width: a.width } : {}),
+                  ...(a.height !== undefined && a.height > 0 ? { height: a.height } : {}),
+                  ...(a.durationSec !== undefined && a.durationSec > 0 ? { durationSec: a.durationSec } : {}),
+                  ...(a.md5 ? { md5: a.md5 } : {}),
+                })),
+              } : {}),
+              ...(m.quotedMessageId === undefined ? {} : { quotedMessageId: m.quotedMessageId }),
+              ...(m.filePath ? { filePath: m.filePath } : {}),
+              ...(m.fileName ? { fileName: m.fileName } : {}),
+              ...(m.fileSize !== undefined && m.fileSize > 0 ? { fileSize: m.fileSize } : {}),
+              ...(m.url ? { url: m.url } : {}),
+              ...(m.title ? { title: m.title } : {}),
+              ...(m.description ? { description: m.description } : {}),
+              ...(m.card ? { card: m.card } : {}),
+              ...(m.location ? { location: m.location } : {}),
+              ...(m.quotedMessage ? { quotedMessage: m.quotedMessage } : {}),
+              ...(m.forwardedMessages && m.forwardedMessages.length > 0 ? { forwardedMessages: [...m.forwardedMessages] } : {}),
+            })),
+            more: res.items.length >= limit,
+          }
+        }
+        const desktop = await desktopSnapshot(hostOf(), 'qq', context)
+        if (desktop) return desktopRows(desktop, context.maxItems, chat)
+        const rows = await listLocalQqMessages(hostOf(), chat, qqAccount(context), context.maxItems)
         return { data: rows.slice(0, context.maxItems) }
       }
       if (qqGateway.status(context.connection.id) === undefined) {
@@ -1506,6 +1668,40 @@ function buildQqApp(
     },
   })
 
+  const mediaDownloadOp = operation({
+    id: 'media.download',
+    title: { en: 'Resolve or download QQ media', zh: '获取或下载 QQ 媒体文件' },
+    description: 'Resolve the local cached file path (or download remote image/sticker to disk) for a QQ message returned by messages.list.',
+    effect: 'read',
+    input: z.strictObject({
+      chat: qqChatTarget.describe('QQ group:<id>, private:<id>, or group/friend name'),
+      messageId: id.max(512).regex(/^\S+$/u).describe('Message id returned by messages.list'),
+      saveDir: z.string().max(512).optional().describe('Optional local directory for downloaded files'),
+    }),
+    async run(context, input) {
+      const qa = activeQqauto()
+      if (qa === undefined || qa.downloadMedia === undefined) {
+        throw new IntegrationError('QQ media download requires Windows NTQQ (qqauto) mode.', 'INTEGRATION_NOT_ALLOWED')
+      }
+      const res = await qa.downloadMedia({
+        account: qqAccount(context),
+        chat: input.chat,
+        messageId: input.messageId,
+        ...(input.saveDir === undefined ? {} : { saveDir: input.saveDir }),
+      }, context.signal)
+      return {
+        data: {
+          path: res.path ?? null,
+          exists: res.exists ?? false,
+          bytes: res.bytes ?? 0,
+          ...(res.kind === undefined ? {} : { kind: res.kind }),
+          ...(res.name === undefined ? {} : { name: res.name }),
+          ...(res.url === undefined ? {} : { url: res.url }),
+        },
+      }
+    },
+  })
+
   const sendMessageOp = operation({
     id: 'messages.send',
     title: { en: 'Send QQ message', zh: '发送 QQ 消息' },
@@ -1522,7 +1718,7 @@ function buildQqApp(
     async run(context, { chat, text, messageId, referenceMessageId, markdown }) {
       const mode = detectQqMode(context)
       if (mode === 'local-qq') {
-        const ep = await findAutoLocalOneBot(context.signal)
+        const ep = await findAutoLocalOneBot(context)
         if (ep !== undefined) {
           const isGroup = chat.startsWith('group:') || chat.startsWith('qq:group:')
           const numericId = parseNumericQqId(chat)
@@ -1671,7 +1867,15 @@ function buildQqApp(
   }
 
   const events: EventSource = {
+    observe(connection, changed) {
+      const qa = activeQqauto()
+      if (connection.method === 'local-qq' && qa !== undefined) {
+        return qa.observe(savedQqNumber(connection.account), changed)
+      }
+      return desktopObserver(hostOf(), 'qq').observe?.(connection, changed)
+    },
     triggers: [
+      ...(hostOf().windowsPreviews ? [previewTrigger] : []),
       { id: 'message.received', title: { en: 'New QQ message', zh: '收到 QQ 新消息' }, fields: messageTriggerFields },
       { id: 'directory.updated', title: { en: 'QQ groups or friends updated', zh: 'QQ 群聊或好友名单更新' }, fields: directoryTriggerFields },
     ],
@@ -1695,16 +1899,78 @@ function buildQqApp(
         return { events: eventsFromGw, cursor: gwState?.seq === null || gwState?.seq === undefined ? (cursor ?? '') : String(gwState.seq) }
       }
 
-      if (mode === 'local-qq') {
-        const convs = await listLocalQqConversations(hostOf(), context.secret('localQqAccount'), 80)
+      const endpoint = mode === 'local-qq' ? await findAutoLocalOneBot(context) : undefined
+      if (mode === 'local-qq' && endpoint === undefined) {
+        const qa = activeQqauto()
+        if (qa !== undefined) {
+          const account = qqAccount(context)
+          let parsedPrev: z.infer<typeof qqautoCursorSchema> | undefined
+          if (cursor) {
+            try {
+              const check = qqautoCursorSchema.safeParse(JSON.parse(cursor))
+              if (check.success) parsedPrev = check.data
+            } catch (_err) {
+              // Unrecognized cursor format from an older connection: re-seed cleanly.
+            }
+          }
+          if (parsedPrev === undefined) {
+            const seeded = await qa.pollEvents({ account }, context.signal)
+            return {
+              events: [],
+              cursor: JSON.stringify({ mode: 'qqauto', seq: seeded.seq, dirDigest: seeded.directory.digest }),
+            }
+          }
+          const polled = await qa.pollEvents({ account, sinceSeq: parsedPrev.seq }, context.signal)
+          const emitted: AppEvent[] = []
+          for (const entry of polled.events) {
+            const row = entry.data
+            if (row.own) continue
+            const at = parseTimestampMs(row.at)
+            emitted.push(...buildInboundEvent({
+              id: `qqauto:${entry.seq}:${row.id}`,
+              chat: row.chat,
+              chatName: row.chatName,
+              author: row.senderId || row.author,
+              authorName: row.author,
+              text: clip(row.text, 2000),
+              messageType: row.messageType,
+              at,
+              messageId: row.id,
+              group: row.group,
+            }))
+          }
+          if (
+            parsedPrev.dirDigest !== undefined
+            && polled.directory.digest !== ''
+            && polled.directory.digest !== parsedPrev.dirDigest
+          ) {
+            emitted.push(buildDirectoryUpdatedEvent(
+              polled.directory.digest,
+              polled.directory.groupCount,
+              polled.directory.friendCount,
+            ))
+          }
+          emitted.sort((a, b) => a.at - b.at)
+          return {
+            events: emitted,
+            cursor: JSON.stringify({
+              mode: 'qqauto',
+              seq: Math.max(parsedPrev.seq, polled.seq),
+              dirDigest: polled.directory.digest || parsedPrev.dirDigest,
+            }),
+          }
+        }
+        const desktop = await desktopSnapshot(hostOf(), 'qq', context, true)
+        if (desktop) return desktopUpdates(desktop, cursor)
+        const convs = await listLocalQqConversations(hostOf(), qqAccount(context), 80)
         const position = watchPosition(cursor, 'local-qq')
         const emitted: AppEvent[] = []
         for (const conv of convs.slice(0, 15)) {
-          const msgs = await listLocalQqMessages(hostOf(), conv.id, context.secret('localQqAccount'), 15)
+          const msgs = await listLocalQqMessages(hostOf(), conv.id, qqAccount(context), 15)
           for (const msg of [...msgs].reverse()) {
             const key = `${conv.id}/${msg.id}`
-            const at = parseTimestampMs(msg.at)
-            if (!position.isNew(conv.id, key, at) || msg.own === true) continue
+            const at = Date.parse(msg.at)
+            if (!Number.isFinite(at) || !position.isNew(conv.id, key, at) || msg.own === true) continue
             emitted.push(...buildInboundEvent({
               id: `local-qq:${key}`,
               chat: conv.id,
@@ -1730,10 +1996,12 @@ function buildQqApp(
       }
 
       // OneBot v11 live polling across groups + friends + directory digest
-      const [groups, friends] = await Promise.all([listOnebotGroups(context), listOnebotFriends(context)])
+      const [groups, friends] = await onebotDirectory(context, endpoint)
       const rawWatch = context.secret('watch')?.trim() ?? ''
-      const watchList = rawWatch === '' || rawWatch === '*'
-        ? [
+      const automatic = rawWatch === '' || rawWatch === '*'
+      const recent = automatic && endpoint ? await recentOnebotChats(context, endpoint) : undefined
+      const watchList = automatic
+        ? recent?.map(item => ({ id: item.id, name: item.name, group: item.id.startsWith('group:') })) ?? [
           ...groups.slice(0, 10).map(g => ({ id: g.id, name: g.name, group: true })),
           ...friends.slice(0, 5).map(f => ({ id: f.id, name: f.name, group: false })),
         ]
@@ -1751,7 +2019,7 @@ function buildQqApp(
       for (const item of watchList) {
         let rows: Message[]
         try {
-          rows = await readOnebotHistory(context, item.id)
+          rows = await readOnebotHistory(context, item.id, endpoint)
         } catch (err: unknown) {
           // One refused chat must not hold up the others; when none can be read, the connection has a problem.
           unread += 1
@@ -1760,8 +2028,8 @@ function buildQqApp(
         }
         for (const row of rows) {
           const key = `${item.id}/${row.id}`
-          const at = parseTimestampMs(row.at)
-          if (!position.isNew(item.id, key, at) || row.own === true) continue
+          const at = Date.parse(row.at)
+          if (!Number.isFinite(at) || !position.isNew(item.id, key, at) || row.own === true) continue
           emitted.push(...buildInboundEvent({
             id: `onebot:${key}`,
             chat: item.id,
@@ -1796,30 +2064,39 @@ function buildQqApp(
     family: 'messages',
     cost: 'own-account',
     mark: 'qq',
-    summary: {
+    summary: hostOf().windowsPreviews ? {
+      en: 'Connect QQ on this PC for private background updates. Without an authorized reader, only Windows chat notifications are available. Automatic sending stays off.',
+      zh: '连接本机 QQ后，仅自己可查看后台更新。没有已授权的读取器时，只能读取 Windows 聊天通知。不会自动发送消息。',
+    } : {
       en: 'OneBot v11 (NapCat/LLOneBot/Lagrange), local QQ bridge & Official Bot — live messages, history, groups & friends',
       zh: '支持 OneBot v11（NapCat/LLOneBot/Lagrange）、本地 QQ 桥接与官方机器人：实时消息、完整历史、群聊与好友名单',
     },
     server: { kind: 'fixed', url: 'https://local.qq.orsus', editable: true },
     auth: [localQqAuth, onebotAuth, officialBotAuth],
     operations: [
-      accountOp, qqLiveSyncOp, groupsOp, contactsOp, groupMembersOp, messagesOp, sendMessageOp, sendMediaOp, recallOp,
+      accountOp, qqLiveSyncOp, chatsOp, groupsOp, contactsOp, groupMembersOp,
+      messagesOp, mediaDownloadOp, sendMessageOp, sendMediaOp, recallOp,
       qqReplyOp(false), qqReplyOp(true),
     ],
     events,
     presentation: {
       accent: '#12b7f5',
       views: [
+        {
+          id: 'chats', title: { en: 'Recent conversations', zh: '最近会话' }, operation: 'chats.list', input: {},
+          empty: { en: 'No recent QQ conversations', zh: '暂无 QQ 会话' },
+        },
         { id: 'groups', title: { en: 'QQ groups', zh: 'QQ 群聊' }, operation: 'groups.list', input: {}, empty: { en: 'No QQ groups found', zh: '暂无 QQ 群聊' } },
         { id: 'contacts', title: { en: 'QQ friends', zh: 'QQ 好友' }, operation: 'contacts.list', input: {}, empty: { en: 'No QQ friends found', zh: '暂无 QQ 好友' } },
-        accountView,
       ],
       results: {
         'account.get': { kind: 'items', title: 'account', details: ['mode'] },
-        'groups.list': { kind: 'items', title: 'name', details: ['id', 'memberCount'] },
-        'contacts.list': { kind: 'items', title: 'name', details: ['id', 'remark', 'nickname'] },
-        'groups.members': { kind: 'items', title: 'name', details: ['id', 'role', 'card'] },
+        'chats.list': { kind: 'items', title: 'name', details: ['preview', 'id'], at: 'at' },
+        'groups.list': { kind: 'items', title: 'name', details: ['groupId', 'memberCount'] },
+        'contacts.list': { kind: 'items', title: 'name', details: ['origNickname', 'userId'] },
+        'groups.members': { kind: 'items', title: 'name', details: ['origNickname', 'card', 'id', 'role'] },
         'messages.list': { kind: 'messages', author: 'author', text: 'text', at: 'at' },
+        'media.download': { kind: 'table' },
       },
       drafts: {
         'messages.send': { kind: 'message', to: ['chat'], text: 'text' },
@@ -1833,9 +2110,9 @@ function buildQqApp(
       { en: 'Read the latest 30 messages in QQ group 123456', zh: '读取 QQ 群 123456 最近 30 条完整历史消息' },
       { en: 'Send an update to QQ group group:123456', zh: '向 QQ 群 group:123456 发送项目进展通知' },
     ],
-    tested: 'QQ Official Bot, OneBot v11, and local QQ bridge fixtures; not tried with a real account',
+    tested: 'QQ Official Bot, OneBot v11 and local bridge fixtures. Windows desktop previews have a separate opt-in check.',
     async check(context) {
-      return { account: await checkQq(context) }
+      return { account: (await checkQq(context)).account }
     },
   })
 }
@@ -3178,9 +3455,10 @@ export function createChatApps(
   const qqTokenCache = runtime.qqTokenCache ?? new QqBotTokenCache()
   const qqGateway = runtime.qqGateway ?? new QqBotGatewaySupervisor()
   const wechatSendLimit = runtime.wechatSendLimit ?? new WechatSendLimit()
+  const wechatauto = runtime.wechatauto ?? new WechatautoSupervisor()
   return [
-    buildQqApp(host, qqTokenCache, qqGateway),
-    buildWechatApp(host, wechatSendLimit),
+    buildQqApp(host, qqTokenCache, qqGateway, runtime.qqauto),
+    buildWechatApp(wechatauto, wechatSendLimit),
     buildWecomApp(),
     buildSlackApp(),
     buildTelegramApp(),

@@ -90,8 +90,6 @@ export interface MessagesPageProps extends Partial<PropsRenderSlots<'messages.co
   readonly reload: () => void
   /** Opens the WeChat and QQ bridge configuration. */
   readonly onConfigureSources?: (() => void) | undefined
-  /** Opens the WeChat page, when it is installed. */
-  readonly onOpenWeChat?: (() => void) | undefined
   /** Renderer-bound hook over the URL fragment, for `#/messages/open/<id>` and the other sub-routes. */
   readonly useHash?: (<T>(select: (hash: string) => T) => T) | undefined
   /** Renderer-bound hook over the CLI agents the composer's `@` list offers. */
@@ -171,7 +169,7 @@ export function MessagesPage({
   renderSlot,
   t, self, useGroups, useMessages, usePeople, useOffline, useInbox, useAllowances, usePlugins, useWorkSessions, useSpaceDefaultAutonomy,
   sessionT, onOpenAgentPermissions, onOpenWorkSession, startWorkSession, openComputer, onOpenLocalFile,
-  onFocusChannel, act, reload, onConfigureSources, onOpenWeChat, cards,
+  onFocusChannel, act, reload, onConfigureSources, cards,
   onOpenConversations, useRailState, railState, useHash, loadActivity, useProjects, useFiles, useCliMentions,
 }: MessagesPageProps) {
   const groupsView = useGroups(view => view)
@@ -963,7 +961,7 @@ export function MessagesPage({
                     sessions={workSessions.filter(session => session.status !== 'closed' && live.members.includes(session.agent))}
                     onOpenSession={onOpenWorkSession} permissionControl={permissionControl}
                     openComputer={openComputer}
-                    onConfigureSources={onConfigureSources} onOpenWeChat={onOpenWeChat} />
+                    onConfigureSources={onConfigureSources} />
                   {adding && (
                     <AddMember t={t} dir={dir} group={live} note={notice} onClose={backToGroup}
                       onInvite={(person) => {

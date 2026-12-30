@@ -597,12 +597,14 @@ export function buildLinuxWindowCommand(
       return { mode: 'x11-window', commands: [], nonIntrusive: true }
     }
     const win = String(operation.params.windowId)
-    const commands: string[][] = [
-      ['xdotool', 'mousemove', '--window', win, String(Math.round(operation.params.x)), String(Math.round(operation.params.y))],
-    ]
-    if (operation.params.deltaLinesY !== 0) {
-      const button = operation.params.deltaLinesY > 0 ? '4' : '5'
-      commands.push(['xdotool', 'click', '--window', win, '--repeat', String(Math.abs(operation.params.deltaLinesY)), button])
+    const commands: string[][] = []
+    if ('x' in operation.params && 'y' in operation.params && typeof operation.params.x === 'number' && typeof operation.params.y === 'number') {
+      commands.push(['xdotool', 'mousemove', '--window', win, String(Math.round(operation.params.x)), String(Math.round(operation.params.y))])
+    }
+    const deltaLinesY = operation.params.deltaLinesY ?? 0
+    if (deltaLinesY !== 0) {
+      const button = deltaLinesY > 0 ? '4' : '5'
+      commands.push(['xdotool', 'click', '--window', win, '--repeat', String(Math.abs(deltaLinesY)), button])
     }
     return { mode: 'x11-window', commands, nonIntrusive: true }
   }

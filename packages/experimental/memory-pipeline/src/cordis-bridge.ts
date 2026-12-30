@@ -64,6 +64,7 @@ import {
   type EngineLocalModelStatus,
   type EngineLocalTierOption,
   type EngineMigrationStatus,
+  type EnginePipelineTuning,
   type EnginePostgresTestResult,
   type EngineProceduralSkillItem,
   type EngineProceduralSkillReviewRequest,
@@ -114,6 +115,9 @@ import {
   type MemoryScope,
   type MemoryWrite,
   type OrsusMemoryEngineService,
+  RECALL_SIZE_MAX_TOKENS,
+  RECALL_SIZE_MIN_TOKENS,
+  isValidRecallSize,
   recallTokenCeiling,
   type RecallSize,
   type ProcedureOutcome,
@@ -166,6 +170,7 @@ import {
 import { PgStorageAdapter } from './adapters/pg-storage.ts'
 import { MemoryClientPolicies } from './client-acl.ts'
 import { resolvePipelineConfig } from './config.ts'
+type PipelineConfig = ReturnType<typeof resolvePipelineConfig>
 import { describeCuaProcedure, forgetCuaProcedure, listCuaProcedures, reviewCuaProcedure } from './cua-procedures.ts'
 import { selectEmbeddingSpace } from './embedding-selection.ts'
 import { SpaceEntityDirectory } from './entity-directory.ts'
@@ -314,6 +319,19 @@ export interface OrsusMemoryEngineSchemaConfig {
   readonly modelCallsPerHour?: Volatile<number | undefined>
   /** Size of the recalled memory block, as chosen in Memory settings. */
   readonly recallSize?: Volatile<RecallSize | undefined>
+  /** Optional validated pipeline tuning overrides persisted by Memory settings. */
+  readonly pipelineTuning?: Volatile<{
+    readonly idleFlushMs?: number
+    readonly consolidateTriggerTokens?: number
+    readonly maxContextTokens?: number
+    readonly rerankCandidates?: number
+    readonly maxGapRounds?: number
+    readonly llmDeadlineMs?: number
+    readonly rerankDeadlineMs?: number
+    readonly pgMaxConnections?: number
+    readonly localModelMirror?: string
+    readonly localModelDir?: string
+  }>
   /** Optional local model storage directory for compact Tier 1 GGUF assets. */
   readonly localModelDir?: string
   /** Operational limits and model settings resolved by the pipeline configuration. */
@@ -349,10 +367,22 @@ export interface OrsusMemoryEnginePluginConfig extends OrsusMemoryEngineSchemaCo
 }
 
 /** Profile fields before validation, where the storage choice is a plain value. */
-type OrsusMemoryEngineInput = Omit<OrsusMemoryEngineSchemaConfig, 'storageChoice' | 'modelCallsPerHour' | 'recallSize'> & {
+type OrsusMemoryEngineInput = Omit<OrsusMemoryEngineSchemaConfig, 'storageChoice' | 'modelCallsPerHour' | 'recallSize' | 'pipelineTuning'> & {
   readonly storageChoice?: 'configured' | OrsusMemoryStorageMode
   readonly modelCallsPerHour?: number
   readonly recallSize?: RecallSize
+  readonly pipelineTuning?: {
+    readonly idleFlushMs?: number
+    readonly consolidateTriggerTokens?: number
+    readonly maxContextTokens?: number
+    readonly rerankCandidates?: number
+    readonly maxGapRounds?: number
+    readonly llmDeadlineMs?: number
+    readonly rerankDeadlineMs?: number
+    readonly pgMaxConnections?: number
+    readonly localModelMirror?: string
+    readonly localModelDir?: string
+  }
 }
 
 /** Schemastery schema for {@link OrsusMemoryEnginePlugin} validated by Cordis at load time. */
@@ -382,7 +412,22 @@ export const Config: z<OrsusMemoryEngineInput, OrsusMemoryEngineSchemaConfig> = 
     answer: z.string(),
   }).default({}).volatile(),
   modelCallsPerHour: z.number().min(0).step(1).volatile(),
-  recallSize: z.union(['auto', 'small', 'medium', 'large'] as const).volatile(),
+  recallSize: z.union([
+    'auto', 'small', 'medium', 'large',
+    z.number().min(RECALL_SIZE_MIN_TOKENS).max(RECALL_SIZE_MAX_TOKENS).step(1),
+  ] as const).volatile(),
+  pipelineTuning: z.object({
+    idleFlushMs: z.number().min(0).step(1),
+    consolidateTriggerTokens: z.number().min(1).step(1),
+    maxContextTokens: z.number().min(128).step(1),
+    rerankCandidates: z.number().min(1).step(1),
+    maxGapRounds: z.number().min(0).step(1),
+    llmDeadlineMs: z.number().min(100).step(1),
+    rerankDeadlineMs: z.number().min(100).step(1),
+    pgMaxConnections: z.number().min(1).max(128).step(1),
+    localModelMirror: z.string(),
+    localModelDir: z.string(),
+  }).default({}).volatile(),
   localModelDir: z.string(),
   pipeline: z.dict(z.any<unknown>()),
   idleFlushMs: z.number().min(0).step(1),
@@ -3365,6 +3410,8 @@ interface EngineRuntimeController {
   getRoleOverrides(): EngineLlmRoleOverrides
   getExperimentalFlags(): EngineExperimentalFlags
   getRecallSize?(): RecallSize
+  getPipelineTuning?(): EnginePipelineTuning
+  getLocalModelMirror?(): string | undefined
   getLocalModelManager(): OrsusLocalModelManager | undefined
   reindexWorkSources?: BackgroundReindexHandler
   applySettingsPatch(patch: EngineSettingsPatch): Promise<void>
@@ -4226,6 +4273,7 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
       doctor,
       experimental: this.controller.getExperimentalFlags(),
       recallSize: this.controller.getRecallSize?.() ?? 'auto',
+      ...(this.controller.getPipelineTuning === undefined ? {} : { pipelineTuning: this.controller.getPipelineTuning() }),
       ...(this.controller.getStorageUnavailableReason?.() === undefined
         ? { modelUse: this.controller.getPipeline().modelUsage() }
         : {}),
@@ -4411,11 +4459,12 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
   ): Promise<EngineStatusSnapshot> {
     const targetTier: 'tier1_eco' | 'tier1_balanced' = options?.tier
       ?? (options?.packId?.includes('q4_k_m') === true ? 'tier1_eco' : 'tier1_balanced')
+    const effectiveMirror = options?.mirror ?? this.controller.getLocalModelMirror?.()
     return this.runLocalDownload(async (manager, signal, onProgress) => {
       await manager.installTier(targetTier, {
         provisionRuntimeIfMissing: options?.provisionRuntimeIfMissing ?? true,
         includeOptionalReranker: targetTier === 'tier1_balanced' || options?.packId?.includes('reranker') === true,
-        ...(options?.mirror === undefined ? {} : { mirror: options.mirror }),
+        ...(effectiveMirror === undefined ? {} : { mirror: effectiveMirror }),
         signal,
         onProgress,
       })
@@ -4681,6 +4730,75 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
   }
 }
 
+function mergePipelineTuningIntoConfig(
+  base: PipelineConfig,
+  tuning: EnginePipelineTuning,
+): PipelineConfig {
+  const retain = tuning.idleFlushMs === undefined
+    ? base.retain
+    : { ...base.retain, idle_flush_ms: tuning.idleFlushMs }
+  const reflect = tuning.consolidateTriggerTokens === undefined
+    ? base.reflect
+    : { ...base.reflect, consolidation_trigger_tokens: tuning.consolidateTriggerTokens }
+  const recall = {
+    ...base.recall,
+    ...(tuning.maxContextTokens === undefined ? {} : { max_context_tokens: tuning.maxContextTokens }),
+    ...(tuning.rerankCandidates === undefined ? {} : { rerank_candidates: tuning.rerankCandidates }),
+    ...(tuning.maxGapRounds === undefined ? {} : { max_gap_rounds: tuning.maxGapRounds }),
+  }
+  const runtime = {
+    ...base.runtime,
+    ...(tuning.llmDeadlineMs === undefined ? {} : { llm_deadline_ms: tuning.llmDeadlineMs }),
+    ...(tuning.rerankDeadlineMs === undefined ? {} : { rerank_deadline_ms: tuning.rerankDeadlineMs }),
+  }
+  return resolvePipelineConfig({
+    retain,
+    reflect,
+    recall,
+    runtime,
+    maintenance: base.maintenance,
+  })
+}
+
+function validatePipelineTuningPatch(tuning: EnginePipelineTuning): EnginePipelineTuning {
+  if (tuning.pgMaxConnections !== undefined
+    && (!Number.isSafeInteger(tuning.pgMaxConnections) || tuning.pgMaxConnections < 1 || tuning.pgMaxConnections > 128)) {
+    throw new MemoryPipelineError({
+      code: 'VALIDATION_FAILED',
+      message: 'pgMaxConnections must be an integer from 1 to 128.',
+    })
+  }
+  const localModelMirror = tuning.localModelMirror === undefined ? undefined : tuning.localModelMirror.trim()
+  const localModelDir = tuning.localModelDir === undefined ? undefined : tuning.localModelDir.trim()
+  return {
+    ...tuning,
+    ...(tuning.localModelMirror === undefined ? {} : { localModelMirror }),
+    ...(tuning.localModelDir === undefined ? {} : { localModelDir }),
+  }
+}
+
+function buildPipelineTuningSnapshot(
+  config: PipelineConfig,
+  extras: {
+    readonly pgMaxConnections?: number | undefined
+    readonly localModelMirror?: string | undefined
+    readonly localModelDir?: string | undefined
+  },
+): EnginePipelineTuning {
+  return {
+    idleFlushMs: config.retain.idle_flush_ms,
+    consolidateTriggerTokens: config.reflect.consolidation_trigger_tokens,
+    maxContextTokens: config.recall.max_context_tokens,
+    rerankCandidates: config.recall.rerank_candidates,
+    maxGapRounds: config.recall.max_gap_rounds,
+    llmDeadlineMs: config.runtime.llm_deadline_ms,
+    rerankDeadlineMs: config.runtime.rerank_deadline_ms,
+    ...(extras.pgMaxConnections === undefined ? {} : { pgMaxConnections: extras.pgMaxConnections }),
+    ...(extras.localModelMirror === undefined || extras.localModelMirror.length === 0 ? {} : { localModelMirror: extras.localModelMirror }),
+    ...(extras.localModelDir === undefined || extras.localModelDir.length === 0 ? {} : { localModelDir: extras.localModelDir }),
+  }
+}
+
 function mergeRetainFlushOverrides(
   pipelineOverrides: Readonly<Record<string, unknown>> | undefined,
   idleFlushMs: number | undefined,
@@ -4732,6 +4850,9 @@ export function applyMemoryPipelineBridge(ctx: Context, config: MemoryPipelineCo
     }
     let roleOverrides: EngineLlmRoleOverrides = {}
     let recallSize: RecallSize = 'auto'
+    let currentPgMaxConnections: number | undefined
+    let currentLocalModelMirror: string | undefined
+    let currentLocalModelDir: string | undefined
 
     const lifecycleRef: { current?: SessionFlushLifecycleController } = {}
 
@@ -4757,12 +4878,35 @@ export function applyMemoryPipelineBridge(ctx: Context, config: MemoryPipelineCo
       getRoleOverrides: () => roleOverrides,
       getExperimentalFlags: () => currentExperimental,
       getRecallSize: () => recallSize,
+      getPipelineTuning: () => buildPipelineTuningSnapshot(activePipeline.config, {
+        pgMaxConnections: currentPgMaxConnections,
+        localModelMirror: currentLocalModelMirror,
+        localModelDir: currentLocalModelDir,
+      }),
+      getLocalModelMirror: () => currentLocalModelMirror,
       getLocalModelManager: () => config.localModelManager,
       applySettingsPatch: async (patch) => {
-        if (patch.recallSize !== undefined) recallSize = patch.recallSize
+        if (patch.recallSize !== undefined) {
+          if (!isValidRecallSize(patch.recallSize)) {
+            throw new MemoryPipelineError({ code: 'VALIDATION_FAILED', message: 'recallSize must be auto, small, medium, large, or an integer from 64 to 128000.' })
+          }
+          recallSize = patch.recallSize
+        }
         if (patch.modelCallsPerHour !== undefined) {
+          if (!Number.isSafeInteger(patch.modelCallsPerHour) || patch.modelCallsPerHour < 0) {
+            throw new MemoryPipelineError({ code: 'VALIDATION_FAILED', message: 'modelCallsPerHour must be a non-negative integer.' })
+          }
           activePipeline.chooseModelLimit(patch.modelCallsPerHour)
           flushLifecycle.retryNow()
+        }
+        if (patch.pipelineTuning !== undefined) {
+          const validated = validatePipelineTuningPatch(patch.pipelineTuning)
+          const nextConfig = mergePipelineTuningIntoConfig(activePipeline.config, validated)
+          activePipeline.updateConfig(nextConfig)
+          if (validated.idleFlushMs !== undefined) flushLifecycle.setIdleFlushMs(nextConfig.retain.idle_flush_ms)
+          if (validated.pgMaxConnections !== undefined) currentPgMaxConnections = validated.pgMaxConnections
+          if (validated.localModelMirror !== undefined) currentLocalModelMirror = validated.localModelMirror || undefined
+          if (validated.localModelDir !== undefined) currentLocalModelDir = validated.localModelDir || undefined
         }
         if (patch.llmRoleOverrides !== undefined) {
           roleOverrides = { ...patch.llmRoleOverrides }
@@ -4890,10 +5034,17 @@ interface LocalOwnerHost {
  * @param rawConfig - validated {@link OrsusMemoryEnginePluginConfig}.
  */
 export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {}): void {
-  const pipelineConfig = resolvePipelineConfig(
+  const initialTuning = rawConfig.pipelineTuning?.get()
+  const basePipelineConfig = resolvePipelineConfig(
     mergeRetainFlushOverrides(rawConfig.pipeline, rawConfig.idleFlushMs, rawConfig.flushDeadlineMs),
   )
+  let pipelineConfig = initialTuning === undefined
+    ? basePipelineConfig
+    : mergePipelineTuningIntoConfig(basePipelineConfig, validatePipelineTuningPatch(initialTuning))
   const orsusHome = defaultOrsusMemoryHome()
+  let configuredPgMaxConnections = initialTuning?.pgMaxConnections
+  let configuredLocalModelMirror = initialTuning?.localModelMirror?.trim() || undefined
+  let configuredLocalModelDir = initialTuning?.localModelDir?.trim() || rawConfig.localModelDir || join(orsusHome, 'models', 'memory')
   const storageChoice = rawConfig.storageChoice?.get() ?? 'configured'
   let storageMode: OrsusMemoryStorageMode = storageChoice === 'configured' ? rawConfig.storageMode ?? 'embedded' : storageChoice
   const embeddedPath = rawConfig.path ?? join(orsusHome, 'memory', 'agent-memory.sqlite')
@@ -4945,13 +5096,14 @@ export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {
   }
 
   const localModelManager = new OrsusLocalModelManager({
-    storageDir: rawConfig.localModelDir ?? join(orsusHome, 'models', 'memory'),
+    storageDir: configuredLocalModelDir,
   })
   const localRetrieval = createLocalModelManagerRetrievalPort(localModelManager)
   const models = createOrsusCtxLlmAdapter({
     ctx,
     getRoleOverrides,
     timeoutMs: pipelineConfig.runtime.llm_deadline_ms,
+    getTimeoutMs: () => pipelineConfig.runtime.llm_deadline_ms,
     defaultMaxOutputTokens: pipelineConfig.runtime.retain_max_output_tokens,
     localRetrieval,
   })
@@ -4962,12 +5114,20 @@ export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {
   let unsavedRecallSize: RecallSize | undefined
   const chosenCallLimit = (): number | undefined => unsavedCallLimit ?? rawConfig.modelCallsPerHour?.get()
   const chosenRecallSize = (): RecallSize => unsavedRecallSize ?? rawConfig.recallSize?.get() ?? 'auto'
+  const currentPipelineTuning = (): EnginePipelineTuning => buildPipelineTuningSnapshot(pipelineConfig, {
+    pgMaxConnections: configuredPgMaxConnections ?? (postgresUrl === undefined || rawConfig.storageFactory !== undefined
+      ? undefined
+      : parsePgConnectionConfig(postgresUrl).maxPoolSize),
+    localModelMirror: configuredLocalModelMirror,
+    localModelDir: configuredLocalModelDir,
+  })
   const saveMemoryChoices = async (patch: EngineSettingsPatch): Promise<void> => {
     const settings = profileHost.get('settings')
     const entry = profileFiber.entry?.options.id
     const changes = [
       ...(patch.modelCallsPerHour === undefined ? [] : [{ op: 'set' as const, path: ['modelCallsPerHour'], value: patch.modelCallsPerHour }]),
       ...(patch.recallSize === undefined ? [] : [{ op: 'set' as const, path: ['recallSize'], value: patch.recallSize }]),
+      ...(patch.pipelineTuning === undefined ? [] : [{ op: 'set' as const, path: ['pipelineTuning'], value: currentPipelineTuning() }]),
     ]
     if (changes.length === 0) return
     if (settings !== undefined && entry !== undefined) await settings.mutate(entry, changes)
@@ -5172,6 +5332,8 @@ export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {
       getRoleOverrides,
       getExperimentalFlags: () => experimental,
       getRecallSize: chosenRecallSize,
+      getPipelineTuning: currentPipelineTuning,
+      getLocalModelMirror: () => configuredLocalModelMirror,
       getLocalModelManager: () => localModelManager,
       reindexWorkSources: context => memoryService.reindexWorkSources(context),
       restoreEmbeddedStorage: (backupPath, manifestTombstones) => changeStorage(async () => {
@@ -5221,6 +5383,22 @@ export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {
       applySettingsPatch: patch => changeStorage(async () => {
         await initPromise
         if (!accepting) throw unavailable()
+        if (patch.recallSize !== undefined && !isValidRecallSize(patch.recallSize)) {
+          throw new MemoryPipelineError({
+            code: 'VALIDATION_FAILED',
+            message: 'recallSize must be auto, small, medium, large, or an integer from 64 to 128000.',
+          })
+        }
+        if (patch.modelCallsPerHour !== undefined && (!Number.isSafeInteger(patch.modelCallsPerHour) || patch.modelCallsPerHour < 0)) {
+          throw new MemoryPipelineError({
+            code: 'VALIDATION_FAILED',
+            message: 'modelCallsPerHour must be a non-negative integer.',
+          })
+        }
+        const validatedTuning = patch.pipelineTuning === undefined ? undefined : validatePipelineTuningPatch(patch.pipelineTuning)
+        const nextPipelineConfig = validatedTuning === undefined
+          ? undefined
+          : mergePipelineTuningIntoConfig(pipelineConfig, validatedTuning)
         const nextMode = patch.storageMode ?? storageMode
         const nextPgUrl = patch.postgresUrl ?? postgresUrl
         const retarget = nextMode !== storageMode || (nextMode === 'postgres' && nextPgUrl !== postgresUrl)
@@ -5242,6 +5420,16 @@ export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {
         } else if (patch.postgresUrl !== undefined) {
           if (rawConfig.storageFactory === undefined) parsePgConnectionConfig(patch.postgresUrl)
           postgresUrl = patch.postgresUrl
+        }
+        if (nextPipelineConfig !== undefined && validatedTuning !== undefined) {
+          pipelineConfig = nextPipelineConfig
+          active?.pipeline.updateConfig(pipelineConfig)
+          if (validatedTuning.idleFlushMs !== undefined) flushLifecycle.setIdleFlushMs(pipelineConfig.retain.idle_flush_ms)
+          if (validatedTuning.pgMaxConnections !== undefined) configuredPgMaxConnections = validatedTuning.pgMaxConnections
+          if (validatedTuning.localModelMirror !== undefined) configuredLocalModelMirror = validatedTuning.localModelMirror || undefined
+          if (validatedTuning.localModelDir !== undefined) {
+            configuredLocalModelDir = validatedTuning.localModelDir || join(orsusHome, 'models', 'memory')
+          }
         }
         if (patch.storageMode !== undefined || patch.postgresUrl !== undefined) await saveStorageChoice(patch.postgresUrl)
         if (patch.llmRoleOverrides !== undefined) await saveRoleOverrides(patch.llmRoleOverrides)

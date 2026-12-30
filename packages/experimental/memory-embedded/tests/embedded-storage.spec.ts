@@ -1477,4 +1477,116 @@ describe('EmbeddedMemoryStorage (real node:sqlite file + WAL)', () => {
       store.close()
     }
   })
+
+  it('surfaces active v9_episodes rows in listEpisodes ordered by created_at descending', async () => {
+    const dir = makeTempDir()
+    const dbPath = join(dir, 'v9-episodes-list.sqlite')
+    const store = createEmbeddedMemoryStorage({ dbPath })
+    store.close()
+
+    const rawDb = new DatabaseSync(dbPath)
+    try {
+      const insertV9 = rawDb.prepare(`
+        INSERT INTO v9_episodes (
+          episode_id, tenant_id, namespace, session_id, seq_start, seq_end,
+          valid_from, valid_to, recorded_from, recorded_to, narrative_text,
+          support_groups_json, community_key, retention_status, content_sha256
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `)
+      insertV9.run(
+        'v9_ep_older',
+        'tenant_a',
+        'project:orsus',
+        'sess_v9_1',
+        1,
+        4,
+        '2026-06-01T08:00:00.000Z',
+        '2026-06-01T08:10:00.000Z',
+        '2026-06-01T08:15:00.000Z',
+        null,
+        'Older V9 Episode Title\nDetailed summary of older session.',
+        '[]',
+        null,
+        'active',
+        sha256Hex('Older V9 Episode Title'),
+      )
+      insertV9.run(
+        'v9_ep_newer',
+        'tenant_a',
+        'project:orsus',
+        'sess_v9_2',
+        5,
+        9,
+        '2026-06-02T09:00:00.000Z',
+        null,
+        '2026-06-02T09:30:00.000Z',
+        null,
+        'Newer V9 Episode Title\nDetailed summary of newer session.',
+        '[]',
+        null,
+        'active',
+        sha256Hex('Newer V9 Episode Title'),
+      )
+      insertV9.run(
+        'v9_ep_closed',
+        'tenant_a',
+        'project:orsus',
+        'sess_v9_3',
+        10,
+        12,
+        '2026-06-03T09:00:00.000Z',
+        null,
+        '2026-06-03T09:30:00.000Z',
+        '2026-06-03T10:00:00.000Z',
+        'Closed V9 Episode',
+        '[]',
+        null,
+        'active',
+        sha256Hex('Closed V9 Episode'),
+      )
+      insertV9.run(
+        'v9_ep_tombstoned',
+        'tenant_a',
+        'project:orsus',
+        'sess_v9_4',
+        13,
+        15,
+        '2026-06-04T09:00:00.000Z',
+        null,
+        '2026-06-04T09:30:00.000Z',
+        null,
+        'Tombstoned V9 Episode',
+        '[]',
+        null,
+        'active',
+        sha256Hex('Tombstoned V9 Episode'),
+      )
+      rawDb.prepare(`
+        INSERT INTO v9_tombstones (
+          tenant_id, tombstone_id, namespace, target_type, target_id, deletion_epoch, deleted_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).run('tenant_a', 'tomb_1', 'project:orsus', 'v9_episode', 'v9_ep_tombstoned', 1, '2026-06-04T10:00:00.000Z')
+    } finally {
+      rawDb.close()
+    }
+
+    const reopened = createEmbeddedMemoryStorage({ dbPath })
+    try {
+      const episodes = await reopened.listEpisodes('tenant_a', ['project:orsus'], 10)
+      expect(episodes.map(ep => ep.episode_id)).toEqual(['v9_ep_newer', 'v9_ep_older'])
+      expect(episodes[0]).toMatchObject({
+        episode_id: 'v9_ep_newer',
+        namespace: 'project:orsus',
+        session_id: 'sess_v9_2',
+        start_seq: 5,
+        end_seq: 9,
+        title: 'Newer V9 Episode Title',
+        summary: 'Newer V9 Episode Title\nDetailed summary of newer session.',
+        created_at: '2026-06-02T09:30:00.000Z',
+        retention_status: 'active',
+      })
+    } finally {
+      reopened.close()
+    }
+  })
 })

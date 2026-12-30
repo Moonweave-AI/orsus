@@ -51,3 +51,5 @@ worktrees/
 .agents/worktrees/
 .typert-*/
 native/system/test/bin/
+/data/
+/wechatauto_logs/

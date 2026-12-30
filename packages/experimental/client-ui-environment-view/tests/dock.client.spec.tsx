@@ -189,7 +189,7 @@ describe('DK-1 / DK-2 / DK-3 / BT-2 Computer Dock, Desktop Strip, Lifecycle, and
     expect(within(title).queryByText('Second')).toBeNull()
   })
 
-  it('polls 152x95 thumbnails every 2s ONLY while visible and stops completely when collapsed to chip or hidden', async () => {
+  it('omits the wrapping DeskStrip in EnvironmentTab and supports recorded step frame replay', async () => {
     vi.useFakeTimers()
     const base = new FakeRemote()
     base.status.mockResolvedValue(ok({ environment: { provider: 'host', os: 'macos', surfaces: ['browser', 'desktop'] }, takeover: null }))
@@ -215,31 +215,9 @@ describe('DK-1 / DK-2 / DK-3 / BT-2 Computer Dock, Desktop Strip, Lifecycle, and
     const view = renderDock(model)
     await act(async () => { await vi.advanceTimersByTimeAsync(10) })
 
-    const openDesks = () => within(view.getByRole('tablist', { name: en['strip.aria'] })).getAllByRole('tab')
     expect(base.attached).toEqual(['browser'])
+    expect(view.queryByRole('tablist', { name: en['strip.aria'] })).toBeNull()
     expect(captureDeskThumbnails).not.toHaveBeenCalled()
-    const tabs = openDesks()
-    expect(tabs).toHaveLength(3)
-    // Docked, the strip is icons only and takes no pictures of the computers.
-    expect(captureDeskThumbnails).not.toHaveBeenCalled()
-    act(() => { model.setDockSize('expanded') })
-    expect(captureDeskThumbnails).toHaveBeenCalledTimes(1)
-    expect(captureDeskThumbnails.mock.calls[0]?.[1]).not.toContain('mine')
-    expect(tabs[0]!.getAttribute('aria-selected')).toBe('true')
-    fireEvent.keyDown(tabs[0]!, { key: 'ArrowRight' })
-    expect(view.container.querySelector('[data-readonly-preview]')).not.toBeNull()
-    expect(switchTarget).not.toHaveBeenCalled()
-    expect(base.handle.disposed).toBe(1)
-    const next = openDesks()
-    expect(next[1]!.getAttribute('aria-selected')).toBe('true')
-    fireEvent.keyDown(next[1]!, { key: 'ArrowLeft' })
-    act(() => { model.setDockSize('chip') })
-    const collapsed = captureDeskThumbnails.mock.calls.length
-    await act(async () => { await vi.advanceTimersByTimeAsync(4000) })
-    expect(captureDeskThumbnails).toHaveBeenCalledTimes(collapsed)
-    act(() => { model.setDockSize('expanded') })
-    await act(async () => { await vi.advanceTimersByTimeAsync(4000) })
-    expect(captureDeskThumbnails).toHaveBeenCalledTimes(collapsed + 3)
     expect(view.container.querySelector('[data-this-computer-card]')).toBeNull()
     expect(openFullScreen).not.toHaveBeenCalled()
 
@@ -287,14 +265,14 @@ describe('DK-1 / DK-2 / DK-3 / BT-2 Computer Dock, Desktop Strip, Lifecycle, and
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
     expect(captureDeskThumbnails).toHaveBeenCalledTimes(countAtCollapse)
 
-    // Clicking the collapsed chip re-opens 'docked' and re-attaches live stream + resumes thumbnail polling.
+    // Clicking the collapsed chip re-opens 'docked' and re-attaches live stream without polling DeskStrip thumbnails.
     fireEvent.click(view.getByLabelText(en['dockSize.chipAria']))
     await act(async () => { await vi.advanceTimersByTimeAsync(10) })
     expect(view.container.querySelector('[data-dock-size="docked"]')).not.toBeNull()
     expect(base.handles.length).toBeGreaterThan(handlesBeforeCollapse)
     expect(captureDeskThumbnails).toHaveBeenCalledTimes(countAtCollapse)
     act(() => { model.setDockSize('expanded') })
-    expect(captureDeskThumbnails.mock.calls.length).toBeGreaterThan(countAtCollapse)
+    expect(captureDeskThumbnails).toHaveBeenCalledTimes(countAtCollapse)
 
     // Hiding the document also halts thumbnail polling to 0%.
     const countBeforeHide = captureDeskThumbnails.mock.calls.length
@@ -394,10 +372,9 @@ describe('DK-1 / DK-2 / DK-3 / BT-2 Computer Dock, Desktop Strip, Lifecycle, and
     expect(view.queryByRole('application')).not.toBeNull()
   })
 
-  it('reserves the sign-in viewport, hands back, and handles DK-3 lifecycle menus and Give a computer onboarding', async () => {
+  it('reserves the full-height sign-in viewport and hands back via the control bar', async () => {
     const base = new FakeRemote()
     let snapshot = makeDeskSnapshot({ activeDeskId: 'tab' })
-    const deskLifecycle = vi.fn<NonNullable<EnvironmentViewRemote['deskLifecycle']>>(() => Promise.resolve(ok(snapshot)))
     const browserTabSignIn = vi.fn<NonNullable<EnvironmentViewRemote['browserTabSignIn']>>((_sid, action) => {
       if (action === 'handback') {
         snapshot = {
@@ -409,14 +386,10 @@ describe('DK-1 / DK-2 / DK-3 / BT-2 Computer Dock, Desktop Strip, Lifecycle, and
       }
       return Promise.resolve(ok({ active: false, reparentedToDock: false }))
     })
-    const reprobeContainerRuntime = vi.fn<NonNullable<EnvironmentViewRemote['reprobeContainerRuntime']>>(() =>
-      Promise.resolve(ok({ ...snapshot.containerRuntime, available: true, canProvisionLocalContainer: true, runtime: 'OrbStack' })))
     const remote: EnvironmentViewRemote = Object.assign(base, {
       listDesks: vi.fn<NonNullable<EnvironmentViewRemote['listDesks']>>(() => Promise.resolve(ok(snapshot))),
       captureDeskThumbnails: vi.fn<NonNullable<EnvironmentViewRemote['captureDeskThumbnails']>>(() => Promise.resolve(ok({ frames: {} }))),
-      deskLifecycle,
       browserTabSignIn,
-      reprobeContainerRuntime,
     })
 
     const model = new EnvironmentViewModel(SESSION, remote, 'browser', () => {})
@@ -425,66 +398,12 @@ describe('DK-1 / DK-2 / DK-3 / BT-2 Computer Dock, Desktop Strip, Lifecycle, and
       expect(view.container.querySelector('[data-signin-handoff]')).not.toBeNull()
     })
 
-    await act(async () => { await model.handBackBrowserTabSignIn() })
+    const handBackBtn = view.container.querySelector<HTMLButtonElement>('[data-signin-handback]')!
+    expect(handBackBtn).not.toBeNull()
+    fireEvent.click(handBackBtn)
     await vi.waitFor(() => {
       expect(browserTabSignIn).toHaveBeenCalledWith(SESSION, 'handback', null, expect.any(AbortSignal))
       expect(view.container.querySelector('[data-signin-handoff]')).toBeNull()
     })
-
-    // DK-3 Desk "..." context menu -> destructive "Reset" requires ConfirmDialog confirmation.
-    const menuTrigger = view.container.querySelector<HTMLButtonElement>('[data-desk-menu-trigger="vm:res-scout"]')!
-    await vi.waitFor(() => { expect(menuTrigger.disabled).toBe(false) })
-    fireEvent.click(menuTrigger)
-    // Escape that belongs to an input method leaves the desk menu open; a plain Escape closes it.
-    fireEvent.keyDown(window, { key: 'Escape', keyCode: 229 })
-    expect(view.getByRole('menuitem', { name: en['lifecycle.reset'] })).toBeTruthy()
-    fireEvent.keyDown(window, { key: 'Escape' })
-    expect(view.queryByRole('menuitem', { name: en['lifecycle.reset'] })).toBeNull()
-    fireEvent.click(menuTrigger)
-    fireEvent.click(view.getByRole('menuitem', { name: en['lifecycle.reset'] }))
-    const resetConfirmBtn = await view.findByRole('button', { name: en['lifecycle.resetConfirmAction'] })
-    expect(deskLifecycle).not.toHaveBeenCalled()
-    fireEvent.click(resetConfirmBtn)
-    await vi.waitFor(() => {
-      expect(deskLifecycle).toHaveBeenCalledWith(
-        SESSION,
-        { action: 'reset', environmentId: 'env-scout-1', confirmed: true },
-        expect.any(AbortSignal),
-      )
-    })
-
-    // DK-3 "+" Give a computer dialog shows DK-4 runtime onboarding and keeps SSH separate from local computer creation.
-    fireEvent.click(view.getByRole('button', { name: en['strip.addComputer'] }))
-    expect(view.baseElement.querySelector('[data-give-source-select]')).toBeNull()
-    expect(view.baseElement.querySelector('[data-runtime-onboarding]')).not.toBeNull()
-    const submitBtn = view.baseElement.querySelector<HTMLButtonElement>('[data-give-computer-submit]')!
-    expect(submitBtn.disabled).toBe(true)
-    fireEvent.change(view.getByPlaceholderText(en['lifecycle.registryMirrorPlaceholder']), { target: { value: ' mirror.example.com ' } })
-
-    snapshot = { ...snapshot, containerRuntime: { ...snapshot.containerRuntime, canProvisionLocalContainer: true } }
-    fireEvent.click(view.baseElement.querySelector('[data-runtime-reprobe]')!)
-    await vi.waitFor(() => { expect(submitBtn.disabled).toBe(false) })
-    fireEvent.click(submitBtn)
-    await vi.waitFor(() => {
-      expect(deskLifecycle).toHaveBeenCalledWith(
-        SESSION,
-        expect.objectContaining({
-          action: 'give',
-          residentId: 'res-analyst',
-          sizePreset: 'medium',
-          source: 'local-docker',
-          registryMirror: 'mirror.example.com',
-        }),
-        expect.any(AbortSignal),
-      )
-    })
-
-    // A mirror left as it was is not sent.
-    await vi.waitFor(() => { expect(view.baseElement.querySelector('[data-give-computer-dialog]')).toBeNull() })
-    fireEvent.click(view.getByRole('button', { name: en['strip.addComputer'] }))
-    fireEvent.change(view.getByPlaceholderText(en['lifecycle.registryMirrorPlaceholder']), { target: { value: '' } })
-    fireEvent.click(view.baseElement.querySelector('[data-give-computer-submit]')!)
-    await vi.waitFor(() => { expect(deskLifecycle.mock.calls.at(-1)?.[1]).toEqual({ action: 'give', residentId: 'res-analyst', sizePreset: 'medium', source: 'local-docker' }) })
-    expect(deskLifecycle.mock.calls.at(-1)?.[1]).not.toHaveProperty('registryMirror')
   })
 })

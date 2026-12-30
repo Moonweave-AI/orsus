@@ -18,7 +18,7 @@ import type {} from '@moonweaveai/orsus-host-webserver'
 import type { RecurringDispatchRegistration, RecurringDispatchRule } from '@moonweaveai/orsus-schedule'
 import type {} from '@moonweaveai/orsus-space'
 import type { Clock, TimerHandle } from '@moonweaveai/orsus-util-time'
-import { hostDirectory, mayUse, principalOf, type Directory } from './access.ts'
+import { hostDirectory, inActivePrincipalScope, mayUse, principalOf, type Directory } from './access.ts'
 import { IntegrationError } from './errors.ts'
 import type { ConnectionRow, DeliveryRow, EventHub, EventsHost, VaultRecord } from './internal.ts'
 import { eventInScope } from './scope.ts'
@@ -112,6 +112,14 @@ export function createEventHub(deps: EventHubDeps): EventHubControl {
   const listeners = new Set<(event: IntegrationEvent) => Promise<void>>()
   const holders = new Map<ConnectionId, number>()
   const polls = new Map<ConnectionId, { readonly controller: AbortController; readonly done: Promise<void> }>()
+  type Observer = {
+    readonly app: AppDefinition
+    readonly account: string
+    readonly method: string
+    stop?: (() => void) | undefined
+    changed: boolean
+  }
+  const observers = new Map<ConnectionId, Observer>()
   const pauses = new Map<ConnectionId, { readonly failures: number; readonly until: number }>()
   const lanes = new Map<ConnectionId, Promise<void>>()
   const retries = new Map<ConnectionId, TimerHandle>()
@@ -134,12 +142,8 @@ export function createEventHub(deps: EventHubDeps): EventHubControl {
     void guarded.finally(() => { inflight.delete(guarded) })
   }
 
-  const inActiveScope = (row: ConnectionRow): boolean => {
-    const active = deps.vault.scope?.() ?? null
-    if (active === 'signed-out') return false
-    if (row.principalScope === undefined) return active === null
-    return row.principalScope === active
-  }
+  const inActiveScope = (row: ConnectionRow): boolean =>
+    inActivePrincipalScope(row, deps.vault.scope?.() ?? null, directory)
 
   async function secretsFor(row: ConnectionRow, app: AppDefinition | undefined, knownRecord?: VaultRecord): Promise<readonly string[]> {
     let record = knownRecord
@@ -168,7 +172,41 @@ export function createEventHub(deps: EventHubDeps): EventHubControl {
       jitterMinutes: 0,
     }))
 
+  const refreshObservers = (): void => {
+    for (const id of new Set([...observers.keys(), ...holders.keys()])) {
+      const previous = observers.get(id)
+      const target = !closed && holders.has(id) ? pollable(id) : undefined
+      const active = target && target.row.status !== 'signed-out' && inActiveScope(target.row) ? target : undefined
+      if (previous) {
+        if (active?.app === previous.app && active.row.account === previous.account && active.row.method === previous.method) continue
+        observers.delete(id)
+        try {
+          previous.stop?.()
+        } catch (error: unknown) {
+          report(`integrations: could not release change hints for ${id}`, error)
+        }
+      }
+      const observe = active?.app.events?.observe
+      if (!active || !observe) continue
+      const { account, method } = active.row
+      const entry: Observer = { app: active.app, account, method, changed: false }
+      observers.set(id, entry)
+      try {
+        entry.stop = observe({ account, method }, () => {
+          if (observers.get(id) !== entry || !holders.has(id) || closed) return
+          if (polls.has(id)) entry.changed = true
+          else poll(id)
+        })
+      } catch (error: unknown) {
+        void error
+        ctx.logger.warn(`integrations: local hints for ${id} are unavailable, keeping scheduled reads`)
+      }
+      poll(id)
+    }
+  }
+
   const refresh = (): void => {
+    refreshObservers()
     if (registration !== undefined && !closed) track(registration.refresh(), 'integrations: the change schedule could not be updated')
   }
 
@@ -341,7 +379,9 @@ export function createEventHub(deps: EventHubDeps): EventHubControl {
       await deps.settle(id, problem)
       return
     }
-    if (signal.aborted || store.connections.get(id) === undefined || !inActiveScope(row)) return
+    const current = store.connections.get(id)
+    if (signal.aborted || !current || !inActiveScope(current) || !inActiveScope(row)) return
+    if (app.events?.observe && (!holders.has(id) || current.account !== row.account || current.method !== row.method)) return
     const secrets = await secretsFor(row, app)
     // The first answer only marks the position. The position moves after all its changes are stored; the app bounds
     // how many one answer holds, and stored ones are dropped when they are asked for again.
@@ -369,7 +409,13 @@ export function createEventHub(deps: EventHubDeps): EventHubControl {
     inflight.add(done)
     void done.finally(() => {
       inflight.delete(done)
-      if (polls.get(id)?.done === done) polls.delete(id)
+      if (polls.get(id)?.done !== done) return
+      polls.delete(id)
+      const current = observers.get(id)
+      if (current?.changed && holders.has(id)) {
+        current.changed = false
+        poll(id)
+      }
     })
   }
 
@@ -484,8 +530,8 @@ export function createEventHub(deps: EventHubDeps): EventHubControl {
       retries.delete(id)
       const open = polls.get(id)
       open?.controller.abort()
-      await open?.done
       refresh()
+      await open?.done
       const known = store.deliveries.all().filter(row => row.connection === id).map(row => row.id)
       for (const key of known) offers.delete(key)
       await store.deliveries.drop(known)
@@ -493,6 +539,7 @@ export function createEventHub(deps: EventHubDeps): EventHubControl {
     },
     async close() {
       closed = true
+      refreshObservers()
       if (starting !== undefined) clock.clearTimeout(starting)
       for (const timer of retries.values()) clock.clearTimeout(timer)
       retries.clear()

@@ -10,6 +10,7 @@
 export const zh = {
   'assistant.open': 'AI 助手',
   'assistant.ask': '助手',
+  'assistant.close': '关闭助手',
   'assistant.failed': '无法打开对话，请重试',
   'assistant.choose': '选择已有对话',
   'assistant.new': '新对话',
@@ -84,6 +85,7 @@ export type SidebarRightKey = keyof typeof zh
 export const en = {
   'assistant.open': 'AI assistant',
   'assistant.ask': 'Assistant',
+  'assistant.close': 'Close assistant',
   'assistant.failed': 'Could not open the conversation. Try again.',
   'assistant.choose': 'Choose an existing conversation',
   'assistant.new': 'New conversation',

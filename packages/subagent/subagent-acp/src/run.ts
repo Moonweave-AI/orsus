@@ -29,6 +29,7 @@ import {
   createOutputTail,
   createPosixPauseController,
   DEFAULT_START_TIMEOUT_MS,
+  errorOutputTail,
   hostArgv,
   settleRunResult,
   startDeadline,
@@ -390,7 +391,9 @@ function startupFailure(
 function terminalFailure(
   reason: StopReason,
   permission: AcpPermissionDecision | undefined,
+  stderrOutput?: string,
 ): string | undefined {
+  const output = stderrOutput !== undefined && stderrOutput.length > 0 ? stderrOutput : undefined
   switch (reason) {
     case 'end_turn':
       return undefined
@@ -399,6 +402,7 @@ function terminalFailure(
         stage: 'prompt',
         category: 'remote-limit',
         stopReason: 'max_turn_requests',
+        ...(output === undefined ? {} : { output }),
       }, permission)
     case 'max_tokens':
     case 'refusal':
@@ -407,7 +411,12 @@ function terminalFailure(
         ? undefined
         : permissionDiagnostic(permission)
     default:
-      return diagnosticText({ stage: 'prompt', category: 'other', stopReason: 'unknown' }, permission)
+      return diagnosticText({
+        stage: 'prompt',
+        category: 'other',
+        stopReason: 'unknown',
+        ...(output === undefined ? {} : { output }),
+      }, permission)
   }
 }
 
@@ -1046,7 +1055,7 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
         ])
         recordTelemetry(extractUsageTelemetry(promptResult))
         const stopReason = acpStopReason(promptResult.stopReason)
-        diagnostic = terminalFailure(promptResult.stopReason, latestPermission)
+        diagnostic = terminalFailure(promptResult.stopReason, latestPermission, stderrTail.text())
         flags.settled = true
         return {
           output: collectOutput(),
@@ -1057,9 +1066,22 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
         flags.settled = true
         if (!flags.cancelled) {
           const outcome = await observeProcessOutcome(request.signal)
+          const stderrOutput = stderrTail.text()
+          const answered = answeredError(error)
+          const fallbackOutput = [answered, stderrOutput].filter((part): part is string => part !== undefined && part.length > 0).join('\n')
+          const promptOutput = fallbackOutput.length > 0 ? fallbackOutput : errorOutputTail(toError(error).message)
           const facts = outcome === undefined
-            ? { stage: 'prompt', category: classifyStartFailure({ error }).category === 'sign-in' ? 'sign-in' : 'transport' } as const
-            : { stage: 'process', category: 'process-exit', outcome, output: stderrTail.text() } as const
+            ? {
+              stage: 'prompt',
+              category: classifyStartFailure({ error }).category === 'sign-in' ? 'sign-in' : 'transport',
+              ...(promptOutput.length > 0 ? { output: promptOutput } : {}),
+            } as const
+            : {
+              stage: 'process',
+              category: 'process-exit',
+              outcome,
+              output: fallbackOutput.length > 0 ? fallbackOutput : stderrOutput,
+            } as const
           diagnostic = diagnosticText(facts, latestPermission)
         }
         throw processFailure ?? error

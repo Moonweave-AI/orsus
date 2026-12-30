@@ -62,17 +62,36 @@ export function volumeNameOf(prefix: string, id: EnvironmentId, volume: Pick<Env
 /** Logical name of the default workspace volume. */
 export const WORKSPACE_VOLUME_NAME = 'workspace-default'
 
+/** Logical name of the default writable agent home volume. */
+export const HOME_VOLUME_NAME = 'home-default'
+
+/** Logical name of the default writable cache volume. */
+export const CACHE_VOLUME_NAME = 'cache-default'
+
+/** Default in-container mount path for the agent home volume. */
+export const HOME_VOLUME_PATH = '/home/agent'
+
+/** Default in-container mount path for the cache volume. */
+export const CACHE_VOLUME_PATH = '/cache'
+
 /**
- * Volumes an environment mounts: the specification's own, plus the default workspace volume when it is enabled and
- * no specification volume claims its mount path or logical name.
+ * Volumes an environment mounts: the specification's own, plus the default workspace, agent home, and cache
+ * volumes when enabled and no specification volume claims their mount path or logical name.
  * @param docker - provider settings.
  * @param spec - resolved specification.
  * @returns the volumes to create and mount.
  */
 export function effectiveVolumes(docker: Pick<DockerSpec, 'workspaceVolume' | 'workspaceVolumePath'>, spec: Pick<EnvironmentSpec, 'volumes'>): readonly EnvironmentVolumeSpec[] {
-  const claimed = spec.volumes.some(volume => volume.mountPath === docker.workspaceVolumePath || volume.name === WORKSPACE_VOLUME_NAME)
-  if (!docker.workspaceVolume || claimed) return spec.volumes
-  return [{ name: WORKSPACE_VOLUME_NAME, mountPath: docker.workspaceVolumePath, readOnly: false }, ...spec.volumes]
+  if (!docker.workspaceVolume) return spec.volumes
+  const defaults: readonly EnvironmentVolumeSpec[] = [
+    { name: WORKSPACE_VOLUME_NAME, mountPath: docker.workspaceVolumePath, readOnly: false },
+    { name: HOME_VOLUME_NAME, mountPath: HOME_VOLUME_PATH, readOnly: false },
+    { name: CACHE_VOLUME_NAME, mountPath: CACHE_VOLUME_PATH, readOnly: false },
+  ]
+  const extra = defaults.filter(
+    candidate => !spec.volumes.some(volume => volume.mountPath === candidate.mountPath || volume.name === candidate.name),
+  )
+  return extra.length === 0 ? spec.volumes : [...extra, ...spec.volumes]
 }
 
 /**

@@ -315,7 +315,7 @@ export interface WatchdogEnvironmentSample {
   /** Environment id. */
   readonly environmentId: EnvironmentId
   /** Kind of the owning principal. */
-  readonly ownerKind: 'resident' | 'session' | 'project' | 'human'
+  readonly ownerKind: 'resident' | 'session' | 'project' | 'human' | 'ssh-profile'
   /** Cumulative CPU time of the instance in seconds. */
   readonly cpuSeconds: number
   /** Disk in use in MiB; null when the provider cannot measure it. */

@@ -150,18 +150,6 @@ export function apply(ctx: Context): void {
     },
     enableWechatFeedProvider: async (signal) => {
       signal.throwIfAborted()
-      const listed = await ctx.remote.pluginManager.listBundles()
-      if (!listed.ok) throw new Error(listed.error.message)
-      const bundle = listed.value.find(value => value.name === '@moonweaveai/orsus-experimental-messages-profile')
-      if (!bundle || bundle.availability === 'missing' || bundle.error) {
-        return { status: 'unavailable', reason: 'native-runtime-missing' }
-      }
-      signal.throwIfAborted()
-      const changed = await ctx.remote.pluginManager.setBundleEnabled(bundle.name, true)
-      signal.throwIfAborted()
-      if (!changed.ok) throw new Error(changed.error.message)
-      if (changed.value.application === 'restart-required') return { status: 'unavailable', reason: 'restart-required' }
-      if (changed.value.application !== 'applied') return { status: 'unavailable', reason: 'setup-failed' }
       return discoverWechatFeedAccounts(signal)
     },
     maimaiNativeConnection: async () => {

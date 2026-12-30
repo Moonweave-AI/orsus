@@ -10,15 +10,19 @@ import { lstat, readdir, readFile } from 'node:fs/promises'
 import { homedir, userInfo } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import type { Context } from '@moonweaveai/cordis'
 import { IntegrationError } from '@moonweaveai/orsus-experimental-integrations/errors'
 import type { LocalText } from '@moonweaveai/orsus-experimental-integrations/types'
 import {
-  candidateOrsusDataRoots, discoverLiveQqBridgeEndpoints, discoverStockQqInstall, findPreparedQqBridge,
-  focusPreparedQqBridgeLogin, isStockQqRunningOnPlatform, launchPreparedQqBridge, prepareCrossPlatformQqBridge,
-  queryQqBridgeIpc, quitStockQqGracefully,
+  candidateOrsusDataRoots, discoverLiveQqBridgeEndpoints, discoverLocalWindowsQqUins, discoverStockQqInstall,
+  findPreparedQqBridge, focusPreparedQqBridgeLogin, isStockQqRunningOnPlatform, launchPreparedQqBridge,
+  prepareCrossPlatformQqBridge, queryQqBridgeIpc, quitStockQqGracefully,
 } from './qq-silent-bridge.ts'
+import { probeActiveLocalOneBot } from './qqbot-v2.ts'
+import { WindowsChatPreviews } from './windows-chat-preview.ts'
+import { windowsNotificationDbPath } from './windows-notification-reader.ts'
 
 const execFileAsync = promisify(execFile)
 
@@ -178,6 +182,7 @@ export type QqLiveSyncState =
   | 'bridge-waiting-login'
   | 'stock-qq-conflict'
   | 'bridge-ready-to-start'
+  | 'onebot-needed'
   | 'history-only'
 
 /** Guided action accepted by {@link AutoLocalMessageBridge.runWechatLiveAction}. */
@@ -221,6 +226,8 @@ export interface DiscoveredLocalAccounts {
 
 /** Effect-scoped bridge to local authorized WeChat WCDB4 and silent NTQQ stores & bridges. */
 export interface AutoLocalMessageBridge {
+  /** On-demand desktop previews, only for a Windows host with a local user profile. */
+  readonly windowsPreviews?: WindowsChatPreviews
   /** Synchronous snapshot of verified local WeChat and QQ accounts discovered so far. */
   discovered(): DiscoveredLocalAccounts
   /** Discover authorized local native store and verify readable accounts non-interactively. */
@@ -243,6 +250,8 @@ export interface AutoLocalMessageBridge {
 
 /** Host services captured by `integration-apps` when mounted in Cordis. */
 export interface LocalMessageHost {
+  /** A separate permission on the connection admits use of Windows conversation previews. */
+  readonly windowsPreviews?: WindowsChatPreviews
   readonly runtime?: LocalMessageRuntimeFace
   readonly onboarding?: LocalWechatOnboardingFace
   readonly discovered?: () => DiscoveredLocalAccounts
@@ -453,6 +462,14 @@ function packagedMessagesRuntimeDir(): string | undefined {
   return typeof resourcesPath === 'string' && resourcesPath !== '' ? join(resourcesPath, 'runtime', 'messages') : undefined
 }
 
+function devMessagesReleaseDir(): string | undefined {
+  try {
+    return fileURLToPath(new URL('../../../messages/service-rs/target/release', import.meta.url))
+  } catch (_err: unknown) {
+    return undefined
+  }
+}
+
 async function readWindowsWechatCustomFilesDir(
   home: string,
   env: Readonly<Record<string, string | undefined>>,
@@ -541,27 +558,37 @@ async function discoverAuthorizedNativeStore(
       } catch (_err: unknown) {
         // No extracted message-native binaries in this root; check packaged desktop runtime below.
       }
-      if (packagedDir !== undefined) {
-        const packagedBin = join(packagedDir, exeName)
+      for (const fallbackDir of [packagedDir, devMessagesReleaseDir()]) {
+        if (fallbackDir === undefined) continue
+        const fallbackBin = join(fallbackDir, exeName)
         try {
-          const info = await lstat(packagedBin)
+          const info = await lstat(fallbackBin)
           const executableOk = platform === 'win32' || (info.mode & 0o111) !== 0
-          if (info.isFile() && !info.isSymbolicLink() && executableOk) verifiedBins.push(packagedBin)
+          if (info.isFile() && !info.isSymbolicLink() && executableOk && !verifiedBins.includes(fallbackBin)) {
+            verifiedBins.push(fallbackBin)
+          }
         } catch (_err: unknown) {
-          // Bundled runtime not present in this checkout.
+          // Bundled or dev binary not present in this checkout.
         }
       }
       if (verifiedBins.length === 0) continue
 
       const storeDirs: string[] = []
-      for (const name of ['messages', 'message-media-current']) {
-        const candidateDir = join(appRoot, name)
+      const pushStoreDir = async (candidateDir: string): Promise<void> => {
+        if (storeDirs.includes(candidateDir)) return
         try {
           const db = await lstat(join(candidateDir, 'messages.sqlcipher'))
           if (db.isFile() && !db.isSymbolicLink()) storeDirs.push(candidateDir)
         } catch (_err: unknown) {
           // Store directory not present.
         }
+      }
+      const orsusHome = env['ORSUS_HOME']?.trim() || process.env['ORSUS_HOME']?.trim()
+      if (orsusHome !== undefined && orsusHome !== '') {
+        await pushStoreDir(join(orsusHome, 'messages'))
+      }
+      for (const name of ['messages', 'message-media-current']) {
+        await pushStoreDir(join(appRoot, name))
       }
       if (storeDirs.length === 0) continue
 
@@ -592,6 +619,9 @@ async function discoverAuthorizedNativeStore(
         await readBridgeJsonAccount(join(osHome, 'Applications', 'Cantilune-QQ.app', 'Contents', 'Resources', 'app', 'cantilune-bridge.json'), accountSet)
       } else {
         await readBridgeJsonAccount(join(appRoot, 'Orsus-QQ', 'resources', 'app', 'orsus-bridge.json'), accountSet)
+        if (platform === 'win32') {
+          for (const uin of await discoverLocalWindowsQqUins([osHome], env)) accountSet.add(uin)
+        }
       }
       for (const wxRoot of await candidateWechatStorageRoots([osHome], platform, env)) {
         await scanWechatAccountsDir(wxRoot, accountSet)
@@ -624,6 +654,19 @@ function mapRawAttachment(raw: unknown): LocalWechatAttachment | undefined {
   return mediaId === '' ? undefined : { mediaId, kind, name, state }
 }
 
+/**
+ * Normalize an explicit source timestamp. Missing metadata must never appear to be a new message.
+ * @param raw - ISO timestamp, Unix seconds or Unix milliseconds supplied by the reader.
+ * @returns UTC instant or an empty string when no reliable instant was supplied.
+ */
+export function chatTimestamp(raw: unknown): string {
+  const value = typeof raw === 'string' ? raw.trim() : raw
+  const numeric = typeof value === 'number' || (typeof value === 'string' && /^\d+(?:\.\d+)?$/u.test(value))
+  const ms = numeric ? Number(value) * (Number(value) < 10_000_000_000 ? 1000 : 1)
+    : typeof value === 'string' && /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d/u.test(value) ? Date.parse(value) : Number.NaN
+  return ms > 0 && ms <= 8_640_000_000_000_000 ? new Date(ms).toISOString() : ''
+}
+
 function mapRawWechatMessage(raw: unknown, account: string, fallbackConvId: string): LocalWechatMessage | undefined {
   const rec = asRecord(raw)
   if (rec === undefined) return undefined
@@ -639,7 +682,7 @@ function mapRawWechatMessage(raw: unknown, account: string, fallbackConvId: stri
   const text = typeof rec['content'] === 'string'
     ? rec['content']
     : typeof rec['text'] === 'string' ? rec['text'] : ''
-  const occurredAt = typeof rec['occurredAt'] === 'string' ? rec['occurredAt'] : new Date().toISOString()
+  const occurredAt = chatTimestamp(rec['occurredAt'])
   const rawAtts = Array.isArray(rec['attachments']) ? rec['attachments'] : []
   const attachments = rawAtts.map(mapRawAttachment).filter((item): item is LocalWechatAttachment => item !== undefined)
   const fromSelf = rec['fromSelf'] === true || (senderId !== '' && senderId === account)
@@ -653,7 +696,7 @@ const MACOS_FDA_SETTINGS_URI = 'x-apple.systempreferences:com.apple.preference.s
 type ExecRunner = (file: string, args: readonly string[]) => Promise<{ readonly stdout: string }>
 
 const defaultExecRunner: ExecRunner = async (file, args) => {
-  const res = await execFileAsync(file, [...args], { encoding: 'utf8', timeout: 15_000 })
+  const res = await execFileAsync(file, [...args], { encoding: 'utf8', timeout: 15_000, windowsHide: true })
   return { stdout: res.stdout }
 }
 
@@ -781,10 +824,10 @@ async function discoverVerifiedWechatReader(
       }
     }
   }
-  const packagedDir = packagedMessagesRuntimeDir()
-  if (packagedDir !== undefined) {
+  for (const fallbackDir of [packagedMessagesRuntimeDir(), devMessagesReleaseDir()]) {
+    if (fallbackDir === undefined) continue
     for (const candidateName of candidateNames) {
-      const exePath = join(packagedDir, candidateName)
+      const exePath = join(fallbackDir, candidateName)
       try {
         const st = await lstat(exePath)
         if (!st.isFile() || st.isSymbolicLink()) continue
@@ -853,6 +896,54 @@ async function probeWechatDbStorageRoot(
  */
 export const queryQqBridgeSocket = queryQqBridgeIpc
 
+function decodeQqArkCard(rawData: string): string {
+  const trimmed = rawData.trim()
+  if (!trimmed.startsWith('{')) return '[卡片]'
+  try {
+    const parsed = asRecord(JSON.parse(trimmed))
+    if (parsed === undefined) return '[卡片]'
+    const app = typeof parsed['app'] === 'string' ? parsed['app'] : ''
+    const prompt = typeof parsed['prompt'] === 'string' ? parsed['prompt'].trim() : ''
+    const meta = asRecord(parsed['meta'])
+    const detail = asRecord(meta?.['detail_1'])
+    const news = asRecord(meta?.['news'])
+    const music = asRecord(meta?.['music'])
+    const loc = asRecord(meta?.['Location.Search']) ?? asRecord(meta?.['location'])
+    const contact = asRecord(meta?.['contact'])
+    if (app.includes('miniapp') || detail !== undefined) {
+      const title = typeof detail?.['title'] === 'string' ? detail['title'].trim() : ''
+      const desc = typeof detail?.['desc'] === 'string' ? detail['desc'].trim() : ''
+      const url = typeof detail?.['qqdocurl'] === 'string' ? detail['qqdocurl'].trim() : ''
+      const head = [title, desc].filter(Boolean).join(': ') || prompt
+      return `[小程序] ${head}${url !== '' ? `\n${url}` : ''}`.trim()
+    }
+    if (app.includes('map') || loc !== undefined) {
+      const name = typeof loc?.['name'] === 'string' ? loc['name'].trim() : ''
+      const addr = typeof loc?.['address'] === 'string' ? loc['address'].trim() : ''
+      return `[位置] ${[name, addr].filter(Boolean).join(' ') || prompt}`.trim()
+    }
+    if (music !== undefined) {
+      const title = typeof music['title'] === 'string' ? music['title'].trim() : ''
+      const desc = typeof music['desc'] === 'string' ? music['desc'].trim() : ''
+      const url = typeof music['jumpUrl'] === 'string' ? music['jumpUrl'].trim() : ''
+      return `[音乐] ${[title, desc].filter(Boolean).join(' - ') || prompt}${url !== '' ? `\n${url}` : ''}`.trim()
+    }
+    if (contact !== undefined) {
+      const nick = typeof contact['nickname'] === 'string' ? contact['nickname'].trim() : ''
+      return `[名片] ${nick || prompt}`.trim()
+    }
+    if (news !== undefined) {
+      const title = typeof news['title'] === 'string' ? news['title'].trim() : ''
+      const desc = typeof news['desc'] === 'string' ? news['desc'].trim() : ''
+      const url = typeof news['jumpUrl'] === 'string' ? news['jumpUrl'].trim() : ''
+      return `[链接] ${[title, desc].filter(Boolean).join(' - ') || prompt}${url !== '' ? `\n${url}` : ''}`.trim()
+    }
+    return prompt !== '' ? `[卡片] ${prompt}` : '[卡片]'
+  } catch (_err: unknown) {
+    return '[卡片]'
+  }
+}
+
 function decodeQqBridgeElementText(elementsRaw: unknown): {
   readonly content: string
   readonly attachments: readonly Record<string, unknown>[]
@@ -863,31 +954,79 @@ function decodeQqBridgeElementText(elementsRaw: unknown): {
   for (const item of elements) {
     const el = asRecord(item)
     if (el === undefined) continue
-    if (el['elementType'] === 1) {
+    const etype = Number(el['elementType'])
+    if (etype === 1) {
       const te = asRecord(el['textElement'])
       if (te !== undefined) {
         if (te['atType'] === 1) parts.push('@all')
         else if (te['atType'] === 2 || te['atType'] === 4) {
-          const target = typeof te['atNtUid'] === 'string' && te['atNtUid'] !== ''
-            ? te['atNtUid']
-            : typeof te['atUid'] === 'string' ? te['atUid'] : ''
+          const target = typeof te['atNtName'] === 'string' && te['atNtName'] !== ''
+            ? te['atNtName']
+            : typeof te['atNtUid'] === 'string' && te['atNtUid'] !== ''
+              ? te['atNtUid']
+              : typeof te['atUid'] === 'string' ? te['atUid'] : ''
           if (target !== '') parts.push(`@${target}`)
         } else if (typeof te['content'] === 'string' && te['content'] !== '') {
           parts.push(te['content'])
         }
       }
+    } else if (etype === 6) {
+      const fe = asRecord(el['faceElement'])
+      const label = typeof fe?.['faceText'] === 'string' && fe['faceText'] !== ''
+        ? fe['faceText']
+        : typeof fe?.['faceIndex'] === 'number' ? String(fe['faceIndex']) : ''
+      parts.push(label !== '' ? `[表情:${label}]` : '[表情]')
+    } else if (etype === 7) {
+      const re = asRecord(el['replyElement'])
+      const elems = Array.isArray(re?.['sourceMsgTextElems'])
+        ? re['sourceMsgTextElems'].filter((v): v is string => typeof v === 'string' && v.trim() !== '').join('')
+        : ''
+      const quoted = (typeof re?.['sourceMsgText'] === 'string' && re['sourceMsgText'].trim() !== '' ? re['sourceMsgText'].trim() : elems)
+      const seq = typeof re?.['replayMsgSeq'] === 'string' || typeof re?.['replayMsgSeq'] === 'number' ? String(re['replayMsgSeq']) : ''
+      parts.push(quoted !== '' ? `[引用: ${quoted}]` : seq !== '' ? `[引用 #${seq}]` : '[引用消息]')
+    } else if (etype === 8) {
+      const ge = asRecord(el['grayTipElement'])
+      const revoke = asRecord(ge?.['revokeElement'])
+      const jsonTip = asRecord(ge?.['jsonGrayTipElement'])
+      const xmlTip = asRecord(ge?.['xmlElement'])
+      const tipText = (typeof jsonTip?.['recentAbstract'] === 'string' && jsonTip['recentAbstract'].trim() !== '' ? jsonTip['recentAbstract'].trim() : '')
+        || (typeof xmlTip?.['content'] === 'string' ? xmlTip['content'].replace(/<[^>]+>/gu, '').trim() : '')
+        || (revoke !== undefined ? '撤回了一条消息' : '')
+      parts.push(tipText !== '' ? `[系统消息] ${tipText}` : '[系统消息]')
+    } else if (etype === 10) {
+      const ark = asRecord(el['arkElement'])
+      const raw = typeof ark?.['bytesData'] === 'string' ? ark['bytesData'] : ''
+      parts.push(decodeQqArkCard(raw))
+    } else if (etype === 11) {
+      const mf = asRecord(el['marketFaceElement'])
+      const name = typeof mf?.['faceName'] === 'string' && mf['faceName'].trim() !== '' ? mf['faceName'].trim() : ''
+      parts.push(name !== '' ? `[商城表情: ${name}]` : '[商城表情]')
+    } else if (etype === 16) {
+      const mf = asRecord(el['multiForwardMsgElement'])
+      const name = typeof mf?.['fileName'] === 'string' && mf['fileName'].trim() !== '' ? mf['fileName'].trim() : ''
+      parts.push(name !== '' ? `[合并转发: ${name}]` : '[合并转发]')
+    } else if (etype === 21) {
+      const av = asRecord(el['avRecordElement'])
+      const text = typeof av?.['text'] === 'string' && av['text'].trim() !== '' ? av['text'].trim() : ''
+      parts.push(text !== '' ? `[音视频通话: ${text}]` : '[音视频通话]')
     }
     const media = asRecord(el['media'])
     if (media !== undefined) {
+      const kind = typeof media['kind'] === 'string' && media['kind'] !== '' ? media['kind'] : 'file'
+      const transcript = typeof media['transcript'] === 'string' && media['transcript'].trim() !== '' ? media['transcript'].trim() : ''
+      if (kind === 'audio' && transcript !== '') {
+        const dur = typeof media['duration'] === 'number' && media['duration'] > 0 ? ` ${media['duration']}s` : ''
+        parts.push(`[语音${dur}] ${transcript}`)
+      }
       attachments.push({
-        mediaId: typeof el['elementId'] === 'string' ? el['elementId'] : String(attachments.length),
-        kind: typeof media['kind'] === 'string' && media['kind'] !== '' ? media['kind'] : 'file',
+        ...(typeof media['mediaId'] === 'string' ? { mediaId: media['mediaId'] } : {}),
+        kind,
         name: typeof media['name'] === 'string' ? media['name'] : null,
-        state: 'available',
+        state: typeof media['state'] === 'string' ? media['state'] : 'unknown',
       })
     }
   }
-  return { content: parts.join(''), attachments }
+  return { content: parts.join(' ').replace(/\s+/gu, ' ').trim(), attachments }
 }
 
 function mapQqBridgeRawMessage(
@@ -914,8 +1053,7 @@ function mapQqBridgeRawMessage(
   const remark = typeof m['sendRemarkName'] === 'string' && m['sendRemarkName'].trim() !== '' ? m['sendRemarkName'].trim() : ''
   const member = typeof m['sendMemberName'] === 'string' && m['sendMemberName'].trim() !== '' ? m['sendMemberName'].trim() : ''
   const nick = typeof m['sendNickName'] === 'string' && m['sendNickName'].trim() !== '' ? m['sendNickName'].trim() : ''
-  const sec = Number(m['msgTime'])
-  const occurredAt = Number.isFinite(sec) && sec > 0 ? new Date(sec * 1000).toISOString() : new Date().toISOString()
+  const occurredAt = chatTimestamp(m['msgTime'])
   const decoded = decodeQqBridgeElementText(m['elements'])
   return {
     accountId: account,
@@ -962,7 +1100,7 @@ async function readLiveQqBridgeConversations(
       continue
     }
     const status = asRecord(statusRaw)
-    if (status?.['ready'] !== true) continue
+    if (status?.['ready'] !== true || (account !== '*' && status['account'] !== account)) continue
     let contactsRaw: unknown
     try {
       contactsRaw = await queryQqBridgeSocket(sock, { method: 'contacts', account }, 1500)
@@ -981,8 +1119,7 @@ async function readLiveQqBridgeConversations(
       const kind = chatType === 1 ? 'private' : chatType === 2 ? 'group' : 'device'
       const remark = typeof c['remark'] === 'string' && c['remark'].trim() !== '' ? c['remark'].trim() : ''
       const peerName = typeof c['peerName'] === 'string' && c['peerName'].trim() !== '' ? c['peerName'].trim() : ''
-      const sec = Number(c['msgTime'])
-      const lastMessageAt = Number.isFinite(sec) && sec > 0 ? new Date(sec * 1000).toISOString() : undefined
+      const lastMessageAt = chatTimestamp(c['msgTime']) || undefined
       const convId = `qq:${kind}:${peerUid}`
       byConv.set(convId, {
         accountId: account,
@@ -1003,10 +1140,11 @@ async function readLiveQqBridgeConversations(
           accountId: account,
           conversationId: convId,
           conversationName: typeof ev['senderName'] === 'string' ? ev['senderName'] : convId.replace(/^qq:(?:group|private|device):/u, ''),
+          lastMessage: ev,
           ...(occurredAt === undefined ? {} : { lastMessageAt: occurredAt }),
         })
-      } else if (occurredAt !== undefined && occurredAt > prevAt) {
-        byConv.set(convId, { ...prev, lastMessageAt: occurredAt })
+      } else if (occurredAt && occurredAt >= prevAt) {
+        byConv.set(convId, { ...prev, lastMessage: ev, lastMessageAt: occurredAt })
       }
     }
     const rows = [...byConv.values()].sort((left, right) => {
@@ -1036,7 +1174,8 @@ async function readLiveQqBridgeMessages(
     } catch (_err: unknown) {
       continue
     }
-    if (asRecord(statusRaw)?.['ready'] !== true) continue
+    const status = asRecord(statusRaw)
+    if (status?.['ready'] !== true || (account !== '*' && status['account'] !== account)) continue
     let historyRaw: unknown
     try {
       historyRaw = await queryQqBridgeSocket(sock, {
@@ -1229,7 +1368,10 @@ export function createAutoLocalMessageBridge(options?: {
   readonly stockQqRoots?: readonly string[] | undefined
   readonly spawnImpl?: typeof spawn | undefined
   readonly execImpl?: ExecRunner | undefined
+  readonly fetchImpl?: typeof fetch | undefined
   readonly onStateChange?: (() => void) | undefined
+  readonly desktopRefreshMs?: number | undefined
+  readonly onObserverUnavailable?: ((app: 'qq' | 'wechat') => void) | undefined
 }): AutoLocalMessageBridge {
   const osHomes = candidateOsHomes(options?.osHome)
   const platform = options?.platform ?? process.platform
@@ -1237,6 +1379,23 @@ export function createAutoLocalMessageBridge(options?: {
   const spawnImpl = options?.spawnImpl ?? spawn
   const runExec = options?.execImpl ?? defaultExecRunner
   const bridgeSockets = discoverLiveQqBridgeEndpoints(osHomes, platform, env)
+  const windowsPreviews = platform === 'win32' && process.platform === 'win32' && options?.osHome === undefined
+    ? new WindowsChatPreviews(undefined, async (app) => {
+      const profiles = new Map<string, string>()
+      if (app === 'qq') {
+        const home = env['USERPROFILE']?.trim() || homedir()
+        for (const account of await discoverLocalWindowsQqUins([home], env)) {
+          profiles.set(account, join(home, 'Documents', 'Tencent Files', account, 'nt_qq', 'nt_db'))
+        }
+      } else {
+        for (const root of await candidateWechatStorageRoots(osHomes, platform, env)) {
+          const accounts = new Set<string>()
+          await scanWechatAccountsDir(root, accounts)
+          for (const account of accounts) profiles.set(account, join(root, account, 'db_storage', 'message'))
+        }
+      }
+      return profiles
+    }, options?.desktopRefreshMs, options?.onObserverUnavailable, windowsNotificationDbPath(homedir(), env)) : undefined
 
   let disposed = false
   const isDisposed = (): boolean => disposed
@@ -1245,6 +1404,9 @@ export function createAutoLocalMessageBridge(options?: {
   let verifiedWechat: string[] = []
   let verifiedQq: string[] = []
   let inflightWarmup: Promise<void> | undefined
+  let inflightQqAction: Promise<QqLiveSyncDiagnosis> | undefined
+  let qqAutoStartFailed = false
+  const failedBridgeLaunches = new Set<string>()
   let hostAppCache: ResponsibleHostApp | undefined
   let lastWechatLiveSync: WechatLiveSyncState | undefined
   let lastQqLiveSync: QqLiveSyncState | undefined
@@ -1312,9 +1474,9 @@ export function createAutoLocalMessageBridge(options?: {
                 account,
                 conversations: [],
                 media: { max_bytes: 33_554_432, max_pixels: 16_777_216 },
-                max_text_bytes: 262_144,
+                max_text_bytes: 65_536,
                 batch_rows: 200,
-                batch_bytes: 4_194_304,
+                batch_bytes: 131_072,
               },
             },
           }],
@@ -1330,21 +1492,26 @@ export function createAutoLocalMessageBridge(options?: {
       for (const item of sources) {
         const rec = asRecord(item)
         if (rec?.['id'] !== 'wechat-local') continue
-        const locked = typeof rec['lockedDatabases'] === 'number' ? rec['lockedDatabases'] : 0
-        const errText = typeof rec['error'] === 'string' ? rec['error'] : ''
-        const lastOk = typeof rec['lastSuccessMs'] === 'string' ? rec['lastSuccessMs'] : undefined
+        const status = asRecord(rec['status']) ?? rec
+        const locked = status['locked_databases'] ?? status['lockedDatabases']
+        const error = status['error']
+        const errText = typeof error === 'string' ? error : ''
+        const lastSuccess = status['last_success_ms'] ?? status['lastSuccessMs']
+        const lastOk = typeof lastSuccess === 'string' && /^[1-9]\d*$/u.test(lastSuccess) ? lastSuccess : undefined
         if (lastOk !== undefined && lastOk !== lastWechatCaptureSuccessMs) {
           lastWechatCaptureSuccessMs = lastOk
           snapshots.delete(account)
         }
-        if (locked > 0 || errText.includes('credential') || errText.includes('key_mismatch')) {
+        if ((typeof locked === 'number' && locked > 0) || errText.includes('credential') || errText.includes('key_mismatch')) {
           return 'keychain-needed'
         }
+        if (platform === 'win32' && rec['enabled'] === true && lastOk && !errText
+          && (status['state'] === 'waiting' || status['state'] === 'scanning')) return 'active'
       }
     } catch (_err: unknown) {
       // Older binaries may omit get_source_status even after capture_apply succeeds.
     }
-    return 'active'
+    return platform === 'win32' ? 'reader-missing' : 'active'
   }
 
   const startFdaWatcher = (account: string | undefined): void => {
@@ -1424,6 +1591,32 @@ export function createAutoLocalMessageBridge(options?: {
 
   const diagnoseQqLive = async (requestedAccount?: string): Promise<QqLiveSyncDiagnosis> => {
     const account = requestedAccount?.trim() || verifiedQq[0]
+    if (platform === 'win32') {
+      const onebot = await probeActiveLocalOneBot({
+        expectedUserId: account,
+        osHome: osHomes[0],
+        platform,
+        env,
+        signal: AbortSignal.timeout(1500),
+        fetchImpl: options?.fetchImpl,
+      }).catch(() => undefined)
+      if (onebot !== undefined) {
+        const activeAcct = onebot.userId !== undefined && NUMERIC_QQ_ACCOUNT.test(onebot.userId)
+          ? onebot.userId
+          : account
+        if (activeAcct !== undefined && NUMERIC_QQ_ACCOUNT.test(activeAcct) && !verifiedQq.includes(activeAcct)) {
+          verifiedQq = [...verifiedQq, activeAcct]
+        }
+        notifyIfChanged(undefined, 'active-onebot')
+        const latestMessageAt = latestAtFor(activeAcct)
+        return {
+          liveSync: 'active-onebot',
+          platform,
+          stockQqRunning: false,
+          ...(latestMessageAt === undefined ? {} : { latestMessageAt }),
+        }
+      }
+    }
     const prepared = await findPreparedQqBridge({ osHomes, platform, env, runExec, verifiedCache: verifiedBridgeApps })
     const sockets = prepared === undefined ? bridgeSockets : [...new Set([prepared.ipcEndpoint, ...bridgeSockets])]
     const targetAcct = account || (prepared?.account && prepared.account !== '*' ? prepared.account : '*')
@@ -1439,6 +1632,7 @@ export function createAutoLocalMessageBridge(options?: {
         ? status['account']
         : (NUMERIC_QQ_ACCOUNT.test(targetAcct) ? targetAcct : '')
       if (status?.['ready'] === true) {
+        if (NUMERIC_QQ_ACCOUNT.test(targetAcct) && status['account'] !== targetAcct) continue
         if (activeAcct !== '' && !verifiedQq.includes(activeAcct)) verifiedQq = [...verifiedQq, activeAcct]
         notifyIfChanged(undefined, 'active-bridge')
         const latestMessageAt = latestAtFor(activeAcct || targetAcct)
@@ -1462,6 +1656,19 @@ export function createAutoLocalMessageBridge(options?: {
         }
       }
     }
+    if (platform === 'win32') {
+      const stockRunning = await isStockQqRunningOnPlatform('win32', runExec).catch(() => false)
+      const hasHistory = (snapshots.get(targetAcct)?.conversations.length ?? 0) > 0
+      const liveSync: QqLiveSyncState = hasHistory ? 'history-only' : 'onebot-needed'
+      notifyIfChanged(undefined, liveSync)
+      const latestMessageAt = latestAtFor(NUMERIC_QQ_ACCOUNT.test(targetAcct) ? targetAcct : undefined)
+      return {
+        liveSync,
+        platform,
+        stockQqRunning: stockRunning,
+        ...(latestMessageAt === undefined ? {} : { latestMessageAt }),
+      }
+    }
     const stockRunning = await isStockQqRunningOnPlatform(platform, runExec)
     const stockInstall = prepared === undefined
       ? await discoverStockQqInstall({ platform, env, candidateRoots: options?.stockQqRoots })
@@ -1483,14 +1690,26 @@ export function createAutoLocalMessageBridge(options?: {
     }
   }
 
-  const runQqLiveAction = async (
+  const runQqLiveActionInner = async (
     action: QqLiveAction,
     requestedAccount?: string,
   ): Promise<QqLiveSyncDiagnosis> => {
     const account = requestedAccount?.trim() || verifiedQq[0] || ''
     if (action === 'resync') {
+      qqAutoStartFailed = false
+      failedBridgeLaunches.clear()
       if (account !== '') snapshots.delete(account)
       return diagnoseQqLive(account)
+    }
+    if (platform === 'win32') {
+      return diagnoseQqLive(account)
+    }
+    if (action === 'start-qq-bridge' && qqAutoStartFailed) {
+      return diagnoseQqLive(account)
+    }
+    if (action === 'switch-qq-bridge') {
+      qqAutoStartFailed = false
+      failedBridgeLaunches.clear()
     }
     let prepared = await findPreparedQqBridge({ osHomes, platform, env, runExec, verifiedCache: verifiedBridgeApps })
     if (prepared === undefined && (action === 'switch-qq-bridge' || action === 'start-qq-bridge')) {
@@ -1507,7 +1726,10 @@ export function createAutoLocalMessageBridge(options?: {
         })
       }
     }
-    if (prepared === undefined) return diagnoseQqLive(account)
+    if (prepared === undefined) {
+      if (action === 'start-qq-bridge') qqAutoStartFailed = true
+      return diagnoseQqLive(account)
+    }
     const targetAcct = account || prepared.account
     if (action === 'focus-qq-login') {
       await focusPreparedQqBridgeLogin(prepared, targetAcct, runExec, spawnImpl)
@@ -1524,9 +1746,14 @@ export function createAutoLocalMessageBridge(options?: {
         await sleep(250)
       }
     }
+    let launched = false
     try {
-      await launchPreparedQqBridge(prepared, action === 'start-qq-bridge', runExec, spawnImpl)
+      launched = await launchPreparedQqBridge(prepared, action === 'start-qq-bridge', runExec, spawnImpl, failedBridgeLaunches)
     } catch (_err: unknown) {
+      launched = false
+    }
+    if (!launched) {
+      if (action === 'start-qq-bridge') qqAutoStartFailed = true
       return diagnoseQqLive(targetAcct === '*' ? undefined : targetAcct)
     }
     const sockDeadline = Date.now() + 7000
@@ -1553,6 +1780,9 @@ export function createAutoLocalMessageBridge(options?: {
       }
       await sleep(300)
     }
+    if (!socketUp && action === 'start-qq-bridge') {
+      qqAutoStartFailed = true
+    }
     if (socketUp) {
       const loginDeadline = Date.now() + 2500
       let ready = false
@@ -1578,6 +1808,18 @@ export function createAutoLocalMessageBridge(options?: {
     }
     if (NUMERIC_QQ_ACCOUNT.test(targetAcct)) snapshots.delete(targetAcct)
     return diagnoseQqLive(targetAcct === '*' ? undefined : targetAcct)
+  }
+
+  const runQqLiveAction = (
+    action: QqLiveAction,
+    requestedAccount?: string,
+  ): Promise<QqLiveSyncDiagnosis> => {
+    if (inflightQqAction !== undefined) return inflightQqAction
+    const task = runQqLiveActionInner(action, requestedAccount).finally(() => {
+      inflightQqAction = undefined
+    })
+    inflightQqAction = task
+    return task
   }
 
   const openSidecar = async (): Promise<ReadOnlyNativeSidecar | undefined> => {
@@ -1716,6 +1958,19 @@ export function createAutoLocalMessageBridge(options?: {
           }
         }
       }
+      if (platform === 'win32') {
+        const localWinUins = await discoverLocalWindowsQqUins(osHomes, env).catch(() => [])
+        for (const uin of localWinUins) {
+          if (!qq.includes(uin)) qq.push(uin)
+        }
+        const winWxSet = new Set<string>()
+        for (const wxRoot of await candidateWechatStorageRoots(osHomes, platform, env).catch(() => [])) {
+          await scanWechatAccountsDir(wxRoot, winWxSet)
+        }
+        for (const acct of winWxSet) {
+          if (!wx.includes(acct)) wx.push(acct)
+        }
+      }
       verifiedWechat = wx
       verifiedQq = qq
       // Always probe live 3-OS silent QQ bridge / stock QQ even before a SQLCipher store exists.
@@ -1735,10 +1990,15 @@ export function createAutoLocalMessageBridge(options?: {
     return session
   }
 
+  const canReadWechat = (account: string): boolean => platform !== 'win32'
+    || (lastWechatLiveSync === 'active' && appliedCaptureKey?.startsWith(`${account}\0`) === true)
+    || (snapshots.get(account)?.conversations.some(row => typeof row['conversationId'] === 'string'
+      && !row['conversationId'].startsWith('qq:')) ?? false)
+
   const runtimeFace: LocalMessageRuntimeFace = {
     async wechatAccounts(): Promise<readonly LocalWechatAccount[]> {
       if (verifiedWechat.length === 0) await warmup()
-      return verifiedWechat.map(accountId => ({
+      return verifiedWechat.filter(canReadWechat).map(accountId => ({
         accountId,
         sourceId: 'wechat-local',
         health: { id: 'wechat-local', enabled: true, state: 'ready', error: null },
@@ -1790,27 +2050,33 @@ export function createAutoLocalMessageBridge(options?: {
       return { items: all.slice(0, request.limit), nextCursor: null, counts, version: null }
     },
     async wechatConversations(account, request) {
-      const session = await ensureSession()
-      if (session.supportsWechatDirectory) {
-        const res = asRecord(await session.send('query', { method: 'recent_conversations', account, ...request }))
-        const items = Array.isArray(res?.['items']) ? res['items'] as readonly LocalWechatConversation[] : []
-        return { items, nextCursor: typeof res?.['nextCursor'] === 'string' ? res['nextCursor'] : null }
+      const session = await openSidecar()
+      if (session !== undefined && session.supportsWechatDirectory) {
+        try {
+          const res = asRecord(await session.send('query', { method: 'recent_conversations', account, ...request }))
+          const items = Array.isArray(res?.['items']) ? res['items'] as readonly LocalWechatConversation[] : []
+          if (items.length > 0 || platform !== 'win32') {
+            return { items, nextCursor: typeof res?.['nextCursor'] === 'string' ? res['nextCursor'] : null }
+          }
+        } catch (_err: unknown) {
+          if (platform !== 'win32') throw _err
+        }
       }
-      const snap = await getAccountSnapshot(session, account)
+      const snap = session !== undefined ? await getAccountSnapshot(session, account).catch(() => undefined) : undefined
       const q = request.search?.trim().toLowerCase() ?? ''
       const items: LocalWechatConversation[] = []
-      for (const row of snap.conversations) {
+      for (const row of snap?.conversations ?? []) {
         const convId = typeof row['conversationId'] === 'string' ? row['conversationId'] : ''
         if (convId === '' || convId.startsWith('qq:')) continue
-        const kind = snap.kindByConv.get(convId) ?? classifyWechatKind(convId)
+        const kind = snap?.kindByConv.get(convId) ?? classifyWechatKind(convId)
         if (request.kind !== undefined && kind !== request.kind) continue
         const name = typeof row['conversationName'] === 'string' && row['conversationName'].trim() !== ''
           ? row['conversationName'].trim()
           : convId
         if (q !== '' && !name.toLowerCase().includes(q) && !convId.toLowerCase().includes(q)) continue
-        const lastAt = typeof row['lastMessageAt'] === 'string' ? row['lastMessageAt'] : new Date().toISOString()
+        const lastAt = chatTimestamp(row['lastMessageAt'])
         const msgCount = typeof row['messageCount'] === 'number' && Number.isFinite(row['messageCount']) ? row['messageCount'] : 0
-        const lastMessage: LocalWechatMessage = snap.latestByConv.get(convId) ?? {
+        const lastMessage: LocalWechatMessage = snap?.latestByConv.get(convId) ?? {
           messageId: `${convId}:latest`,
           conversationId: convId,
           senderId: convId,
@@ -1824,7 +2090,7 @@ export function createAutoLocalMessageBridge(options?: {
           conversationId: convId,
           name,
           kind,
-          memberCount: snap.memberCountByConv.get(convId) ?? null,
+          memberCount: snap?.memberCountByConv.get(convId) ?? null,
           lastMessage,
         })
         if (items.length >= request.limit) break
@@ -1967,7 +2233,8 @@ export function createAutoLocalMessageBridge(options?: {
             const reqLimit = typeof request.params['limit'] === 'number' && request.params['limit'] > 0
               ? Math.min(200, Math.floor(request.params['limit']))
               : 50
-            const liveMsgs = await readLiveQqBridgeMessages(liveEndpoints, account, request.params['conversationId'], reqLimit)
+            const convId = request.params['conversationId']
+            const liveMsgs = await readLiveQqBridgeMessages(liveEndpoints, account, convId, reqLimit)
             if (liveMsgs.length > 0) {
               accounts.push({ accountId: account, items: liveMsgs })
               continue
@@ -1980,23 +2247,28 @@ export function createAutoLocalMessageBridge(options?: {
           // Conversation may belong to another account in this store.
         }
       }
-      if (session === undefined && accounts.length === 0 && lastQqLiveSync === 'history-only') {
+      if (request.method === 'list_conversations' && accounts.length === 0) {
+        return { accounts: verifiedQq.map(accountId => ({ accountId, items: [] })) }
+      }
+      if (session === undefined && accounts.length === 0 && (lastQqLiveSync === 'history-only' || lastQqLiveSync === 'onebot-needed')) {
         throw localizedUnavailable('native-runtime-missing')
       }
       return { accounts }
     },
     async health() {
       if (verifiedWechat.length === 0 && verifiedQq.length === 0 && lastQqLiveSync === undefined) await warmup()
-      const qqAvailable = verifiedQq.length > 0
+      const qqAvailable = (verifiedQq.length > 0 && (platform !== 'win32' || lastQqLiveSync === 'history-only'))
+        || lastQqLiveSync === 'active-onebot'
         || lastQqLiveSync === 'active-bridge'
         || lastQqLiveSync === 'bridge-ready-to-start'
         || lastQqLiveSync === 'stock-qq-conflict'
         || lastQqLiveSync === 'bridge-waiting-login'
-      const ready = verifiedWechat.length > 0 || qqAvailable
+      const wechatAvailable = verifiedWechat.some(canReadWechat)
+      const ready = wechatAvailable || qqAvailable
       return {
         runtime: ready ? 'ready' : 'unavailable',
         sources: [
-          ...(verifiedWechat.length > 0 ? [{ id: 'wechat-local', enabled: true, state: 'ready', error: null }] : []),
+          ...(wechatAvailable ? [{ id: 'wechat-local', enabled: true, state: 'ready', error: null }] : []),
           ...(qqAvailable ? [{ id: 'qq-local', enabled: true, state: 'ready', error: null }] : []),
         ],
       }
@@ -2011,13 +2283,14 @@ export function createAutoLocalMessageBridge(options?: {
       return {
         status: 'ready',
         candidates: verifiedWechat.map(id => ({ id, label: id })),
-        ...(verifiedWechat[0] === undefined ? {} : { connected: verifiedWechat[0] }),
+        ...(verifiedWechat[0] && canReadWechat(verifiedWechat[0]) ? { connected: verifiedWechat[0] } : {}),
       }
     },
     async connect(candidate: string, signal: AbortSignal): Promise<LocalWechatSetupState> {
       signal.throwIfAborted()
       if (verifiedWechat.length === 0) await warmup()
       if (!verifiedWechat.includes(candidate)) return { status: 'unavailable', reason: 'no-local-account' }
+      if (!canReadWechat(candidate)) return { status: 'unavailable', reason: 'needs-supported-authorization' }
       return {
         status: 'ready',
         candidates: verifiedWechat.map(id => ({ id, label: id })),
@@ -2027,6 +2300,7 @@ export function createAutoLocalMessageBridge(options?: {
   }
 
   return {
+    ...(windowsPreviews === undefined ? {} : { windowsPreviews }),
     discovered: () => ({
       wechatAccounts: [...verifiedWechat],
       qqAccounts: [...verifiedQq],
@@ -2044,6 +2318,7 @@ export function createAutoLocalMessageBridge(options?: {
     dispose: () => {
       disposed = true
       stopFdaWatcher()
+      windowsPreviews?.dispose()
       snapshots.clear()
       inflightSnapshots.clear()
       sidecar?.close()
@@ -2055,6 +2330,7 @@ export function createAutoLocalMessageBridge(options?: {
 function mergeRuntimeWithFallback(
   primary: LocalMessageRuntimeFace,
   fallback: LocalMessageRuntimeFace,
+  onboarding: LocalWechatOnboardingFace | undefined,
 ): LocalMessageRuntimeFace {
   const isReady = async (): Promise<boolean> => {
     try {
@@ -2069,7 +2345,7 @@ function mergeRuntimeWithFallback(
     wechatAccounts: async () => {
       if (await isReady()) {
         const list = await primary.wechatAccounts()
-        if (list.length > 0) return list
+        if (list.length > 0 || onboarding !== undefined) return list
       }
       return fallback.wechatAccounts()
     },
@@ -2110,7 +2386,11 @@ function mergeOnboardingWithFallback(
     async connect(candidate, signal) {
       const state = await primary.connect(candidate, signal)
       if (state.status === 'ready') return state
-      if (state.reason === 'native-runtime-missing' || state.reason === 'provider-disabled') {
+      if (
+        state.reason === 'native-runtime-missing'
+        || state.reason === 'provider-disabled'
+        || (process.platform === 'win32' && state.reason === 'needs-supported-authorization')
+      ) {
         const alt = await fallback.connect(candidate, signal)
         if (alt.status === 'ready') return alt
       }
@@ -2133,7 +2413,7 @@ export function resolveLocalMessageHost(ctx: Context, autoBridge?: AutoLocalMess
   const fallbackRuntime = autoBridge?.runtime()
   const fallbackOnboarding = autoBridge?.onboarding()
   const runtime = ctxRuntime !== undefined && fallbackRuntime !== undefined
-    ? mergeRuntimeWithFallback(ctxRuntime, fallbackRuntime)
+    ? mergeRuntimeWithFallback(ctxRuntime, fallbackRuntime, ctxOnboarding)
     : (ctxRuntime ?? fallbackRuntime)
   const onboarding = ctxOnboarding !== undefined && fallbackOnboarding !== undefined
     ? mergeOnboardingWithFallback(ctxOnboarding, fallbackOnboarding)
@@ -2142,6 +2422,7 @@ export function resolveLocalMessageHost(ctx: Context, autoBridge?: AutoLocalMess
     ...(runtime === undefined ? {} : { runtime }),
     ...(onboarding === undefined ? {} : { onboarding }),
     ...(autoBridge === undefined ? {} : {
+      ...(autoBridge.windowsPreviews === undefined ? {} : { windowsPreviews: autoBridge.windowsPreviews }),
       discovered: () => autoBridge.discovered(),
       diagnoseWechatLive: account => autoBridge.diagnoseWechatLive(account),
       runWechatLiveAction: (action, account) => autoBridge.runWechatLiveAction(action, account),
@@ -2165,27 +2446,27 @@ const UNAVAILABLE_REASON: Readonly<Record<string, LocalText>> = {
     zh: '本机未检测到本地微信数据库。请先登录电脑版微信，或改用「WeChat Hook 本地桥接」方式连接。',
   },
   'needs-supported-authorization': {
-    en: 'The local WeChat database requires saved read authorization in Messages settings before live reading can start.',
-    zh: '本地微信数据库尚未完成读取授权，请先在「消息」设置中完成授权，或改用 WeChat Hook 本地桥接。',
+    en: 'The local WeChat database requires saved read authorization before live reading can start. Click Authorize in the WeChat dialog or switch to WeChat Hook.',
+    zh: '本地微信数据库尚未完成读取授权。请在微信连接弹窗中完成授权，或改用 WeChat Hook 本地桥接。',
   },
   'provider-disabled': {
-    en: 'Local WeChat onboarding is disabled in the current profile. Enable the messages plugin or use the WeChat Hook bridge tab.',
-    zh: '当前配置未启用本地微信读取插件。请启用消息采集插件，或切换到「WeChat Hook 本地桥接」方式。',
+    en: 'Local WeChat onboarding is unavailable in this runtime. Retry discovery or switch to the WeChat Hook bridge tab.',
+    zh: '本地微信读取当前尚未就绪。请重试检测，或切换到「WeChat Hook 本地桥接」方式。',
   },
   'profile-read-only': {
     en: 'Current profile settings are read-only, so a new local WeChat database source cannot be written automatically.',
     zh: '当前配置为只读，无法自动写入本地微信数据源配置。',
   },
   'configured-not-connected': {
-    en: 'Local WeChat source was configured, but the reader has not finished unlocking the databases yet. Check WeChat status in Messages.',
-    zh: '已配置本地微信数据源，但读取器尚未完成数据库解锁，请在「消息」页查看状态。',
+    en: 'Local WeChat source was configured, but the reader has not finished unlocking the databases yet. Retry in the WeChat dialog.',
+    zh: '已配置本地微信数据源，但读取器尚未完成数据库解锁，请在微信连接弹窗中重试。',
   },
 }
 
 function localizedUnavailable(reason: string): IntegrationError {
   const local = UNAVAILABLE_REASON[reason] ?? {
-    en: `Local WeChat database is unavailable (${reason}). Switch to the WeChat Hook bridge tab (http://127.0.0.1:30001) or authorize the local reader in Messages.`,
-    zh: `本地微信数据库当前不可用（${reason}）。请切换到「WeChat Hook 本地桥接」（http://127.0.0.1:30001）或在「消息」中检查本地授权。`,
+    en: `Local WeChat database is unavailable (${reason}). Enter the database key in the WeChat dialog or switch to the WeChat Hook bridge tab (http://127.0.0.1:30001).`,
+    zh: `本地微信数据库当前不可用（${reason}）。请在微信连接弹窗中输入密钥解锁，或切换到「WeChat Hook 本地桥接」（http://127.0.0.1:30001）。`,
   }
   return new IntegrationError(local.en, 'INTEGRATION_FAILED', { problem: 'unreachable', local })
 }
@@ -2265,6 +2546,40 @@ export async function resolveLocalWechatAccount(
 }
 
 /**
+ * Recognize the media label in a desktop summary when no attachment metadata is available.
+ * @param body - message or preview text.
+ * @returns normalized message category.
+ */
+export function inferStructuredMessageType(body: string): string {
+  if (body.startsWith('[音视频通话') || body.startsWith('[语音/视频通话') || body.startsWith('[语音通话') || body.startsWith('[视频通话')) return 'voip'
+  if (body.startsWith('[文件') || body.startsWith('[File]')) return 'file'
+  if (body.startsWith('[动画表情') || body.startsWith('[贴纸')) return 'sticker'
+  if (body.startsWith('[聊天记录')) return 'forward'
+  if (body.startsWith('[小程序')) return 'miniprogram'
+  if (body.startsWith('[音乐')) return 'music'
+  if (body.startsWith('[群公告')) return 'announcement'
+  if (body.startsWith('[投票')) return 'poll'
+  if (body.startsWith('[屏幕共享')) return 'screen-share'
+  if (body.startsWith('[引用')) return 'reply'
+  if (body.startsWith('[拍一拍')) return 'pat'
+  if (body.startsWith('[戳一戳')) return 'poke'
+  if (body.startsWith('[礼物')) return 'gift'
+  if (body.startsWith('[图片') || body.startsWith('[Photo]') || body.startsWith('[Image]')) return 'image'
+  if (body.startsWith('[语音')) return 'audio'
+  if (body.startsWith('[视频号')) return 'channel'
+  if (body.startsWith('[视频')) return 'video'
+  if (body.startsWith('[表情') || body.startsWith('[商城表情')) return 'sticker'
+  if (body.startsWith('[位置') || body.startsWith('[实时位置共享')) return 'location'
+  if (body.startsWith('[合并转发')) return 'forward'
+  if (body.startsWith('[转账')) return 'transfer'
+  if (body.startsWith('[红包')) return 'redpacket'
+  if (body.startsWith('[名片')) return 'contact'
+  if (body.startsWith('[系统消息')) return 'system'
+  if (body.startsWith('[链接')) return 'link'
+  return body !== '' ? 'text' : 'unknown'
+}
+
+/**
  * Format a captured local WeChat message including non-text attachments so no media, voice, or file message is blank.
  * @param msg - captured local WeChat message.
  * @returns non-empty display text and detected message type.
@@ -2273,7 +2588,7 @@ export function formatLocalWechatMessage(msg: LocalWechatMessage): { readonly te
   const parts: string[] = []
   const body = msg.text.trim()
   if (body !== '') parts.push(body)
-  let primaryType = body !== '' ? 'text' : 'unknown'
+  let primaryType = inferStructuredMessageType(body)
   for (const att of msg.attachments) {
     if (primaryType === 'unknown' || primaryType === 'text') primaryType = att.kind || 'attachment'
     const label = att.kind === 'image' ? '图片'
@@ -2306,6 +2621,13 @@ export type LocalQqMessage = {
   readonly text: string
   readonly at: string
   readonly messageType: string
+  /** File references supplied by this source, with no local paths or fabricated media IDs. */
+  readonly attachments?: readonly {
+    readonly mediaId?: string
+    readonly kind: string
+    readonly name: string | null
+    readonly state: string
+  }[]
   /** Set when the signed-in account wrote it. */
   readonly own?: boolean
 }
@@ -2374,18 +2696,19 @@ export async function listLocalQqConversations(
   const { runtime } = host
   if (runtime === undefined) {
     throw new IntegrationError(
-      'Local QQ reading is not turned on. Turn it on in the local message settings, or connect through OneBot.',
+      'Local QQ reading is not ready yet. Install and sign in to desktop QQ, or connect through OneBot.',
       'INTEGRATION_FAILED',
       {
         problem: 'unreachable',
         local: {
-          en: 'Local QQ reading is not turned on. Turn it on in the local message settings, or connect through OneBot.',
-          zh: '本机 QQ 读取还没开启。请在本机消息设置中开启，或改用 OneBot 连接。',
+          en: 'Local QQ reading is not ready yet. Install and sign in to desktop QQ, or connect through OneBot.',
+          zh: '本机 QQ 读取尚未就绪。请先安装并登录桌面版 QQ，或改用 OneBot 连接。',
         },
       },
     )
   }
   const params: Record<string, unknown> = { limit: Math.min(Math.max(1, limit), 500) }
+  if (requestedAccount?.trim()) params['account'] = requestedAccount.trim()
   const raw = await runtime.call({ role: 'query', method: 'list_conversations', params })
   const list = unwrapRuntimeRows(raw, requestedAccount)
   const out: LocalQqConversation[] = []
@@ -2405,9 +2728,7 @@ export async function listLocalQqConversations(
     const lastMsg = asRecord(row['lastMessage'])
     const lastText = typeof lastMsg?.['text'] === 'string' ? lastMsg['text']
       : typeof lastMsg?.['content'] === 'string' ? lastMsg['content'] : undefined
-    const lastAt = typeof lastMsg?.['occurredAt'] === 'string'
-      ? lastMsg['occurredAt']
-      : typeof row['lastMessageAt'] === 'string' ? row['lastMessageAt'] : undefined
+    const lastAt = chatTimestamp(lastMsg?.['occurredAt'] ?? row['lastMessageAt']) || undefined
     out.push({
       id: convId,
       name,
@@ -2449,6 +2770,7 @@ export async function listLocalQqMessages(
     order: 'desc',
     limit: Math.min(Math.max(1, limit), 200),
   }
+  if (requestedAccount?.trim()) params['account'] = requestedAccount.trim()
   const raw = await runtime.call({ role: 'query', method: 'get_messages', params })
   const list = unwrapRuntimeRows(raw, requestedAccount)
   const out: LocalQqMessage[] = []
@@ -2462,17 +2784,21 @@ export async function listLocalQqMessages(
     const rawText = typeof row['text'] === 'string' ? row['text']
       : typeof row['content'] === 'string' ? row['content'] : ''
     const attachments = Array.isArray(row['attachments']) ? row['attachments'] : []
+    const references: NonNullable<LocalQqMessage['attachments']>[number][] = []
     const parts = rawText.trim() !== '' ? [rawText.trim()] : []
-    let messageType = rawText.trim() !== '' ? 'text' : 'unknown'
+    let messageType = inferStructuredMessageType(rawText.trim())
     for (const attRaw of attachments) {
       const att = asRecord(attRaw)
       if (att === undefined) continue
       const kind = typeof att['kind'] === 'string' ? att['kind'] : 'file'
       if (messageType === 'unknown' || messageType === 'text') messageType = kind
-      const name = typeof att['name'] === 'string' && att['name'].trim() !== '' ? `: ${att['name'].trim()}` : ''
-      parts.push(`[${kind}${name}]`)
+      const name = typeof att['name'] === 'string' && att['name'].trim() ? att['name'].trim() : null
+      const mediaId = typeof att['mediaId'] === 'string' ? att['mediaId'] : ''
+      const state = typeof att['state'] === 'string' && att['state'] ? att['state'] : 'unknown'
+      references.push({ kind, name, state, ...(mediaId ? { mediaId } : {}) })
+      parts.push(name ? `[${kind}: ${name}]` : `[${kind}]`)
     }
-    const at = typeof row['occurredAt'] === 'string' ? row['occurredAt'] : new Date().toISOString()
+    const at = chatTimestamp(row['occurredAt'])
     out.push({
       id,
       conversationId: normalizedConv,
@@ -2480,8 +2806,9 @@ export async function listLocalQqMessages(
       text: parts.join(' ') || '[消息]',
       at,
       messageType,
+      ...(references.length ? { attachments: references } : {}),
       ...(row['fromSelf'] === true ? { own: true } : {}),
     })
   }
-  return out
+  return out.sort((left, right) => right.at.localeCompare(left.at))
 }

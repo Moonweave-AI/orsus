@@ -5,7 +5,6 @@ import { appContext, appServer, run } from './support/app-server.ts'
 const values = { token: '123:sample', appId: '123', agentId: '5', robotCode: 'robot', appKey: 'key', appSecret: 'secret' }
 const fixtures = [
   ['qq', '/app/getAppAccessToken', { access_token: '123:sample' }, '/v2/users/123/messages', { id: 'receipt' }, 'QQBot 123:sample'],
-  ['wechat', '/getcallbackip', { ip_list: ['127.0.0.1'] }, '/message/custom/send', { errcode: 0 }, undefined],
   ['wecom', '/agent/get', { errcode: 0, name: 'bot' }, '/message/send', { errcode: 0, msgid: 'receipt' }, undefined],
   ['telegram', '/bot123:sample/getMe', { ok: true, result: { username: 'bot' } }, '/bot123:sample/sendMessage', { ok: true, result: { message_id: 1 } }, undefined],
   ['dingtalk', '/oauth2/accessToken', { accessToken: 'dingToken' }, '/robot/oToMessages/batchSend', { processQueryKey: 'receipt' }, undefined],
@@ -42,7 +41,7 @@ for (const [name, path, identity, sendPath, receipt, auth] of fixtures) {
       expect(sent?.method).toBe('POST')
       expect(sent?.headers['authorization']).toBe(auth)
       expect(sent?.body.toString()).toContain('hello')
-      if (name === 'wechat' || name === 'wecom') expect(sent?.query.get('access_token')).toBe(values.token)
+      if (name === 'wecom') expect(sent?.query.get('access_token')).toBe(values.token)
       if (name === 'dingtalk') expect(sent?.headers['x-acs-dingtalk-access-token']).toBe('dingToken')
       if (name === 'qq') {
         expect(sent?.headers['x-union-appid']).toBe('123')

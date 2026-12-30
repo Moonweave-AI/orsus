@@ -220,8 +220,13 @@ export type CuaDragOptions = Pick<CuaParameters<'drag'>, 'mouseButton' | 'modifi
 export type CuaPasteOptions = Pick<CuaParameters<'paste'>, 'format' | 'intent'>
 /** Adjacent literal context disambiguates repeated text; cursor modes collapse the matched range. */
 export type CuaSelectTextOptions = Pick<CuaParameters<'selectText'>, 'prefix' | 'suffix' | 'selectionType'>
-/** Positive deltas reveal content above/left; each axis is an integer from -10 to 10. */
-export type CuaScrollOptions = Pick<CuaParameters<'scroll'>, 'x' | 'y' | 'deltaLinesX' | 'deltaLinesY'> & CuaCoordinateOptions
+/** Positive deltas reveal content above/left; each axis is an integer from -50 to 50. */
+export type CuaScrollOptions = {
+  readonly x?: number | undefined
+  readonly y?: number | undefined
+  readonly deltaLinesX?: number | undefined
+  readonly deltaLinesY?: number | undefined
+} & CuaCoordinateOptions
 /** An observed AX tree and independently captured image; capture is not atomic. */
 export interface CuaObservation { state: string; screenshot: CuaScreenshot }
 /**

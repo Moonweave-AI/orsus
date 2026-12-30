@@ -9,9 +9,8 @@ import type {} from '@moonweaveai/orsus-experimental-space-peer-auth'
 import type { WorkspaceActor } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/orsus-typert-protocol'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
-import { hostDirectory } from './access.ts'
+import { hostDirectory, mayUse, principalOf, type Directory } from './access.ts'
 import { IntegrationError, type IntegrationErrorCode } from './errors.ts'
-import { eligibleAgentsForConnection } from './messages-bridge.ts'
 import { inputSchema } from './scope.ts'
 import type { IntegrationsServiceImpl } from './service.ts'
 import type { AppDefinition, ConnectInput, ConnectionChange, ConnectionId, ConnectionView, ReceiptView, SelectionTarget } from './types.ts'
@@ -80,6 +79,54 @@ function remoteFailure(error: unknown): unknown {
     ...error.problem === undefined ? {} : { problem: error.problem },
     ...error.uncertain ? { uncertain: true } : {},
   })
+}
+
+interface ResidentsFace {
+  list(): readonly {
+    readonly id: string
+    readonly name: string
+    readonly state: string
+  }[]
+}
+
+function getResidents(ctx: Context): ResidentsFace | undefined {
+  const candidate: unknown = ctx.get('residents')
+  if (typeof candidate === 'object' && candidate !== null && 'list' in candidate && typeof candidate.list === 'function') {
+    return candidate as ResidentsFace
+  }
+  return undefined
+}
+
+/**
+ * Resolve active Space resident ids permitted to use a connection.
+ * @param ctx - Host context.
+ * @param directory - Space and resident lookup.
+ * @param service - integrations service.
+ * @param connectionId - connection id.
+ * @returns active resident ids in the connection's Space that may use it.
+ */
+export function eligibleAgentsForConnection(
+  ctx: Context,
+  directory: Directory,
+  service: IntegrationsServiceImpl,
+  connectionId: ConnectionId,
+): readonly string[] {
+  const row = service.connectionRow(connectionId)
+  const residents = getResidents(ctx)
+  if (row === undefined || residents === undefined) return []
+  const out: string[] = []
+  for (const resident of residents.list()) {
+    if (resident.state === 'archived') continue
+    if (directory.residentSpace(resident.id) !== row.spaceId) continue
+    const chosen = service.selection({ kind: 'agent', id: resident.id })
+    if (chosen !== undefined && !chosen.includes(row.id)) continue
+    if (row.access === 'member') {
+      const principal = principalOf(directory, { kind: 'agent', id: resident.id, spaceId: row.spaceId })
+      if (principal === undefined || !mayUse(row, principal)) continue
+    }
+    out.push(resident.id)
+  }
+  return out
 }
 
 /**

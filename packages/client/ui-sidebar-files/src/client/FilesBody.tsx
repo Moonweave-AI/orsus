@@ -259,7 +259,7 @@ function FolderView({ tree, folder }: { tree: TreeContext; folder: string }): Re
 /** The file tree's body: the workspace root and whatever the reader has opened under it. */
 export function FilesBody({
   useTabInfo, sessionId, useSessions, useStore, actions,
-  start, refresh, setAutoRefresh, toggle, load, t, renderSlot,
+  start, refresh, setAutoRefresh, toggle, load, resolveLocation, t, renderSlot,
 }: FilesBodyProps): ReactNode {
   const { tab } = useTabInfo()
   const [filter, setFilter] = useState('')
@@ -326,9 +326,20 @@ export function FilesBody({
   const reload = (): void => {
     refresh(tab.id)
   }
+  const location = resolveLocation?.(sessionId, state.root)
+  const locationBadge = location === undefined || location.kind === 'host'
+    ? undefined
+    : location.kind === 'ssh'
+      ? t('location.ssh', { host: location.hostLabel ?? location.profileId })
+      : location.label !== undefined && location.label !== ''
+        ? t('location.environmentNamed', { name: location.label })
+        : t('location.environment')
   return (
     <div className={css.root} data-files-state="tree" data-files-root={state.root}>
       <div className={css.header}>
+        {locationBadge !== undefined && (
+          <span className={css.locationBadge} data-files-location={location?.kind}>{locationBadge}</span>
+        )}
         <PathLabel path={state.root} className={css.path} data-files-path />
         <span hidden>
           <Button size="sm" className={css.tool} aria-label={t('autoRefresh')}

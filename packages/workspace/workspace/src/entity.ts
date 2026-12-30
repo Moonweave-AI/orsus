@@ -11,9 +11,9 @@
 import { stat } from 'node:fs/promises'
 import type { SessionHeader, SessionId } from '@moonweaveai/orsus-session'
 import type { KvTable } from '@moonweaveai/orsus-storage-domain'
-import type { WorkspaceRecord } from './spec.ts'
-import type { Workspace, WorkspaceId } from './types.ts'
-import { realpathNormalize } from './paths.ts'
+import { DEFAULT_HOST_LOCATION, type WorkspaceRecord } from './spec.ts'
+import type { Workspace, WorkspaceId, WorkspaceLocation } from './types.ts'
+import { fullyQualifiedWorkspacePath, normalizeWorkspacePath, platformForLocation, realpathNormalize } from './paths.ts'
 
 /** An insertSessionBefore request named a session or anchor not on the account (storage failures stay plain errors). */
 export class WorkspaceMoveInvalidError extends Error {
@@ -61,6 +61,14 @@ export interface WorkspaceEntityHost {
    * @param path - Canonical existing directory from the immutable header cwd.
    */
   rememberSessionPath(id: SessionId, path: string): void
+
+  /**
+   * Check whether a remote workspace directory currently exists when `location.kind !== 'host'`.
+   * @param path - Canonical directory path in the target location.
+   * @param location - Non-host target location.
+   * @returns `'ok'` when the remote directory exists, `'missing-dir'` otherwise.
+   */
+  remoteStatus?(path: string, location: WorkspaceLocation): Promise<'ok' | 'missing-dir'>
 }
 
 /** Chain-slot abort sentinel thrown by the update fn when the record needs no change; only `mutate` observes it. */
@@ -85,6 +93,10 @@ export class WorkspaceEntity implements Workspace {
 
   get path(): string {
     return this.record.path
+  }
+
+  get location(): WorkspaceLocation {
+    return this.record.location ?? DEFAULT_HOST_LOCATION
   }
 
   get title(): string {
@@ -121,20 +133,32 @@ export class WorkspaceEntity implements Workspace {
         )
       }
       let cwd: string
-      try {
-        cwd = await realpathNormalize(header.cwd)
-      } catch (error) {
-        throw new Error(
-          `cannot attach session '${sessionId}' to workspace '${this.record.path}': `
-          + `its cwd '${header.cwd}' does not resolve, so it cannot be validated`,
-          { cause: error },
-        )
-      }
-      if (!(await stat(cwd)).isDirectory()) {
-        throw new Error(
-          `cannot attach session '${sessionId}' to workspace '${this.record.path}': `
-          + `its cwd '${header.cwd}' is not a directory`,
-        )
+      const location = this.location
+      if (location.kind === 'host') {
+        try {
+          cwd = await realpathNormalize(header.cwd)
+        } catch (error) {
+          throw new Error(
+            `cannot attach session '${sessionId}' to workspace '${this.record.path}': `
+            + `its cwd '${header.cwd}' does not resolve, so it cannot be validated`,
+            { cause: error },
+          )
+        }
+        if (!(await stat(cwd)).isDirectory()) {
+          throw new Error(
+            `cannot attach session '${sessionId}' to workspace '${this.record.path}': `
+            + `its cwd '${header.cwd}' is not a directory`,
+          )
+        }
+      } else {
+        const platform = platformForLocation(location)
+        if (!fullyQualifiedWorkspacePath(header.cwd, platform)) {
+          throw new Error(
+            `cannot attach session '${sessionId}' to workspace '${this.record.path}': `
+            + `its cwd '${header.cwd}' is not a fully qualified remote path`,
+          )
+        }
+        cwd = normalizeWorkspacePath(header.cwd, location)
       }
       if (cwd !== this.record.path) {
         throw new Error(
@@ -179,6 +203,10 @@ export class WorkspaceEntity implements Workspace {
   }
 
   async status(): Promise<'ok' | 'missing-dir'> {
+    const location = this.location
+    if (location.kind !== 'host' && this.host.remoteStatus !== undefined) {
+      return await this.host.remoteStatus(this.record.path, location)
+    }
     try {
       return (await stat(this.record.path)).isDirectory() ? 'ok' : 'missing-dir'
     } catch {

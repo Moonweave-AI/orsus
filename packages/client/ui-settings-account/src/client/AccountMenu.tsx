@@ -30,7 +30,8 @@ export function AccountMenu(props: AccountMenuProps) {
     subscribeModelSignInRequired, wide, settingsShortcut, openSettings, openOnboarding, settingsOpen,
     useAccount, useTheme, signOut, hasRunningAccountTasks, refreshAccount, bonusNoticeShown, bonusNoticeDismissed,
     showLogin, clearLoginFailure, start, cancel, registerAccount, signInWithPassword, startOAuth,
-    configureOAuthProvider, configureAndStartOAuth, signInWithVerifiedToken, startDeviceFlow, recovery, avatarFailed,
+    configureOAuthProvider, configureAndStartOAuth, signInWithVerifiedToken, startDeviceFlow,
+    setCoordinationServer, probeCoordinationServer, recovery, avatarFailed,
     spaceName = EMPTY_NAME, t,
   } = props
   const anchor = useRef<HTMLDivElement>(null)
@@ -131,7 +132,10 @@ export function AccountMenu(props: AccountMenuProps) {
       reauthenticating={account.view?.expired === true}
       switchingAccount={switchingAccount}
       signInWithPassword={signInWithPassword}
-      {...pickAccountOAuthProps({ startOAuth, configureOAuthProvider, configureAndStartOAuth, signInWithVerifiedToken, startDeviceFlow })}
+      {...pickAccountOAuthProps({
+        startOAuth, configureOAuthProvider, configureAndStartOAuth,
+        signInWithVerifiedToken, startDeviceFlow, setCoordinationServer, probeCoordinationServer,
+      })}
       recovery={recovery} t={t}
       close={() => { setSwitchingAccount(false); showLogin(false) }}
       useApiKey={() => { setSwitchingAccount(false); showLogin(false); openOnboarding('orsus-official') }} />}

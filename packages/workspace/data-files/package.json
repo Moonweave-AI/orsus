@@ -21,6 +21,7 @@
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/orsus-data-tree": "workspace:*",
+    "@moonweaveai/orsus-fs": "workspace:*",
     "@moonweaveai/orsus-space": "workspace:*",
     "@moonweaveai/orsus-workspace": "workspace:*",
     "@moonweaveai/orsus-storage-domain": "workspace:*"

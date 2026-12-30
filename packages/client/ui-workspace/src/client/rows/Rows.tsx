@@ -301,6 +301,15 @@ export function ProjectRowItem({ group, marksCurrent = false, onToggle, onCreate
               : row.expanded ? <IconFolderOpenRegular size={16} /> : <IconFolderCloseRegular size={16} />}
         </span>
         <span className={css.title}>{label}</span>
+        {row.location !== undefined && row.location.kind !== 'host' && (
+          <span className={css.locationBadge} data-location-kind={row.location.kind}>
+            {row.location.kind === 'ssh'
+              ? t('location.ssh', { host: row.location.hostLabel ?? row.location.profileId })
+              : row.location.label !== undefined && row.location.label !== ''
+                ? t('location.environmentNamed', { name: row.location.label })
+                : t('location.environment')}
+          </span>
+        )}
         {row.sessionCount > 0 && <span className={css.workspaceCount}>{row.sessionCount}</span>}
       </div>
       <span className={css.rowActions}>

@@ -121,7 +121,19 @@ export { cliMentions } from './harness-conversation.ts'
 export { isModelRefusal } from './harness-model.ts'
 export { hideSecrets, readableConversation, type SharedConversation } from './harness-share.ts'
 export { HARNESS_CATALOG, type HarnessCatalogEntry } from './harness-catalog.ts'
-export { findExecutable, findWslPrograms, hostArgv, installFolders, launchArgv, type HarnessPlatform } from './harness-detect.ts'
+export {
+  compareSemverVersions,
+  findAllExecutables,
+  findExecutable,
+  findWslPrograms,
+  hostArgv,
+  installFolders,
+  isNativeExecutablePath,
+  launchArgv,
+  selectBestBinaryCandidate,
+  type HarnessPlatform,
+  type ProbedBinaryCandidate,
+} from './harness-detect.ts'
 export { cliFileStamp, CliProbes, codexAppServerArgs, runCliProbe, type CliProbeResult } from './cli-probe.ts'
 export {
   answeredError,

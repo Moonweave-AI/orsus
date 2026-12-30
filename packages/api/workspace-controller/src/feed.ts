@@ -27,6 +27,7 @@ export function workspaceView(workspace: Workspace): WorkspaceView {
   return {
     workspaceId: workspace.id,
     path: workspace.path,
+    ...(workspace.location.kind === 'host' ? {} : { location: workspace.location }),
     title: workspace.title,
     sessionIds: [...workspace.sessionIds],
     createdAt: workspace.createdAt,
@@ -44,6 +45,7 @@ function changedWorkspaceView(workspaceId: string, value: unknown): WorkspaceVie
   return {
     workspaceId: WorkspaceId(workspaceId),
     path: record.path,
+    ...(record.location.kind === 'host' ? {} : { location: record.location }),
     title: record.title,
     sessionIds: [...record.sessionIds],
     createdAt: record.createdAt,

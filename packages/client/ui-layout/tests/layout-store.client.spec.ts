@@ -181,10 +181,13 @@ describe('right panel', () => {
     expect(store.getSnapshot().layoutInfo.rightbar).toBe(700)
   })
 
-  it('clamps the dragged width to 320-720px', () => {
+  it('clamps the dragged width to 320px-rightbarMax(viewportWidth)', () => {
     const { store, actions } = createLayoutStore().create()
     actions.setRightbar(9999)
-    expect(store.getSnapshot().layoutInfo.rightbar).toBe(720)
+    expect(store.getSnapshot().layoutInfo.rightbar).toBe(1200)
+    actions.setViewportWidth(3000)
+    actions.setRightbar(9999)
+    expect(store.getSnapshot().layoutInfo.rightbar).toBe(1800)
     actions.setRightbar(1)
     expect(store.getSnapshot().layoutInfo.rightbar).toBe(320)
     actions.setRightbar(null)

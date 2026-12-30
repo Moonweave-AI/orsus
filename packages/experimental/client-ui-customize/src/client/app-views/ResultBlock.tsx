@@ -42,6 +42,8 @@ export interface ResultBlockProps {
   readonly t?: AppViewsT | undefined
   /** Internal row-action slot used by `LiveViews`. */
   readonly rowActions?: RowActionRenderers | undefined
+  /** Optional row selection callback for drill-down navigation (e.g. opening chat messages). */
+  readonly onSelectRow?: ((row: JsonObject, index: number) => void) | undefined
 }
 
 const UNSAFE_COLS = new Set(['__proto__', 'constructor', 'prototype'])
@@ -277,7 +279,7 @@ function clipRows(rows: readonly JsonObject[], limit: number | undefined): {
  * @returns the rendered result block.
  */
 export function ResultBlock(props: ResultBlockProps): ReactNode {
-  const { view, data, accent, limit, showMoreButton = true, onOpen, baseUrl, rowActions } = props
+  const { view, data, accent, limit, showMoreButton = true, onOpen, baseUrl, rowActions, onSelectRow } = props
   const { t, zh } = useAppViewsLocale(props.t)
   const style = useMemo(() => tintOf(accent), [accent])
   const step = limit !== undefined && Number.isFinite(limit) && limit > 0 ? Math.trunc(limit) : DEFAULT_RESULT_ROW_LIMIT
@@ -341,7 +343,18 @@ export function ResultBlock(props: ResultBlockProps): ReactNode {
         let body: ReactNode
         switch (view.kind) {
           case 'items':
-            body = <ItemsView view={view} rows={shown} t={t} zh={zh} baseUrl={baseUrl} onOpen={onOpen} rowActions={rowActions} />
+            body = (
+              <ItemsView
+                view={view}
+                rows={shown}
+                t={t}
+                zh={zh}
+                baseUrl={baseUrl}
+                onOpen={onOpen}
+                rowActions={rowActions}
+                onSelectRow={onSelectRow}
+              />
+            )
             break
           case 'messages':
             body = <MessagesView view={view} rows={shown} t={t} baseUrl={baseUrl} onOpen={onOpen} />

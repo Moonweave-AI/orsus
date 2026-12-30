@@ -117,8 +117,6 @@ export interface CorrectMemoryRequest {
  * Coordinates durable memory reads, writes, and deletion for the HTTP API and Cordis services.
  */
 export class MemoryPipeline {
-  /** Validated operational configuration. */
-  readonly config: PipelineConfig
   /** Durable storage port (embedded SQLite, PostgreSQL 17, or in-memory test store). */
   readonly storage: CompleteMemoryStoragePort
   /** Model runtime port for LLM JSON calls, embeddings, and cross-encoder reranking. */
@@ -127,35 +125,60 @@ export class MemoryPipeline {
   readonly math: MemoryMathPort
   /** Instance-scoped OpenTelemetry-compatible tracer and cardinality-safe metrics registry. */
   readonly telemetry: MemoryTelemetry
-  readonly #deps
+  readonly #deps: {
+    readonly storage: CompleteMemoryStoragePort
+    readonly models: MemoryModelPort
+    readonly modelBlockedForMs: () => number
+    readonly math: MemoryMathPort
+    config: PipelineConfig
+    readonly telemetry: MemoryTelemetry
+    readonly now: () => Date
+    readonly localOwnerSpeaker: ((namespace: QualifiedNamespace) => string | undefined) | undefined
+    readonly buffer: RetainSessionBuffer
+    readonly reflectionScan: ReflectionScan
+    readonly citationBinding: ContextPackCitationBinding
+  }
   readonly #gate: ModelRequestGate
+
+  /** Validated operational configuration. */
+  get config(): PipelineConfig {
+    return this.#deps.config
+  }
 
   /**
    * Create a {@link MemoryPipeline} instance with validated operational config and ports.
    * @param options - storage, models, math kernel, optional config overrides, telemetry, and clock.
    */
   constructor(options: MemoryPipelineOptions) {
-    this.config = resolvePipelineConfig(options.config)
+    const resolvedConfig = resolvePipelineConfig(options.config)
     this.storage = options.storage
     this.models = options.models
     this.math = options.math
     const now = options.now ?? (() => new Date())
     this.telemetry = options.telemetry ?? new MemoryTelemetry({ now: () => now().getTime() })
-    const gate = options.modelGate ?? createModelGate(this.config, () => now().getTime())
+    const gate = options.modelGate ?? createModelGate(resolvedConfig, () => now().getTime())
     this.#gate = gate
     this.#deps = {
       storage: this.storage,
       models: gateModelPort(this.models, gate),
       modelBlockedForMs: () => gate.blockedForMs(),
       math: this.math,
-      config: this.config,
+      config: resolvedConfig,
       telemetry: this.telemetry,
       now,
       localOwnerSpeaker: options.localOwnerSpeaker,
-      buffer: new RetainSessionBuffer(this.config.retain.session_hint_capacity),
+      buffer: new RetainSessionBuffer(resolvedConfig.retain.session_hint_capacity),
       reflectionScan: new ReflectionScan(),
       citationBinding: new ContextPackCitationBinding(),
     }
+  }
+
+  /**
+   * Replace the live validated operational configuration without restarting storage.
+   * @param next - validated {@link PipelineConfig}.
+   */
+  updateConfig(next: PipelineConfig): void {
+    this.#deps.config = next
   }
 
   /**

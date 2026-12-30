@@ -57,7 +57,8 @@ export function PersonAvatar({
   presence = (state !== undefined && state !== 'none') || explicitActivity !== undefined,
 }: PersonAvatarProps) {
   if (dir.human(id)) {
-    return <kit.Avatar kind="human" name={dir.name(id)} size={size} state={state} />
+    const human = dir.person(id) as ({ readonly avatar?: string | undefined } | undefined)
+    return <kit.Avatar kind="human" name={dir.name(id)} {...(human?.avatar === undefined ? {} : { avatar: human.avatar })} size={size} state={state} />
   }
   const harnessId = cliHarnessOf(dir, id)
   if (harnessId !== undefined) {

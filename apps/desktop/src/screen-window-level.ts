@@ -49,11 +49,12 @@ export class ScreenWindowLevelController {
    * Raise or lower `window` to the level for `state`.
    * @param window - Window to adjust.
    * @param state - Latest session state.
+   * @param force - When `true`, re-asserts topmost ordering even if `level` is unchanged.
    * @returns `true` when the window was changed.
    */
-  apply(window: ScreenWindowLevelTarget, state: ScreenState): boolean {
+  apply(window: ScreenWindowLevelTarget, state: ScreenState, force = false): boolean {
     const next = screenWindowLevelForState(state)
-    if (this.applied === next) return false
+    if (!force && this.applied === next) return false
     window.setAlwaysOnTop(true, next)
     this.applied = next
     return true

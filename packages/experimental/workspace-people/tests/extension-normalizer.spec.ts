@@ -365,11 +365,13 @@ describe('ExtensionNormalizer 4 canonical tracks & workspace actions', () => {
     const loaded = await host.ctx.skills.get('code-audit')
     expect(loaded?.content).toContain('Inspect diff for security')
 
-    // Active residents immediately receive charter skill assignment.
-    expect(host.residents.get('ask')?.charter.capabilities?.skills).toContain('code-audit')
+    // Active residents retain unrestricted skills: [] while receiving SKILL_PLUGIN_ID and effective assignment.
+    expect(host.residents.get('ask')?.charter.capabilities?.skills).toEqual([])
+    expect(host.residents.get('ask')?.charter.capabilities?.plugins).toContain('@moonweaveai/orsus-tool-skill')
     expect(host.domain.get('skill', EntityId('code-audit'), admin)).toMatchObject({
       category: 'development',
       on: true,
+      agents: ['ask', 'full'],
     })
   })
 
@@ -501,7 +503,8 @@ describe('ExtensionNormalizer 4 canonical tracks & workspace actions', () => {
     expect(diskSkill).toContain('Query OpenAlex and arXiv')
     expect((await host.ctx.skills.list()).map(s => s.name)).toContain('lit-review')
     expect(entries.some(e => e.options.id === 'mcp-scholar')).toBe(true)
-    expect(host.residents.get('ask')?.charter.capabilities?.skills).toContain('lit-review')
+    expect(host.residents.get('ask')?.charter.capabilities?.skills).toEqual([])
+    expect(host.residents.get('ask')?.charter.capabilities?.plugins).toContain('@moonweaveai/orsus-tool-skill')
     expect(host.residents.get('ask')?.charter.capabilities?.pluginPermissions['mcp:scholar']).toBe('ask')
     expect(host.residents.get('full')?.charter.capabilities?.pluginPermissions['mcp:scholar']).toBe('write')
   })
@@ -816,14 +819,14 @@ describe('ExtensionNormalizer 4 canonical tracks & workspace actions', () => {
     const val = installed.value as { rollbackToken?: string }
     expect(entries.map(item => item.options.id)).toEqual(['external-unowned-weather', 'mcp-weather'])
     expect(host.ctx.residents.get('ask' as never)?.charter.capabilities?.mcpServers).toContain('weather')
-    expect(host.ctx.residents.get('ask' as never)?.charter.capabilities?.skills).toContain('rb-skill')
+    expect(host.ctx.residents.get('ask' as never)?.charter.capabilities?.plugins).toContain('@moonweaveai/orsus-tool-skill')
 
     const rollbacks = host.ctx.extensionInstallRollbacks!
     expect(await rollbacks.consume(val.rollbackToken!)).toEqual([])
 
     // Charter amendments reverted, newly added mcp-weather removed, pre-existing unowned entry preserved, DB row gone.
     expect(host.ctx.residents.get('ask' as never)?.charter.capabilities?.mcpServers).not.toContain('weather')
-    expect(host.ctx.residents.get('ask' as never)?.charter.capabilities?.skills).not.toContain('rb-skill')
+    expect(host.ctx.residents.get('ask' as never)?.charter.capabilities?.plugins).not.toContain('@moonweaveai/orsus-tool-skill')
     expect(entries.map(item => item.options.id)).toEqual(['external-unowned-weather'])
     expect(host.domain.get('skill', EntityId('rb-skill'), admin)).toBeUndefined()
 

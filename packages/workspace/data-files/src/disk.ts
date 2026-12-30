@@ -6,8 +6,9 @@
  */
 import { constants, type BigIntStats } from 'node:fs'
 import { lstat, open, realpath } from 'node:fs/promises'
-import { isAbsolute, join, relative, sep } from 'node:path'
+import { isAbsolute, join, posix, relative, sep } from 'node:path'
 import { createHash } from 'node:crypto'
+import type { FileSystem, FsInfo, FsTarget } from '@moonweaveai/orsus-fs'
 
 /** Expected source failure consumed by the Data Tree adapter. */
 export class FileSourceError extends Error {
@@ -131,3 +132,78 @@ export function digest(bytes: Uint8Array | string): string { return createHash('
  * @returns whether the value carries that code.
  */
 export function hasCode(error: unknown, code: string): boolean { return error instanceof Error && 'code' in error && error.code === code }
+
+/** Result of inspecting a mount-relative path over a remote {@link FileSystem}. */
+export interface RemoteInspectedPath {
+  readonly root: FsTarget
+  readonly target: FsTarget
+  readonly absolute: string
+  readonly info?: FsInfo
+}
+
+/**
+ * Inspect a mount-relative path through a resolved remote {@link FileSystem} without touching Host disk.
+ * @param fs - resolved remote filesystem for a non-host WorkspaceLocation.
+ * @param root - remote workspace root path.
+ * @param path - validated relative path.
+ * @param allowMissing - allow an absent final component for creation.
+ * @param internal - allow the adapter's private trash basename.
+ * @param signal - optional cancellation signal.
+ * @returns resolved remote root/target handles and optional metadata.
+ */
+export async function inspectRemote(
+  fs: FileSystem,
+  root: string,
+  path: string,
+  allowMissing = false,
+  internal = false,
+  signal?: AbortSignal,
+): Promise<RemoteInspectedPath> {
+  relativeName(path, internal)
+  const rootTarget = await fs.resolve(root, signal === undefined ? undefined : { signal })
+  const rootInfo = await fs.stat(rootTarget, signal)
+  if (rootInfo?.type !== 'directory') {
+    throw new FileSourceError('source_unavailable', 'The linked remote project root is not a directory.')
+  }
+  const targetPath = path === '' ? fs.processPath(rootTarget) : posix.join(fs.processPath(rootTarget), path)
+  const target = await fs.resolve(
+    targetPath,
+    signal === undefined ? { cwd: fs.processPath(rootTarget) } : { cwd: fs.processPath(rootTarget), signal },
+  )
+  if (!fs.contains(rootTarget, target)) {
+    throw new FileSourceError('invalid_request', 'The path leaves the linked project.')
+  }
+  const info = await fs.stat(target, signal)
+  if (info === undefined && !allowMissing) {
+    throw new FileSourceError('not_found', `The remote project path "${path}" was not found.`)
+  }
+  return { root: rootTarget, target, absolute: fs.processPath(target), ...(info === undefined ? {} : { info }) }
+}
+
+/**
+ * Read complete bounded bytes from a remote {@link FileSystem} target.
+ * @param fs - resolved remote filesystem.
+ * @param inspected - inspected remote file target from {@link inspectRemote}.
+ * @param maxBytes - inclusive full-content budget.
+ * @param signal - optional cancellation signal.
+ * @returns exact bytes and their observed version token.
+ */
+export async function readExactRemote(
+  fs: FileSystem,
+  inspected: RemoteInspectedPath,
+  maxBytes: number,
+  signal?: AbortSignal,
+): Promise<{ bytes: Buffer; token: string }> {
+  if (inspected.info?.type !== 'file') {
+    throw new FileSourceError('unsupported', 'Only regular project files have readable bytes.')
+  }
+  if ((inspected.info.size ?? 0) > maxBytes) {
+    throw new FileSourceError('unsupported', 'The project file exceeds the configured content budget.')
+  }
+  const raw = await fs.readBytes(inspected.target, signal, maxBytes)
+  const after = await fs.stat(inspected.target, signal)
+  if (after === undefined || after.version !== inspected.info.version) {
+    throw new FileSourceError('conflict', 'The remote project file changed while reading.')
+  }
+  return { bytes: Buffer.from(raw), token: String(after.version) }
+}

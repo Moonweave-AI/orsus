@@ -1,7 +1,7 @@
 /** Workspace archive and directory UI capability. */
 
 import { Service, type Context } from '@moonweaveai/cordis'
-import type { ClientRemote, DirectoryListing, RemoteFailure } from '@moonweaveai/orsus-api-remotes/client'
+import type { ClientRemote, DirectoryListing, DirectoryPickerTarget, RemoteFailure } from '@moonweaveai/orsus-api-remotes/client'
 import type {
   ISessions,
   SessionCreateError,
@@ -16,7 +16,7 @@ import type {} from '@moonweaveai/orsus-agent-preset-registry/types'
 import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { SubagentAddress } from '@moonweaveai/orsus-subagent/client'
 import type {
-  IWorkspaces, WorkspaceId, WorkspaceSnapshot, WorkspaceView,
+  IWorkspaces, WorkspaceId, WorkspaceLocation, WorkspaceSnapshot, WorkspaceView,
 } from '@moonweaveai/orsus-api-workspace-controller/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { NavigationDestination } from '@moonweaveai/orsus-client-ui-layout/client'
@@ -264,19 +264,27 @@ export interface UiWorkspace {
    */
   pickDirectory(): Promise<string | null>
   /**
-   * List one Host directory level.
-   * @param path - directory path; absent selects the Host home.
+   * List available browse targets (`This Computer`, SSH hosts, Agent Computers).
+   * @param signal - cancellation for target discovery.
+   * @returns ordered target descriptors.
+   */
+  listDirectoryTargets(signal?: AbortSignal): Promise<readonly DirectoryPickerTarget[]>
+  /**
+   * List one directory level on the Host or a remote target.
+   * @param path - directory path; absent selects the target's home directory.
    * @param signal - cancellation for a superseded scan.
+   * @param location - optional remote execution location (SSH host or Agent Computer).
    * @returns directory entries and breadcrumb ancestry.
    */
-  listDirectory(path?: string, signal?: AbortSignal): Promise<DirectoryListing>
+  listDirectory(path?: string, signal?: AbortSignal, location?: WorkspaceLocation): Promise<DirectoryListing>
   /**
    * Create a child directory.
    * @param path - existing parent directory.
    * @param name - child directory name.
+   * @param location - optional remote execution location (SSH host or Agent Computer).
    * @returns created absolute path.
    */
-  createDirectory(path: string, name: string): Promise<string>
+  createDirectory(path: string, name: string, location?: WorkspaceLocation): Promise<string>
 }
 
 declare module '@moonweaveai/cordis' {
@@ -786,14 +794,41 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     return result.value
   }
 
-  async listDirectory(path?: string, signal?: AbortSignal): Promise<DirectoryListing> {
-    const result = await this.directoryPicker.list(path, signal)
+  async listDirectoryTargets(signal?: AbortSignal): Promise<readonly DirectoryPickerTarget[]> {
+    const fn = (this.directoryPicker as {
+      readonly listTargets?: (signal?: AbortSignal) => Promise<
+        | { readonly ok: true; readonly value: readonly DirectoryPickerTarget[] }
+        | { readonly ok: false; readonly error: RemoteFailure }
+      >
+    }).listTargets
+    if (typeof fn !== 'function') {
+      return [{ location: { kind: 'host' }, label: 'This Computer', online: true }]
+    }
+    const result = await fn.call(this.directoryPicker, signal)
     if (!result.ok) throw new DirectoryBrowseError(result.error)
     return result.value
   }
 
-  async createDirectory(path: string, name: string): Promise<string> {
-    const result = await this.directoryPicker.createDirectory(path, name)
+  async listDirectory(path?: string, signal?: AbortSignal, location?: WorkspaceLocation): Promise<DirectoryListing> {
+    const list = this.directoryPicker.list as (
+      path?: string,
+      location?: WorkspaceLocation,
+      signal?: AbortSignal,
+    ) => ReturnType<ClientRemote['directoryPicker']['list']>
+    const result = await list.call(this.directoryPicker, path, location, signal)
+    if (!result.ok) throw new DirectoryBrowseError(result.error)
+    return result.value
+  }
+
+  async createDirectory(path: string, name: string, location?: WorkspaceLocation): Promise<string> {
+    const createDir = this.directoryPicker.createDirectory as (
+      path: string,
+      name: string,
+      location?: WorkspaceLocation,
+    ) => ReturnType<ClientRemote['directoryPicker']['createDirectory']>
+    const result = location === undefined
+      ? await createDir.call(this.directoryPicker, path, name)
+      : await createDir.call(this.directoryPicker, path, name, location)
     if (!result.ok) throw new DirectoryBrowseError(result.error)
     return result.value
   }

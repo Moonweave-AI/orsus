@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { findExecutable, launchArgv, type HarnessPlatform } from '../src/harness-detect.ts'
+import {
+  compareSemverVersions,
+  findAllExecutables,
+  findExecutable,
+  launchArgv,
+  selectBestBinaryCandidate,
+  type HarnessPlatform,
+} from '../src/harness-detect.ts'
 
 function windows(files: Readonly<Record<string, string>>, env: Record<string, string> = {}): HarnessPlatform {
   return {
@@ -101,5 +108,39 @@ describe('a CLI agent on a Windows desktop', () => {
   it('is found beside a conda base Node', () => {
     const shim = `${home}\\miniconda3\\codex.cmd`
     expect(findExecutable(['codex'], at({ [shim]: '' }))).toBe(shim)
+  })
+
+  it('discovers Windows Codex Desktop from CODEX_CLI_PATH, config.toml WindowsApps paths, and WindowsApps scan', () => {
+    const winAppsBin = 'C:\\Program Files\\WindowsApps\\OpenAI.Codex_26.1218.6710.0_x64__2p2nqsd0c76g0\\app\\resources\\codex.exe'
+    const npmBin = `${home}\\AppData\\Roaming\\npm\\codex.cmd`
+    const platform: HarnessPlatform = {
+      platform: 'win32',
+      home,
+      env: { Path: 'C:\\Windows\\system32', APPDATA: `${home}\\AppData\\Roaming` },
+      listDir: () => [],
+      isExecutable: path => path === winAppsBin || path === npmBin,
+      readText: path => path === `${home}\\.codex\\config.toml`
+        ? '[mcp_servers.node_repl]\ncommand = \'C:\\Program Files\\WindowsApps\\OpenAI.Codex_26.1218.6710.0_x64__2p2nqsd0c76g0\\app\\resources\\cua_node\\bin\\node_repl.exe\'\n'
+        : undefined,
+    }
+    expect(findAllExecutables(['codex'], platform)).toEqual([winAppsBin, npmBin])
+  })
+
+  it('compares semver versions and prefers newest working binary, breaking ties in favor of native .exe', () => {
+    expect(compareSemverVersions('0.180.0-alpha.5.1', '0.133.0')).toBeGreaterThan(0)
+    expect(compareSemverVersions('0.180.0', '0.180.0-alpha.5.1')).toBeGreaterThan(0)
+    expect(compareSemverVersions('0.180.0-alpha.10', '0.180.0-alpha.5')).toBeGreaterThan(0)
+
+    const best = selectBestBinaryCandidate([
+      { path: 'C:\\Users\\li\\AppData\\Roaming\\npm\\codex.cmd', version: '0.133.0', working: true },
+      { path: 'C:\\Program Files\\WindowsApps\\OpenAI.Codex_26\\app\\resources\\codex.exe', version: '0.180.0-alpha.5.1', working: true },
+    ], 'win32')
+    expect(best?.path).toContain('WindowsApps')
+
+    const tie = selectBestBinaryCandidate([
+      { path: 'C:\\Users\\li\\AppData\\Roaming\\npm\\codex.cmd', version: '0.180.0', working: true },
+      { path: 'C:\\tools\\codex.exe', version: '0.180.0', working: true },
+    ], 'win32')
+    expect(tie?.path).toBe('C:\\tools\\codex.exe')
   })
 })

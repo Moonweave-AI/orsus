@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { BellOff, Crown, EyeOff, LogOut } from 'lucide-react'
 import {
   EntityRichText, IconCloseOutlineRegular, IconEditOutlineRegular, IconEllipsisOutlineRegular,
-  IconLinkOutlineRegular, IconMessagesOutlineRegular, IconPanelRightCloseOutlineRegular, IconPinOutlineRegular, IconPlusOutlineRegular,
+  IconLinkOutlineRegular, IconPanelRightCloseOutlineRegular, IconPinOutlineRegular, IconPlusOutlineRegular,
   IconSearchOutlineRegular, IconShieldOutlineRegular, Menu, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { Badge, Button, IconButton } from './ui.ts'
@@ -50,8 +50,6 @@ export interface DetailsProps {
   readonly permissionControl?: ReactNode | undefined
   /** Opens the WeChat and QQ bridge configuration, when a destination exists. */
   readonly onConfigureSources?: (() => void) | undefined
-  /** Opens the WeChat page; the configuration button then names QQ only. */
-  readonly onOpenWeChat?: (() => void) | undefined
   /** Agents of the group whose request waits for the viewer. */
   readonly waiting?: readonly string[] | undefined
   /** Reads the group's recorded changes; the section is left out when the history cannot be read. */
@@ -108,7 +106,7 @@ const SESSION_LABELS = { running: 'sessionRunning', waiting: 'sessionWaiting', i
 export function Details(props: DetailsProps) {
   const {
     t, dir, self, group, pins, hidden, onClose, onEditOutcome, onInvite, onMakeLead, onRemove, onUnpin, onLeave,
-    onSearch, onMute, onHide, onClear, viewer, sessions, onOpenSession, permissionControl, onConfigureSources, onOpenWeChat,
+    onSearch, onMute, onHide, onClear, viewer, sessions, onOpenSession, permissionControl, onConfigureSources,
     waiting = [], loadActivity, openComputer,
   } = props
   const dock = kit.usePanelDock()
@@ -302,14 +300,9 @@ export function Details(props: DetailsProps) {
             {onClear !== undefined && (
               <Button variant="danger-text" size="sm" onClick={onClear}>{t('clearHistory')}</Button>
             )}
-            {onOpenWeChat !== undefined && (
-              <Button variant="ghost" size="sm" icon={<IconMessagesOutlineRegular size={16} />} onClick={onOpenWeChat}>
-                {t('openWeChat')}
-              </Button>
-            )}
             {onConfigureSources !== undefined && (
               <Button variant="ghost" size="sm" icon={<IconLinkOutlineRegular size={16} />} onClick={onConfigureSources}>
-                {onOpenWeChat === undefined ? t('configureWeChatQQ') : t('configureQQ')}
+                {t('configureWeChatQQ')}
               </Button>
             )}
           </>

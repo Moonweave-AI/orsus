@@ -293,7 +293,15 @@ export class DesktopScreenShell {
       ...(options.shortcutBackend === undefined ? {} : { backend: options.shortcutBackend }),
       now: this.now,
       onShortcut: (message) => {
-        if (message.id === 'toggle-bar' && this.barWindow.isVisible && this.toggleDockLocally()) return
+        if (message.id === 'toggle-bar' && this.barWindow.isVisible) {
+          if (this.toggleDockLocally()) return
+          const focusableState = this.state.kind === 'ready' || this.state.kind === 'teaching' || this.state.kind === 'review'
+          if (focusableState && !this.barWindow.isOrbMode && !this.barWindow.isFocused()) {
+            this.barWindow.expandDock()
+            this.barWindow.setState(this.state, { barVisible: true, orbMode: false, focusInput: true })
+            return
+          }
+        }
         if (message.id === 'toggle-bar' && !this.barWindow.isVisible) {
           const startedAt = this.timingsEnabled ? process.hrtime.bigint() : undefined
           this.revealBar()
@@ -361,10 +369,7 @@ export class DesktopScreenShell {
           && message.state.kind !== 'idle'
           && message.state.kind !== 'finished'
         const setup = message.state.kind === 'ready' && this.needsSetup
-        // A running session keeps its bar in front of the Orsus window; only a waiting bar yields to it.
-        const yieldsToPrimary = primaryVisible && message.state.kind === 'ready' && previousKind !== 'finished'
-          && !startingFreshFromIdle && !(setup && this.barWindow.isVisible)
-        const effectiveBarVisible = yieldsToPrimary ? false : message.barVisible
+        const effectiveBarVisible = message.barVisible
         this.state = message.state
         this.shortcuts.updateScreenState(message.state.kind)
         this.barWindow.setState(message.state, {
@@ -501,6 +506,23 @@ export class DesktopScreenShell {
   }
 
   /**
+   * Close the floating screen bar and end any active screen session when the user toggles CUA off.
+   */
+  closeFromEntry(): void {
+    if (this.disposed) return
+    const wasRunning = this.isRunning
+    this.state = { kind: 'idle' }
+    this.shortcuts.updateScreenState('idle')
+    this.barWindow.setState({ kind: 'idle' }, { barVisible: false, orbMode: false })
+    this.overlays.updateState({ kind: 'idle' })
+    this.syncTray()
+    if (wasRunning) {
+      this.forwardToHost({ type: 'screen.command', command: { action: 'stop' }, timestamp: this.now() })
+    }
+    this.forwardToHost({ type: 'screen.command', command: { action: 'hide' }, timestamp: this.now() })
+  }
+
+  /**
    * Open the OS System Settings pane for one full-screen permission kind.
    * @param kind - Target permission identifier.
    * @returns Whether the OS accepted the Settings deep link.
@@ -527,32 +549,14 @@ export class DesktopScreenShell {
 
   /**
    * Handle the person returning to the primary Orsus window (bar `"Show in Orsus"`, `"Open conversation"`, Dock,
-   * or Tray). A running session keeps its bar or orb on screen in front of every window. A finished result remains visible
-   * until explicitly dismissed. A ready bar closes and a setup sheet hides.
-   * @param options - Set `forwardToHost: false` when already dispatching a command to the Host.
+   * or Tray). The bar stays open until the person explicitly toggles CUA off or clicks close.
+   * @param _options - Unused; kept for call-site compatibility.
    */
-  primaryWindowShown(options: { readonly forwardToHost?: boolean } = {}): void {
+  primaryWindowShown(_options: { readonly forwardToHost?: boolean } = {}): void {
     if (this.disposed) return
     if (this.isRunning) {
       this.keepRunningBarOnScreen()
-      return
     }
-    if (this.state.kind === 'finished') return
-    const wasVisible = this.barWindow.isVisible
-    const previousKind = this.state.kind
-    if (wasVisible) this.barWindow.hide()
-    this.overlays.updateState({ kind: 'idle' })
-    if (previousKind === 'ready') {
-      this.state = { kind: 'idle' }
-      this.shortcuts.updateScreenState('idle')
-      this.barWindow.setState(this.state, { barVisible: false, orbMode: false })
-      this.syncTray()
-      if (options.forwardToHost !== false) {
-        this.forwardToHost({ type: 'screen.command', command: { action: 'hide' }, timestamp: this.now() })
-      }
-      return
-    }
-    this.syncTray()
   }
 
   /**
@@ -735,17 +739,28 @@ export class DesktopScreenShell {
   }
 
   private revealBar(sessionId?: string): void {
+    const focusInput = this.state.kind === 'idle'
+      || this.state.kind === 'finished'
+      || this.state.kind === 'ready'
+      || this.state.kind === 'teaching'
     if (this.state.kind === 'idle' || this.state.kind === 'finished') {
       this.state = { kind: 'ready' }
       this.shortcuts.updateScreenState('ready')
       this.barWindow.setState({ kind: 'ready' }, {
         ...(sessionId === undefined ? {} : { sessionId }),
         barVisible: true,
+        orbMode: false,
         focusInput: true,
       })
       this.syncTray()
-    } else if (!this.barWindow.isVisible) {
-      this.barWindow.show({ focusInput: this.state.kind === 'ready' || this.state.kind === 'teaching' })
+    } else {
+      this.barWindow.setState(this.state, {
+        ...(sessionId === undefined ? {} : { sessionId }),
+        barVisible: true,
+        orbMode: false,
+        focusInput,
+      })
+      this.barWindow.show({ focusInput })
     }
     // The person asked for the bar, so it stays open until the pointer has visited it.
     this.barWindow.expandDock()

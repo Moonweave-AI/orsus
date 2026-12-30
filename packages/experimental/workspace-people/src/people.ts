@@ -3,7 +3,7 @@
  * @module @moonweaveai/orsus-experimental-workspace-people/people
  */
 
-import { randomBytes, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import type { HumanInboxItem } from '@moonweaveai/orsus-experimental-human-inbox'
 import { AGENT_APPROVAL_SECTION } from '@moonweaveai/orsus-experimental-human-inbox/types'
 import { RoleId, type MemberRef } from '@moonweaveai/orsus-experimental-org'
@@ -48,7 +48,7 @@ type LabLevel = 'off' | 'read' | 'ask' | 'write'
 function profileSchemaFields(sk: SchemaKit) {
   return {
     about: sk.optional(sk.string({ max: 2000 })),
-    avatar: sk.optional(sk.string({ max: 256 })),
+    avatar: sk.optional(sk.string({ max: 200000 })),
     title: sk.optional(sk.string({ max: 80 })),
     reportsTo: sk.optional(sk.nullable(sk.string({ max: 120 }))),
   }
@@ -242,22 +242,52 @@ function removedHumanEntity(domain: PeopleDomain, spaceId: string, principalId: 
   }
 }
 
+function hasActiveAccountOwner(ctx: PeopleContext, spaceId: string): boolean {
+  return ctx.spaceRegistry.listMembers(spaceId).some(row =>
+    row.role === 'owner' && ctx.spaceRegistry.getPrincipal(row.principalId)?.kind === 'account',
+  )
+}
+
 function humanEntity(ctx: PeopleContext, domain: PeopleDomain, spaceId: string, principalId: string): WorkspaceEntity | undefined {
   const member = ctx.spaceRegistry.listMembers(spaceId).find(row => row.principalId === principalId)
   const principal = ctx.spaceRegistry.getPrincipal(principalId)
   if (member === undefined || principal === undefined || !HUMAN_PRINCIPALS.has(principal.kind)) {
     return removedHumanEntity(domain, spaceId, principalId)
   }
+  if (principal.kind === 'local-user' && principalId.startsWith('local-owner-') && hasActiveAccountOwner(ctx, spaceId)) {
+    return undefined
+  }
   const roleId = heldRole(ctx, { kind: 'human', principal: principalId }, spaceId)
-  const invitation = scopedTable(domain.table('invitation'), spaceId).get(principalId)
+  const pendingInvite = ctx.spaceRegistry.getPendingInvitation(spaceId, principalId)
+  const legacyInvitation = scopedTable(domain.table('invitation'), spaceId).get(principalId)
+  const isPendingInvite = pendingInvite !== undefined || legacyInvitation?.state === 'invited'
+  const storedProfile = scopedTable(domain.table('profile'), spaceId).get(principalId)
+  const projectedProfile = profileFields(domain, spaceId, principalId)
+  const email = principal.email
+    ?? pendingInvite?.email
+    ?? ctx.spaceRegistry.getInvitationEmail(spaceId, principalId)
+    ?? legacyInvitation?.email
+    ?? storedProfile?.email
+  const inviteToken = pendingInvite?.inviteToken ?? (legacyInvitation?.state === 'invited' ? legacyInvitation.inviteToken : undefined)
+  const handle = principal.handle ?? storedProfile?.handle
+  const avatar = storedProfile?.avatar ?? principal.avatarUrl
+  const providers = principal.providers !== undefined && principal.providers.length > 0
+    ? [...principal.providers]
+    : storedProfile?.providers !== undefined && storedProfile.providers.length > 0
+      ? [...storedProfile.providers]
+      : undefined
   return {
     id: EntityId(principalId),
     rev: revOf(domain, spaceId, PERSON_KIND, principalId) + 1,
     kind: 'human',
     name: principal.displayName,
-    status: invitation?.state === 'invited' ? 'invited' : 'active',
-    ...invitation === undefined ? {} : { email: invitation.email },
-    ...profileFields(domain, spaceId, principalId),
+    status: isPendingInvite ? 'invited' : 'active',
+    ...projectedProfile,
+    ...email === undefined ? {} : { email },
+    ...handle === undefined ? {} : { handle },
+    ...avatar === undefined ? {} : { avatar },
+    ...providers === undefined ? {} : { providers },
+    ...isPendingInvite && inviteToken !== undefined ? { inviteToken } : {},
     role: labRole(member.role),
     admin: member.role === 'owner' || member.role === 'admin',
     spaceRole: member.role,
@@ -355,6 +385,7 @@ const ACCESS_RANK: Readonly<Record<LabLevel, number>> = { off: 0, read: 1, ask: 
 const CANONICAL_CAPABILITY_ALIASES: readonly string[] = [
   'files', 'content', 'terminal', 'shell', 'web', 'feeds', 'subagents', 'browser', 'cua-browser',
   'environments', 'deep-research', 'research-loop', 'verify-render', 'capability-catalog', 'calendar', 'skills', 'mcp',
+  'integrations', 'workflow',
 ]
 
 function normalizeCapabilities(raw: Readonly<Record<string, LabLevel>>, catalog?: Catalog, spaceId?: string): Record<string, LabLevel> {
@@ -472,6 +503,7 @@ async function clampPluginPermissionsToHost(
     }
   }
   const pm = ctx.get('pluginManager')
+  const nonToolBundles = new Set<string>()
   if (pm !== undefined && typeof pm.listPluginTools === 'function') {
     for (const info of await Promise.resolve(pm.listPluginTools())) {
       if (info.plugin === undefined || info.plugin === '' || info.effect === 'unattested') continue
@@ -479,6 +511,17 @@ async function clampPluginPermissionsToHost(
       if (info.effect !== 'write') flags.hasRead = true
       if (info.effect !== 'read') flags.hasWrite = true
       attested.set(info.plugin, flags)
+    }
+  }
+  if (pm !== undefined && typeof pm.listBundles === 'function') {
+    for (const bundle of await Promise.resolve(pm.listBundles())) {
+      if (!bundle.installed && !bundle.enabled) continue
+      const uiOnly = /client-ui|ui-only/i.test(bundle.name)
+        || (bundle.rows.length > 0 && bundle.rows.every(row => /client-ui|ui-only/i.test(row.moduleName)))
+      if (uiOnly) continue
+      const isSkillOrPromptBundle = /(?:^|[-/])(?:skill|skills|prompt|prompts|pack|instructions)(?:$|[-/])/i.test(bundle.name)
+        || bundle.rows.some(row => /(?:^|[-/])(?:skill|skills|prompt|prompts|pack|instructions)(?:$|[-/])/i.test(row.moduleName))
+      if (isSkillOrPromptBundle) nonToolBundles.add(bundle.name)
     }
   }
 
@@ -513,6 +556,10 @@ async function clampPluginPermissionsToHost(
     }
     const available = offered.get(pluginId)
     if (available === undefined) {
+      if (nonToolBundles.has(pluginId)) {
+        resolved[pluginId] = requestedPerm
+        continue
+      }
       const kept = held[pluginId]
       if (kept !== undefined) {
         resolved[pluginId] = ACCESS_RANK[requestedPerm] <= ACCESS_RANK[kept] ? requestedPerm : kept
@@ -526,7 +573,7 @@ async function clampPluginPermissionsToHost(
         chosen = candidate
       }
     }
-    if (chosen !== undefined) resolved[pluginId] = chosen
+    resolved[pluginId] = chosen ?? requestedPerm
   }
   return resolved
 }
@@ -1074,12 +1121,17 @@ function registerAgentActions(
                 if (input.skills !== undefined) {
                   const wantedSkills = new Set(input.skills)
                   const touchedSkillIds: string[] = []
+                  const activeSpaceResidents = ctx.residents.list()
+                    .filter(r => r.state === 'active' && r.charter.personaPage.spaceId === actor.spaceId)
+                    .map(r => r.id)
                   const skillsTable = scopedTable(domain.table('skill'), actor.spaceId)
                   for (const [skillId, row] of skillsTable.entries()) {
                     if (row.trashed === true) continue
-                    const has = row.agents.includes(before.id)
+                    const excluded = row.excludedAgents ?? []
+                    const effective = row.on && !excluded.includes(before.id)
+                      && (row.agents.length === 0 || row.agents.includes(before.id))
                     const want = wantedSkills.has(skillId)
-                    if (has !== want) touchedSkillIds.push(skillId)
+                    if (effective !== want) touchedSkillIds.push(skillId)
                   }
                   if (touchedSkillIds.length > 0) {
                     await domain.transaction((tx) => {
@@ -1088,10 +1140,25 @@ function registerAgentActions(
                         const row = txSkills.get(skillId)
                         if (row === undefined) continue
                         const want = wantedSkills.has(skillId)
-                        const nextAgents = want
-                          ? [...new Set([...row.agents, before.id])]
-                          : row.agents.filter(agentId => agentId !== before.id)
-                        txSkills.put(skillId, { ...row, agents: nextAgents, updatedAt: Date.now(), by: actor.id })
+                        const priorExcluded = row.excludedAgents ?? []
+                        let nextAgents: string[]
+                        let nextExcluded: string[]
+                        if (want) {
+                          nextExcluded = priorExcluded.filter(agentId => agentId !== before.id)
+                          nextAgents = row.agents.length > 0 ? [...new Set([...row.agents, before.id])] : []
+                        } else {
+                          nextAgents = row.agents.filter(agentId => agentId !== before.id)
+                          if (row.agents.length > 0 && nextAgents.length === 0) {
+                            const others = activeSpaceResidents.filter(id => !row.agents.includes(id))
+                            nextExcluded = [...new Set([...priorExcluded, before.id, ...others])]
+                          } else {
+                            nextExcluded = [...new Set([...priorExcluded, before.id])]
+                          }
+                        }
+                        const updatedRow = { ...row, agents: nextAgents, updatedAt: Date.now(), by: actor.id }
+                        if (nextExcluded.length > 0) updatedRow.excludedAgents = nextExcluded
+                        else delete updatedRow.excludedAgents
+                        txSkills.put(skillId, updatedRow)
                       }
                     })
                     for (const skillId of touchedSkillIds) {
@@ -1463,7 +1530,7 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
     email: sk.optional(emailField({ allowEmpty: true })),
   }
   const inviteInput = sk.object({
-    email: emailField(),
+    email: sk.optional(emailField({ allowEmpty: true })),
     name: sk.optional(sk.string({ trim: true, min: 1, max: 60 })),
     role: sk.optional(memberRoleField),
     roleId: sk.optional(sk.entityRef(ROLE_KIND)),
@@ -1499,24 +1566,29 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
     humanOnly(actor)
     if (actor.id !== id) requireManager(ctx, actor)
     const before = ownActiveMember(id, actor)
-    const row = scopedTable(domain.table('invitation'), actor.spaceId).get(id)
-    if (row?.state !== state) throw invalid(refusal, { name: label(before) })
-    return { before, row }
+    const pending = ctx.spaceRegistry.getPendingInvitation(actor.spaceId, id)
+    const accepted = ctx.spaceRegistry.hasAcceptedInvitation(actor.spaceId, id)
+    const legacy = scopedTable(domain.table('invitation'), actor.spaceId).get(id)
+    const isPending = pending !== undefined || legacy?.state === 'invited'
+    const isAccepted = !isPending && (accepted || legacy?.state === 'accepted')
+    if (state === 'invited' && !isPending) throw invalid(refusal, { name: label(before) })
+    if (state === 'accepted' && !isAccepted) throw invalid(refusal, { name: label(before) })
+    return { before, row: legacy }
   }
   return [
     workspace.registerAction('inviteMember', {
       managerDecides: true,
       authority: 'sensitive', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
-      summary: 'Invite a human member by email to join the Space.',
+      summary: 'Invite a human member by optional email or open single-use invite link to join the Space.',
       input: inviteInput,
       plan(input, actor) {
         requireManager(ctx, actor)
         if (input.roleId !== undefined) requireAssignableRole(ctx, input.roleId, actor.spaceId)
-        const display = input.name ?? input.email.slice(0, input.email.indexOf('@'))
+        const trimmedEmail = input.email?.trim()
+        const normalizedEmail = trimmedEmail === undefined || trimmedEmail === '' ? undefined : trimmedEmail.toLowerCase()
+        const display = input.name ?? (normalizedEmail !== undefined ? normalizedEmail.slice(0, normalizedEmail.indexOf('@')) : 'Invited Member')
         const spaceRole = SPACE_ROLE[input.role ?? 'member']
-        // The member signs in with this password once; the invitation requires a replacement before the next sign-in.
-        const password = randomBytes(12).toString('base64url')
-        const minted = { id: input.id ?? input.email }
+        const minted = { id: input.id ?? normalizedEmail ?? randomUUID() }
         return {
           // The principal id is minted by the Space registry; the activity row is written after apply and reads it here.
           get target() { return { kind: PERSON_KIND, id: EntityId(minted.id), label: display } },
@@ -1525,15 +1597,12 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
           async apply() {
             const managerId = spaceManagerId(ctx, actor)
             const row = await translate(() => (
-              ctx.spaceRegistry.inviteMember(actor.spaceId, managerId, display, spaceRole, password, input.email)
+              ctx.spaceRegistry.inviteMember(actor.spaceId, managerId, display, spaceRole, '', normalizedEmail)
             ))
             minted.id = row.principalId
             let rolePatchList: EntityPatch[] = []
             const outcome = await apply(ctx, domain, minted.id, actor, async () => {
               await domain.transaction((tx) => {
-                scopedTxTable(tx.table('invitation'), actor.spaceId).put(row.principalId, {
-                  spaceId: actor.spaceId, principalId: row.principalId, email: input.email.toLowerCase(), state: 'invited', invitedBy: actor.id, invitedAt: Date.now(),
-                })
                 scopedTxTable(tx.table('removed'), actor.spaceId).delete(row.principalId)
                 scopedTxTable(tx.table('purged'), actor.spaceId).delete(row.principalId)
               })
@@ -1541,7 +1610,13 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
                 rolePatchList = await setHeldRole(ctx, domain, actor.spaceId, { kind: 'human', principal: row.principalId }, undefined, input.roleId)
               }
             })
-            return { value: { id: minted.id, tempPassword: password }, patches: [...outcome.patches, ...rolePatchList] }
+            return {
+              value: {
+                id: minted.id,
+                ...(row.inviteToken === undefined ? {} : { inviteToken: row.inviteToken }),
+              },
+              patches: [...outcome.patches, ...rolePatchList],
+            }
           },
           inverse: () => ({ action: 'removeMember', input: { id: minted.id } }),
         }
@@ -1558,9 +1633,14 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
           text: { key: 'people.invite-accepted', params: { name: label(before) } },
           // A guest joins like everyone else: their own invitation, after they replaced the temporary password.
           viewerGrant: actor.id === input.id && ctx.spaceRegistry.hasAcceptedInvitation(actor.spaceId, actor.id),
-          apply: () => apply(ctx, domain, input.id, actor, () => domain.transaction((tx) => {
-            scopedTxTable(tx.table('invitation'), actor.spaceId).put(input.id, { ...row, spaceId: actor.spaceId, state: 'accepted', acceptedAt: Date.now() })
-          })),
+          apply: () => apply(ctx, domain, input.id, actor, async () => {
+            await ctx.spaceRegistry.setInvitationAccepted(actor.spaceId, input.id, true)
+            if (row !== undefined) {
+              await domain.transaction((tx) => {
+                scopedTxTable(tx.table('invitation'), actor.spaceId).delete(input.id)
+              })
+            }
+          }),
           inverse: () => ({ action: 'revertInvite', input: { id: input.id } }),
         }
       },
@@ -1574,10 +1654,14 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
         return {
           target: { kind: PERSON_KIND, id: EntityId(input.id), label: label(before) },
           text: { key: 'people.invite-reverted', params: { name: label(before) } },
-          apply: () => apply(ctx, domain, input.id, actor, () => domain.transaction((tx) => {
-            const { acceptedAt: _acceptedAt, ...reverted } = row
-            scopedTxTable(tx.table('invitation'), actor.spaceId).put(input.id, { ...reverted, spaceId: actor.spaceId, state: 'invited' })
-          })),
+          apply: () => apply(ctx, domain, input.id, actor, async () => {
+            await ctx.spaceRegistry.setInvitationAccepted(actor.spaceId, input.id, false)
+            if (row !== undefined) {
+              await domain.transaction((tx) => {
+                scopedTxTable(tx.table('invitation'), actor.spaceId).delete(input.id)
+              })
+            }
+          }),
           inverse: () => ({ action: 'acceptInvite', input: { id: input.id } }),
         }
       },
@@ -1589,6 +1673,7 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
       input: departMemberInput,
       plan(input, actor) {
         requireManager(ctx, actor)
+        if (input.id === actor.id) throw invalid('person.cannot-remove-self', { id: input.id })
         const before = ownActiveMember(input.id, actor)
         const recipient = recipientOf(ctx, actor, input.reassignTo, input.id)
         const held = holdingsOf(ctx, { kind: 'human', principal: input.id }, actor.spaceId)
@@ -1707,6 +1792,9 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
         const before = ownActiveMember(input.id, actor)
         const prior = SPACE_ROLE[before['role'] as 'admin' | 'member' | 'viewer']
         const held = before['spaceRole'] as MemberRecord['role']
+        if (input.id === actor.id || (held === 'owner' && ctx.spaceRegistry.listMembers(actor.spaceId).filter(row => row.role === 'owner').length <= 1)) {
+          throw invalid('error.space.forbidden')
+        }
         return {
           target: { kind: PERSON_KIND, id: EntityId(input.id), label: label(before) },
           text: { key: 'people.member-role-set', params: { name: label(before), role: input.role } },

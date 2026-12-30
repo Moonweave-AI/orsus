@@ -684,14 +684,54 @@ export class FileSystemSkillProvider implements SkillProvider {
     return this.disposal
   }
 
+  private async isRegisteredUserWorkspace(projectRoot: string): Promise<boolean> {
+    const realProjectRoot = await realpath(projectRoot).catch(() => undefined)
+    if (realProjectRoot === undefined) return false
+    const expected = process.platform === 'win32' ? realProjectRoot.toLowerCase() : realProjectRoot
+    const registries: unknown[] = [
+      this.ctx.get('workspaceRegistry' as string),
+      this.ctx.get('workspaces' as string),
+    ]
+    const seen = new Set<unknown>()
+    for (const candidate of registries) {
+      if (candidate === undefined || candidate === null || seen.has(candidate)) continue
+      seen.add(candidate)
+      if (typeof candidate !== 'object' || !('list' in candidate) || typeof candidate.list !== 'function') continue
+      let listed: unknown
+      try {
+        listed = Reflect.apply(candidate.list, candidate, [])
+      } catch (error) {
+        this.ctx.logger.warn(`skill-filesystem: registered workspace lookup failed: ${errorMessage(error)}`)
+        continue
+      }
+      if (!Array.isArray(listed)) continue
+      const entries: readonly unknown[] = listed
+      for (const workspace of entries) {
+        if (typeof workspace !== 'object' || workspace === null) continue
+        const wsPath = 'path' in workspace && typeof workspace.path === 'string' ? workspace.path : undefined
+        if (wsPath === undefined || wsPath.trim() === '') continue
+        if ('location' in workspace && typeof workspace.location === 'object' && workspace.location !== null) {
+          const loc = workspace.location
+          if ('kind' in loc && loc.kind !== 'host') continue
+        }
+        const realWorkspace = await realpath(wsPath).catch(() => undefined)
+        if (realWorkspace === undefined) continue
+        const actual = process.platform === 'win32' ? realWorkspace.toLowerCase() : realWorkspace
+        if (actual === expected) return true
+      }
+    }
+    return false
+  }
+
   private async isProjectRootTrusted(projectRoot: string): Promise<boolean> {
     if (this.trustProjectRoots || this.trustedProjectRoots.has(resolve(projectRoot))) return true
     try {
-      return await this.trustedFolders.has(projectRoot)
+      if (await this.trustedFolders.has(projectRoot)) return true
     } catch (error) {
       this.ctx.logger.error(`skill-filesystem: trusted folders are unreadable, trusting none: ${errorMessage(error)}`)
       return false
     }
+    return await this.isRegisteredUserWorkspace(projectRoot)
   }
 
   private async roots(cwd: string | undefined, diagnostics?: SkillDiagnostic[]): Promise<{

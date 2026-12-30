@@ -12561,7 +12561,7 @@
       "kind": "event",
       "event": "environment/bound",
       "surface": false,
-      "digest": "5b6bb72a4227ffd360081c3a4e4b5bd859f0ab17fc80e0dc98354f485d4a932d",
+      "digest": "32e3c050651e6a830e1dda3c8c75d4898edae4e8db21ba0088d3cbba1a643403",
       "schema": {
         "root": 0,
         "nodes": [
@@ -12575,7 +12575,7 @@
               },
               {
                 "name": "ignorable",
-                "type": 39,
+                "type": 41,
                 "optional": true
               },
               {
@@ -12590,7 +12590,7 @@
               },
               {
                 "name": "type",
-                "type": 40,
+                "type": 42,
                 "optional": false
               }
             ],
@@ -12656,7 +12656,7 @@
               },
               {
                 "name": "source",
-                "type": 33,
+                "type": 35,
                 "optional": false
               },
               {
@@ -12802,7 +12802,8 @@
               26,
               28,
               29,
-              31
+              31,
+              33
             ]
           },
           {
@@ -12882,13 +12883,33 @@
             "value": "session"
           },
           {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "id",
+                "type": 14,
+                "optional": false
+              },
+              {
+                "name": "kind",
+                "type": 34,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "ssh-profile"
+          },
+          {
             "kind": "union",
             "types": [
-              34,
-              35,
               36,
               37,
-              38
+              38,
+              39,
+              40
             ]
           },
           {
@@ -12927,7 +12948,7 @@
       "kind": "event",
       "event": "environment/changed",
       "surface": false,
-      "digest": "ca8587aa41fb78d22534803c88de0aec5e3f39b95e09e7b707dbe88d3a121ffc",
+      "digest": "5e202e67873ecfff2b9a548ea85c76bf5dff4a4ef5871022c5c1741bf5d16383",
       "schema": {
         "root": 0,
         "nodes": [
@@ -12941,7 +12962,7 @@
               },
               {
                 "name": "ignorable",
-                "type": 43,
+                "type": 45,
                 "optional": true
               },
               {
@@ -12956,7 +12977,7 @@
               },
               {
                 "name": "type",
-                "type": 44,
+                "type": 46,
                 "optional": false
               }
             ],
@@ -12977,7 +12998,7 @@
               },
               {
                 "name": "reason",
-                "type": 40,
+                "type": 42,
                 "optional": false
               }
             ],
@@ -13043,7 +13064,7 @@
               },
               {
                 "name": "source",
-                "type": 34,
+                "type": 36,
                 "optional": false
               },
               {
@@ -13189,7 +13210,8 @@
               27,
               29,
               30,
-              32
+              32,
+              34
             ]
           },
           {
@@ -13269,13 +13291,33 @@
             "value": "session"
           },
           {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "id",
+                "type": 15,
+                "optional": false
+              },
+              {
+                "name": "kind",
+                "type": 35,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "ssh-profile"
+          },
+          {
             "kind": "union",
             "types": [
-              35,
-              36,
               37,
               38,
-              39
+              39,
+              40,
+              41
             ]
           },
           {
@@ -13301,10 +13343,10 @@
           {
             "kind": "union",
             "types": [
-              35,
-              36,
-              41,
-              42
+              37,
+              38,
+              43,
+              44
             ]
           },
           {
@@ -32166,6 +32208,11 @@
       ]
     },
     {
+      "digest": "03e5c719b00794710fb824193ac95c8df606476bc492ccae10326e9e3be3bfb4",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "04a716965dc069fbab0798a6adf628fdb703ea0fb18d75b2b447edf1a62b2f9f",
       "names": [],
       "sources": [
@@ -32449,15 +32496,6 @@
       "sources": []
     },
     {
-      "digest": "101be35751be53f382395301387f6e0997a81421ecc4f7949814bab6ebae6484",
-      "names": [
-        "packages/experimental/environment/src/types.ts#EnvironmentOwner"
-      ],
-      "sources": [
-        "packages/experimental/environment/src/types.ts:19"
-      ]
-    },
-    {
       "digest": "104c37b1f7833e8307638f75ddccf7692672a917175ac8b655c5da9590cfea25",
       "names": [],
       "sources": []
@@ -32603,7 +32641,7 @@
       ],
       "sources": [
         "packages/experimental/client-ui-environment-view/src/session-events.ts:18",
-        "packages/experimental/environment/src/types.ts:554"
+        "packages/experimental/environment/src/types.ts:555"
       ]
     },
     {
@@ -32715,15 +32753,6 @@
       "digest": "1986c2664009c99155e44795676c887fa67f7c55cd2d5e6b648ff763e0ab033a",
       "names": [],
       "sources": []
-    },
-    {
-      "digest": "19aab261e7d42bfa04e186535d42b53ae98259b87f040ccef6042182445888d5",
-      "names": [
-        "packages/experimental/environment/src/binding-types.ts#EnvironmentChangedData"
-      ],
-      "sources": [
-        "packages/experimental/environment/src/binding-types.ts:100"
-      ]
     },
     {
       "digest": "1a2718b00937b236a0d0910ef5dab2f9f8b65e4bde410cc21f15fbbf29f584d3",
@@ -32998,6 +33027,15 @@
       "digest": "22f6f37d2e289d9af174338c4c8cc493b4fb4b34390def7f6269ff60e5f0e8f3",
       "names": [],
       "sources": []
+    },
+    {
+      "digest": "2305773f39391012a227e322734e22ab63c1e85988ef4fb4b1b44cd73839d04b",
+      "names": [
+        "packages/experimental/environment/src/binding-types.ts#EnvironmentChangedData"
+      ],
+      "sources": [
+        "packages/experimental/environment/src/binding-types.ts:100"
+      ]
     },
     {
       "digest": "234142ee4f996f38cc9fa3b8b3e3de29b03c9aefe5ebf6c224eddd564505aa85",
@@ -33364,6 +33402,11 @@
       ]
     },
     {
+      "digest": "32e3c050651e6a830e1dda3c8c75d4898edae4e8db21ba0088d3cbba1a643403",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "3305a4bb6b6c29b482ba91d59c60b47e8f98282d3dacc8c29e4a4c2712209bdd",
       "names": [],
       "sources": []
@@ -33543,15 +33586,6 @@
       "digest": "3a575eb6a5302989d9f10d220c74655e65de23a4dab157917780c0ee2343dd3c",
       "names": [],
       "sources": []
-    },
-    {
-      "digest": "3ae3ff8e916e7e46b0e2a7e9cce71e7c6b36b9d8deaa645b4d6edce4282511ab",
-      "names": [
-        "packages/experimental/environment/src/binding-types.ts#EnvironmentBoundData"
-      ],
-      "sources": [
-        "packages/experimental/environment/src/binding-types.ts:82"
-      ]
     },
     {
       "digest": "3b04790e08b35241ffa0d38f6d7e4f8788aa921341f6c0d7574a329397c59408",
@@ -34043,6 +34077,15 @@
       "sources": []
     },
     {
+      "digest": "4e646406f300d31195e3cc14527f4f8c9970553f501b77db36c4cac69f03fdeb",
+      "names": [
+        "packages/experimental/environment/src/types.ts#EnvironmentOwner"
+      ],
+      "sources": [
+        "packages/experimental/environment/src/types.ts:19"
+      ]
+    },
+    {
       "digest": "4e887768586528565381dadbddee6cef555874148089f4579e0b4b1ad096fc9c",
       "names": [
         "packages/llm/llm/src/types.ts#TextBlock"
@@ -34278,11 +34321,6 @@
       "sources": []
     },
     {
-      "digest": "5b6bb72a4227ffd360081c3a4e4b5bd859f0ab17fc80e0dc98354f485d4a932d",
-      "names": [],
-      "sources": []
-    },
-    {
       "digest": "5b6fb1f226ff56402db08a6aae82af76100b14056271875f69ec526a1ae05d51",
       "names": [],
       "sources": [
@@ -34373,6 +34411,11 @@
       "sources": [
         "packages/compaction/compaction/src/types.ts:82"
       ]
+    },
+    {
+      "digest": "5e202e67873ecfff2b9a548ea85c76bf5dff4a4ef5871022c5c1741bf5d16383",
+      "names": [],
+      "sources": []
     },
     {
       "digest": "5e6db6e24948d4a853c71cb9fabd252ad051ce93d4672c1266cf837c1c17b84e",
@@ -35484,7 +35527,7 @@
         "packages/experimental/environment/src/types.ts#EnvironmentIsolation"
       ],
       "sources": [
-        "packages/experimental/environment/src/types.ts:32"
+        "packages/experimental/environment/src/types.ts:33"
       ]
     },
     {
@@ -36476,7 +36519,7 @@
         "packages/experimental/environment/src/types.ts#ComputerTakeoverReason"
       ],
       "sources": [
-        "packages/experimental/environment/src/types.ts:551"
+        "packages/experimental/environment/src/types.ts:552"
       ]
     },
     {
@@ -36721,11 +36764,6 @@
       ]
     },
     {
-      "digest": "ca8587aa41fb78d22534803c88de0aec5e3f39b95e09e7b707dbe88d3a121ffc",
-      "names": [],
-      "sources": []
-    },
-    {
       "digest": "cb1c8959e1726f82f9a3d2ef2bc90bf8c451a98fd56175e956022124c770c818",
       "names": [],
       "sources": []
@@ -36836,6 +36874,13 @@
       "sources": []
     },
     {
+      "digest": "d1c62ce3f5dc11e490bc7c0c5cf75f26af212709841b549d4d5ffae6e794fd91",
+      "names": [],
+      "sources": [
+        "packages/experimental/environment/src/types.ts:24"
+      ]
+    },
+    {
       "digest": "d28765f87d6b6ab408e0b2f3e7e297791b004b806d8e302c49903ebae815feb2",
       "names": [],
       "sources": []
@@ -36923,7 +36968,7 @@
         "packages/experimental/environment/src/types.ts#ComputerTakeoverTarget"
       ],
       "sources": [
-        "packages/experimental/environment/src/types.ts:548"
+        "packages/experimental/environment/src/types.ts:549"
       ]
     },
     {
@@ -37084,6 +37129,15 @@
       "digest": "de30b1fa12c75f81df6aa4096e1595296d2d04e2be14a7c29849cf8028b79048",
       "names": [],
       "sources": []
+    },
+    {
+      "digest": "de5404228b01c6dae90feba572ab18e08809949d6ea62917ec8886e67204dedc",
+      "names": [
+        "packages/experimental/environment/src/binding-types.ts#EnvironmentBoundData"
+      ],
+      "sources": [
+        "packages/experimental/environment/src/binding-types.ts:82"
+      ]
     },
     {
       "digest": "deaae5cd30987d4f49398e8f9d994c125907e7f928300745fb1dbf15f145d0e7",

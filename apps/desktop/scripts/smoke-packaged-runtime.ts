@@ -45,10 +45,6 @@ if (windows && !values.unsigned) await verifyWindowsCode(application)
 if (darwin) await verifyMessageRuntime(join(resources, 'runtime', 'messages'), arch,
   values.unsigned ? undefined : resolveMacOSSigningEnvironment(process.env))
 const archive = await readAsar(archivePath)
-const messagesProfile = join('orsus', 'node_modules', '@moonweaveai', 'orsus-experimental-messages-profile', 'cordis.patch.yml')
-if ((await archive.readFile(messagesProfile)).length === 0) {
-  throw new Error('desktop messages: empty optional profile patch')
-}
 if (darwin) {
   const preparation = join('node_modules', '@moonweaveai', 'orsus-experimental-messages', 'native', 'qq')
   for (const file of ['prepare_macos.py', 'entry.cjs']) {

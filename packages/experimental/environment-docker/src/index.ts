@@ -163,14 +163,46 @@ function start(ctx: Context, config: Config, options: EnvironmentDockerPluginOpt
     listProviders: () => ctx.environments.listProviders(),
     useRegistryMirror: (mirror) => { provider.useRegistryMirror(mirror) },
   })
-  // A setup that waited for Windows to restart goes on by itself.
-  if (engine?.resumes() === true) {
-    void provider.prepareRuntime().then(() => provider.prepareComputerImage()).catch((error: unknown) => {
+  hydrateProviderRecords(ctx.environments.list({ provider: provider.kind }), provider)
+
+  let reconciling = false
+  const notifyRuntimeReady = (): void => {
+    void runtimeService.reprobe().catch((error: unknown) => {
+      ctx.logger('environment-docker').warn(error instanceof Error ? error.message : String(error))
+    })
+    void ctx.environments.probeRuntimeAvailability?.().catch((error: unknown) => {
+      ctx.logger('environment-docker').warn(error instanceof Error ? error.message : String(error))
+    })
+    if (reconciling) return
+    reconciling = true
+    void (async () => {
+      for (const record of ctx.environments.list({ provider: provider.kind, state: 'failed' })) {
+        if (record.providerInstanceId === undefined || record.hold !== undefined) continue
+        if (await provider.isInstanceRunning(record.providerInstanceId)) {
+          await ctx.environments.startEnv(record.id).catch((error: unknown) => {
+            ctx.logger('environment-docker').warn(error instanceof Error ? error.message : String(error))
+          })
+        }
+      }
+    })().catch((error: unknown) => {
+      ctx.logger('environment-docker').warn(error instanceof Error ? error.message : String(error))
+    }).finally(() => {
+      reconciling = false
+    })
+  }
+  provider.setRuntimeReadyListener(notifyRuntimeReady)
+
+  // A setup that waited for Windows to restart, or a ready managed engine, attaches by itself at startup.
+  if (engine?.resumes() === true || engine?.ready() === true) {
+    void provider.prepareRuntime().then(async (probe) => {
+      if (probe.available) {
+        notifyRuntimeReady()
+        await provider.prepareComputerImage()
+      }
+    }).catch((error: unknown) => {
       ctx.logger('environment-docker').warn(error instanceof Error ? error.message : String(error))
     })
   }
-
-  hydrateProviderRecords(ctx.environments.list({ provider: provider.kind }), provider)
 
   // Cordis runs yielded disposers in reverse: stop reacting to egress mounts, withdraw ctx.containerRuntime,
   // unregister the provider, await in-flight probe quiescence, then release containers.

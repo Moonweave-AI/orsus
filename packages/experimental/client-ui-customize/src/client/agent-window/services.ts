@@ -465,7 +465,7 @@ export function createAgentWindowBridge(input: {
       return controller.setAutomationActive(rule.kind, rule.id, on)
     },
     toggleSkill: async (skill, agentId, on) => {
-      if (agentId !== undefined && skill.scope !== 'plugin') {
+      if (agentId !== undefined) {
         return outcomeOf(await store.act('assignSkill', { id: skill.id, agent: agentId, assign: on }))
       }
       return controller.setSkillOn(skill.id, on)

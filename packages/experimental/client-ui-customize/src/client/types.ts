@@ -263,6 +263,12 @@ export interface PluginEntity extends EntityBase {
   readonly rows?: readonly PluginRowMeta[]
   readonly tools?: readonly PluginToolEntry[]
   readonly perms?: readonly string[]
+  /** Whether agents can be granted per-agent access on this plugin or connector. */
+  readonly grantable?: boolean
+  /** Supported non-off access levels when grantable. */
+  readonly grantLevels?: readonly ('read' | 'ask' | 'write')[]
+  /** Attested underlying plugin or connector target ids governed by this row. */
+  readonly grantTargets?: readonly string[]
 }
 
 /** A Space projected from the workspace store, including durable default autonomy. */

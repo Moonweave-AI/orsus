@@ -812,24 +812,31 @@ export function resolveSshProfilesRemote(ctx: Context): SshProfilesRemote | unde
  * @param profiles - the profile service; without its binding the control plane switches the target.
  * @param sessionId - the Session to connect.
  * @param profileId - the profile to use.
- * @param t - the dictionary, for the message that the Session is busy.
+ * @param _t - the dictionary, kept for call-site compatibility.
  * @throws the reason why the Session is not connected.
  */
 export async function connectSshProfile(
-  model: Pick<EnvironmentViewModel, 'followSshConnect' | 'refreshControlPlane' | 'reload' | 'switchTarget'>,
+  model: Pick<EnvironmentViewModel, 'followSshConnect' | 'refreshControlPlane' | 'reload' | 'switchTarget'> & {
+    readonly reportSwitchQueued?: () => void
+  },
   profiles: SshProfilesRemote | undefined,
   sessionId: string,
   profileId: string,
-  t: EnvironmentTranslate,
+  _t: EnvironmentTranslate,
 ): Promise<void> {
   if (profiles?.bindSession !== undefined) {
     const followed = model.followSshConnect()
+    let queued = false
     try {
-      if (await profiles.bindSession(sessionId, profileId) === 'queued') throw new Error(t('ssh.queued'))
+      queued = await profiles.bindSession(sessionId, profileId) === 'queued'
     } finally {
       void followed()
     }
     await model.refreshControlPlane(true)
+    if (queued) {
+      model.reportSwitchQueued?.()
+      return
+    }
     model.reload()
     return
   }

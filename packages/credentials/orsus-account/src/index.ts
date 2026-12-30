@@ -1,7 +1,7 @@
 /** Account Service Definition shared by platform, API, and model consumers. */
 import { Context, Service } from '@moonweaveai/cordis'
-import type { AccountBonusBatch, AccountBonusOrderId, AccountClientMetadata, AccountDetails, AccountUserId, AccountView, ActiveAccountIdentity, ConfigureOAuthClientInput, SignInAttemptId } from './types.ts'
-export type { AccountAttemptView, AccountAuthIntent, AccountBonusBatch, AccountBonusNotification, AccountBonusOrderId, AccountClientMetadata, AccountDetails, AccountOAuthProvider, AccountProfile, AccountProviderAuthMode, AccountProviderCapability, AccountUserId, AccountWallet, AccountLinks, AccountView, ActiveAccountIdentity, ConfigureOAuthClientInput, DeviceCodePrompt, SignInAttemptId, SignInAttemptView, SignInErrorCode } from './types.ts'
+import type { AccountBonusBatch, AccountBonusOrderId, AccountClientMetadata, AccountCoordinationProbeResult, AccountDetails, AccountUserId, AccountView, ActiveAccountIdentity, ConfigureOAuthClientInput, SetCoordinationServerInput, SignInAttemptId } from './types.ts'
+export type { AccountAttemptView, AccountAuthIntent, AccountAuthProvider, AccountBonusBatch, AccountBonusNotification, AccountBonusOrderId, AccountClientMetadata, AccountCoordinationProbeResult, AccountCoordinationServerMode, AccountCoordinationServerView, AccountDetails, AccountOAuthProvider, AccountProfile, AccountProviderAuthMode, AccountProviderCapability, AccountUserId, AccountWallet, AccountLinks, AccountView, ActiveAccountIdentity, ConfigureOAuthClientInput, DeviceCodePrompt, SetCoordinationServerInput, SignInAttemptId, SignInAttemptView, SignInErrorCode } from './types.ts'
 export { isRunningAccountTask, installAccountTaskCancellation } from './account-tasks.ts'
 
 declare module '@moonweaveai/cordis' {
@@ -270,6 +270,32 @@ export abstract class OrsusAccount extends Service {
   updateLocalProfile(_name: string | null | undefined, _avatar: string | null | undefined): Promise<AccountDetails['profile'] | null> {
     return Promise.resolve(null)
   }
+
+  /**
+   * Persist the Coordination Hub mode (`official` or `self-hosted`) and optional self-hosted URL.
+   * @param input - coordination server mode and optional custom origin.
+   * @returns updated client-safe account state reflecting the active coordination server.
+   */
+  setCoordinationServer(input: SetCoordinationServerInput): Promise<AccountView> {
+    void input
+    return Promise.reject(new Error('account: coordination server configuration is unavailable'))
+  }
+
+  /**
+   * Probe a Coordination Hub server URL for health and advertised capabilities.
+   * @param origin - optional server URL to probe; defaults to the currently active coordination server.
+   * @returns reachability status, normalized origin, version, and advertised features.
+   */
+  probeCoordinationServer(origin?: string): Promise<AccountCoordinationProbeResult> {
+    void origin
+    return Promise.reject(new Error('account: coordination server probe is unavailable'))
+  }
+
+  /**
+   * Read the active Coordination Hub origin and signed bearer token for Host-side Space sync.
+   * @returns hub origin and signed bearer token, or null when no hub session is stored.
+   */
+  getCoordinationSession?(): Promise<{ readonly origin: string; readonly hubToken: string } | null>
 }
 export default OrsusAccount
 

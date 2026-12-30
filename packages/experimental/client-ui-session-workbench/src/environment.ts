@@ -246,8 +246,53 @@ export function handleWorkbenchEnvironment(request: Request, ctx: Context): Resp
   const sessionId = queryOf(request).get('sessionId') ?? ''
   if (sessionId.length === 0) return json({ ok: false, error: 'sessionId is required' }, 400)
   const world = resolveSessionWorld(ctx, sessionId)
+  if (world.kind === 'environment') {
+    return json({ ok: true, environment: world.facts })
+  }
+  const id = sessionId as SessionId
+  const session = ctx.get('sessions')?.get(id)
+  const logged = session === undefined ? undefined : ctx.get('sessionProjections')?.stateOf(session, 'environmentBinding')
+  if (logged?.current !== null && logged?.current !== undefined && logged.current.isolation !== 'same-world') {
+    const rec = logged.current
+    return json({
+      ok: true,
+      environment: {
+        environmentId: rec.environmentId,
+        provider: rec.provider,
+        os: rec.os,
+        workspacePath: rec.workspacePath,
+        terminal: 'environment',
+        capabilities: { write: true, mkdir: true, delete: true },
+      },
+    })
+  }
+  const registry = ctx.get('workspaceRegistry' as string) as {
+    readonly list?: () => readonly {
+      readonly path: string
+      readonly sessionIds: readonly SessionId[]
+      readonly location?: { readonly kind: string; readonly profileId?: string; readonly environmentId?: string } | undefined
+    }[]
+  } | undefined
+  const ws = registry?.list?.().find(item => item.sessionIds.includes(id))
+  if (ws?.location !== undefined && ws.location.kind !== 'host') {
+    const provider = ws.location.kind === 'ssh' ? 'ssh' : 'docker'
+    const environmentId = ws.location.kind === 'environment'
+      ? (ws.location.environmentId ?? ws.path)
+      : `ssh:${ws.location.profileId ?? ws.path}`
+    return json({
+      ok: true,
+      environment: {
+        environmentId,
+        provider,
+        os: 'linux',
+        workspacePath: ws.path,
+        terminal: 'environment',
+        capabilities: { write: true, mkdir: true, delete: true },
+      },
+    })
+  }
   if (world.kind === 'unavailable') return json({ ok: false, error: world.reason, code: NOT_RUNNING_CODE }, 503)
-  return json({ ok: true, environment: world.kind === 'environment' ? world.facts : null })
+  return json({ ok: true, environment: null })
 }
 
 async function withEnvironment<T extends EnvironmentBody>(

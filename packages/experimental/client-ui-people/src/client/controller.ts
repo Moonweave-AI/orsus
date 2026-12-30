@@ -448,12 +448,36 @@ export class OrgController {
   }
 
   /**
-   * Invite a member by email.
+   * Invite a member by email with an assigned Space role.
    * @param email - the address to invite.
-   * @returns the outcome; the value carries the member id and the one-time `tempPassword`.
+   * @param role - Space role (`admin`, `member`, or `guest`); defaults to `member`.
+   * @returns the outcome; the value carries the member id, `inviteToken`, and `tempPassword`.
    */
-  async invite(email: string): Promise<Outcome> {
-    return outcomeOf(await this.act('inviteMember', { email }))
+  async invite(email?: string, role?: 'admin' | 'member' | 'guest'): Promise<Outcome> {
+    const trimmed = email?.trim()
+    return outcomeOf(await this.act('inviteMember', {
+      ...(trimmed !== undefined && trimmed !== '' ? { email: trimmed } : {}),
+      ...(role === undefined ? {} : { role }),
+    }))
+  }
+
+  /**
+   * Update a human member's Space role.
+   * @param id - member principal id.
+   * @param role - replacement role (`admin`, `member`, or `guest`).
+   * @returns the outcome.
+   */
+  async setMemberRole(id: string, role: 'admin' | 'member' | 'guest'): Promise<Outcome> {
+    return outcomeOf(await this.act('setMemberRole', { id, role }))
+  }
+
+  /**
+   * Remove a human member or revoke a pending invitation from the Space.
+   * @param id - member principal id.
+   * @returns the outcome.
+   */
+  async removeMember(id: string): Promise<Outcome> {
+    return outcomeOf(await this.act('removeMember', { id }))
   }
 
   /**

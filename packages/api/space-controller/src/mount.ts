@@ -6,8 +6,9 @@
 
 import { createHash, randomBytes } from 'node:crypto'
 import { link, lstat, open, readdir, readFile, realpath, stat, unlink } from 'node:fs/promises'
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path'
 import { lookup } from 'mime-types'
+import type { FileSystem } from '@moonweaveai/orsus-fs'
 import type { SpaceProjectDirectoryValue, SpaceProjectReadFailure } from './types.ts'
 import { namesRepositoryMetadata } from '@moonweaveai/orsus-workspace'
 
@@ -33,11 +34,20 @@ export function mediaTypeFor(relativePath: string): string {
  * Resolve a relative path and refuse one that leaves the project root.
  * @param root - project directory.
  * @param relativePath - path from the project root.
+ * @param fs - optional resolved remote filesystem for non-host Workspaces.
  * @returns the absolute path.
  */
-export async function resolveInside(root: string, relativePath: string): Promise<string> {
-  if (relativePath.length === 0 || isAbsolute(relativePath) || relativePath.includes('\0')) {
+export async function resolveInside(root: string, relativePath: string, fs?: FileSystem): Promise<string> {
+  if (relativePath.length === 0 || isAbsolute(relativePath) || posix.isAbsolute(relativePath) || relativePath.includes('\0')) {
     throw new Error('path must stay inside the project')
+  }
+  if (fs !== undefined) {
+    const rootTarget = await fs.resolve(root)
+    const target = await fs.resolve(relativePath, { cwd: fs.processPath(rootTarget) })
+    if (!fs.contains(rootTarget, target)) {
+      throw new Error('path must stay inside the project')
+    }
+    return fs.processPath(target)
   }
   const rootReal = await realpath(root)
   const lexical = resolve(rootReal, relativePath)
@@ -73,12 +83,41 @@ export async function isProtectedProjectPath(root: string, relativePath: string,
  * reported and the others are listed; a root that cannot be read fails.
  * @param root - project directory.
  * @param limit - maximum files to return.
+ * @param fs - optional resolved remote filesystem for non-host Workspaces.
  * @returns relative paths using `/`, and the folders left out.
  */
-export async function listProjectFiles(root: string, limit: number): Promise<{
+export async function listProjectFiles(root: string, limit: number, fs?: FileSystem): Promise<{
   paths: string[]
   unreadable: { relativePath: string; problem: SpaceProjectReadFailure }[]
 }> {
+  if (fs !== undefined) {
+    const rootTarget = await fs.resolve(root)
+    const rootPath = fs.processPath(rootTarget)
+    const found: string[] = []
+    const unreadable: { relativePath: string; problem: SpaceProjectReadFailure }[] = []
+    const walkRemote = async (dirPath: string, relPrefix: string): Promise<void> => {
+      if (found.length >= limit) return
+      let entries
+      try {
+        entries = await fs.listDir(await fs.resolve(dirPath))
+      } catch (error) {
+        const problem = projectReadFailure(error)
+        if (problem === undefined || dirPath === rootPath) throw error
+        unreadable.push({ relativePath: relPrefix, problem })
+        return
+      }
+      for (const entry of entries) {
+        if (found.length >= limit) return
+        if (entry.name === 'node_modules' || entry.name === '.git') continue
+        const childRel = relPrefix === '' ? entry.name : `${relPrefix}/${entry.name}`
+        const childPath = posix.join(dirPath, entry.name)
+        if (entry.type === 'directory') await walkRemote(childPath, childRel)
+        else if (entry.type === 'file') found.push(childRel)
+      }
+    }
+    await walkRemote(rootPath, '')
+    return { paths: found, unreadable }
+  }
   const rootReal = await realpath(root)
   const found: string[] = []
   const unreadable: { relativePath: string; problem: SpaceProjectReadFailure }[] = []
@@ -110,14 +149,30 @@ export async function listProjectFiles(root: string, limit: number): Promise<{
  * @param absolute - file inside the project.
  * @param mediaType - type chosen for the page.
  * @param maxInlineBytes - caller's response byte budget.
+ * @param fs - optional resolved remote filesystem for non-host Workspaces.
  * @returns text, bytes, or a reason the renderer should not inline it.
  */
-export async function readProjectFile(absolute: string, mediaType: string, maxInlineBytes: number): Promise<ProjectBody> {
+export async function readProjectFile(
+  absolute: string,
+  mediaType: string,
+  maxInlineBytes: number,
+  fs?: FileSystem,
+): Promise<ProjectBody> {
+  if (fs !== undefined) {
+    const target = await fs.resolve(absolute)
+    const info = await fs.stat(target)
+    if (info?.type !== 'file') return { kind: 'unavailable', reason: 'binary' }
+    if ((info.size ?? 0) > maxInlineBytes) return { kind: 'unavailable', reason: 'too-large' }
+    const content = Buffer.from(await fs.readBytes(target, undefined, maxInlineBytes))
+    const text = projectText(content, mediaType)
+    if (text !== null) return { kind: 'text', text, mediaType }
+    return { kind: 'bytes', mediaType, data: content.toString('base64') }
+  }
   const file = await open(absolute, 'r')
   try {
     const info = await file.stat()
     if (!info.isFile()) return { kind: 'unavailable', reason: 'binary' }
-    if (info.size > maxInlineBytes) return { kind: 'unavailable', reason: 'too-large' }
+    if ((info.size ?? 0) > maxInlineBytes) return { kind: 'unavailable', reason: 'too-large' }
     // A bounded read also protects against a file growing after stat.
     const bytes = Buffer.alloc(maxInlineBytes + 1)
     let length = 0
@@ -139,9 +194,16 @@ export async function readProjectFile(absolute: string, mediaType: string, maxIn
 /**
  * Digest of the bytes currently on disk.
  * @param absolute - file inside the project.
+ * @param fs - optional resolved remote filesystem for non-host Workspaces.
  * @returns sha256 hex.
  */
-export async function digestProjectFile(absolute: string): Promise<string> {
+export async function digestProjectFile(absolute: string, fs?: FileSystem): Promise<string> {
+  if (fs !== undefined) {
+    const target = await fs.resolve(absolute)
+    const info = await fs.stat(target)
+    const raw = await fs.readBytes(target, undefined, Math.max(info?.size ?? 0, 1))
+    return digestOf(Buffer.from(raw))
+  }
   return digestOf(await readFile(absolute))
 }
 
@@ -183,9 +245,33 @@ export function projectReadFailure(error: unknown): SpaceProjectReadFailure | un
  * @param root - explicitly authorized linked project root.
  * @param relativePath - directory relative to that root; empty selects the root itself.
  * @param limit - maximum direct entries returned.
+ * @param fs - optional resolved remote filesystem for non-host Workspaces.
  * @returns direct children and an explicit truncation flag.
  */
-export async function browseProjectDirectory(root: string, relativePath: string, limit: number): Promise<SpaceProjectDirectoryValue> {
+export async function browseProjectDirectory(
+  root: string,
+  relativePath: string,
+  limit: number,
+  fs?: FileSystem,
+): Promise<SpaceProjectDirectoryValue> {
+  if (fs !== undefined) {
+    const directory = await resolveInside(root, relativePath === '' ? '.' : relativePath, fs)
+    const children = await fs.listDir(await fs.resolve(directory))
+    const sorted = [...children].sort((left, right) => left.name.localeCompare(right.name))
+    const shown = sorted.slice(0, limit)
+    const entries: SpaceProjectDirectoryValue['entries'][number][] = shown.map((entry) => {
+      const child = relativePath === '' ? entry.name : `${relativePath}/${entry.name}`
+      const kind = entry.type === 'directory' ? 'directory' : entry.type === 'file' ? 'file' : 'other'
+      return {
+        name: entry.name,
+        relativePath: child,
+        kind,
+        byteSize: kind === 'file' ? (entry.size ?? null) : null,
+        mediaType: kind === 'file' ? mediaTypeFor(child) : null,
+      }
+    })
+    return { relativePath, entries, truncated: sorted.length > limit }
+  }
   const directory = await resolveInside(root, relativePath === '' ? '.' : relativePath)
   const names = await readdir(directory, { withFileTypes: true })
   names.sort((left, right) => left.name.localeCompare(right.name))
@@ -216,10 +302,31 @@ export async function browseProjectDirectory(root: string, relativePath: string,
  * @param absolute - authorized regular file.
  * @param mediaType - type selected from the source name.
  * @param maxInlineBytes - maximum content retained for display.
+ * @param fs - optional resolved remote filesystem for non-host Workspaces.
  * @returns exact source digest and size with a bounded body.
  */
-export async function readProjectSnapshot(absolute: string, mediaType: string, maxInlineBytes: number):
-Promise<{ body: ProjectBody; digest: string; byteSize: number }> {
+export async function readProjectSnapshot(
+  absolute: string,
+  mediaType: string,
+  maxInlineBytes: number,
+  fs?: FileSystem,
+): Promise<{ body: ProjectBody; digest: string; byteSize: number }> {
+  if (fs !== undefined) {
+    const target = await fs.resolve(absolute)
+    const info = await fs.stat(target)
+    if (info?.type !== 'file') throw new Error('project source must be a regular file')
+    const byteSize = info.size ?? 0
+    if (byteSize > maxInlineBytes) {
+      const raw = Buffer.from(await fs.readBytes(target, undefined, byteSize))
+      return { body: { kind: 'unavailable', reason: 'too-large' }, digest: digestOf(raw), byteSize }
+    }
+    const bytes = Buffer.from(await fs.readBytes(target, undefined, maxInlineBytes))
+    const text = projectText(bytes, mediaType)
+    const body: ProjectBody = text === null
+      ? { kind: 'bytes', mediaType, data: bytes.toString('base64') }
+      : { kind: 'text', mediaType, text }
+    return { body, digest: digestOf(bytes), byteSize }
+  }
   const file = await open(absolute, 'r')
   try {
     const before = await file.stat()

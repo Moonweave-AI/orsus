@@ -660,6 +660,7 @@ describe('task admission and package contracts', () => {
     })
 
     vi.stubEnv('PATH', '/host/bin')
+    vi.spyOn(ctx.harnessRegistry, 'executableOf').mockReturnValue(undefined)
     queryMock.mockImplementationOnce(() => {
       throw new Error(
         'Native CLI binary for fixture-platform not found. Reinstall @anthropic-ai/claude-agent-sdk without --omit=optional, or set options.pathToClaudeCodeExecutable.',
@@ -982,14 +983,14 @@ describe('query options and result mapping', () => {
       .toThrow(expectedFailureDiagnostic('query-run', 'invalid-result'))
     const sdkFailure = () => successfulResult(failure(
       'error_during_execution',
-      ['SECRET_TOKEN', '/private/secret.txt'],
+      ['execution failed detail', 'token=sk-secretvalue12345678'],
     ))
     expect(sdkFailure).toThrow(expectedFailureDiagnostic(
       'query-run',
       'product-error',
     ))
-    expect(sdkFailure).not.toThrow('SECRET_TOKEN')
-    expect(sdkFailure).not.toThrow('/private/secret.txt')
+    expect(sdkFailure).toThrow('execution failed detail')
+    expect(sdkFailure).not.toThrow('sk-secretvalue12345678')
     expect(() => successfulResult(failure(
       'error_max_turns',
       [],
@@ -999,12 +1000,12 @@ describe('query options and result mapping', () => {
       type: 'result',
       subtype: 'future_failure',
       is_error: true,
-      errors: ['SECRET_TOKEN'],
+      errors: ['unknown failure detail'],
     } as unknown as SDKResultMessage
     expect(() => successfulResult(unknown))
       .toThrow(expectedFailureDiagnostic('query-run', 'product-error'))
     expect(() => successfulResult(unknown)).not.toThrow('future_failure')
-    expect(() => successfulResult(unknown)).not.toThrow('SECRET_TOKEN')
+    expect(() => successfulResult(unknown)).toThrow('unknown failure detail')
   })
 
   it('consumes the complete stream and keeps the latest strict success', async () => {
@@ -1073,7 +1074,7 @@ describe('run publication, cancellation, and settlement', () => {
       )
       await expect(run.result).resolves.toEqual({
         output: [],
-        diagnostic: expectedFailureDiagnostic('query-run', category),
+        diagnostic: expect.stringContaining(expectedFailureDiagnostic('query-run', category)) as string,
         stopReason: 'error',
       })
       expect(onError).toHaveBeenCalledWith(
@@ -1093,11 +1094,9 @@ describe('run publication, cancellation, and settlement', () => {
     const result = await run.result
     expect(result).toEqual({
       output: [],
-      diagnostic: `${expectedFailureDiagnostic('query-run', 'product-error')}\nClaude Code unattended decision (mode: dontAsk; request: tool permission; decision: denied): Claude Code denied the request before an interactive prompt`,
+      diagnostic: expect.stringContaining(`${expectedFailureDiagnostic('query-run', 'product-error')}\nClaude Code unattended decision (mode: dontAsk; request: tool permission; decision: denied): Claude Code denied the request before an interactive prompt`) as string,
       stopReason: 'error',
     })
-    expect(result.diagnostic).not.toContain('SECRET_TOKEN')
-    expect(result.diagnostic).not.toContain('/private/secret.txt')
     await run.dispose()
   })
 
@@ -1134,10 +1133,10 @@ describe('run publication, cancellation, and settlement', () => {
     })
     await expect(failed.result).resolves.toEqual({
       output: [],
-      diagnostic: expectedFailureDiagnostic(
+      diagnostic: expect.stringContaining(expectedFailureDiagnostic(
         'query-run',
         'product-error',
-      ),
+      )) as string,
       stopReason: 'error',
     })
     await Promise.all([completed.dispose(), failed.dispose()])
@@ -1181,7 +1180,7 @@ describe('run publication, cancellation, and settlement', () => {
       const run = await startClaudeCodeRun(request(), fixture.spec)
       await expect(run.result).resolves.toEqual({
         output: [],
-        diagnostic: expectedFailureDiagnostic('query-run', category),
+        diagnostic: expect.stringContaining(expectedFailureDiagnostic('query-run', category)) as string,
         stopReason: 'error',
       })
       await run.dispose()

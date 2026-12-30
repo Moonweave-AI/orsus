@@ -23,6 +23,7 @@ import type {} from '@moonweaveai/orsus-sandbox-policy'
 import type {} from '@moonweaveai/orsus-session'
 import type {} from '@moonweaveai/orsus-session-persistence'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { WorkspaceLocation } from '@moonweaveai/orsus-workspace'
 import { Remote, RemoteError, TypertRemoteService, type TypertLookup } from '@moonweaveai/orsus-typert-protocol'
 import { WorkspaceChangeFeed } from './changes.ts'
 import type {
@@ -105,6 +106,7 @@ interface ExecutionWorld {
   readonly workspaceRoot: string
   readonly sessionId: SessionId
   readonly isRemoteFs: boolean
+  readonly release?: (() => Promise<void>) | undefined
 }
 
 /** Optional extended remote-filesystem mutation hooks implemented by remote-helper providers. */
@@ -358,14 +360,18 @@ export class WorkspaceFiles extends TypertRemoteService {
     range: WorkspaceFileRange,
     signal: AbortSignal,
   ): Promise<WorkspaceFileText> {
-    const world = this.resolveExecution(workspaceFileScope, range.sessionId)
-    const { offset, limit } = this.resolvePage(range)
-    const { target, info } = await this.locateFile(world, path, signal)
-    const page = await this.cutPage(world.fs, target, offset, limit, signal, path)
-    if (page.text.includes(NUL)) {
-      throw new RemoteError('workspace-file/not-text', `"${path}" contains NUL bytes`, { path })
+    const world = await this.resolveExecution(workspaceFileScope, range.sessionId, signal)
+    try {
+      const { offset, limit } = this.resolvePage(range)
+      const { target, info } = await this.locateFile(world, path, signal)
+      const page = await this.cutPage(world.fs, target, offset, limit, signal, path)
+      if (page.text.includes(NUL)) {
+        throw new RemoteError('workspace-file/not-text', `"${path}" contains NUL bytes`, { path })
+      }
+      return { ...this.statOf(world.fs, target, info), offset, text: page.text, lines: page.lines, eof: page.eof }
+    } finally {
+      await world.release?.().catch(() => undefined)
     }
-    return { ...this.statOf(world.fs, target, info), offset, text: page.text, lines: page.lines, eof: page.eof }
   }
 
   /**
@@ -383,11 +389,15 @@ export class WorkspaceFiles extends TypertRemoteService {
     options: WorkspaceByteReadOptions,
     signal: AbortSignal,
   ): Promise<WorkspaceFileBytes> {
-    const world = this.resolveExecution(workspaceFileScope, options.sessionId)
-    const window = options.range === undefined ? undefined : this.resolveWindow(options.range, path)
-    const resolved = options.baseFile === undefined ? path : await this.relativePath(world, options.baseFile, path, signal)
-    const { target, info } = await this.locateFile(world, resolved, signal)
-    return this.readTargetBytes(world.fs, target, info, path, window, signal)
+    const world = await this.resolveExecution(workspaceFileScope, options.sessionId, signal)
+    try {
+      const window = options.range === undefined ? undefined : this.resolveWindow(options.range, path)
+      const resolved = options.baseFile === undefined ? path : await this.relativePath(world, options.baseFile, path, signal)
+      const { target, info } = await this.locateFile(world, resolved, signal)
+      return await this.readTargetBytes(world.fs, target, info, path, window, signal)
+    } finally {
+      await world.release?.().catch(() => undefined)
+    }
   }
 
   /**
@@ -399,9 +409,13 @@ export class WorkspaceFiles extends TypertRemoteService {
    */
   @Remote
   async stat(workspaceFileScope: WorkspaceFileScope, path: string, signal: AbortSignal): Promise<WorkspaceFileStat> {
-    const world = this.resolveExecution(workspaceFileScope)
-    const { target, info } = await this.locateFile(world, path, signal)
-    return this.statOf(world.fs, target, info)
+    const world = await this.resolveExecution(workspaceFileScope, undefined, signal)
+    try {
+      const { target, info } = await this.locateFile(world, path, signal)
+      return this.statOf(world.fs, target, info)
+    } finally {
+      await world.release?.().catch(() => undefined)
+    }
   }
 
   /**
@@ -413,30 +427,34 @@ export class WorkspaceFiles extends TypertRemoteService {
    */
   @Remote
   async list(workspaceFileScope: WorkspaceFileScope, path: string, signal: AbortSignal): Promise<WorkspaceDirectoryListing> {
-    const world = this.resolveExecution(workspaceFileScope)
-    const { root, workspaceRoot, entry } = await this.inspect(world, path, signal)
-    // A final link — a Windows junction or a symlink — is listed through the
-    // directory it resolves to, matching the child type `listDir` reports for
-    // that entry; `read` keeps its own no-follow gate on the final component.
-    if (entry.type !== 'directory' && entry.type !== 'symlink') {
-      throw new RemoteError(
-        'workspace-file/not-directory',
-        `"${path}" is a ${entry.type}`,
-        { path, kind: entry.type },
-      )
-    }
-    const target = await this.confine(world.fs, root, workspaceRoot, path, signal)
-    if (entry.type === 'symlink') {
-      const info = await world.fs.stat(target, signal)
-      if (info?.type !== 'directory') {
-        throw new RemoteError('workspace-file/not-directory', `"${path}" does not resolve to a directory`, { path, kind: 'symlink' })
+    const world = await this.resolveExecution(workspaceFileScope, undefined, signal)
+    try {
+      const { root, workspaceRoot, entry } = await this.inspect(world, path, signal)
+      // A final link — a Windows junction or a symlink — is listed through the
+      // directory it resolves to, matching the child type `listDir` reports for
+      // that entry; `read` keeps its own no-follow gate on the final component.
+      if (entry.type !== 'directory' && entry.type !== 'symlink') {
+        throw new RemoteError(
+          'workspace-file/not-directory',
+          `"${path}" is a ${entry.type}`,
+          { path, kind: entry.type },
+        )
       }
-    }
-    const children = await world.fs.listDir(target, signal)
-    return {
-      path: workspacePathOf(world.fs.fileUrl(root), world.fs.fileUrl(target)),
-      entries: children.slice(0, this.config.maxEntries).map(directoryEntry),
-      truncated: children.length > this.config.maxEntries,
+      const target = await this.confine(world.fs, root, workspaceRoot, path, signal)
+      if (entry.type === 'symlink') {
+        const info = await world.fs.stat(target, signal)
+        if (info?.type !== 'directory') {
+          throw new RemoteError('workspace-file/not-directory', `"${path}" does not resolve to a directory`, { path, kind: 'symlink' })
+        }
+      }
+      const children = await world.fs.listDir(target, signal)
+      return {
+        path: workspacePathOf(world.fs.fileUrl(root), world.fs.fileUrl(target)),
+        entries: children.slice(0, this.config.maxEntries).map(directoryEntry),
+        truncated: children.length > this.config.maxEntries,
+      }
+    } finally {
+      await world.release?.().catch(() => undefined)
     }
   }
 
@@ -450,9 +468,13 @@ export class WorkspaceFiles extends TypertRemoteService {
    * @throws RemoteError when watching is unavailable or a directory is outside the workspace.
    */
   @Remote({ mode: 'stream' })
-  changes(workspaceFileScope: WorkspaceFileScope, path: string, signal: AbortSignal): AsyncIterable<WorkspaceFileWatchFrame> {
-    const world = this.resolveExecution(workspaceFileScope)
-    return this.feed.follow(world.workspaceRoot, path, signal, world.fs)
+  async *changes(workspaceFileScope: WorkspaceFileScope, path: string, signal: AbortSignal): AsyncIterable<WorkspaceFileWatchFrame> {
+    const world = await this.resolveExecution(workspaceFileScope, undefined, signal)
+    try {
+      yield* this.feed.follow(world.workspaceRoot, path, signal, world.fs)
+    } finally {
+      await world.release?.().catch(() => undefined)
+    }
   }
 
   /**
@@ -473,32 +495,37 @@ export class WorkspaceFiles extends TypertRemoteService {
     signal: AbortSignal,
   ): Promise<WorkspaceWriteFileResult> {
     signal.throwIfAborted()
-    const world = this.resolveExecution(workspaceFileScope, options.sessionId)
+    const world = await this.resolveExecution(workspaceFileScope, options.sessionId, signal)
     const byteLength = Buffer.byteLength(content, 'utf8')
     if (byteLength > this.config.maxFileBytes) {
+      await world.release?.().catch(() => undefined)
       throw new RemoteError(
         'workspace-file/too-large',
         `"${path}" exceeds the ${this.config.maxFileBytes} byte write cap`,
         { path, limit: this.config.maxFileBytes },
       )
     }
-    const { target, policy } = await this.prepareMutationTarget(world, path, signal, false)
-    const expected: FsWriteIntent | undefined = options.createIfAbsent === true
-      ? { kind: 'createIfAbsent' }
-      : options.expectedVersion !== undefined
-        ? { kind: 'replaceIfVersion', version: options.expectedVersion as FsVersion }
-        : undefined
     try {
-      const written = await world.fs.writeText(target, content, expected, signal, policy)
-      const info = await world.fs.stat(target, signal)
-      return {
-        absolutePath: world.fs.processPath(target),
-        version: written.version,
-        ...(info?.size === undefined ? { bytes: byteLength } : { bytes: info.size }),
-        operation: written.operation,
+      const { target, policy } = await this.prepareMutationTarget(world, path, signal, false)
+      const expected: FsWriteIntent | undefined = options.createIfAbsent === true
+        ? { kind: 'createIfAbsent' }
+        : options.expectedVersion !== undefined
+          ? { kind: 'replaceIfVersion', version: options.expectedVersion as FsVersion }
+          : undefined
+      try {
+        const written = await world.fs.writeText(target, content, expected, signal, policy)
+        const info = await world.fs.stat(target, signal)
+        return {
+          absolutePath: world.fs.processPath(target),
+          version: written.version,
+          ...(info?.size === undefined ? { bytes: byteLength } : { bytes: info.size }),
+          operation: written.operation,
+        }
+      } catch (error) {
+        return mapFsMutationError(error, path, this.config.maxFileBytes)
       }
-    } catch (error) {
-      mapFsMutationError(error, path, this.config.maxFileBytes)
+    } finally {
+      await world.release?.().catch(() => undefined)
     }
   }
 
@@ -518,29 +545,33 @@ export class WorkspaceFiles extends TypertRemoteService {
     signal: AbortSignal,
   ): Promise<WorkspaceCreateDirectoryResult> {
     signal.throwIfAborted()
-    const world = this.resolveExecution(workspaceFileScope, options.sessionId)
-    const { root, target, policy } = await this.prepareMutationTarget(world, path, signal, false)
-    const recursive = options.recursive ?? true
-    const extended = world.fs as FileSystem & ExtendedFsMutations
+    const world = await this.resolveExecution(workspaceFileScope, options.sessionId, signal)
     try {
-      let created: FsTarget
-      if (typeof extended.createDirectory === 'function') {
-        created = await extended.createDirectory(target, { recursive, signal, sandboxPolicy: policy })
-      } else if (this.isHostLocalFs(world)) {
-        await mkdir(world.fs.processPath(target), { recursive })
-        created = await world.fs.resolve(world.fs.processPath(target), { signal })
-      } else {
-        throw new RemoteError('workspace-file/unsupported', 'Active filesystem does not support createDirectory', {
-          path, operation: 'createDirectory',
-        })
+      const { root, target, policy } = await this.prepareMutationTarget(world, path, signal, false)
+      const recursive = options.recursive ?? true
+      const extended = world.fs as FileSystem & ExtendedFsMutations
+      try {
+        let created: FsTarget
+        if (typeof extended.createDirectory === 'function') {
+          created = await extended.createDirectory(target, { recursive, signal, sandboxPolicy: policy })
+        } else if (this.isHostLocalFs(world)) {
+          await mkdir(world.fs.processPath(target), { recursive })
+          created = await world.fs.resolve(world.fs.processPath(target), { signal })
+        } else {
+          throw new RemoteError('workspace-file/unsupported', 'Active filesystem does not support createDirectory', {
+            path, operation: 'createDirectory',
+          })
+        }
+        return {
+          absolutePath: world.fs.processPath(created),
+          path: workspacePathOf(world.fs.fileUrl(root), world.fs.fileUrl(created)),
+        }
+      } catch (error) {
+        if (error instanceof RemoteError) throw error
+        return mapFsMutationError(error, path)
       }
-      return {
-        absolutePath: world.fs.processPath(created),
-        path: workspacePathOf(world.fs.fileUrl(root), world.fs.fileUrl(created)),
-      }
-    } catch (error) {
-      if (error instanceof RemoteError) throw error
-      mapFsMutationError(error, path)
+    } finally {
+      await world.release?.().catch(() => undefined)
     }
   }
 
@@ -564,45 +595,49 @@ export class WorkspaceFiles extends TypertRemoteService {
     signal: AbortSignal,
   ): Promise<WorkspaceRenameEntryResult> {
     signal.throwIfAborted()
-    const world = this.resolveExecution(workspaceFileScope, options.sessionId)
-    const source = await this.prepareMutationTarget(world, fromPath, signal, true)
-    const destination = await this.prepareMutationTarget(world, toPath, signal, true)
-    const existing = await world.fs.lstat(fromPath, { cwd: world.workspaceRoot }, signal)
-    if (existing === undefined) {
-      throw new RemoteError('workspace-file/not-found', `no entry at "${fromPath}"`, { path: fromPath })
-    }
-    const extended = world.fs as FileSystem & ExtendedFsMutations
+    const world = await this.resolveExecution(workspaceFileScope, options.sessionId, signal)
     try {
-      let renamed: FsTarget
-      if (typeof extended.renameEntry === 'function') {
-        const occupied = await world.fs.lstat(toPath, { cwd: world.workspaceRoot }, signal)
-        if (occupied !== undefined
-          && (source.target.targetKey !== destination.target.targetKey || foldedName(fromPath) !== foldedName(toPath))) {
-          throw destinationExists(toPath)
+      const source = await this.prepareMutationTarget(world, fromPath, signal, true)
+      const destination = await this.prepareMutationTarget(world, toPath, signal, true)
+      const existing = await world.fs.lstat(fromPath, { cwd: world.workspaceRoot }, signal)
+      if (existing === undefined) {
+        throw new RemoteError('workspace-file/not-found', `no entry at "${fromPath}"`, { path: fromPath })
+      }
+      const extended = world.fs as FileSystem & ExtendedFsMutations
+      try {
+        let renamed: FsTarget
+        if (typeof extended.renameEntry === 'function') {
+          const occupied = await world.fs.lstat(toPath, { cwd: world.workspaceRoot }, signal)
+          if (occupied !== undefined
+            && (source.target.targetKey !== destination.target.targetKey || foldedName(fromPath) !== foldedName(toPath))) {
+            throw destinationExists(toPath)
+          }
+          renamed = await extended.renameEntry(source.target, destination.target, signal, source.policy)
+        } else if (this.isHostLocalFs(world)) {
+          const destProcessPath = world.fs.processPath(destination.target)
+          await mkdir(dirname(destProcessPath), { recursive: true })
+          const moved = await moveWithoutReplacing(
+            world.fs.processPath(source.target), destProcessPath, basename(toPath), toPath,
+          )
+          renamed = await world.fs.resolve(moved, { signal })
+        } else {
+          throw new RemoteError('workspace-file/unsupported', 'Active filesystem does not support renameEntry', {
+            path: fromPath, operation: 'renameEntry',
+          })
         }
-        renamed = await extended.renameEntry(source.target, destination.target, signal, source.policy)
-      } else if (this.isHostLocalFs(world)) {
-        const destProcessPath = world.fs.processPath(destination.target)
-        await mkdir(dirname(destProcessPath), { recursive: true })
-        const moved = await moveWithoutReplacing(
-          world.fs.processPath(source.target), destProcessPath, basename(toPath), toPath,
-        )
-        renamed = await world.fs.resolve(moved, { signal })
-      } else {
-        throw new RemoteError('workspace-file/unsupported', 'Active filesystem does not support renameEntry', {
-          path: fromPath, operation: 'renameEntry',
-        })
+        return {
+          fromAbsolutePath: world.fs.processPath(source.target),
+          toAbsolutePath: world.fs.processPath(renamed),
+          path: workspacePathOf(world.fs.fileUrl(source.root), world.fs.fileUrl(renamed)),
+        }
+      } catch (error) {
+        if (error instanceof RemoteError) throw error
+        const code = errorCodeOf(error)
+        if (code === 'EEXIST' || code === 'ENOTEMPTY') throw destinationExists(toPath, error)
+        return mapFsMutationError(error, fromPath)
       }
-      return {
-        fromAbsolutePath: world.fs.processPath(source.target),
-        toAbsolutePath: world.fs.processPath(renamed),
-        path: workspacePathOf(world.fs.fileUrl(source.root), world.fs.fileUrl(renamed)),
-      }
-    } catch (error) {
-      if (error instanceof RemoteError) throw error
-      const code = errorCodeOf(error)
-      if (code === 'EEXIST' || code === 'ENOTEMPTY') throw destinationExists(toPath, error)
-      mapFsMutationError(error, fromPath)
+    } finally {
+      await world.release?.().catch(() => undefined)
     }
   }
 
@@ -623,30 +658,34 @@ export class WorkspaceFiles extends TypertRemoteService {
     signal: AbortSignal,
   ): Promise<WorkspaceDeleteEntryResult> {
     signal.throwIfAborted()
-    const world = this.resolveExecution(workspaceFileScope, options.sessionId)
-    const { target, policy } = await this.prepareMutationTarget(world, path, signal, true)
-    const existing = await world.fs.lstat(path, { cwd: world.workspaceRoot }, signal)
-    if (existing === undefined) {
-      throw new RemoteError('workspace-file/not-found', `no entry at "${path}"`, { path })
-    }
-    const recursive = options.recursive ?? false
-    const extended = world.fs as FileSystem & ExtendedFsMutations
+    const world = await this.resolveExecution(workspaceFileScope, options.sessionId, signal)
     try {
-      let deleted: boolean
-      if (typeof extended.deleteEntry === 'function') {
-        deleted = await extended.deleteEntry(target, { recursive, signal, sandboxPolicy: policy })
-      } else if (this.isHostLocalFs(world)) {
-        await rm(world.fs.processPath(target), { recursive, force: false })
-        deleted = true
-      } else {
-        throw new RemoteError('workspace-file/unsupported', 'Active filesystem does not support deleteEntry', {
-          path, operation: 'deleteEntry',
-        })
+      const { target, policy } = await this.prepareMutationTarget(world, path, signal, true)
+      const existing = await world.fs.lstat(path, { cwd: world.workspaceRoot }, signal)
+      if (existing === undefined) {
+        throw new RemoteError('workspace-file/not-found', `no entry at "${path}"`, { path })
       }
-      return { absolutePath: world.fs.processPath(target), deleted }
-    } catch (error) {
-      if (error instanceof RemoteError) throw error
-      mapFsMutationError(error, path)
+      const recursive = options.recursive ?? false
+      const extended = world.fs as FileSystem & ExtendedFsMutations
+      try {
+        let deleted: boolean
+        if (typeof extended.deleteEntry === 'function') {
+          deleted = await extended.deleteEntry(target, { recursive, signal, sandboxPolicy: policy })
+        } else if (this.isHostLocalFs(world)) {
+          await rm(world.fs.processPath(target), { recursive, force: false })
+          deleted = true
+        } else {
+          throw new RemoteError('workspace-file/unsupported', 'Active filesystem does not support deleteEntry', {
+            path, operation: 'deleteEntry',
+          })
+        }
+        return { absolutePath: world.fs.processPath(target), deleted }
+      } catch (error) {
+        if (error instanceof RemoteError) throw error
+        return mapFsMutationError(error, path)
+      }
+    } finally {
+      await world.release?.().catch(() => undefined)
     }
   }
 
@@ -676,44 +715,48 @@ export class WorkspaceFiles extends TypertRemoteService {
         { path, limit: this.config.maxFileBytes },
       )
     }
-    const world = this.resolveExecution(workspaceFileScope, payload.sessionId)
-    const { target, policy } = await this.prepareMutationTarget(world, path, signal, false)
-    const existing = await world.fs.stat(target, signal)
-    if (existing !== undefined && existing.type !== 'file') {
-      throw new RemoteError('workspace-file/not-regular-file', `"${path}" is a ${existing.type}`, { path, kind: existing.type })
-    }
-    if (existing !== undefined && payload.replace !== true) throw destinationExists(path)
-    const extended = world.fs as FileSystem & ExtendedFsMutations
+    const world = await this.resolveExecution(workspaceFileScope, payload.sessionId, signal)
     try {
-      if (typeof extended.writeBytes === 'function') {
-        const result = await extended.writeBytes(target, bytes, signal, policy)
-        return {
-          absolutePath: world.fs.processPath(target),
-          version: result.version,
-          bytes: result.bytes,
-          operation: result.operation,
-        }
+      const { target, policy } = await this.prepareMutationTarget(world, path, signal, false)
+      const existing = await world.fs.stat(target, signal)
+      if (existing !== undefined && existing.type !== 'file') {
+        throw new RemoteError('workspace-file/not-regular-file', `"${path}" is a ${existing.type}`, { path, kind: existing.type })
       }
-      if (this.isHostLocalFs(world)) {
-        const targetPath = world.fs.processPath(target)
-        await mkdir(dirname(targetPath), { recursive: true })
-        // Exclusive creation also refuses a file that appeared after the check above.
-        await fsWriteFile(targetPath, bytes, { flag: payload.replace === true ? 'w' : 'wx' })
-        const after = await world.fs.stat(target, signal)
-        return {
-          absolutePath: targetPath,
-          version: after?.version ?? `bytes:${bytes.byteLength}`,
-          bytes: after?.size ?? bytes.byteLength,
-          operation: existing === undefined ? 'create' : 'update',
+      if (existing !== undefined && payload.replace !== true) throw destinationExists(path)
+      const extended = world.fs as FileSystem & ExtendedFsMutations
+      try {
+        if (typeof extended.writeBytes === 'function') {
+          const result = await extended.writeBytes(target, bytes, signal, policy)
+          return {
+            absolutePath: world.fs.processPath(target),
+            version: result.version,
+            bytes: result.bytes,
+            operation: result.operation,
+          }
         }
+        if (this.isHostLocalFs(world)) {
+          const targetPath = world.fs.processPath(target)
+          await mkdir(dirname(targetPath), { recursive: true })
+          // Exclusive creation also refuses a file that appeared after the check above.
+          await fsWriteFile(targetPath, bytes, { flag: payload.replace === true ? 'w' : 'wx' })
+          const after = await world.fs.stat(target, signal)
+          return {
+            absolutePath: targetPath,
+            version: after?.version ?? `bytes:${bytes.byteLength}`,
+            bytes: after?.size ?? bytes.byteLength,
+            operation: existing === undefined ? 'create' : 'update',
+          }
+        }
+        throw new RemoteError('workspace-file/unsupported', 'Active filesystem does not support uploadBytes', {
+          path, operation: 'uploadBytes',
+        })
+      } catch (error) {
+        if (error instanceof RemoteError) throw error
+        if (errorCodeOf(error) === 'EEXIST') throw destinationExists(path, error)
+        return mapFsMutationError(error, path, this.config.maxFileBytes)
       }
-      throw new RemoteError('workspace-file/unsupported', 'Active filesystem does not support uploadBytes', {
-        path, operation: 'uploadBytes',
-      })
-    } catch (error) {
-      if (error instanceof RemoteError) throw error
-      if (errorCodeOf(error) === 'EEXIST') throw destinationExists(path, error)
-      mapFsMutationError(error, path, this.config.maxFileBytes)
+    } finally {
+      await world.release?.().catch(() => undefined)
     }
   }
 
@@ -734,21 +777,31 @@ export class WorkspaceFiles extends TypertRemoteService {
     signal: AbortSignal,
   ): Promise<WorkspaceFileBytes> {
     signal.throwIfAborted()
-    const world = this.resolveExecution(workspaceFileScope, options.sessionId)
-    const window = options.range === undefined ? undefined : this.resolveWindow(options.range, path)
-    const { root, workspaceRoot, entry } = await this.inspect(world, path, signal)
-    this.requireFileKind(path, entry.type)
-    const target = await this.confine(world.fs, root, workspaceRoot, path, signal)
-    const info = await this.statFile(world.fs, target, path, signal)
-    return this.readTargetBytes(world.fs, target, info, path, window, signal)
+    const world = await this.resolveExecution(workspaceFileScope, options.sessionId, signal)
+    try {
+      const window = options.range === undefined ? undefined : this.resolveWindow(options.range, path)
+      const { root, workspaceRoot, entry } = await this.inspect(world, path, signal)
+      this.requireFileKind(path, entry.type)
+      const target = await this.confine(world.fs, root, workspaceRoot, path, signal)
+      const info = await this.statFile(world.fs, target, path, signal)
+      return await this.readTargetBytes(world.fs, target, info, path, window, signal)
+    } finally {
+      await world.release?.().catch(() => undefined)
+    }
   }
 
   /**
    * Resolve the active `fs`, `sandboxPolicy`, and `workspaceRoot` for a Session.
    * Uses `agentPresets.serviceFor(agent, 'fs')` when the Session's Agent runs inside an
-   * isolated SSH or container environment, falling back cleanly to Host `this.ctx.fs`.
+   * isolated SSH or container environment. When a Session is cold (no live Agent), resolves
+   * its remote Workspace location via `ctx.workspaceLocationResolver` and NEVER falls back
+   * to Host `ctx.fs` for a remote workspace.
    */
-  private resolveExecution(scope: WorkspaceFileScope, overrideSessionId?: SessionId): ExecutionWorld {
+  private async resolveExecution(
+    scope: WorkspaceFileScope,
+    overrideSessionId?: SessionId,
+    signal?: AbortSignal,
+  ): Promise<ExecutionWorld> {
     if (overrideSessionId !== undefined && overrideSessionId !== scope.sessionId) {
       throw new RemoteError('gateway/bad-request', 'sessionId must match the authorized workspaceFileScope session', {})
     }
@@ -757,18 +810,54 @@ export class WorkspaceFiles extends TypertRemoteService {
     const presets = this.ctx.get('agentPresets') ?? agent?.ctx.get('agentPresets')
     const isolatedFs = agent === undefined ? undefined : presets?.serviceFor(agent, 'fs')
     const isolatedPolicy = agent === undefined ? undefined : presets?.serviceFor(agent, 'sandboxPolicy')
-    const fs = isolatedFs ?? this.ctx.fs
-    const sandboxPolicy = isolatedPolicy ?? this.ctx.sandboxPolicy
-    const workspaceRoot = isolatedFs !== undefined && isolatedPolicy !== undefined
-      ? isolatedPolicy.workspaceRoot
-      : scope.workspaceRoot
-    return {
-      fs,
-      sandboxPolicy,
-      workspaceRoot,
-      sessionId,
-      isRemoteFs: isolatedFs !== undefined,
+    if (isolatedFs !== undefined) {
+      return {
+        fs: isolatedFs,
+        sandboxPolicy: isolatedPolicy ?? this.ctx.sandboxPolicy,
+        workspaceRoot: isolatedPolicy?.workspaceRoot ?? scope.workspaceRoot,
+        sessionId,
+        isRemoteFs: true,
+      }
     }
+    const remoteLocation = this.remoteLocationOf(sessionId, scope.workspaceRoot)
+    if (remoteLocation !== undefined) {
+      const resolver = this.ctx.get('workspaceLocationResolver')
+      if (resolver === undefined) {
+        throw new RemoteError(
+          'workspace-file/unsupported',
+          'Cannot access remote workspace files without workspaceLocationResolver mounted',
+          { path: scope.workspaceRoot, operation: 'resolveExecution' },
+        )
+      }
+      const resolved = await resolver.resolve(remoteLocation, signal)
+      return {
+        fs: resolved.fs,
+        sandboxPolicy: this.ctx.sandboxPolicy,
+        workspaceRoot: scope.workspaceRoot || resolved.defaultRootPath,
+        sessionId,
+        isRemoteFs: true,
+        release: resolved.release,
+      }
+    }
+    return {
+      fs: this.ctx.fs,
+      sandboxPolicy: this.ctx.sandboxPolicy,
+      workspaceRoot: scope.workspaceRoot,
+      sessionId,
+      isRemoteFs: false,
+    }
+  }
+
+  private remoteLocationOf(sessionId: SessionId, workspaceRoot: string): WorkspaceLocation | undefined {
+    const registry = this.ctx.get('workspaceRegistry')
+    if (registry === undefined) return undefined
+    const workspaces = registry.list()
+    const bySession = workspaces.find(workspace => workspace.sessionIds.includes(sessionId))
+    if (bySession !== undefined) {
+      return bySession.location.kind === 'host' ? undefined : bySession.location
+    }
+    const byPath = workspaces.find(workspace => workspace.location.kind !== 'host' && workspace.path === workspaceRoot)
+    return byPath?.location
   }
 
   private isHostLocalFs(world: ExecutionWorld): boolean {

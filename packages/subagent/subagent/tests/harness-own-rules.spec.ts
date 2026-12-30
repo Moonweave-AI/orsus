@@ -17,13 +17,23 @@ function temporaryHome(): string {
   return home
 }
 
-async function host(home: string) {
+async function host(home: string, readyHarnesses: readonly string[] = []) {
   const ctx = new Context()
   onTestFinished(() => ctx.fiber.dispose())
   await ctx.plugin(HarnessRegistry, {
     persistencePath: join(home, 'harnesses.json'),
-    probeDeps: { env: { ORSUS_HOME: home }, homeDir: home },
+    probeDeps: readyHarnesses.length === 0
+      ? { env: { ORSUS_HOME: home }, homeDir: home }
+      : {
+        env: { ORSUS_HOME: home },
+        homeDir: home,
+        resolveBinary: (cmd: string) => Promise.resolve(readyHarnesses.some(id => id === cmd || (id === 'claude-code' && cmd === 'claude'))
+          ? `/usr/local/bin/${cmd}`
+          : undefined),
+        execCommand: () => Promise.resolve({ exitCode: 0, stdout: '1.0.0', stderr: '' }),
+      },
   })
+  for (const id of readyHarnesses) await ctx.harnessRegistry.probeHarness(id)
   await ctx.plugin(HarnessScheduler, { orsusHome: home, defaultCwd: home })
   return ctx
 }
@@ -81,7 +91,7 @@ describe('a CLI that runs once under its own rules', () => {
   })
 
   it('does not start a follow-up turn after the member switched it off', async () => {
-    const ctx = await host(temporaryHome())
+    const ctx = await host(temporaryHome(), ['crush'])
     const start = vi.fn(() => Promise.resolve({
       result: Promise.resolve({ output: 'ok', stopReason: 'completed' as const }), interrupt: () => {}, dispose: () => Promise.resolve(),
     }))
@@ -126,7 +136,7 @@ describe('a CLI that runs once under its own rules', () => {
   })
 
   it('leaves the first CLI’s choices behind when another one takes over', async () => {
-    const ctx = await host(temporaryHome())
+    const ctx = await host(temporaryHome(), ['codex', 'claude-code'])
     const seen: { model?: string | undefined; permissionMode?: string | undefined }[] = []
     for (const id of ['codex', 'claude-code']) {
       ctx.harnessRegistry.registerAdapter({
@@ -167,7 +177,7 @@ describe('a check of a CLI', () => {
 
 describe('what a conversation hears of its workers', () => {
   it('is told in one line that the person stopped one, without being woken', async () => {
-    const ctx = await host(temporaryHome())
+    const ctx = await host(temporaryHome(), ['codex', 'claude-code'])
     const parent = conversation()
     answering(ctx, () => new Promise(() => {}))
     ctx.harnessRegistry.registerAdapter({
@@ -201,7 +211,7 @@ describe('what a conversation hears of its workers', () => {
 
   it('receives a result that ended while it was not loaded once, also after a restart', async () => {
     const home = temporaryHome()
-    const first = await host(home)
+    const first = await host(home, ['codex'])
     const parent = conversation()
     answering(first, () => Promise.resolve({ output: 'forty two', stopReason: 'completed' }))
     await connect(first, () => undefined)
@@ -229,7 +239,7 @@ describe('what a conversation hears of its workers', () => {
 
   it('is told of a worker a restart interrupted', async () => {
     const home = temporaryHome()
-    const first = await host(home)
+    const first = await host(home, ['codex'])
     const parent = conversation()
     answering(first, () => new Promise(() => {}))
     const run = first.harnessScheduler.dispatch({ prompt: 'count', preferredHarness: 'codex' }, { parent: parent.agent })
@@ -242,7 +252,7 @@ describe('what a conversation hears of its workers', () => {
 
   it('does not hear a second time of the turn its caller awaits, but of later turns and of an interrupted one', async () => {
     const home = temporaryHome()
-    const first = await host(home)
+    const first = await host(home, ['codex'])
     const parent = conversation()
     answering(first, () => Promise.resolve({ output: 'forty two', stopReason: 'completed' }))
     await connect(first, () => parent.agent)
@@ -261,7 +271,7 @@ describe('what a conversation hears of its workers', () => {
     // A restart ends the caller too, whether the host stopped the worker or just ended.
     for (const stop of [true, false]) {
       const directory = temporaryHome()
-      const before = await host(directory)
+      const before = await host(directory, ['codex', 'claude-code'])
       answering(before, () => new Promise(() => {}))
       before.harnessRegistry.registerAdapter({
         harnessId: 'claude-code',

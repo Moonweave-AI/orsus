@@ -6,6 +6,7 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
+import type { Agent } from '@moonweaveai/orsus-agent'
 import { DEFAULT_RESIDENT_CHARTER_ENVIRONMENT, type ResidentCharterAttachment } from '@moonweaveai/orsus-experimental-resident'
 import type { EnvironmentBindings, EnvironmentBindOptions } from './binding.ts'
 import type { EnvironmentBindingSection, EnvironmentDegradedReason } from './binding-types.ts'
@@ -14,6 +15,8 @@ import type { EnvironmentVolumeSpec } from './types.ts'
 /** The binding operations {@link bindResidentEnvironment} calls. */
 export type ResidentBindingTarget = Pick<EnvironmentBindings, 'decline' | 'current'> & {
   readonly [K in 'bind' | 'rebind']: (...args: Parameters<EnvironmentBindings[K]>) => Promise<unknown>
+} & {
+  readonly attachResident?: (agent: Agent, residentId: string) => void
 }
 
 const DEFAULT_WORKSPACE_VOLUME: EnvironmentVolumeSpec = {
@@ -82,6 +85,11 @@ export async function bindResidentEnvironment(bindings: ResidentBindingTarget, a
   const key = (): string => JSON.stringify(attachment.charter().environment ?? null)
   let applied = key()
   const apply = async (initial: boolean): Promise<void> => {
+    const current = bindings.current(agent)
+    if (initial && current !== undefined && current.data.source === 'command') {
+      bindings.attachResident?.(agent, residentId)
+      return
+    }
     const charterSection = attachment.charter().environment ?? undefined
     const baseOptions: EnvironmentBindOptions = { source: 'charter', residentId }
     if (charterSection === undefined && !initial) {

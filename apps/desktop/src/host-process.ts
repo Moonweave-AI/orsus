@@ -294,6 +294,13 @@ export class DesktopHostProcess {
     const cwd = defaultDesktopWorkspaceDir(this.projectDir)
     const env = { ...this.environment }
     delete env.ELECTRON_RUN_AS_NODE
+    const resolvedPrimaryRuntime = this.primaryRuntime ?? join(this.runtimeDir, '..', 'runtime', 'primary-runtime')
+    if (process.platform === 'win32') {
+      const bundledWechatPython = join(resolvedPrimaryRuntime, 'dependencies', 'python', 'python.exe')
+      const bundledWechatPackages = join(resolvedPrimaryRuntime, '..', 'wechatauto', 'packages')
+      if (!env.ORSUS_WECHATAUTO_PYTHON) env.ORSUS_WECHATAUTO_PYTHON = bundledWechatPython
+      if (!env.ORSUS_WECHATAUTO_PACKAGES) env.ORSUS_WECHATAUTO_PACKAGES = bundledWechatPackages
+    }
     if (this.onScreenMessage !== undefined) {
       env.ORSUS_CUA_DISABLE_OVERLAY = '1'
       env.ORSUS_EXCLUDED_PIDS = [process.pid, env.ORSUS_EXCLUDED_PIDS].filter(Boolean).join(',')
@@ -304,7 +311,7 @@ export class DesktopHostProcess {
       entry,
       this.runtimeDir,
       this.projectDir,
-      this.primaryRuntime ?? join(this.runtimeDir, '..', 'runtime', 'primary-runtime'),
+      resolvedPrimaryRuntime,
       ...this.packageManager === undefined ? [] : [this.packageManager.pnpm, this.packageManager.nodeBin],
       ...this.feedHandlers === undefined ? [] : [DESKTOP_FEED_IPC_ARGUMENT],
     ], {

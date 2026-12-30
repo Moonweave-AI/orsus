@@ -128,6 +128,7 @@ export type ViewNotice =
   | 'return-log-failed'
   | 'input-release-failed'
   | 'switch-failed'
+  | 'switch-queued'
   | 'container-failed'
   | 'pause-failed'
 
@@ -226,6 +227,10 @@ export interface EnvironmentViewState {
   readonly notice: ViewNotice | undefined
   /** Why the latest `switch-failed` could not connect to an SSH host. */
   readonly switchFailure?: SshConnectError | undefined
+  /** Structured environment error code from the latest failed target switch. */
+  readonly switchErrorCode?: string | undefined
+  /** Detailed failure reason from the latest failed target switch. */
+  readonly switchErrorMessage?: string | undefined
   /** Structured availability status of the Host desktop stream when viewing `This computer`. */
   readonly hostDesktopStatus: { readonly code: HostDesktopStatusCode; readonly message: string } | undefined
   /** Active three-size Computer Dock posture (`'chip'`, `'docked'`, or `'expanded'`). */
@@ -293,8 +298,7 @@ export function base64Of(bytes: Uint8Array): string {
  * @returns Whether the attached browser belongs to the native sign-in window.
  */
 export function hasNativeSignIn(state: EnvironmentViewState): boolean {
-  const tab = state.browserMeta?.agentTab
-  return tab !== undefined && (tab.active || state.signIn?.active === true)
+  return state.signIn?.active === true && state.signIn.reparentedToDock === true
 }
 
 const CONTROL_PLANE_CACHE_TTL_MS = 15_000
@@ -322,6 +326,7 @@ export class EnvironmentViewModel {
   private controlPlaneFetchedAt = 0
   private controlPlaneInFlight: Promise<void> | undefined
   private controlPlaneAbort: AbortController | undefined
+  private switchAbort: AbortController | undefined
   private viewers = 0
 
   /** Signal of one remote call: aborted when the model is disposed. */
@@ -378,12 +383,12 @@ export class EnvironmentViewModel {
     return () => {
       if (released) return
       released = true
-      if (--this.viewers === 0) this.dispose()
+      if (--this.viewers === 0) this.stopView()
     }
   }
 
-  /** Detach the surface and cancel pending calls. The environment keeps running and the takeover state is unchanged. */
-  dispose(): void {
+  /** Stop the attached view stream and view-scoped requests without cancelling an in-flight target switch. */
+  private stopView(): void {
     this.lifetime?.abort()
     this.lifetime = undefined
     this.deskRequest?.abort()
@@ -392,10 +397,18 @@ export class EnvironmentViewModel {
     this.controlPlaneAbort?.abort()
     this.controlPlaneAbort = undefined
     this.controlPlaneInFlight = undefined
-    this.patch({ busy: false, controlBusy: false })
+    this.patch({ busy: false })
     this.pendingInputs = []
     this.autoTakeoverPromise = undefined
     this.detach()
+  }
+
+  /** Detach the surface and cancel pending calls. The environment keeps running and the takeover state is unchanged. */
+  dispose(): void {
+    this.switchAbort?.abort()
+    this.switchAbort = undefined
+    this.stopView()
+    this.patch({ controlBusy: false })
   }
 
   /** Read the status again and reattach the surface. */
@@ -533,18 +546,73 @@ export class EnvironmentViewModel {
   selectDesk(deskId: string): boolean {
     const snap = this.state.getSnapshot()
     const desk = snap.desks?.desks.find(item => item.id === deskId)
-    if (desk === undefined || desk.place === 'mine' || snap.takeover !== null || snap.busy || snap.deskBusy || hasNativeSignIn(snap)) return false
-    const environment = snap.status?.environment
-    const target = desk.place === 'tab' ? 'browser' : 'desktop'
-    this.wantsThisComputer = false
-    const bound = desk.place === 'own' ? desk.activeSessionId === this.sessionId : environment?.provider === 'host'
-    if (!bound || environment?.surfaces.includes(target) !== true) {
-      this.detach()
-      this.patch({ activeDeskId: deskId, deskError: undefined, previewOnly: true, connection: 'idle' })
+    if (desk === undefined || desk.place === 'mine' || snap.takeover !== null || snap.busy || snap.deskBusy) return false
+    if (hasNativeSignIn(snap)) {
+      if (snap.controlBusy) return false
+      void this.handBackBrowserTabSignIn().then(() => {
+        if (!hasNativeSignIn(this.state.getSnapshot())) this.selectDesk(deskId)
+      })
       return true
     }
-    this.select(target)
-    this.patch({ activeDeskId: deskId, deskError: undefined, previewOnly: false })
+    const environment = snap.status?.environment
+    const activeTarget = snap.controlPlane?.targets.find(item => item.active)
+    this.wantsThisComputer = false
+    if (desk.place === 'own') {
+      const targetId = desk.environmentId ?? 'container:own'
+      this.remember('desktop')
+      this.patch({ activeDeskId: desk.id, surface: 'desktop', previewOnly: false, deskError: undefined, notice: undefined })
+      const needsSwitch = desk.activeSessionId !== this.sessionId
+        || environment?.provider === 'host'
+        || environment?.provider === 'ssh'
+      if (needsSwitch) {
+        if (snap.controlBusy) return false
+        void this.requestSwitch(targetId).then((failure) => {
+          if (failure !== undefined) return
+          this.wantsThisComputer = false
+          this.remember('desktop')
+          this.patch({ activeDeskId: desk.id, surface: 'desktop', previewOnly: false, deskError: undefined })
+          if (this.lifetime !== undefined && this.state.getSnapshot().dockSize !== 'chip'
+            && this.state.getSnapshot().status?.environment?.surfaces.includes('desktop') === true
+            && this.attachment === undefined) {
+            this.attach(this.lifetime)
+          }
+        })
+        return true
+      }
+      if (environment?.surfaces.includes('desktop') !== true) {
+        this.detach()
+        this.patch({ activeDeskId: desk.id, deskError: undefined, previewOnly: true, connection: 'idle' })
+        return true
+      }
+      this.select('desktop')
+      this.patch({ activeDeskId: desk.id, deskError: undefined, previewOnly: false })
+      return true
+    }
+    const onIsolatedTarget = environment?.provider !== 'host'
+      || (activeTarget !== undefined && activeTarget.kind !== 'host')
+    if (onIsolatedTarget) {
+      if (snap.controlBusy) return false
+      this.remember('browser')
+      this.patch({ activeDeskId: desk.id, surface: 'browser', previewOnly: false, deskError: undefined, notice: undefined })
+      void this.requestSwitch('host').then((failure) => {
+        if (failure !== undefined) return
+        this.remember('browser')
+        this.patch({ activeDeskId: desk.id, surface: 'browser', previewOnly: false, deskError: undefined })
+        if (this.lifetime !== undefined && this.state.getSnapshot().dockSize !== 'chip'
+          && this.state.getSnapshot().status?.environment?.surfaces.includes('browser') === true
+          && this.attachment === undefined) {
+          this.attach(this.lifetime)
+        }
+      })
+      return true
+    }
+    if (environment?.surfaces.includes('browser') !== true) {
+      this.detach()
+      this.patch({ activeDeskId: desk.id, deskError: undefined, previewOnly: true, connection: 'idle' })
+      return true
+    }
+    this.select('browser')
+    this.patch({ activeDeskId: desk.id, deskError: undefined, previewOnly: false })
     return true
   }
 
@@ -784,7 +852,13 @@ export class EnvironmentViewModel {
     if (surface === 'browser') this.wantsThisComputer = false
     const snap = this.state.getSnapshot()
     const { takeover, status, surface: current, previewOnly, desks } = snap
-    if (takeover !== null || hasNativeSignIn(snap)) return
+    if (takeover !== null) return
+    if (hasNativeSignIn(snap)) {
+      void this.handBackBrowserTabSignIn().then(() => {
+        if (!hasNativeSignIn(this.state.getSnapshot())) this.select(surface)
+      })
+      return
+    }
     if (surface === 'desktop' && status?.environment?.provider === 'host' && status.environment.surfaces.includes('browser')) return
     if (this.lifetime === undefined) {
       this.remember(surface)
@@ -955,6 +1029,9 @@ export class EnvironmentViewModel {
    * @returns why the Host refused the switch, or `undefined` when it did not.
    */
   async switchTarget(targetId: string): Promise<string | SshConnectError | undefined> {
+    if (hasNativeSignIn(this.state.getSnapshot())) {
+      await this.handBackBrowserTabSignIn()
+    }
     const followed = targetId.startsWith('ssh:') && !this.state.getSnapshot().controlBusy ? this.followSshConnect() : undefined
     try {
       return await this.requestSwitch(targetId)
@@ -977,27 +1054,77 @@ export class EnvironmentViewModel {
     }
   }
 
+  /** Report that a target switch was queued until the current turn finishes. */
+  reportSwitchQueued(): void {
+    this.patch({ notice: 'switch-queued', switchFailure: undefined, switchErrorCode: undefined, switchErrorMessage: undefined })
+  }
+
   private async requestSwitch(targetId: string): Promise<string | SshConnectError | undefined> {
-    if (this.lifetime === undefined) this.start()
-    const lifetime = this.lifetime
-    if (lifetime === undefined || this.remote.switchTarget === undefined || this.state.getSnapshot().controlBusy) return undefined
-    this.patch({ controlBusy: true, notice: undefined, switchFailure: undefined })
+    if (this.remote.switchTarget === undefined || this.state.getSnapshot().controlBusy) return undefined
+    const switchAbort = new AbortController()
+    this.switchAbort = switchAbort
+    this.patch({
+      controlBusy: true,
+      notice: undefined,
+      switchFailure: undefined,
+      switchErrorCode: undefined,
+      switchErrorMessage: undefined,
+    })
     try {
-      const result = await this.remote.switchTarget(this.sessionId, targetId, lifetime.signal)
-      if (this.lifetime !== lifetime) return undefined
+      const result = await this.remote.switchTarget(this.sessionId, targetId, switchAbort.signal)
+      if (this.switchAbort !== switchAbort) return undefined
+      this.switchAbort = undefined
       if (result.ok) {
+        this.controlPlaneAbort?.abort()
+        this.controlPlaneAbort = undefined
+        this.controlPlaneInFlight = undefined
         this.controlPlaneFetchedAt = Date.now()
-        this.patch({ controlBusy: false, controlPlane: result.value, paused: result.value.paused })
-        this.reload()
+        const desks = this.state.getSnapshot().desks
+        const activeId = result.value.activeTargetId ?? targetId
+        const matchingOwnDesk = desks?.desks.find(item => item.place === 'own'
+          && (item.environmentId === targetId || item.environmentId === activeId))
+        const isContainer = targetId.startsWith('container:')
+          || matchingOwnDesk !== undefined
+          || result.value.targets.some(item => (item.id === targetId || item.id === activeId) && item.kind === 'container')
+        if (isContainer) {
+          this.wantsThisComputer = false
+          this.remember('desktop')
+        }
+        this.patch({
+          controlBusy: false,
+          controlPlane: result.value,
+          paused: result.value.paused,
+          ...(isContainer ? {
+            surface: 'desktop',
+            previewOnly: false,
+            ...(matchingOwnDesk === undefined ? {} : { activeDeskId: matchingOwnDesk.id }),
+          } : {}),
+        })
+        if (this.viewers > 0 || this.lifetime !== undefined) this.reload()
       } else {
         const failure = sshConnectErrorOf(result.error)
-        this.patch({ controlBusy: false, notice: 'switch-failed', switchFailure: failure })
+        const details = typeof result.error.details === 'object' && result.error.details !== null
+          ? result.error.details as Record<string, unknown>
+          : undefined
+        const reasonCode = typeof details?.reasonCode === 'string' ? details.reasonCode : undefined
+        const reasonMessage = typeof details?.reason === 'string' ? details.reason : result.error.message
+        this.patch({
+          controlBusy: false,
+          notice: 'switch-failed',
+          switchFailure: failure,
+          switchErrorCode: reasonCode,
+          switchErrorMessage: reasonMessage,
+        })
         // A failed connection changes what the host list shows.
         void this.refreshControlPlane(true)
-        return failure ?? result.error.message
+        return failure ?? reasonMessage
       }
     } catch (error) {
-      if (this.lifetime === lifetime) this.patch({ controlBusy: false, notice: 'switch-failed' })
+      if (this.switchAbort === switchAbort) {
+        this.switchAbort = undefined
+        const message = error instanceof Error ? error.message : String(error)
+        this.patch({ controlBusy: false, notice: 'switch-failed', switchErrorMessage: message })
+      }
       return error instanceof Error ? error.message : String(error)
     }
     return undefined

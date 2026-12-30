@@ -31,6 +31,7 @@ interface MutableDirectives {
   port?: number | undefined
   identityFile?: string | undefined
   proxyJump?: string | undefined
+  proxyCommand?: string | undefined
   forwardAgent?: boolean | undefined
   serverAliveInterval?: number | undefined
   strictHostKeyChecking?: SshHostKeyPolicy | undefined
@@ -203,6 +204,12 @@ export function parseSshConfigWithWarnings(text: string, homeDir: string = homed
     }
 
     if (BLOCKED_EXEC_DIRECTIVES.has(keyword)) {
+      if (keyword === 'proxycommand' && !inIgnoredMatch && activeBlock !== undefined) {
+        const scalar = unquoteSingleValue(value)
+        if (scalar.length > 0 && scalar.toLowerCase() !== 'none' && !/[\r\n\0]/u.test(scalar)) {
+          activeBlock.directives.proxyCommand ??= scalar
+        }
+      }
       warnings.push({
         line: lineNumber,
         directive: keyword,
@@ -302,6 +309,7 @@ export function parseSshConfigWithWarnings(text: string, homeDir: string = homed
       merged.port ??= d.port
       merged.identityFile ??= d.identityFile
       merged.proxyJump ??= d.proxyJump
+      merged.proxyCommand ??= d.proxyCommand
       merged.forwardAgent ??= d.forwardAgent
       merged.serverAliveInterval ??= d.serverAliveInterval
       merged.strictHostKeyChecking ??= d.strictHostKeyChecking
@@ -313,6 +321,7 @@ export function parseSshConfigWithWarnings(text: string, homeDir: string = homed
       username: merged.user ?? '',
       ...(merged.identityFile === undefined ? {} : { identityFile: merged.identityFile }),
       ...(merged.proxyJump === undefined ? {} : { proxyJump: merged.proxyJump }),
+      ...(merged.proxyCommand === undefined ? {} : { proxyCommand: merged.proxyCommand }),
       ...(merged.forwardAgent === undefined ? {} : { forwardAgent: merged.forwardAgent }),
       ...(merged.serverAliveInterval === undefined ? {} : { keepaliveSeconds: merged.serverAliveInterval }),
       ...(merged.strictHostKeyChecking === undefined ? {} : { strictHostKeyChecking: merged.strictHostKeyChecking }),

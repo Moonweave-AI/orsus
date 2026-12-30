@@ -504,8 +504,9 @@ export class DeskCoordinator {
     const desks: DeskItem[] = []
     const browserTabs = resolveAgentBrowserTabs(this.ctx)
     const binding = this.ctx.environmentBindings.current(agent)
-    const openTab = this.config.allowHostBrowser && binding?.data.isolation === 'same-world'
-      && this.ctx.get('browserEnvironment')?.hostBrowserMode?.() !== 'external-browser' ? browserTabs?.inspect(agent) : undefined
+    const browserEnabled = this.config.allowHostBrowser
+      && this.ctx.get('browserEnvironment')?.hostBrowserMode?.() !== 'external-browser'
+    const openTab = browserEnabled ? browserTabs?.inspect(agent) : undefined
     if (openTab !== undefined) {
       const signIn = openTab.signInState
       const title = openTab.inputLocked ? '' : openTab.title
@@ -519,6 +520,18 @@ export class DeskCoordinator {
         url: openTab.inputLocked ? signIn.siteOrigin ?? '' : openTab.url,
         title,
         signIn,
+      })
+    } else if (browserEnabled && browserTabs !== undefined) {
+      desks.push({
+        id: 'tab',
+        place: 'tab',
+        label: '',
+        provider: 'electron-tab',
+        status: 'running',
+        runState: 'idle',
+        url: '',
+        title: '',
+        signIn: { active: false, reparentedToDock: false },
       })
     }
 
@@ -607,8 +620,16 @@ export class DeskCoordinator {
 
     // Also include isolated container/remote environments not bound to a resident record.
     let unnamed = 0
+    const seenSshAliases = new Set<string>()
     for (const rec of records) {
       if (seenEnvIds.has(rec.id) || rec.provider === 'host' || rec.isolation === 'same-world' || rec.state === 'destroyed') continue
+      const alias = sshAliasOfImage(rec.image)
+      if (alias !== undefined) {
+        const canonicalAlias = alias.trim().toLowerCase()
+        if (seenSshAliases.has(canonicalAlias) && binding?.data.environmentId !== rec.id) continue
+        seenSshAliases.add(canonicalAlias)
+      }
+      seenEnvIds.add(rec.id)
       const deskId = `vm:${rec.id}`
       const envStatus = rec.state === 'running'
         ? 'running'
@@ -623,7 +644,6 @@ export class DeskCoordinator {
       // An archived member's computer keeps the member's name.
       const owner = rec.owner.kind === 'resident' ? residentsService?.get(rec.owner.id) : undefined
       const ownerName = owner?.name?.trim() || owner?.charter.name?.trim()
-      const alias = sshAliasOfImage(rec.image)
       const sshProfiles = this.ctx.get('sshProfiles')
       if (alias !== undefined && binding?.data.environmentId !== rec.id
         && typeof sshProfiles?.isRemovedHost === 'function' && sshProfiles.isRemovedHost(alias)) continue
@@ -923,6 +943,23 @@ export class DeskCoordinator {
     }
     const existing = screenSession.findBySession(agent.id)
     if (existing !== undefined) {
+      if (existing.state.kind === 'finished') {
+        try {
+          const spec = await screenSession.resolveWithModelCheck({ session: agent.id }, signal)
+          signal.throwIfAborted()
+          const reopened = await screenSession.open(spec, { kind: 'human', id: agent.id })
+          ;(screenSession as { reveal?: (id: string) => void }).reveal?.(reopened.id)
+          return { opened: true, screenSessionId: reopened.id, state: 'ready' }
+        } catch (error) {
+          const code = (error as { readonly code?: unknown } | null)?.code
+          return {
+            opened: false,
+            errorCode: typeof code === 'string' ? code : 'SCREEN_SESSION_OPEN_FAILED',
+            message: error instanceof Error ? error.message : 'Unable to open full-screen mode.',
+          }
+        }
+      }
+      ;(screenSession as { reveal?: (id: string) => void }).reveal?.(existing.id)
       return { opened: true, screenSessionId: existing.id, state: existing.state.kind }
     }
     try {

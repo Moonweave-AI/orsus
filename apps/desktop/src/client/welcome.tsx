@@ -4,6 +4,7 @@
 import '@moonweaveai/orsus-client-ui-theme/src/styles/tokens.css'
 import '@moonweaveai/orsus-client-ui-theme/src/styles/base.css'
 import '@moonweaveai/orsus-client-ui-theme/src/styles/design-platform.css'
+import '@moonweaveai/orsus-client-ui-theme/src/styles/scrollbar.css'
 import '@moonweaveai/orsus-client-ui-theme/src/styles/gradient-shadow-text.css'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
@@ -17,7 +18,10 @@ declare global {
 }
 
 const palette = window.matchMedia('(prefers-color-scheme: dark)')
-const syncPalette = (): void => { document.body.toggleAttribute('data-ds-dark-theme', palette.matches) }
+const syncPalette = (): void => {
+  document.documentElement.toggleAttribute('data-ds-dark-theme', palette.matches)
+  document.body.toggleAttribute('data-ds-dark-theme', palette.matches)
+}
 syncPalette()
 palette.addEventListener('change', syncPalette)
 window.addEventListener('pagehide', () => { palette.removeEventListener('change', syncPalette) }, { once: true })

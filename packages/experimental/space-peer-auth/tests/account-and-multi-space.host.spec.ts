@@ -10,7 +10,7 @@ import { DomainFacility } from '@moonweaveai/orsus-storage-domain'
 import { provideBrowserCredentials } from '../../../client/connection/tests/browser-credentials.ts'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import * as SpacePeerAuth from '../src/index.ts'
-import { spacePeerSelectSpaceRoute } from '../src/protocol.ts'
+import { spacePeerInviteLookupRoute, spacePeerJoinSpaceRoute, spacePeerSelectSpaceRoute, spacePeerUnaryEndpoints } from '../src/protocol.ts'
 
 const roots: Context[] = []
 
@@ -161,6 +161,7 @@ describe('clean first boot, multi-Space switching, and account isolation', () =>
       expect(SpacePeerAuth.verifiedSpaceMember(peer())).toBeUndefined()
     })
     expect(registry.visibleSpaces(null)).toEqual([])
+    expect(registry.getAccountScope()).toEqual({ mode: 'local-owner' })
 
     // Bob signs in -> gets his own dedicated Space isolated from Alice's Space.
     account.emitChange(bob, true)
@@ -205,5 +206,62 @@ describe('clean first boot, multi-Space switching, and account isolation', () =>
     // A connection that is neither this computer's person nor a signed-in member may not act in the Space at all.
     const restricted = ctx.connection.createPeer({ principal: { kind: 'owner' }, restrictedUnary: ['inbox/list'] })
     await expect(restore(restricted)).resolves.toEqual({ refused: 'space-not-a-member' })
+  })
+
+  it('auto-claims pending email invitations on account sign-in and supports invite link lookup + join routes', async () => {
+    const ownerId: AccountSpaceOwnerIdentity = { userId: 'owner-1', name: 'Owner', email: 'owner@example.com' }
+    const aliceId: AccountSpaceOwnerIdentity = { userId: 'alice-invitee', name: 'Alice', email: 'alice@example.com' }
+
+    const { ctx, registry, peer, account } = await bootOrgHost({ initialAccount: ownerId, registered: true })
+    const ownerPrincipal = accountOwnerPrincipalId(ownerId.userId)
+    const teamSpace = registry.visibleSpaces(null)[0]!
+
+    // Invite Alice by email (auto-claim on sign-in) and Bob by link/code.
+    const aliceInvite = await registry.inviteMember(teamSpace.id, ownerPrincipal, 'Alice', 'admin', 'temp-pass-1234', 'alice@example.com')
+    expect(aliceInvite.inviteToken).toBeTruthy()
+    const bobInvite = await registry.inviteMember(teamSpace.id, ownerPrincipal, 'Bob', 'member', 'temp-pass-5678', 'bob@example.com')
+    expect(bobInvite.inviteToken).toBeTruthy()
+
+    // Lookup route exposes Space metadata for prefilling SignInDialog.
+    const shared = ctx.connection.createSharedFetchHandler('/api')
+    const lookupRes = await shared.fetch(new Request(
+      `http://local.test/api${spacePeerInviteLookupRoute.replace(/^\/api/, '')}?token=${encodeURIComponent(bobInvite.inviteToken!)}`,
+      { method: 'GET' },
+    ), peer())
+    expect(lookupRes.status).toBe(200)
+    const lookupBody = await lookupRes.json() as { invitation: { spaceId: string; email: string; role: string } }
+    expect(lookupBody.invitation).toMatchObject({ spaceId: teamSpace.id, email: 'bob@example.com', role: 'member' })
+
+    // Alice signs in -> automatically claims her pending email invitation and becomes an active admin in teamSpace.
+    account.emitChange(aliceId, true)
+    const alicePrincipal = accountOwnerPrincipalId(aliceId.userId)
+    await vi.waitFor(() => {
+      expect(SpacePeerAuth.verifiedSpaceMember(peer())?.principalId).toBe(alicePrincipal)
+    })
+    const aliceMember = registry.listMembers(teamSpace.id).find(m => m.principalId === alicePrincipal)
+    expect(aliceMember).toMatchObject({ principalId: alicePrincipal, role: 'admin', status: 'active' })
+
+    // Bob signs in with a different email and joins via the #/join/<token> link through /api/space-peer.join.
+    const charlieId: AccountSpaceOwnerIdentity = { userId: 'charlie-link', name: 'Charlie', email: 'charlie@example.com' }
+    account.emitChange(charlieId, true)
+    const charliePrincipal = accountOwnerPrincipalId(charlieId.userId)
+    await vi.waitFor(() => {
+      expect(SpacePeerAuth.verifiedSpaceMember(peer())?.principalId).toBe(charliePrincipal)
+    })
+    const joinRes = await shared.fetch(new Request(`http://local.test/api${spacePeerJoinSpaceRoute.replace(/^\/api/, '')}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: `https://app.orsus.local/#/join/${bobInvite.inviteToken!}` }),
+    }), peer())
+    expect(joinRes.status).toBe(200)
+    const charlieMember = registry.listMembers(teamSpace.id).find(m => m.principalId === charliePrincipal)
+    expect(charlieMember).toMatchObject({ principalId: charliePrincipal, role: 'member', status: 'active' })
+    expect(SpacePeerAuth.verifiedSpaceMember(peer())).toMatchObject({ spaceId: teamSpace.id, principalId: charliePrincipal })
+
+    // Verify spacePeerUnaryEndpoints covers session/*, space/*, workspace/*, and people/*.
+    expect(spacePeerUnaryEndpoints).toContain('session/forWork')
+    expect(spacePeerUnaryEndpoints).toContain('space/listSpaces')
+    expect(spacePeerUnaryEndpoints).toContain('workspace/act')
+    expect(spacePeerUnaryEndpoints).toContain('people/invite')
   })
 })

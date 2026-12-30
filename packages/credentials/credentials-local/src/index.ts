@@ -980,6 +980,11 @@ export class LocalCredentialProvider extends CredentialProvider {
     return undefined
   }
 
+  /** Whether `uid` is the signed-in account designated to inherit pre-vault unscoped entries. */
+  private isLegacyOwnerAccount(uid: string | undefined): boolean {
+    return uid !== undefined && uid === this.legacyOwnerAccountUid()
+  }
+
   /** Look up a ref (and rescoped legacy aliases such as `CANTILUNE_API_KEY` for `ORSUS_API_KEY`) in top-level file/keychain refs. */
   private async resolveTopLevelFileOrKeychainRef(ref: CredentialRef): Promise<ResolvedCredential | undefined> {
     const candidates = [ref, ...(RESCOPED_REF_ALIASES[ref] ?? []).map(alias => credentialRef(alias))]
@@ -1128,7 +1133,12 @@ export class LocalCredentialProvider extends CredentialProvider {
   protected override async readCredentialRecord(key: CredentialKey): Promise<CredentialRecord | undefined> {
     if (this.isSignedOutScope() && isUserScopedKey(key)) return undefined
     const storageKey = this.resolveStorageRecordKey(key)
-    return this.records.get(storageKey) ?? await this.readKeychainRecord(storageKey)
+    const direct = this.records.get(storageKey) ?? await this.readKeychainRecord(storageKey)
+    if (direct !== undefined) return direct
+    if (storageKey !== key && isUserScopedKey(key) && this.isLegacyOwnerAccount(this.activeAccountUid())) {
+      return this.records.get(key) ?? await this.readKeychainRecord(key)
+    }
+    return undefined
   }
 
   override describeRecord(key: CredentialKey): Promise<CredentialRecordInfo> {
@@ -1141,12 +1151,18 @@ export class LocalCredentialProvider extends CredentialProvider {
     if (stored === undefined && sealedKind !== undefined) {
       return Promise.resolve({ configured: true, kind: sealedKind, writable: true })
     }
+    if (stored !== undefined) return Promise.resolve({ configured: true, kind: stored.kind, writable: true })
+    if (storageKey !== key && isUserScopedKey(key) && this.isLegacyOwnerAccount(this.activeAccountUid())) {
+      const legacyStored = this.records.get(key)
+      if (legacyStored !== undefined) return Promise.resolve({ configured: true, kind: legacyStored.kind, writable: true })
+      const legacySealed = this.keychainRecords.get(key)
+      if (legacySealed !== undefined) return Promise.resolve({ configured: true, kind: legacySealed, writable: true })
+    }
     // Presence is the whole fact here: no layer ranks above this document for
     // a record, so nothing can shadow one, and an api-key record carrying
     // neither a key nor environment values is a deliberate statement rather
     // than a blank.
-    if (stored === undefined) return Promise.resolve({ configured: false, writable: true })
-    return Promise.resolve({ configured: true, kind: stored.kind, writable: true })
+    return Promise.resolve({ configured: false, writable: true })
   }
 
   override listRecords(): Promise<readonly CredentialRecordEntry[]> {
@@ -1161,18 +1177,27 @@ export class LocalCredentialProvider extends CredentialProvider {
     }
     const uid = this.activeAccountUid()
     const uidHex = uid === undefined ? undefined : Buffer.from(uid, 'utf8').toString('hex')
-    const visible: CredentialRecordEntry[] = []
+    const inheritLegacy = this.isLegacyOwnerAccount(uid)
+    const visible = new Map<CredentialKey, CredentialRecord['kind']>()
+    const legacyCandidates: [CredentialKey, CredentialRecord['kind']][] = []
     for (const [key, kind] of entries) {
-      if (key.startsWith(PRINCIPAL_REF_PREFIX) || isUserScopedKey(key)) continue
+      if (key.startsWith(PRINCIPAL_REF_PREFIX)) continue
+      if (isUserScopedKey(key)) {
+        if (inheritLegacy) legacyCandidates.push([parseCredentialKey(key), kind])
+        continue
+      }
       if (USER_SCOPES.some(entry => key.startsWith(`${entry.vault}/`))) {
         const decoded = decodePrincipalRecordKey(key)
         if (uidHex === undefined || decoded === undefined || decoded.uidHex !== uidHex) continue
-        visible.push({ key: decoded.userKey, kind })
+        visible.set(decoded.userKey, kind)
         continue
       }
-      visible.push({ key: parseCredentialKey(key), kind })
+      visible.set(parseCredentialKey(key), kind)
     }
-    return Promise.resolve(visible)
+    for (const [key, kind] of legacyCandidates) {
+      if (!visible.has(key)) visible.set(key, kind)
+    }
+    return Promise.resolve([...visible].map(([key, kind]) => ({ key, kind })))
   }
 
   protected override async modifyCredentialRecord(
@@ -1183,7 +1208,8 @@ export class LocalCredentialProvider extends CredentialProvider {
       throw new Error(SIGNED_OUT_WRITE_ERROR)
     }
     const storageKey = this.resolveStorageRecordKey(key)
-    return this.writeRawRecord(storageKey, mutate, key)
+    const legacyFallbackKey = storageKey !== key && isUserScopedKey(key) ? key : undefined
+    return this.writeRawRecord(storageKey, mutate, key, legacyFallbackKey)
   }
 
   override async deleteRecord(key: CredentialKey): Promise<void> {
@@ -1191,13 +1217,19 @@ export class LocalCredentialProvider extends CredentialProvider {
       throw new Error(SIGNED_OUT_WRITE_ERROR)
     }
     const storageKey = this.resolveStorageRecordKey(key)
-    await this.deleteRawRecord(storageKey, key)
+    const removedScoped = await this.deleteRawRecord(storageKey, undefined)
+    let removedLegacy = false
+    if (storageKey !== key && isUserScopedKey(key) && this.isLegacyOwnerAccount(this.activeAccountUid())) {
+      removedLegacy = await this.deleteRawRecord(key, undefined)
+    }
+    if (removedScoped || removedLegacy) this.notifyRecordUpdated(key)
   }
 
   private async writeRawRecord(
     key: CredentialKey,
     mutate: (current: CredentialRecord | undefined) => Promise<CredentialRecord | undefined>,
     notifyKey: CredentialKey | undefined,
+    legacyFallbackKey?: CredentialKey,
   ): Promise<CredentialRecord | undefined> {
     if (this.isClosed()) throw new Error(`credentials-local is disposed: cannot modify "${key}"`)
     return this.enqueue(async () => {
@@ -1210,7 +1242,12 @@ export class LocalCredentialProvider extends CredentialProvider {
         // stands now, not as this process last saw it — another process may
         // have rotated it since.
         await this.reconcileFromDisk()
-        const current = this.records.get(key) ?? await this.readKeychainRecord(key)
+        const direct = this.records.get(key) ?? await this.readKeychainRecord(key)
+        const current = direct !== undefined
+          ? direct
+          : legacyFallbackKey !== undefined && this.isLegacyOwnerAccount(this.activeAccountUid())
+            ? (this.records.get(legacyFallbackKey) ?? await this.readKeychainRecord(legacyFallbackKey))
+            : undefined
         const next = await mutate(current)
         if (next === undefined) return current
         // Admitted before it is rendered: what the read path would refuse is
@@ -1570,6 +1607,11 @@ export class LocalCredentialProvider extends CredentialProvider {
         if (decoded !== undefined && decoded.uidHex === uidHex) this.notifyRecordUpdated(decoded.userKey)
       } else if (!isUserScopedKey(key)) {
         this.notifyRecordUpdated(key)
+      } else if (uid !== undefined && this.isLegacyOwnerAccount(uid)) {
+        const scopedKey = principalRecordKey(uid, key)
+        if (!this.records.has(scopedKey) && !this.keychainRecords.has(scopedKey)) {
+          this.notifyRecordUpdated(key)
+        }
       }
     }
   }

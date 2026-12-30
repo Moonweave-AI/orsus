@@ -301,11 +301,11 @@ describe('groupComputerToolSteps & CuaToolGroupSummary', () => {
     expect(view.container.querySelector('[data-cua-group-back-to-live]')).toBeNull()
   })
 
-  it('shows the step card by default and remembers that the reader folded it', () => {
+  it('folds the step card by default and remembers when the reader expands or folds it', () => {
     window.localStorage.clear()
-    const block = makeCuaResult('cua', { method: 'type', appHandle: 'Notes', label: 'Body' }, {
+    const block = makeCuaResult('cua', { method: 'typeText', appHandle: 'Notes', label: 'Body' }, {
       callId: 'cua-row-1',
-      meta: { method: 'type', marks: [], tier: 1 },
+      meta: { method: 'typeText', marks: [], tier: 1 },
     })
     const props = {
       phase: 'result' as const,
@@ -322,13 +322,46 @@ describe('groupComputerToolSteps & CuaToolGroupSummary', () => {
 
     const view = render(<CuaStepRow {...props} />)
     expect(view.container.textContent).toContain('Computer')
-    expect(view.container.querySelector('[data-cua-step-frame="cua-row-1"]')).not.toBeNull()
+    expect(view.container.textContent).toContain('Type')
+    expect(view.container.querySelector('[data-cua-step-frame="cua-row-1"]')).toBeNull()
 
     fireEvent.click(view.container.querySelector('[data-expandable]')!)
-    expect(view.container.querySelector('[data-cua-step-frame]')).toBeNull()
+    expect(view.container.querySelector('[data-cua-step-frame="cua-row-1"]')).not.toBeNull()
+    expect(view.container.querySelector('[data-cua-view-in-panel]')).toBeNull()
     view.unmount()
-    expect(render(<CuaStepRow {...props} />).container.querySelector('[data-cua-step-frame]')).toBeNull()
+    expect(render(<CuaStepRow {...props} />).container.querySelector('[data-cua-step-frame="cua-row-1"]')).not.toBeNull()
     window.localStorage.clear()
+  })
+
+  it('suppresses repeated unannotated screenshots on consecutive keyboard/wait steps in CuaToolGroupSummary', () => {
+    const steps = [
+      cuaStepFrameModel('cua', makeCuaResult('cua', { method: 'leftClick' }, {
+        callId: 's1',
+        meta: { method: 'leftClick', marks: [], frameAttachmentId: 'att-same' },
+      }))!,
+      cuaStepFrameModel('cua', makeCuaResult('cua', { method: 'typeText' }, {
+        callId: 's2',
+        meta: { method: 'typeText', marks: [], frameAttachmentId: 'att-same' },
+      }))!,
+      cuaStepFrameModel('cua', makeCuaResult('cua', { method: 'wait' }, {
+        callId: 's3',
+        meta: { method: 'wait', marks: [], frameAttachmentId: 'att-same' },
+      }))!,
+    ]
+    const view = render(
+      <CuaToolGroupSummary
+        surface="computer"
+        steps={steps}
+        tc={tcZh}
+        defaultOpen
+        showDockControls={false}
+      />,
+    )
+    expect(view.container.querySelectorAll('[data-cua-frame-preview]')).toHaveLength(1)
+    expect(view.container.querySelectorAll('[data-cua-view-in-panel]')).toHaveLength(0)
+    expect(view.container.textContent).toContain('点击')
+    expect(view.container.textContent).toContain('输入')
+    expect(view.container.textContent).toContain('等待')
   })
 })
 

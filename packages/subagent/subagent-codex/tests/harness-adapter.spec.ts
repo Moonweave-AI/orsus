@@ -317,7 +317,11 @@ describe('subagent-codex worker model and permission', () => {
       signal: new AbortController().signal, onEvent: () => {},
     })
     await expect(handle.result).resolves.toMatchObject({ stopReason: 'error', diagnostic: 'The model `nope` does not exist' })
-    expect(thread).toMatchObject({ model: 'nope', approvalPolicy: 'untrusted', sandbox: 'workspace-write' })
+    expect(thread).toMatchObject({
+      model: 'nope',
+      approvalPolicy: 'on-request',
+      ...(process.platform === 'win32' ? {} : { sandbox: 'workspace-write' }),
+    })
     await handle.dispose()
   })
 })

@@ -6,13 +6,13 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ExternalLink, RefreshCw } from 'lucide-react'
+import { ArrowLeft, ExternalLink, RefreshCw } from 'lucide-react'
 import { ErrorBar, Button, IconButton, Skeleton, Tabs, Tag, Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AppView, LiveView, ReadView, ResultView } from '@moonweaveai/orsus-experimental-integrations'
 import type { ConnectionView } from '@moonweaveai/orsus-experimental-integrations/types'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import {
-  escapeBidiControls, extractObjectRows, fillActionInput, formatShortTime, safeResultUrl, tintOf, type JsonObject,
+  escapeBidiControls, extractObjectRows, fillActionInput, formatShortTime, readText, safeResultUrl, tintOf, type JsonObject,
 } from './fields.ts'
 import {
   appendMoreData, callRemote, canPage, describeFailure, isEmptyPayload, mergeRowData, nextPagedInput,
@@ -107,14 +107,28 @@ export function LiveViews(props: LiveViewsProps): ReactNode {
   const { t, zh } = useAppViewsLocale(props.t)
   const views = app.presentation?.views ?? []
   const [selectedId, setSelectedId] = useState<string>(() => views[0]?.id ?? '')
+  const [drillChat, setDrillChat] = useState<{ readonly id: string; readonly name: string } | null>(null)
   const activeView: LiveView | undefined = views.find(item => item.id === selectedId) ?? views[0]
-  const resultView: ResultView | undefined = activeView === undefined
+  const canOpenMessages = app.family === 'messages' && app.operations.some(op => op.id === 'messages.list')
+  const isDrillableList = canOpenMessages
+    && activeView !== undefined
+    && (activeView.operation === 'chats.list' || activeView.operation === 'groups.list' || activeView.operation === 'contacts.list')
+  const effectiveOperation = drillChat !== null ? 'messages.list' : activeView?.operation
+  const effectiveInput: JsonValue = useMemo(
+    () => (drillChat !== null ? { chat: drillChat.id } : (activeView?.input ?? {})),
+    [activeView?.input, drillChat],
+  )
+  const resultView: ResultView | undefined = effectiveOperation === undefined
     ? undefined
-    : app.presentation?.results[activeView.operation]
+    : app.presentation?.results[effectiveOperation]
   const rowsField = resultView !== undefined && resultView.kind !== 'document' && resultView.kind !== 'image'
     ? resultView.rows
     : undefined
   const style = useMemo(() => tintOf(app.presentation?.accent), [app.presentation?.accent])
+
+  useEffect(() => {
+    setDrillChat(null)
+  }, [connection.id])
 
   const [docVisible, setDocVisible] = useState<boolean>(
     () => typeof document === 'undefined' || document.visibilityState !== 'hidden',
@@ -164,8 +178,9 @@ export function LiveViews(props: LiveViewsProps): ReactNode {
   useEffect(() => () => { clearActions() }, [clearActions])
 
   const selectTab = (nextId: string): void => {
-    if (nextId === activeView?.id) return
+    if (nextId === activeView?.id && drillChat === null) return
     clearActions()
+    setDrillChat(null)
     setAnswer(null)
     setFailure(null)
     setMoreStep(0)
@@ -174,9 +189,32 @@ export function LiveViews(props: LiveViewsProps): ReactNode {
     setSelectedId(nextId)
   }
 
+  const openChatMessages = (row: JsonObject): void => {
+    const chatId = readText(row, 'id')
+    if (chatId === undefined || chatId === '') return
+    const chatName = readText(row, 'name') ?? chatId
+    clearActions()
+    setAnswer(null)
+    setFailure(null)
+    setMoreStep(0)
+    setVisibleRows(DEFAULT_RESULT_ROW_LIMIT)
+    setLoading(true)
+    setDrillChat({ id: chatId, name: chatName })
+  }
+
+  const closeChatMessages = (): void => {
+    clearActions()
+    setAnswer(null)
+    setFailure(null)
+    setMoreStep(0)
+    setVisibleRows(DEFAULT_RESULT_ROW_LIMIT)
+    setLoading(true)
+    setDrillChat(null)
+  }
+
   useEffect(() => {
     // A change in progress keeps the rows it belongs to, so its result can be shown on them.
-    if (activeView === undefined || !docVisible || running.current.size > 0) return
+    if (activeView === undefined || effectiveOperation === undefined || !docVisible || running.current.size > 0) return
     if (connection.status === 'signed-out' && turn === 0) {
       setLoading(false)
       setFailure({ reason: 'signed-out', message: '', uncertain: false })
@@ -187,7 +225,9 @@ export function LiveViews(props: LiveViewsProps): ReactNode {
       setFailure({ reason: 'transport', message: '', uncertain: false })
       return
     }
-    const viewKey = `${connection.id}:${activeView.id}`
+    const viewKey = drillChat !== null
+      ? `${connection.id}:messages:${drillChat.id}`
+      : `${connection.id}:${activeView.id}`
     const isSilent = silentTurn > 0 && lastViewKey.current === viewKey && lastManualTurn.current === turn
     lastViewKey.current = viewKey
     lastManualTurn.current = turn
@@ -200,8 +240,8 @@ export function LiveViews(props: LiveViewsProps): ReactNode {
     }
     void callRemote(() => remote.read({
       id: connection.id,
-      operation: activeView.operation,
-      input: activeView.input,
+      operation: effectiveOperation,
+      input: effectiveInput,
     }, controller.signal)).then((outcome) => {
       if (controller.signal.aborted) return
       if (!isSilent) setLoading(false)
@@ -220,7 +260,10 @@ export function LiveViews(props: LiveViewsProps): ReactNode {
       }
     })
     return () => { controller.abort() }
-  }, [activeView, clearActions, connection.id, connection.status, docVisible, remote, silentTurn, turn])
+  }, [
+    activeView, clearActions, connection.id, connection.status, docVisible,
+    drillChat, effectiveInput, effectiveOperation, remote, silentTurn, turn,
+  ])
 
   // Silently keep live messaging views (conversations, groups, friends) fresh while visible and idle on page 1.
   useEffect(() => {
@@ -394,17 +437,28 @@ export function LiveViews(props: LiveViewsProps): ReactNode {
   const updatedWhen = answer === null ? undefined : formatShortTime(answer.at, t)
   const pageUrl = answer?.url === undefined ? undefined : safeResultUrl(answer.url, connection.baseUrl)
   const hasHiddenLocal = answer !== null && rowCount(answer.data, rowsField) > visibleRows
-  const moreRemote = answer?.more === true && canPage(activeView.input)
+  const moreRemote = drillChat === null && answer?.more === true && canPage(activeView.input)
 
   return (
     <div className={css.root} style={style}>
       <div className={css.liveHeader}>
-        <Tabs
-          tabs={views.map(v => ({ id: v.id, label: pickLocalText(v.title, zh) }))}
-          value={activeView.id}
-          onChange={selectTab}
-          ariaLabel={t('live.tabs')}
-        />
+        {drillChat !== null ? (
+          <div className={css.drillHead}>
+            <Button size="xs" variant="secondary" onClick={closeChatMessages}>
+              <ArrowLeft size={12} aria-hidden="true" />
+              <span>{t('live.back')}</span>
+            </Button>
+            <span className={css.drillTitle}>{drillChat.name}</span>
+            <Tag tone="neutral">{drillChat.id}</Tag>
+          </div>
+        ) : (
+          <Tabs
+            tabs={views.map(v => ({ id: v.id, label: pickLocalText(v.title, zh) }))}
+            value={activeView.id}
+            onChange={selectTab}
+            ariaLabel={t('live.tabs')}
+          />
+        )}
         <div className={css.liveHeaderTrail}>
           {updatedWhen !== undefined && <span className={css.itemTime}>{t('live.updated', { when: updatedWhen })}</span>}
           <Tooltip label={t('live.refresh')}>
@@ -425,7 +479,7 @@ export function LiveViews(props: LiveViewsProps): ReactNode {
 
       {answer !== null && (
         isEmptyPayload(answer.data, resultView) ? (
-          <p className={css.emptyLine}>{pickLocalText(activeView.empty, zh)}</p>
+          <p className={css.emptyLine}>{drillChat !== null ? t('live.emptyMessages') : pickLocalText(activeView.empty, zh)}</p>
         ) : (
           <>
             <ResultBlock
@@ -436,7 +490,8 @@ export function LiveViews(props: LiveViewsProps): ReactNode {
               showMoreButton={false}
               baseUrl={connection.baseUrl}
               t={t}
-              rowActions={rowActions}
+              rowActions={drillChat !== null ? undefined : rowActions}
+              onSelectRow={drillChat === null && isDrillableList ? openChatMessages : undefined}
             />
             {(hasHiddenLocal || moreRemote || pageUrl !== undefined) && (
               <div className={css.liveFooter}>

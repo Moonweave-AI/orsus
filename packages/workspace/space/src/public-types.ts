@@ -398,7 +398,7 @@ export interface SpaceSnapshot {
   readonly views: (ViewRecord & { readonly id: string })[]
   readonly propertyValues: (PropertyValueRecord & { readonly id: string })[]
   readonly planItems: (PlanItemRecord & { readonly id: string })[]
-  readonly credentials: (Pick<CredentialRecord, 'principalId' | 'name' | 'role' | 'spaceId' | 'email'> & {
+  readonly credentials: (Pick<CredentialRecord, 'principalId' | 'name' | 'role' | 'spaceId' | 'email' | 'inviteToken'> & {
     readonly pendingInvitation?: boolean
   })[]
   readonly pageMeta: (PageMetaRecord & { readonly pageId: string })[]

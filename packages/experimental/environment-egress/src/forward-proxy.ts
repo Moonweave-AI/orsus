@@ -21,7 +21,7 @@ import type { HostRoute } from './host-route.ts'
 import { EgressError, toEgressErrorPayload } from './errors.ts'
 import { listenServer } from './gateway.ts'
 import { endToEndHeaders } from './headers.ts'
-import { admitAnswers, admitProxyName, isPublicName, normalizeHostname, type VpnAccess } from './policy.ts'
+import { admitAnswers, admitProxyName, classifyAnswers, isPublicName, normalizeHostname, type VpnAccess } from './policy.ts'
 import { drainRequestBody } from './request-drain.ts'
 import { parseTlsClientHelloSni, type SniParseResult } from './sni.ts'
 import { chmodUnixSocket, removeUnixSocket } from './sockets.ts'
@@ -563,6 +563,21 @@ async function dialPublic(state: ProxyState, exchange: LiveExchange, client: Soc
     new EgressError(`Connection to '${host}' abandoned: the client or the proxy closed during name resolution.`, 'EGRESS_CLOSED', { domain: host })
   const unusable = (): EgressError =>
     new EgressError(`Name resolution for '${host}' returned no usable address.`, 'EGRESS_UPSTREAM_ERROR', { domain: host })
+  // When an upstream Host proxy is configured for a public hostname, pass the hostname directly to the
+  // proxy (`CONNECT <hostname>:<port>`) without local DNS resolution so GFW DNS poisoning and local DNS
+  // timeouts cannot break or block container internet access.
+  if (route !== undefined && isPublicName(host) && await route.proxyFor(origin) !== undefined) {
+    if (closed()) throw abandoned()
+    const socket = await route.tunnel(origin, host, client, state.shutdown, state.runtime.spec.upstreamTimeoutMs)
+    if (closed()) {
+      socket?.destroy()
+      throw new EgressError('Proxy connection closed.', 'EGRESS_CLOSED')
+    }
+    if (socket !== undefined) {
+      exchange.viaVpn = false
+      return state.track(socket)
+    }
+  }
   let addresses: readonly string[] = []
   let lookupFailure: Error | undefined
   try {
@@ -574,7 +589,14 @@ async function dialPublic(state: ProxyState, exchange: LiveExchange, client: Soc
   let address = addresses[0]
   if (addresses.some(candidate => isIP(candidate) === 0)) throw unusable()
   if (address !== undefined) {
-    exchange.viaVpn = admitAnswers(host, addresses, state.runtime.vpn) === 'vpn'
+    // Fake-IP (`198.18.0.0/15`) answers for public hostnames (Clash/Sing-box/Mihomo TUN mode) are admitted.
+    const classified = classifyAnswers(addresses)
+    if (classified === 'vpn' && isPublicName(host)) {
+      admitAnswers(host, addresses, state.runtime.vpn)
+      exchange.viaVpn = false
+    } else {
+      exchange.viaVpn = admitAnswers(host, addresses, state.runtime.vpn) === 'vpn'
+    }
   } else {
     if (route === undefined || !isPublicName(host) || await route.proxyFor(origin) === undefined) {
       throw lookupFailure ?? unusable()

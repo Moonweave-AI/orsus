@@ -396,7 +396,6 @@ export const SERVICE_WALK_EXEMPTIONS: Record<string, string> = {
   uiWorkOpenProject: 'Client-face project opener hook owned by packages/experimental/client-ui-work/README.md',
   uiWorkOpenGoals: 'Client-face goals opener hook owned by packages/experimental/client-ui-work/README.md',
   uiWorkOpenCalendar: 'Client-face calendar opener hook owned by packages/experimental/client-ui-work/README.md',
-  uiWechat: 'Client-face WeChat page opener hook owned by packages/experimental/client-ui-messages/README.md',
   memoryEngine: 'Optional Host-side OrsusMem engine service declared in packages/experimental/memory/src/index.ts and owned by packages/experimental/memory/README.md',
   extensionInstallRollbacks: 'Per-host internal rollback port registered by registerExtensionNormalizer — packages/experimental/workspace-people/README.md owns the contract',
 }

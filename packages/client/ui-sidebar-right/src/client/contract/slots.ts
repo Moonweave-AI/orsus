@@ -52,6 +52,14 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
         readonly retainTab: (tabId: TabId, signal: AbortSignal) => () => void
       }
     }
+    /** Independent Assistant sidebar content, separate from the workspace dock layout. */
+    'rightbar.assistant': {
+      kind: 'single'
+      scope: 'session'
+      owner: RightbarOwnerProps & {
+        readonly open: boolean
+      }
+    }
     /**
      * One tab's body, dispatched with the `id` of the type in force for
      * `tab.kind`. A tab type registers here under its definition's `id` and

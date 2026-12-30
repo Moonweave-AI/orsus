@@ -46,6 +46,8 @@
   padding: 8px; margin-inline: -8px; border-radius: var(--dsw-radius-6);
   font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13);
 }
+.itemRowClickable { cursor: pointer; }
+.itemRowClickable:focus-visible { outline: 2px solid var(--dsw-focus-ring); outline-offset: -2px; }
 @media (hover: hover) {
   .itemRow:hover { background: var(--dsw-state-hover); }
 }
@@ -77,6 +79,22 @@
 .messageMeta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .messageAuthor { font-weight: var(--dsw-font-weight-medium); color: var(--dsw-text-1); }
 .messageText { margin-top: 2px; color: var(--dsw-text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.messageAttachments { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.attachmentChip {
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: 100%;
+  padding: 4px 8px; border-radius: var(--dsw-radius-6);
+  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  background: var(--dsw-bg-raised); font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12);
+  color: var(--dsw-text-2);
+}
+.attachmentName { font-weight: var(--dsw-font-weight-medium); color: var(--dsw-text-1); overflow-wrap: anywhere; }
+.attachmentMeta { color: var(--dsw-text-3); }
+.attachmentPath {
+  font-family: var(--dsw-font-mono); font-size: var(--dsw-font-size-11); line-height: var(--dsw-leading-11);
+  color: var(--dsw-text-3); overflow-wrap: anywhere;
+}
+.drillHead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.drillTitle { font-size: var(--dsw-font-size-14); line-height: var(--dsw-leading-14); font-weight: var(--dsw-font-weight-medium); color: var(--dsw-text-1); }
 
 /* Files view */
 .filesGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; }

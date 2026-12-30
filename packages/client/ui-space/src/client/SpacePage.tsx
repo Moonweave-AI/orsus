@@ -347,6 +347,14 @@ export function SpacePage({
     if (next === 'search') { setSearchOpen(true); return }
     if (next === 'mounts') { store.show('settings-folders'); setPanel(null); return }
     if (next === 'project-management') { setProjectManagement(true); return }
+    if ((next === 'members' || next === 'members-invite') && typeof document !== 'undefined') {
+      const peopleNav = document.querySelector<HTMLElement>('[data-nav-panel="people"], [data-panel-id="people"], a[href="#/org"]')
+      if (peopleNav !== null) {
+        window.location.hash = next === 'members-invite' ? '#/org/invite' : '#/org'
+        setPanel(null)
+        return
+      }
+    }
     store.show(next)
     setPanel(null)
   }
@@ -562,10 +570,15 @@ export function SpacePage({
             members={(snapshot?.members ?? []).map((member) => {
               const credential = snapshot?.credentials.find(item => item.principalId === member.principalId)
               const principal = snapshot?.principals.find(person => person.id === member.principalId)
+              const email = principal?.email ?? credential?.email
               return { ...member,
                 name: principal?.displayName ?? formatUiPrimitiveText('unnamed.member', undefined, t('space.label')),
                 human: principal?.kind === 'account' || principal?.kind === 'local-user',
-                ...(credential?.email === undefined ? {} : { email: credential.email }),
+                ...(email === undefined ? {} : { email }),
+                ...(principal?.handle === undefined ? {} : { handle: principal.handle }),
+                ...(principal?.avatarUrl === undefined ? {} : { avatarUrl: principal.avatarUrl }),
+                ...(principal?.providers === undefined ? {} : { providers: principal.providers }),
+                ...(credential?.inviteToken === undefined ? {} : { inviteToken: credential.inviteToken }),
                 ...(credential?.pendingInvitation === undefined ? {} : { pendingInvitation: credential.pendingInvitation }),
               }
             })} />}

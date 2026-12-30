@@ -132,6 +132,23 @@ function screenSessionServiceOf(ctx: Context): ScreenSessionService | undefined 
   return raw as ScreenSessionService
 }
 
+function hasActiveAgentBrowserTab(ctx: Context, agent: Agent): boolean {
+  const raw: unknown = ctx.get('agentBrowserTabs' as string)
+  if (typeof raw !== 'object' || raw === null || !('inspect' in raw) || typeof raw.inspect !== 'function') {
+    return false
+  }
+  return (raw.inspect as (target: Agent) => unknown)(agent) !== undefined
+}
+
+function resolveScrollDeltas(params: { readonly deltaLinesX?: number | undefined; readonly deltaLinesY?: number | undefined }): {
+  readonly deltaLinesX: number
+  readonly deltaLinesY: number
+} {
+  const deltaLinesX = params.deltaLinesX ?? 0
+  const deltaLinesY = params.deltaLinesY ?? (params.deltaLinesX === undefined ? -3 : 0)
+  return { deltaLinesX, deltaLinesY }
+}
+
 function agentDisplayName(agent: Agent): string {
   const maybeOptions = (agent as { readonly options?: { readonly name?: string } }).options
   return maybeOptions?.name ?? 'Orsus'
@@ -636,6 +653,44 @@ export async function mountHostScreenProvider(
       }
     }
 
+    // Prevent `cua` from leaking onto the user's physical desktop when the Agent is operating its own Browser Tab
+    // without an active Host full-screen session. Bridge `scroll` and `pressKey` directly to the browser tools.
+    const activeScreenSession = screenSessionServiceOf(ctx)?.findBySession(agent.id)
+    if (activeScreenSession === undefined && hasActiveAgentBrowserTab(ctx, agent)) {
+      if (request.method === 'scroll') {
+        const browserScroll = ctx.tools.get('browser_scroll')
+        if (browserScroll !== undefined) {
+          const { deltaLinesX, deltaLinesY } = resolveScrollDeltas(request.params)
+          const scrolled = await browserScroll.execute(
+            { deltaX: deltaLinesX * 100, deltaY: -deltaLinesY * 100 },
+            execution,
+          ) as { readonly summary?: string }
+          return {
+            dispatched: true,
+            verified: true,
+            stateChanged: true,
+            diffSummary: scrolled?.summary ?? 'Scrolled the Agent Browser Tab.',
+          }
+        }
+      }
+      if (request.method === 'pressKey') {
+        const browserPressKey = ctx.tools.get('browser_press_key')
+        if (browserPressKey !== undefined) {
+          const pressed = await browserPressKey.execute({ key: request.params.key }, execution) as { readonly summary?: string }
+          return {
+            dispatched: true,
+            verified: true,
+            stateChanged: true,
+            diffSummary: pressed?.summary ?? `Pressed ${request.params.key} in the Agent Browser Tab.`,
+          }
+        }
+      }
+      throw new HostScreenDriverError(
+        'COMPUTER_ENV_UNSUPPORTED',
+        'This Agent has an active Agent Browser Tab and no active Host full-screen session. Use `browser_scroll`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_press_key`, or `browser_navigate` to operate the Agent Browser instead of `cua` on the user desktop.',
+      )
+    }
+
     // Element numbers of the window text stand for points; app providers never see them.
     const element = elementPoint(agent, request)
     if (element !== undefined) request = element
@@ -726,6 +781,11 @@ export async function mountHostScreenProvider(
     // An element's point is already in logical display points, not screenshot pixels.
     const converted = element === undefined ? coords.parameters(request) : request.params as Record<string, JsonValue>
     const targetDisplayId = requestedDisplayId ?? agentLastDisplayId.get(agent) ?? cachedPointerDisplay?.id
+    if (request.method === 'scroll' && (typeof converted.x !== 'number' || typeof converted.y !== 'number')) {
+      const targetDisplay = cachedDisplays.find(display => display.id === targetDisplayId) ?? cachedPointerDisplay ?? cachedDisplays[0]
+      converted.x = targetDisplay !== undefined ? Math.round(targetDisplay.bounds.width / 2) : 0
+      converted.y = targetDisplay !== undefined ? Math.round(targetDisplay.bounds.height / 2) : 0
+    }
     const inspectX = typeof converted.x === 'number'
       ? converted.x
       : typeof converted.fromX === 'number'
@@ -1097,13 +1157,13 @@ function buildDriverInputAction(
       }
     }
     case 'scroll': {
-      const params = request.params as { readonly deltaLinesX: number; readonly deltaLinesY: number }
+      const { deltaLinesX, deltaLinesY } = resolveScrollDeltas(request.params)
       return {
         kind: 'scroll',
         x: Number(converted.x),
         y: Number(converted.y),
-        deltaLinesX: params.deltaLinesX,
-        deltaLinesY: params.deltaLinesY,
+        deltaLinesX,
+        deltaLinesY,
       }
     }
     case 'hover':

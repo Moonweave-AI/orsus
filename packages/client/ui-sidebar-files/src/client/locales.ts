@@ -50,6 +50,9 @@ export const zh = {
   'folder.path': '文件夹路径',
   'folder.items': '{count} 项',
   'row.toggle': '展开或收起 {name}',
+  'location.ssh': 'SSH · {host}',
+  'location.environment': '智能体电脑',
+  'location.environmentNamed': '智能体电脑 · {name}',
 } satisfies Record<string, string>
 
 /** Files dictionary key union. */
@@ -87,4 +90,7 @@ export const en = {
   'folder.path': 'Folder path',
   'folder.items': '{count} items',
   'row.toggle': 'Expand or collapse {name}',
+  'location.ssh': 'SSH · {host}',
+  'location.environment': 'Agent Computer',
+  'location.environmentNamed': 'Agent Computer · {name}',
 } satisfies Record<SidebarFilesKey, string>

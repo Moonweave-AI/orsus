@@ -21,6 +21,7 @@ export type EnvironmentOwner =
   | { readonly kind: 'session'; readonly id: string }
   | { readonly kind: 'project'; readonly id: string }
   | { readonly kind: 'human'; readonly id: string }
+  | { readonly kind: 'ssh-profile'; readonly id: string }
 
 /** Principal initiating a lifecycle mutation (provision, snapshot, restore, destroy). */
 export type EnvironmentActor =

@@ -14,6 +14,7 @@ import { MAX_CLOCK_DELAY_MS, systemClock, type Clock } from '@moonweaveai/orsus-
 import z from '@moonweaveai/schemastery'
 import { HostEnvironmentProvider, hydrateProviderRecords } from './host-provider.ts'
 import { DEFAULT_INPUT_DRAIN_TIMEOUT_MS } from './input-lease.ts'
+import { EnvironmentLocationResolver } from './location-resolver.ts'
 import { remoteHelperLauncherResolver } from './remote-helper-launcher.ts'
 import type { HostRuntimeProbeDeps } from './runtime-probe.ts'
 import { openEnvironmentDomain } from './schema.ts'
@@ -46,6 +47,7 @@ export * from './runtime-probe.ts'
 export * from './sandbox-adapters.ts'
 export * from './metering.ts'
 export * from './destroy-sweeper.ts'
+export * from './location-resolver.ts'
 export * from './workspace-changes.ts'
 
 declare module '@moonweaveai/cordis' {
@@ -300,6 +302,7 @@ async function start(ctx: Context, config: Config, options: EnvironmentPluginOpt
 
     // Cordis runs the yielded disposers in reverse: the service is withdrawn from dependents first,
     // then the host provider unregisters, and only then do the service and domain close.
+    const locationResolver = new EnvironmentLocationResolver(ctx, service)
     ctx.effect(function* () {
       yield async () => {
         await service.dispose()
@@ -307,6 +310,7 @@ async function start(ctx: Context, config: Config, options: EnvironmentPluginOpt
       }
       yield service.registerProvider(hostProvider)
       yield service.registerProcessLauncher(remoteHelperLauncherResolver(config.guiProcessGraceMs))
+      yield ctx.provide('workspaceLocationResolver', locationResolver)
       yield ctx.provide('environments', service)
     }, 'environment.service')
   } catch (error: unknown) {

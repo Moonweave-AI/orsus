@@ -60,13 +60,13 @@ export function spaceMemberRights(
 ): SpaceMemberRights {
   const lastOwner = member.role === 'owner' && !facts.hasOtherOwner
   const self = member.principalId === viewer.id
-  const remove = viewer.role === 'owner' && !lastOwner
-    || viewer.role === 'admin' && (member.role === 'member' || member.role === 'guest')
+  const remove = !self && (viewer.role === 'owner' && !lastOwner
+    || viewer.role === 'admin' && (member.role === 'member' || member.role === 'guest'))
   return {
-    setRole: viewer.role === 'owner' && !lastOwner,
+    setRole: !self && viewer.role === 'owner' && !lastOwner,
     rename: viewer.role === 'owner' || self || remove,
     describe: facts.canSaveDescription && member.human && (canInviteMembers(viewer) || viewer.role === 'member' && self),
-    resetPassword: facts.hasCredential && (self || viewer.role === 'owner'),
+    resetPassword: false,
     remove,
   }
 }

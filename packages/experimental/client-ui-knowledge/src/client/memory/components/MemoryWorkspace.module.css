@@ -1870,3 +1870,92 @@
 .railTitle { margin: 0; padding: var(--dsw-space-2) var(--dsw-space-4); font: var(--dsw-type-body-strong); color: var(--dsw-text-1); }
 .railBody { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .sidebar[data-embedded] { width: 100%; flex: 1; min-height: 0; height: auto; border-right: 0; background: transparent; }
+
+/* ================================================================ PRESET + CUSTOM TUNING FIELDS */
+
+.presetField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dsw-space-2);
+  min-width: 0;
+}
+
+.presetPillRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dsw-space-1);
+}
+
+.presetPill {
+  appearance: none;
+  border: var(--dsw-border-width) solid var(--dsw-border-default);
+  border-radius: var(--dsw-radius-6);
+  background: var(--dsw-bg-canvas);
+  color: var(--dsw-text-2);
+  padding: 3px 8px;
+  font-family: var(--dsw-font-family);
+  font-size: var(--dsw-font-size-12);
+  font-weight: var(--dsw-font-weight-regular);
+  line-height: var(--dsw-leading-12);
+  cursor: pointer;
+  transition: background var(--dsw-dur-move-fast) var(--dsw-ease-standard),
+    border-color var(--dsw-dur-move-fast) var(--dsw-ease-standard),
+    color var(--dsw-dur-move-fast) var(--dsw-ease-standard);
+}
+
+@media (hover: hover) {
+  .presetPill:hover:not(:disabled) {
+    background: var(--dsw-state-hover);
+    color: var(--dsw-text-1);
+  }
+}
+
+.presetPill[data-active='true'] {
+  background: var(--dsw-state-selected);
+  border-color: var(--dsw-accent);
+  color: var(--dsw-text-1);
+  font-weight: var(--dsw-font-weight-medium);
+}
+
+.presetPill:focus-visible {
+  outline: 2px solid var(--dsw-focus-ring-color);
+  outline-offset: 1px;
+}
+
+.presetPill:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.customInputRow {
+  display: flex;
+  align-items: center;
+  gap: var(--dsw-space-2);
+  min-width: 0;
+}
+
+.customNumberInput {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.inputUnit {
+  flex: none;
+  font-size: var(--dsw-font-size-12);
+  font-weight: var(--dsw-font-weight-regular);
+  color: var(--dsw-text-3);
+  white-space: nowrap;
+}
+
+.advancedTuningGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--dsw-space-3);
+  padding-top: var(--dsw-space-2);
+}
+
+@container memory-settings (max-width: 530px) {
+  .advancedTuningGrid {
+    grid-template-columns: 1fr;
+  }
+}

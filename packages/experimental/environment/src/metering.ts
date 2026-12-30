@@ -23,6 +23,7 @@ export function usageOwnerOf(owner: EnvironmentOwner): EnvironmentUsageOwner | u
       return { kind: owner.kind, ref: owner.id }
     case 'session':
     case 'human':
+    case 'ssh-profile':
       return undefined
     /* v8 ignore next 2 -- closed EnvironmentOwner union. */
     default:

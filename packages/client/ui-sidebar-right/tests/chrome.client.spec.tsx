@@ -119,7 +119,7 @@ describe('SidebarRightChrome', () => {
     cleanup()
   })
 
-  it('shows the toggle on another page only while the right sidebar is open, dropping the divider otherwise', () => {
+  it('hides the workspace dock toggle on non-workspace pages while keeping leading controls', () => {
     activePanelId = 'docs' as MainPanelId
     const expanded = createSnapshotStore(false)
     const useExpanded: SidebarRightChromeProps['useExpanded'] = selector =>
@@ -139,7 +139,7 @@ describe('SidebarRightChrome', () => {
     expect(view.container.querySelector('[data-sidebar-right-toggle]')).toBeNull()
     expect(chrome?.hasAttribute('data-toggle-hidden')).toBe(true)
     act(() => { expanded.set(true) })
-    expect(view.container.querySelector('[data-sidebar-right-toggle]')?.getAttribute('aria-label')).toBe('chrome.collapseAria')
-    expect(chrome?.hasAttribute('data-toggle-hidden')).toBe(false)
+    expect(view.container.querySelector('[data-sidebar-right-toggle]')).toBeNull()
+    expect(chrome?.hasAttribute('data-toggle-hidden')).toBe(true)
   })
 })

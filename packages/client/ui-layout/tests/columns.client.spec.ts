@@ -1,11 +1,27 @@
 import { describe, expect, it } from 'vitest'
-import { clampWidth, computeColumns } from '../src/client/columns.ts'
+import { clampWidth, computeColumns, defaultRightbarWidth, rightbarMax } from '../src/client/columns.ts'
 
 describe('clampWidth', () => {
   it('clamps into the range and rounds', () => {
     expect(clampWidth(250.4, 240, 420)).toBe(250)
     expect(clampWidth(100, 240, 420)).toBe(240)
     expect(clampWidth(9999, 240, 420)).toBe(420)
+  })
+})
+
+describe('defaultRightbarWidth & rightbarMax', () => {
+  it('scales the rightbar ceiling dynamically with viewport above 1200px floor', () => {
+    expect(rightbarMax(1440)).toBe(1200)
+    expect(rightbarMax(1920)).toBe(1200)
+    expect(rightbarMax(2560)).toBe(1536)
+    expect(rightbarMax(3000)).toBe(1800)
+  })
+
+  it('defaults to 3/7 of the viewport clamped to [RIGHTBAR_MIN, rightbarMax]', () => {
+    expect(defaultRightbarWidth(700)).toBe(320)
+    expect(defaultRightbarWidth(1440)).toBe(617)
+    expect(defaultRightbarWidth(1920)).toBe(823)
+    expect(defaultRightbarWidth(3000)).toBe(1286)
   })
 })
 
@@ -18,8 +34,8 @@ describe('computeColumns', () => {
     expect(computeColumns(1920, 0, 0)).toEqual({ sidebar: 56, center: 1864, rightbar: 0 })
   })
 
-  it('clamps the sidebar to 248-420px and the right panel to 320-720px', () => {
-    expect(computeColumns(3000, 9999, 9999)).toEqual({ sidebar: 420, center: 1852, rightbar: 720 })
+  it('clamps the sidebar to 248-420px and the right panel to 320px-rightbarMax(viewport)', () => {
+    expect(computeColumns(3000, 9999, 9999)).toEqual({ sidebar: 420, center: 772, rightbar: 1800 })
     expect(computeColumns(1920, 1, 1)).toEqual({ sidebar: 248, center: 1344, rightbar: 320 })
   })
 

@@ -51,8 +51,81 @@ const LEGACY_CANTILUNE_ENV_PREFIX = 'CANTILUNE_'
 const PRESERVED_ORSUS_ENV = new Set(['ORSUS_BASE_URL', 'ORSUS_SEARCH_BASE_URL'])
 
 /**
- * The ambient parent environment minus credential-shaped names and minus all
- * `ORSUS_*` names — the canonical base every harness child starts from. `PATH`,
+ * Nested-session environment markers stripped from every spawned child so external CLIs
+ * (such as Claude Code) do not mistake an Orsus-launched subprocess for a nested session.
+ */
+export const NESTED_SESSION_ENV_KEYS: ReadonlySet<string> = new Set([
+  'CLAUDECODE',
+  'CLAUDE_CODE_ENTRYPOINT',
+])
+
+/**
+ * Default allowlist of third-party CLI auth and proxy environment variable names/prefixes
+ * forwarded to external CLI harness spawns while keeping `ORSUS_*` internal secrets scrubbed.
+ * Entries ending with `*` match by case-insensitive prefix; other entries match by exact name.
+ */
+export const DEFAULT_EXTERNAL_CLI_ENV_ALLOWLIST: readonly string[] = [
+  'OPENAI_*',
+  'CODEX_*',
+  'ANTHROPIC_*',
+  'CLAUDE_*',
+  'GEMINI_*',
+  'GOOGLE_*',
+  'GITHUB_TOKEN',
+  'GH_TOKEN',
+  'OPENROUTER_API_KEY',
+  'XAI_API_KEY',
+  'AZURE_OPENAI_API_KEY',
+  'HTTP_PROXY',
+  'HTTPS_PROXY',
+  'ALL_PROXY',
+  'NO_PROXY',
+  'SSL_CERT_FILE',
+  'NODE_EXTRA_CA_CERTS',
+]
+
+function matchesAllowlistPattern(upperKey: string, pattern: string): boolean {
+  const normalized = pattern.trim().toUpperCase()
+  if (normalized.length === 0) return false
+  if (normalized.endsWith('*')) {
+    const prefix = normalized.slice(0, -1)
+    return prefix.length > 0 && upperKey.startsWith(prefix)
+  }
+  return upperKey === normalized
+}
+
+/**
+ * Collect explicitly allowlisted third-party CLI authentication and proxy variables from a
+ * parent environment snapshot. Always excludes internal `ORSUS_*`, legacy harness prefixes,
+ * and nested-session markers (`CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`).
+ * @param sourceEnv - Environment snapshot to read from (defaults to `process.env`).
+ * @param allowlist - Exact names or `PREFIX_*` patterns to forward (defaults to {@link DEFAULT_EXTERNAL_CLI_ENV_ALLOWLIST}).
+ * @returns Explicit environment overlay suitable for merging after {@link scrubbedParentEnv}.
+ */
+export function collectExternalCliEnv(
+  sourceEnv: Readonly<Record<string, string | undefined>> = process.env,
+  allowlist: readonly string[] = DEFAULT_EXTERNAL_CLI_ENV_ALLOWLIST,
+): Record<string, string> {
+  const forwarded: Record<string, string> = {}
+  for (const [key, value] of Object.entries(sourceEnv)) {
+    if (value === undefined) continue
+    const upper = key.toUpperCase()
+    if (
+      NESTED_SESSION_ENV_KEYS.has(upper)
+      || upper.startsWith(ORSUS_ENV_PREFIX)
+      || upper.startsWith(LEGACY_DSH_ENV_PREFIX)
+      || upper.startsWith(LEGACY_CANTILUNE_ENV_PREFIX)
+    ) continue
+    if (allowlist.some(pattern => matchesAllowlistPattern(upper, pattern))) {
+      forwarded[key] = value
+    }
+  }
+  return forwarded
+}
+
+/**
+ * The ambient parent environment minus credential-shaped names, nested-session markers, and
+ * all `ORSUS_*` names — the canonical base every harness child starts from. `PATH`,
  * `HOME`, locale, and proxy variables survive, so child CLIs run normally;
  * harness identity never leaks implicitly (a deliberately forwarded
  * credential or current `ORSUS_*` fact goes through the spec's explicit `env`,
@@ -73,6 +146,7 @@ export function scrubbedParentEnv(): Record<string, string> {
     const upper = key.toUpperCase()
     if (
       value !== undefined
+      && !NESTED_SESSION_ENV_KEYS.has(upper)
       && !SENSITIVE_ENV_PATTERN.test(key)
       && !upper.startsWith(LEGACY_DSH_ENV_PREFIX)
       && !upper.startsWith(LEGACY_CANTILUNE_ENV_PREFIX)

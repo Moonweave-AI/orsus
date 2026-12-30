@@ -411,7 +411,7 @@ export function RightbarSeat({
   const shown = active && surface !== undefined && surface.layout.expanded
   const wide = surface?.layout.mode === 'fullscreen'
   // The Conversation's side column steps aside while an expanded panel stands beside it.
-  const beside = surface !== undefined && surface.layout.expanded && !wide && !below
+  const beside = active && surface !== undefined && surface.layout.expanded && !wide && !below
   useLayoutEffect(() => beside ? holdBeside(document.body) : undefined, [beside])
   // A reading never re-renders anything: the service applies it when it splits.
   const reportRoom = useCallback((fits: ReadonlyMap<PaneId, HalvesFit>): void => {

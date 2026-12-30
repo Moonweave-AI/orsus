@@ -2347,5 +2347,80 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
     })
     expect(updated.postgresSslMode).toBe('verify-full')
     expect(updated.postgresMaxPoolSize).toBe(12)
+
+    // 8. updateEngineSettings accepts custom numeric recallSize and pipelineTuning, rejecting out-of-range values
+    await asAlice(signal => controller.updateEngineSettings({
+      modelCallsPerHour: 45,
+      recallSize: 3600,
+      pipelineTuning: { idleFlushMs: 12_000, rerankCandidates: 80, pgMaxConnections: 24 },
+    }, signal))
+    expect(updateSettingsSpy).toHaveBeenLastCalledWith({
+      modelCallsPerHour: 45,
+      recallSize: 3600,
+      pipelineTuning: { idleFlushMs: 12_000, rerankCandidates: 80, pgMaxConnections: 24 },
+    })
+    await expect(asAlice(signal => controller.updateEngineSettings({
+      recallSize: 32,
+    }, signal))).rejects.toMatchObject({ code: 'knowledge/bad-request' })
+    await expect(asAlice(signal => controller.updateEngineSettings({
+      pipelineTuning: { pgMaxConnections: 200 },
+    }, signal))).rejects.toMatchObject({ code: 'knowledge/bad-request' })
+  })
+
+  it('selects the automatic visible Space as primary over orphan Spaces and includes legacy local-owner global scope for owners', async () => {
+    const { ctx, spaceId, resident, memory, controller, alice, asAlice, asMember } = await createHostFixture()
+    const asBob = await asMember('Bob', 'member')
+
+    // Simulate an orphan Space with an earlier id that is NOT visible to Alice, plus an automatic personal Space.
+    const existing = ctx.spaceRegistry.getSpace(spaceId)!
+    const orphanSpace = {
+      ...existing,
+      id: '00000000-0000-0000-0000-000000000001',
+      title: 'Orphan Manual Space',
+      titleSource: 'manual' as const,
+      createdAt: '2025-01-01T00:00:00.000Z',
+    }
+    const personalSpace = {
+      ...existing,
+      title: 'Chika Komari Personal',
+      titleSource: 'automatic' as const,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    }
+    vi.spyOn(ctx.spaceRegistry, 'listSpaces').mockReturnValue([orphanSpace, personalSpace])
+    vi.spyOn(ctx.spaceRegistry, 'visibleSpaces').mockImplementation(actorId =>
+      actorId === alice.principalId ? [personalSpace] : [orphanSpace, personalSpace],
+    )
+
+    // Record one fact in global:default (requires primary space + owner) and one in legacy global:local-owner-<spaceId>.
+    await memory.remember({
+      resident: resident.id,
+      scope: { layer: 'global', id: 'default' },
+      kind: 'fact',
+      statement: 'Primary default global fact',
+      entities: ['Orsus'],
+      validFrom: new Date('2026-06-01T00:00:00.000Z'),
+      source: { session: 'ses-alice-1' as never, seq: 1 },
+      trust: 'internal',
+    })
+    await memory.remember({
+      resident: resident.id,
+      scope: { layer: 'global', id: `local-owner-${spaceId}` },
+      kind: 'fact',
+      statement: 'Pre-migration local owner fact',
+      entities: ['Orsus'],
+      validFrom: new Date('2026-06-01T00:01:00.000Z'),
+      source: { session: 'ses-alice-1' as never, seq: 2 },
+      trust: 'internal',
+    })
+
+    const alicePage = await asAlice(signal => controller.listMemories({ layer: 'all', limit: 50 }, signal))
+    const aliceStatements = alicePage.facts.map(fact => fact.statement)
+    expect(aliceStatements).toContain('Primary default global fact')
+    expect(aliceStatements).toContain('Pre-migration local owner fact')
+
+    const bobPage = await asBob(signal => controller.listMemories({ layer: 'all', limit: 50 }, signal))
+    const bobStatements = bobPage.facts.map(fact => fact.statement)
+    expect(bobStatements).not.toContain('Primary default global fact')
+    expect(bobStatements).not.toContain('Pre-migration local owner fact')
   })
 })

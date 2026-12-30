@@ -121,15 +121,16 @@ describe('DirectoryBrowser', () => {
     expect(b.listDirectory).not.toHaveBeenCalled()
   })
 
-  it('opens at the Host home as one wide column, hides hidden entries, and roots the crumbs at Home', async () => {
+  it('opens at the Host home as one wide column, hides hidden entries, and shows full ancestry crumbs from root', async () => {
     const b = mount()
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
     expect(b.listDirectory).toHaveBeenCalledWith(undefined, expect.any(AbortSignal))
     expect(columns()).toHaveLength(1)
     expect(screen.getByRole('listitem').textContent).toBe('Documents')
     expect(screen.queryByText('.config')).toBeNull()
-    expect(screen.getByRole('button', { name: 'browser.home' })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: '/' })).toBeNull()
+    expect(screen.getByRole('button', { name: '/' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'home' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'u' })).toBeTruthy()
   })
 
   it('shows hidden entries when the toggle is on and hides them again on close', async () => {
@@ -196,7 +197,7 @@ describe('DirectoryBrowser', () => {
     fireEvent.click(rowButton(screen.getByRole('listitem')))
     expect(signals).toHaveLength(2)
     // A crumb jump supersedes the hanging preview: its request aborts.
-    fireEvent.click(screen.getByRole('button', { name: 'browser.home' }))
+    fireEvent.click(screen.getByRole('button', { name: 'u' }))
     expect(signals[1]?.aborted).toBe(true)
     expect(signals[2]?.aborted).toBe(false)
     // Closing the dialog aborts the still-pending navigation too.
@@ -209,7 +210,7 @@ describe('DirectoryBrowser', () => {
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
     fireEvent.click(rowButton(screen.getByRole('listitem')))
     await waitFor(() => { expect(columns()).toHaveLength(2) })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.home' }))
+    fireEvent.click(screen.getByRole('button', { name: 'u' }))
     await waitFor(() => { expect(columns()).toHaveLength(1) })
     expect(screen.getByRole('listitem').textContent).toBe('Documents')
     expect(rowButton(screen.getByRole('listitem')).getAttribute('aria-current')).toBeNull()
@@ -237,7 +238,6 @@ describe('DirectoryBrowser', () => {
   it('a navigation to the filesystem root keeps the single wide level', async () => {
     mount()
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     fireEvent.change(screen.getByLabelText<HTMLInputElement>('browser.editPath'), { target: { value: '/' } })
     fireEvent.keyDown(screen.getByLabelText('browser.editPath'), { key: 'Enter' })
     // A one-crumb chain has no parent level to show on the left.
@@ -262,7 +262,6 @@ describe('DirectoryBrowser', () => {
       })
       mount({ listDirectory })
       await act(async () => {})
-      fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
       fireEvent.change(screen.getByLabelText<HTMLInputElement>('browser.editPath'), { target: { value: DOCS } })
       fireEvent.keyDown(screen.getByLabelText('browser.editPath'), { key: 'Enter' })
       // The target settled but the parent leg hangs: inside the wait bound
@@ -274,11 +273,11 @@ describe('DirectoryBrowser', () => {
       // single-pane DOCS level.
       await act(async () => { vi.advanceTimersByTime(200) })
       expect(screen.getByRole('listitem').textContent).toBe('harness')
-      expect(screen.queryByLabelText('browser.editPath', { selector: 'input' })).toBeNull()
+      expect(screen.getByLabelText<HTMLInputElement>('browser.editPath').value).toBe(DOCS)
       expect(columns()).toHaveLength(1)
       // A newer jump aborts the pending parent leg ON THE WIRE, not merely
       // dropping its settlement.
-      fireEvent.click(screen.getByRole('button', { name: 'browser.home' }))
+      fireEvent.click(screen.getByRole('button', { name: 'u' }))
       expect(signals[2]?.aborted).toBe(true)
       await act(async () => {})
       expect(screen.getByRole('listitem').textContent).toBe('Documents')
@@ -311,7 +310,6 @@ describe('DirectoryBrowser', () => {
       const { settlers, listDirectory } = manualLister()
       mount({ listDirectory })
       await act(async () => {})
-      fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
       fireEvent.change(screen.getByLabelText<HTMLInputElement>('browser.editPath'), { target: { value: DOCS } })
       fireEvent.keyDown(screen.getByLabelText('browser.editPath'), { key: 'Enter' })
       // The target settles while the parent leg is still in flight: nothing
@@ -327,7 +325,7 @@ describe('DirectoryBrowser', () => {
       expect(rowButton(within(columns()[0]!).getByRole('listitem')).getAttribute('aria-current')).toBe('true')
       expect(within(columns()[0]!).getByText('Documents')).toBeTruthy()
       expect(within(columns()[1]!).getByText('harness')).toBeTruthy()
-      expect(screen.queryByLabelText('browser.editPath', { selector: 'input' })).toBeNull()
+      expect(screen.getByLabelText<HTMLInputElement>('browser.editPath').value).toBe(DOCS)
       // The wait-bound timer firing after the landing is a no-op.
       await act(async () => { vi.advanceTimersByTime(200) })
       expect(columns()).toHaveLength(2)
@@ -342,7 +340,6 @@ describe('DirectoryBrowser', () => {
       const { settlers, listDirectory } = manualLister()
       mount({ listDirectory })
       await act(async () => {})
-      fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
       fireEvent.change(screen.getByLabelText<HTMLInputElement>('browser.editPath'), { target: { value: DOCS } })
       fireEvent.keyDown(screen.getByLabelText('browser.editPath'), { key: 'Enter' })
       // The target can consume most of the outer scan's silence window.
@@ -357,7 +354,7 @@ describe('DirectoryBrowser', () => {
       await act(async () => { vi.advanceTimersByTime(1) })
       expect(columns()).toHaveLength(1)
       expect(screen.getByRole('listitem').textContent).toBe('harness')
-      expect(screen.queryByLabelText('browser.editPath', { selector: 'input' })).toBeNull()
+      expect(screen.getByLabelText<HTMLInputElement>('browser.editPath').value).toBe(DOCS)
       // The late parent leg still upgrades the landing in place, exactly as
       // if it had made the bound. (Reopening the editor meanwhile would
       // supersede the upgrade — the editor-open handler withdraws pending
@@ -377,7 +374,6 @@ describe('DirectoryBrowser', () => {
       const { settlers, listDirectory } = manualLister()
       mount({ listDirectory })
       await act(async () => {})
-      fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
       const input = screen.getByLabelText<HTMLInputElement>('browser.editPath')
       fireEvent.change(input, { target: { value: DOCS } })
       fireEvent.keyDown(input, { key: 'Enter' })
@@ -388,7 +384,7 @@ describe('DirectoryBrowser', () => {
       expect(columns()).toHaveLength(1)
       expect(screen.queryByText('harness')).toBeNull()
       expect(within(columns()[0]!).getByText('Documents')).toBeTruthy()
-      expect(screen.queryByLabelText('browser.editPath', { selector: 'input' })).toBeNull()
+      expect(screen.getByLabelText<HTMLInputElement>('browser.editPath').value).toBe(HOME)
     } finally {
       vi.useRealTimers()
     }
@@ -409,7 +405,6 @@ describe('DirectoryBrowser', () => {
       await act(async () => {})
       expect(screen.queryByText('browser.loading')).toBeNull()
       expect(screen.getByText('browser.truncated')).toBeTruthy()
-      fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
       fireEvent.change(screen.getByLabelText<HTMLInputElement>('browser.editPath'), { target: { value: DOCS } })
       fireEvent.keyDown(screen.getByLabelText('browser.editPath'), { key: 'Enter' })
       // In flight but still inside the silence window: no indicator, and the
@@ -499,7 +494,6 @@ describe('DirectoryBrowser', () => {
     })
     mount({ listDirectory })
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     fireEvent.change(screen.getByLabelText<HTMLInputElement>('browser.editPath'), { target: { value: DOCS } })
     fireEvent.keyDown(screen.getByLabelText('browser.editPath'), { key: 'Enter' })
     await waitFor(() => { expect(screen.getByRole('listitem').textContent).toBe('harness') })
@@ -528,7 +522,6 @@ describe('DirectoryBrowser', () => {
     }
     mount({ listDirectory: vi.fn(async (path?: string) => (path === TYPED ? winUsers : winRoot)) })
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     fireEvent.change(screen.getByLabelText<HTMLInputElement>('browser.editPath'), { target: { value: TYPED } })
     fireEvent.keyDown(screen.getByLabelText('browser.editPath'), { key: 'Enter' })
     // The typed case differs from the real entry; the upgrade selects the
@@ -548,7 +541,6 @@ describe('DirectoryBrowser', () => {
     })
     mount({ listDirectory })
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     fireEvent.change(screen.getByLabelText<HTMLInputElement>('browser.editPath'), { target: { value: `${HOME}/.co` } })
     const row = rowButton(screen.getByRole('listitem'))
     fireEvent.mouseDown(row)
@@ -557,7 +549,7 @@ describe('DirectoryBrowser', () => {
     // re-parks on the crumb edit zone.
     await screen.findByRole('alert')
     expect(screen.queryByText('.config')).toBeNull()
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'browser.editPath' }))
+    expect(document.activeElement).toBe(screen.getByLabelText('browser.editPath'))
   })
 
   it('leaves focus on a surviving row when its pick fails', async () => {
@@ -569,7 +561,6 @@ describe('DirectoryBrowser', () => {
     })
     mount({ listDirectory })
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     fireEvent.change(screen.getByLabelText<HTMLInputElement>('browser.editPath'), { target: { value: `${HOME}/do` } })
     const row = rowButton(screen.getByRole('listitem'))
     row.focus()
@@ -592,7 +583,6 @@ describe('DirectoryBrowser', () => {
     })
     mount({ listDirectory })
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     fireEvent.change(screen.getByLabelText<HTMLInputElement>('browser.editPath'), { target: { value: DOCS } })
     fireEvent.keyDown(screen.getByLabelText('browser.editPath'), { key: 'Enter' })
     // The target listed fine; the failed parent leg neither blocks the
@@ -622,11 +612,8 @@ describe('DirectoryBrowser', () => {
   it('edits the path from the crumb bar: Enter navigates, Escape restores, blank is ignored', async () => {
     const b = mount()
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     const input = screen.getByLabelText<HTMLInputElement>('browser.editPath')
-    // The editor seeds with a trailing separator so typing continues into
-    // child names.
-    expect(input.value).toBe(`${HOME}/`)
+    expect(input.value).toBe(HOME)
     fireEvent.change(input, { target: { value: DOCS } })
     fireEvent.keyDown(input, { key: 'Enter' })
     // Away from the root a navigation lands two-pane: the target selected
@@ -634,26 +621,19 @@ describe('DirectoryBrowser', () => {
     await waitFor(() => { expect(columns()).toHaveLength(2) })
     expect(rowButton(within(columns()[0]!).getByRole('listitem')).getAttribute('aria-current')).toBe('true')
     expect(within(columns()[1]!).getByText('harness')).toBeTruthy()
-    // The submitted navigation unmounted the focused input; focus parks on
-    // the crumb edit zone that replaced it.
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'browser.editPath' }))
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
-    const again = screen.getByLabelText<HTMLInputElement>('browser.editPath')
-    fireEvent.change(again, { target: { value: '   ' } })
-    fireEvent.keyDown(again, { key: 'Enter' })
+    expect(input.value).toBe(DOCS)
+    fireEvent.change(input, { target: { value: '   ' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
     // Initial home + the DOCS target leg + its parent leg; the blank draft
     // added none.
     expect(b.listDirectory).toHaveBeenCalledTimes(3)
-    fireEvent.keyDown(again, { key: 'Escape' })
-    expect(screen.queryByLabelText('browser.editPath', { selector: 'input' })).toBeNull()
-    // Escape with focus in the input parks focus on the returning edit zone.
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'browser.editPath' }))
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(input.value).toBe(DOCS)
   })
 
   it('prefix-filters the listed level from the draft tail, dot revealing hidden matches', async () => {
     const b = mount()
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     const input = screen.getByLabelText<HTMLInputElement>('browser.editPath')
     // The seeded empty segment leaves the level as-is: hidden stays hidden.
     expect(screen.getByRole('listitem').textContent).toBe('Documents')
@@ -689,11 +669,8 @@ describe('DirectoryBrowser', () => {
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
     fireEvent.click(rowButton(screen.getByRole('listitem')))
     await waitFor(() => { expect(columns()).toHaveLength(2) })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     const input = screen.getByLabelText<HTMLInputElement>('browser.editPath')
-    // The seed comes from the selection, so the draft tail addresses the
-    // RIGHT pane (the selection's children).
-    expect(input.value).toBe(`${DOCS}/`)
+    expect(input.value).toBe(DOCS)
     fireEvent.change(input, { target: { value: `${DOCS}/h` } })
     expect(within(columns()[1]!).getByText('harness')).toBeTruthy()
     // The child pane already lists that directory: no scan follows, and both
@@ -719,7 +696,6 @@ describe('DirectoryBrowser', () => {
     const b = mount()
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
     expect(columns()).toHaveLength(1)
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     const input = screen.getByLabelText<HTMLInputElement>('browser.editPath')
     // Typing past a separator addresses a level nobody shows: the panes walk
     // to it once the typing rests, landing the ordinary selection-anchored
@@ -744,7 +720,6 @@ describe('DirectoryBrowser', () => {
   it('keeps the typed level in the last pane, its parent beside it, as the draft walks', async () => {
     const b = mount()
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     const input = screen.getByLabelText<HTMLInputElement>('browser.editPath')
     // Two levels down: the typed level on the right, its parent on the left.
     fireEvent.change(input, { target: { value: `${HARNESS}/` } })
@@ -800,7 +775,6 @@ describe('DirectoryBrowser', () => {
       }),
     })
     await waitFor(() => { expect(screen.getByText('mid')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     const input = screen.getByLabelText<HTMLInputElement>('browser.editPath')
     fireEvent.change(input, { target: { value: `${LEAF}/` } })
     await waitFor(() => { expect(columns()).toHaveLength(2) })
@@ -817,15 +791,14 @@ describe('DirectoryBrowser', () => {
   it('keeps the walked-to panes when the editor is cancelled, Open adopting where the walk ended', async () => {
     const b = mount()
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     const input = screen.getByLabelText<HTMLInputElement>('browser.editPath')
     fireEvent.change(input, { target: { value: `${DOCS}/h` } })
     await waitFor(() => { expect(columns()).toHaveLength(2) })
     fireEvent.keyDown(input, { key: 'Escape' })
-    // Cancel closes the editor; it does not rewind the walk. The operator
+    // Cancel reverts the draft without rewinding the walk. The operator
     // watched the panes move, so the crumbs, the panes, and Open's target all
     // stay where the walk ended.
-    expect(screen.queryByLabelText('browser.editPath', { selector: 'input' })).toBeNull()
+    expect(input.value).toBe(DOCS)
     expect(columns()).toHaveLength(2)
     expect(within(columns()[0]!).getByText('Documents')).toBeTruthy()
     expect(within(columns()[1]!).getByText('harness')).toBeTruthy()
@@ -847,7 +820,6 @@ describe('DirectoryBrowser', () => {
     })
     mount({ listDirectory })
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     const input = screen.getByLabelText<HTMLInputElement>('browser.editPath')
     fireEvent.change(input, { target: { value: `${DOCS}/h` } })
     await waitFor(() => { expect(listDirectory).toHaveBeenCalledWith(HOME, expect.anything()) })
@@ -863,7 +835,6 @@ describe('DirectoryBrowser', () => {
   it('walks the panes back up when erased segments leave the listed levels', async () => {
     const b = mount()
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     const input = screen.getByLabelText<HTMLInputElement>('browser.editPath')
     fireEvent.change(input, { target: { value: `${DOCS}/h` } })
     await waitFor(() => { expect(columns()).toHaveLength(2) })
@@ -888,7 +859,6 @@ describe('DirectoryBrowser', () => {
     })
     mount({ listDirectory })
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     const input = screen.getByLabelText<HTMLInputElement>('browser.editPath')
     fireEvent.change(input, { target: { value: `${DOCS}/h` } })
     await waitFor(() => { expect(started).toBe(1) })
@@ -905,7 +875,6 @@ describe('DirectoryBrowser', () => {
     })
     mount({ listDirectory })
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     const input = screen.getByLabelText<HTMLInputElement>('browser.editPath')
     // Submitting inside the debounce window holds the pending scan back.
     fireEvent.change(input, { target: { value: HARNESS } })
@@ -921,7 +890,6 @@ describe('DirectoryBrowser', () => {
   it('re-parks focus on the editor when a landed scan unmounts the focused row', async () => {
     mount()
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     const input = screen.getByLabelText<HTMLInputElement>('browser.editPath')
     // Two levels down, so the walk replaces the LEFT pane the focused row
     // lives in (a landing that re-lists the same level reuses its rows).
@@ -937,7 +905,6 @@ describe('DirectoryBrowser', () => {
   it('keeps the panes and stays silent when a draft-following scan fails', async () => {
     const b = mount()
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     const input = screen.getByLabelText<HTMLInputElement>('browser.editPath')
     fireEvent.change(input, { target: { value: `${HOME}/nope/x` } })
     await waitFor(() => { expect(b.listDirectory).toHaveBeenCalledWith(`${HOME}/nope/`, expect.anything()) })
@@ -956,7 +923,6 @@ describe('DirectoryBrowser', () => {
     })
     mount({ listDirectory })
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     const input = screen.getByLabelText<HTMLInputElement>('browser.editPath')
     fireEvent.change(input, { target: { value: HARNESS } })
     fireEvent.keyDown(input, { key: 'Enter' })
@@ -980,7 +946,6 @@ describe('DirectoryBrowser', () => {
     })
     mount({ listDirectory })
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     const input = screen.getByLabelText<HTMLInputElement>('browser.editPath')
     fireEvent.change(input, { target: { value: `${DOCS}/h` } })
     await waitFor(() => { expect(listDirectory).toHaveBeenCalledWith(`${DOCS}/`, expect.anything()) })
@@ -996,7 +961,6 @@ describe('DirectoryBrowser', () => {
   it('keeps the draft and filter through window focus loss and in-dialog focus moves', async () => {
     mount()
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     const input = screen.getByLabelText<HTMLInputElement>('browser.editPath')
     fireEvent.change(input, { target: { value: `${HOME}/do` } })
     // A blur while the document itself lost focus (window switch, dev-tools
@@ -1022,16 +986,15 @@ describe('DirectoryBrowser', () => {
     // departure happens from a row the user had Tabbed onto, not the input
     // (the observer lives on the card scope, not the input).
     fireEvent.focusOut(rowButton(screen.getByRole('listitem')), { relatedTarget: document.body })
-    expect(screen.queryByLabelText('browser.editPath', { selector: 'input' })).toBeNull()
+    expect(screen.getByLabelText<HTMLInputElement>('browser.editPath').value).toBe(HOME)
     // Outside editing the card-scope observer is inert.
     fireEvent.focusOut(screen.getByRole('button', { name: 'browser.showHidden' }))
-    expect(screen.getByRole('button', { name: 'browser.editPath' })).toBeTruthy()
+    expect(screen.getByLabelText<HTMLInputElement>('browser.editPath').value).toBe(HOME)
   })
 
   it('Escape with focus on a filtered row collapses the editor, not the dialog', async () => {
     const b = mount()
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     const input = screen.getByLabelText<HTMLInputElement>('browser.editPath')
     fireEvent.change(input, { target: { value: `${HOME}/do` } })
     // Tab parked focus on the result row; Escape must still mean "leave
@@ -1039,7 +1002,7 @@ describe('DirectoryBrowser', () => {
     const row = rowButton(screen.getByRole('listitem'))
     row.focus()
     fireEvent.keyDown(row, { key: 'Escape' })
-    expect(screen.queryByLabelText('browser.editPath', { selector: 'input' })).toBeNull()
+    expect(input.value).toBe(HOME)
     expect(b.onClose).not.toHaveBeenCalled()
     // Focus was already on a surviving row, so nothing re-parks it.
     expect(document.activeElement).toBe(row)
@@ -1051,7 +1014,6 @@ describe('DirectoryBrowser', () => {
   it('a picked dot-revealed hidden row stays visible as the selection', async () => {
     mount()
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     const input = screen.getByLabelText<HTMLInputElement>('browser.editPath')
     fireEvent.change(input, { target: { value: `${HOME}/.co` } })
     const row = rowButton(screen.getByRole('listitem'))
@@ -1060,29 +1022,26 @@ describe('DirectoryBrowser', () => {
     fireEvent.click(row)
     // The pick cleared the draft (and with it the dot-reveal), but the
     // selection is exempt from the hidden filter: the anchor row survives.
-    expect(screen.queryByLabelText('browser.editPath', { selector: 'input' })).toBeNull()
     await waitFor(() => { expect(columns()).toHaveLength(2) })
+    expect(input.value).toBe(`${HOME}/.config`)
     expect(within(columns()[0]!).getByText('.config')).toBeTruthy()
   })
 
   it('picking a filtered row adopts it and closes the path editor', async () => {
     mount()
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     const input = screen.getByLabelText<HTMLInputElement>('browser.editPath')
     fireEvent.change(input, { target: { value: `${HOME}/do` } })
     // The row suppresses focus steal on mousedown (no blur-cancel unmounts
     // the filtered rows mid-gesture), then the click both selects the row
-    // and closes the editor.
+    // and clears the draft.
     const row = rowButton(screen.getByRole('listitem'))
     fireEvent.mouseDown(row)
     fireEvent.click(row)
-    expect(screen.queryByLabelText('browser.editPath', { selector: 'input' })).toBeNull()
-    // Focus parks on the picked row (the editor's input just unmounted and
-    // the Modal has no focus trap to catch a fall to body).
     expect(document.activeElement).toBe(row)
     await waitFor(() => { expect(columns()).toHaveLength(2) })
-    expect(screen.getByRole('button', { name: 'browser.home' })).toBeTruthy()
+    expect(input.value).toBe(DOCS)
+    expect(screen.getByRole('button', { name: 'u' })).toBeTruthy()
   })
 
   it('a right-pane pick while editing parks focus on the advanced selection', async () => {
@@ -1090,7 +1049,6 @@ describe('DirectoryBrowser', () => {
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
     fireEvent.click(rowButton(screen.getByRole('listitem')))
     await waitFor(() => { expect(columns()).toHaveLength(2) })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     const input = screen.getByLabelText<HTMLInputElement>('browser.editPath')
     fireEvent.change(input, { target: { value: `${DOCS}/h` } })
     // The advance replaces BOTH panes (the picked button's own column
@@ -1099,8 +1057,8 @@ describe('DirectoryBrowser', () => {
     const row = rowButton(within(columns()[1]!).getByRole('listitem'))
     fireEvent.mouseDown(row)
     fireEvent.click(row)
-    expect(screen.queryByLabelText('browser.editPath', { selector: 'input' })).toBeNull()
     await waitFor(() => { expect(document.activeElement?.textContent).toBe('harness') })
+    expect(input.value).toBe(`${DOCS}/harness`)
     expect(document.activeElement?.getAttribute('aria-current')).toBe('true')
   })
 
@@ -1119,7 +1077,6 @@ describe('DirectoryBrowser', () => {
     const listDirectory = vi.fn(async () => windowsListing)
     mount({ listDirectory })
     await waitFor(() => { expect(screen.getAllByRole('listitem')).toHaveLength(2) })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     const input = screen.getByLabelText<HTMLInputElement>('browser.editPath')
     // The root already ends in its separator: no doubled backslash.
     expect(input.value).toBe(ROOT)
@@ -1139,22 +1096,19 @@ describe('DirectoryBrowser', () => {
     expect(screen.getByRole('listitem').textContent).toBe('Program Files')
   })
 
-  it('clicking away from the path editor cancels it back to the crumb view', async () => {
+  it('clicking away from the path editor cancels it back to the current path', async () => {
     mount()
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     const input = screen.getByLabelText<HTMLInputElement>('browser.editPath')
     fireEvent.change(input, { target: { value: '/somewhere/else' } })
     // Focus moving anywhere outside the editor abandons the draft like Escape.
     fireEvent.focusOut(input)
-    expect(screen.queryByLabelText('browser.editPath', { selector: 'input' })).toBeNull()
-    // The crumb view is back and the abandoned draft was never navigated to.
-    expect(screen.getByRole('button', { name: 'browser.editPath' })).toBeTruthy()
+    expect(input.value).toBe(HOME)
     expect(screen.getByRole('listitem').textContent).toBe('Documents')
   })
 
   it('restarts the home listing when Escape cancels an edit opened before any level listed', async () => {
-    // The initial home listing hangs; Edit Path supersedes it while parent
+    // The initial home listing hangs; typing supersedes it while parent
     // is still null, and Escape must not strand a blank picker.
     let settled = false
     const gate = new Promise<never>(() => {})
@@ -1163,9 +1117,8 @@ describe('DirectoryBrowser', () => {
       return listingFor(path)
     })
     mount({ listDirectory })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     const input = screen.getByLabelText<HTMLInputElement>('browser.editPath')
-    expect(input.value).toBe('')
+    fireEvent.change(input, { target: { value: '/tmp' } })
     fireEvent.keyDown(input, { key: 'Escape' })
     // Cancellation relaunched the home listing instead of leaving neither
     // rows nor status behind.
@@ -1178,7 +1131,6 @@ describe('DirectoryBrowser', () => {
     const listDirectory = vi.fn(async (path?: string) => listingFor(path))
     mount({ listDirectory })
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     const input = screen.getByLabelText<HTMLInputElement>('browser.editPath')
     fireEvent.change(input, { target: { value: `${DOCS} ` } })
     fireEvent.keyDown(input, { key: 'Enter' })
@@ -1189,7 +1141,6 @@ describe('DirectoryBrowser', () => {
   it('surfaces an unreadable target as an alert and keeps the edit open for correction', async () => {
     mount()
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     const input = screen.getByLabelText('browser.editPath')
     fireEvent.change(input, { target: { value: '/nope' } })
     fireEvent.keyDown(input, { key: 'Enter' })
@@ -1292,7 +1243,6 @@ describe('DirectoryBrowser', () => {
     mount({ listDirectory })
     await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('home unreadable') })
     // With no listed level, typing an absolute path is the one way forward.
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     const input = screen.getByLabelText('browser.editPath')
     fireEvent.change(input, { target: { value: DOCS } })
     // With no level listed there is no platform separator to read, so the
@@ -1315,12 +1265,13 @@ describe('DirectoryBrowser', () => {
   it('disables Open and New folder while a path draft is uncommitted', async () => {
     mount()
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
+    const input = screen.getByLabelText<HTMLInputElement>('browser.editPath')
+    fireEvent.change(input, { target: { value: `${HOME}/other` } })
     // targetPath still names the previous listing; committing actions must
     // not act on it while a different path is displayed in the header.
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'browser.open' }).disabled).toBe(true)
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'browser.newFolder' }).disabled).toBe(true)
-    fireEvent.keyDown(screen.getByLabelText('browser.editPath'), { key: 'Escape' })
+    fireEvent.keyDown(input, { key: 'Escape' })
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'browser.open' }).disabled).toBe(false)
   })
 
@@ -1328,7 +1279,6 @@ describe('DirectoryBrowser', () => {
     const b = mount()
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
     // Path editor: a composing Enter confirms the candidate, not the path.
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     const pathInput = screen.getByLabelText('browser.editPath')
     fireEvent.change(pathInput, { target: { value: DOCS } })
     const listCalls = b.listDirectory.mock.calls.length
@@ -1357,33 +1307,32 @@ describe('DirectoryBrowser', () => {
     b.listDirectory.mockImplementation(async () => {
       throw new Error('denied')
     })
-    fireEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'browser.home' }))
+    fireEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'u' }))
     await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('denied') })
     // Both panes survive the failure; the alert renders in the flow, not as a
     // third column competing for the fixed widths.
     expect(columns()).toHaveLength(2)
   })
 
-  it('keeps the editor open when a pending listing settles right after Edit Path was clicked', async () => {
+  it('keeps the editor open when a pending listing settles right after typing starts', async () => {
     const pending: ((listing: DirectoryListing) => void)[] = []
     const b = mount()
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
-    // A crumb navigation hangs; the user opens the editor before it settles.
+    // A crumb navigation hangs; the user types in the path input before it settles.
     b.listDirectory.mockImplementation(() =>
       new Promise<DirectoryListing>((settle) => { pending.push(settle) }))
-    fireEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'browser.home' }))
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
-    expect(screen.getByLabelText('browser.editPath')).toBeTruthy()
+    fireEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'u' }))
+    const input = screen.getByLabelText<HTMLInputElement>('browser.editPath')
+    fireEvent.change(input, { target: { value: '/custom/path' } })
     await act(async () => { pending.shift()!(listingFor(HOME)) })
-    // The superseded settlement must not close the editor underneath the user.
-    expect(screen.getByLabelText('browser.editPath')).toBeTruthy()
+    // The superseded settlement must not overwrite the user's draft.
+    expect(input.value).toBe('/custom/path')
   })
 
   it('ignores a pending navigation that settles after Escape cancelled the editor', async () => {
     const pending: ((listing: DirectoryListing) => void)[] = []
     const b = mount()
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     const input = screen.getByLabelText('browser.editPath')
     b.listDirectory.mockImplementation(() =>
       new Promise<DirectoryListing>((settle) => { pending.push(settle) }))
@@ -1401,7 +1350,6 @@ describe('DirectoryBrowser', () => {
     const pending: ((listing: DirectoryListing) => void)[] = []
     const b = mount()
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     const input = screen.getByLabelText('browser.editPath')
     b.listDirectory.mockImplementation(() =>
       new Promise<DirectoryListing>((settle) => { pending.push(settle) }))
@@ -1420,7 +1368,6 @@ describe('DirectoryBrowser', () => {
     await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
     fireEvent.click(rowButton(screen.getByRole('listitem')))
     await waitFor(() => { expect(columns()).toHaveLength(2) })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     fireEvent.keyDown(screen.getByLabelText('browser.editPath'), { key: 'Escape' })
     // Nothing was superseded: the two-pane view survives the cancel.
     expect(columns()).toHaveLength(2)
@@ -1434,13 +1381,12 @@ describe('DirectoryBrowser', () => {
     b.listDirectory.mockImplementation(() =>
       new Promise<DirectoryListing>((settle) => { pending.push(settle) }))
     fireEvent.click(rowButton(screen.getByRole('listitem')))
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     const input = screen.getByLabelText('browser.editPath')
     fireEvent.change(input, { target: { value: `${DOCS}/x` } })
     fireEvent.keyDown(input, { key: 'Escape' })
     // No half-empty two-pane residue: back to the single wide level.
     expect(columns()).toHaveLength(1)
-    expect(screen.getByRole('button', { name: 'browser.editPath' })).toBeTruthy()
+    expect(screen.getByLabelText<HTMLInputElement>('browser.editPath').value).toBe(HOME)
   })
 
   it('drops a creation that settles after the browser unmounted', async () => {
@@ -1489,7 +1435,7 @@ describe('DirectoryBrowser', () => {
     const cancels = screen.getAllByRole<HTMLButtonElement>('button', { name: 'browser.cancel' })
     expect(cancels.map(button => button.disabled).sort()).toEqual([false, true])
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'browser.open' }).disabled).toBe(true)
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'browser.editPath' }).disabled).toBe(true)
+    expect(screen.getByLabelText<HTMLInputElement>('browser.editPath').disabled).toBe(true)
     for (const row of screen.getAllByRole('listitem')) {
       expect(rowButton(row).disabled).toBe(true)
     }
@@ -1585,7 +1531,7 @@ describe('DirectoryBrowser', () => {
     b.createDirectory.mockRejectedValueOnce(
       new Error('taken already'))
     fireEvent.click(screen.getByRole('button', { name: 'browser.newFolder' }))
-    expect(screen.getByText('browser.createIn:browser.home')).toBeTruthy()
+    expect(screen.getByText('browser.createIn:u')).toBeTruthy()
     const input = screen.getByLabelText('browser.folderName')
     // A blank name never submits.
     fireEvent.change(input, { target: { value: '   ' } })
@@ -1628,7 +1574,7 @@ describe('DirectoryBrowser', () => {
     const slow = new Promise<DirectoryListing>((settle) => { resolveSlow = settle })
     b.listDirectory.mockReturnValueOnce(slow)
     fireEvent.click(rowButton(screen.getByRole('listitem')))
-    fireEvent.click(screen.getByRole('button', { name: 'browser.home' }))
+    fireEvent.click(screen.getByRole('button', { name: 'u' }))
     await waitFor(() => { expect(b.listDirectory).toHaveBeenCalledTimes(3) })
     await waitFor(() => { expect(columns()).toHaveLength(1) })
     resolveSlow(listingFor(DOCS))
@@ -1644,7 +1590,7 @@ describe('DirectoryBrowser', () => {
     const slow = new Promise<DirectoryListing>((_settle, fail) => { rejectSlow = fail })
     b.listDirectory.mockReturnValueOnce(slow)
     fireEvent.click(rowButton(screen.getByRole('listitem')))
-    fireEvent.click(screen.getByRole('button', { name: 'browser.home' }))
+    fireEvent.click(screen.getByRole('button', { name: 'u' }))
     await waitFor(() => { expect(b.listDirectory).toHaveBeenCalledTimes(3) })
     rejectSlow(new Error('too late to matter'))
     await new Promise(settle => setTimeout(settle, 0))
@@ -1661,7 +1607,7 @@ describe('DirectoryBrowser', () => {
     const slow = new Promise<DirectoryListing>((_settle, fail) => { rejectSlow = fail })
     b.listDirectory.mockReturnValueOnce(slow)
     // A slow crumb jump superseded by a second jump.
-    fireEvent.click(screen.getByRole('button', { name: 'browser.home' }))
+    fireEvent.click(screen.getByRole('button', { name: 'u' }))
     fireEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'Documents' }))
     await waitFor(() => { expect(b.listDirectory).toHaveBeenCalledTimes(4) })
     rejectSlow(new Error('late nav failure'))
@@ -1677,7 +1623,7 @@ describe('DirectoryBrowser', () => {
     let resolveSlow!: (value: DirectoryListing) => void
     const slow = new Promise<DirectoryListing>((settle) => { resolveSlow = settle })
     b.listDirectory.mockReturnValueOnce(slow)
-    fireEvent.click(screen.getByRole('button', { name: 'browser.home' }))
+    fireEvent.click(screen.getByRole('button', { name: 'u' }))
     fireEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'Documents' }))
     // The newer jump lands two-pane: Documents selected at home, children right.
     await waitFor(() => { expect(within(columns()[1]!).getByText('harness')).toBeTruthy() })
@@ -1776,7 +1722,6 @@ describe('DirectoryBrowser', () => {
       listDirectory: vi.fn(async (path?: string) => winHomeListing(path === TYPED_HOME ? TYPED_HOME : WIN_HOME)),
     })
     await waitFor(() => { expect(screen.getByRole('listitem').textContent).toBe('Projects') })
-    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
     const pathInput = screen.getByLabelText<HTMLInputElement>('browser.editPath')
     fireEvent.change(pathInput, { target: { value: TYPED_HOME } })
     const callsBefore = b.listDirectory.mock.calls.length
@@ -1787,9 +1732,9 @@ describe('DirectoryBrowser', () => {
     expect(b.listDirectory.mock.calls).toHaveLength(callsBefore)
 
     fireEvent.keyDown(pathInput, { key: 'Enter' })
-    await waitFor(() => { expect(screen.getByRole('button', { name: 'browser.home' })).toBeTruthy() })
+    await waitFor(() => { expect(screen.getByRole('button', { name: 'Alice' })).toBeTruthy() })
     expect(columns()).toHaveLength(1)
-    expect(screen.queryByRole('button', { name: 'C:\\' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'C:\\' })).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: 'browser.newFolder' }))
     const nameInput = screen.getByLabelText('browser.folderName')
@@ -1798,5 +1743,93 @@ describe('DirectoryBrowser', () => {
     fireEvent.keyDown(nameInput, { key: 'Enter', keyCode: 229 })
     expect(screen.getByLabelText('browser.folderName')).toBeTruthy()
     expect(b.createDirectory).not.toHaveBeenCalled()
+  })
+
+  it('navigates upward with the parent-directory button and disables it at filesystem root', async () => {
+    const listDirectory = vi.fn(async (path?: string): Promise<DirectoryListing> => {
+      if (path === '/home') {
+        return {
+          path: '/home',
+          home: HOME,
+          crumbs: [
+            { name: '/', path: '/', hidden: false },
+            { name: 'home', path: '/home', hidden: false },
+          ],
+          entries: [{ name: 'u', path: HOME, hidden: false }],
+          truncated: false,
+        }
+      }
+      return listingFor(path)
+    })
+    mount({ listDirectory })
+    await waitFor(() => { expect(screen.getByRole('listitem')).toBeTruthy() })
+    const parentBtn = screen.getByRole<HTMLButtonElement>('button', { name: 'browser.parentFolder' })
+    expect(parentBtn.disabled).toBe(false)
+    fireEvent.click(parentBtn)
+    await waitFor(() => { expect(listDirectory).toHaveBeenCalledWith('/home', expect.any(AbortSignal)) })
+    fireEvent.click(screen.getByRole('button', { name: '/' }))
+    await waitFor(() => { expect(parentBtn.disabled).toBe(true) })
+  })
+
+  it('locks strictly to initialLocation, shows a read-only device badge off host, and exposes the native picker only on host', async () => {
+    const nativePick = vi.fn(async () => '/native/picked')
+    vi.stubGlobal('__ORSUS_DIRECTORY_PICKER__', { pick: nativePick })
+    try {
+      const sshLoc = { kind: 'ssh' as const, profileId: 'gpu-box', hostLabel: 'gpu-box' }
+      const listDirectory = vi.fn(async (path?: string, _signal?: AbortSignal, location?: DirectoryListing['location']): Promise<DirectoryListing> => {
+        if (location?.kind === 'ssh') {
+          return {
+            path: path ?? '/mnt/data2/liuzhh/aevetra',
+            home: '/home/chikameowww',
+            crumbs: [
+              { name: '/', path: '/', hidden: false },
+              { name: 'mnt', path: '/mnt', hidden: false },
+              { name: 'data2', path: '/mnt/data2', hidden: false },
+              { name: 'liuzhh', path: '/mnt/data2/liuzhh', hidden: false },
+              { name: 'aevetra', path: '/mnt/data2/liuzhh/aevetra', hidden: false },
+            ],
+            entries: [],
+            truncated: false,
+            location,
+          }
+        }
+        return listingFor(path)
+      })
+      const listTargets = vi.fn(async () => [
+        { location: { kind: 'host' as const }, label: 'This Computer', online: true },
+        { location: sshLoc, label: 'gpu-box', online: true },
+      ])
+      const b = mount({
+        initialLocation: sshLoc,
+        initialPath: '/mnt/data2/liuzhh/aevetra',
+        listTargets,
+        listDirectory,
+      })
+      await waitFor(() => {
+        expect(listDirectory).toHaveBeenCalledWith('/mnt/data2/liuzhh/aevetra', expect.any(AbortSignal), sshLoc)
+      })
+      // Multi-device tab strip is removed; only a read-only device badge appears for remote locations.
+      expect(screen.queryByRole('tablist')).toBeNull()
+      expect(screen.getByText('browser.target.ssh · gpu-box')).toBeTruthy()
+      // Native picker button is hidden when browsing an SSH target.
+      expect(screen.queryByRole('button', { name: 'browser.nativePicker' })).toBeNull()
+
+      // Reopen on local Host: native picker button appears and invokes window.__ORSUS_DIRECTORY_PICKER__.
+      b.view.rerender(
+        <DirectoryBrowser
+          {...b.props}
+          open
+          initialLocation={{ kind: 'host' }}
+          initialPath={undefined}
+          listTargets={listTargets}
+          listDirectory={listDirectory}
+        />,
+      )
+      const nativeBtn = await screen.findByRole('button', { name: 'browser.nativePicker' })
+      fireEvent.click(nativeBtn)
+      await waitFor(() => { expect(b.onOpen).toHaveBeenCalledWith('/native/picked') })
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

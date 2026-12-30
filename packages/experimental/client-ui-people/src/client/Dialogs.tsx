@@ -644,23 +644,32 @@ export interface InviteDialogProps {
   readonly onRestored?: ((outcome: Outcome, name: string) => void) | undefined
 }
 
-const passwordOf = (value: JsonValue): string => (typeof value === 'object' && value !== null && !Array.isArray(value) && typeof value['tempPassword'] === 'string' ? value['tempPassword'] : '')
+const inviteTokenOf = (value: JsonValue): string => (typeof value === 'object' && value !== null && !Array.isArray(value) && typeof value['inviteToken'] === 'string' ? value['inviteToken'] : '')
+
+function inviteLinkFor(token: string): string {
+  const origin = typeof window === 'undefined' ? '' : window.location.origin
+  return origin !== '' ? `${origin}/#/join/${token}` : `orsus://join/${token}`
+}
 
 /**
- * Invite people by email, then show each one-time temporary password for the inviter to pass on.
+ * Invite people by email with a selected Space role, then show copyable invite links and codes.
  * @param props - copy, the known emails, and the callbacks.
  * @returns the dialog.
  */
 export function InviteDialog({ t, known, removed, commands, onClose, onDone, onRestored }: InviteDialogProps): ReactNode {
   const [text, setText] = useState('')
+  const [role, setRole] = useState<'admin' | 'member' | 'guest'>('member')
   const [shown, setShown] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [issued, setIssued] = useState<readonly { readonly email: string; readonly password: string }[] | undefined>()
+  const [copiedKey, setCopiedKey] = useState<string | null>(null)
+  const [issued, setIssued] = useState<
+    readonly { readonly key: string; readonly label: string; readonly inviteToken: string }[] | undefined
+  >()
   const emails = text.split(/[\s,]+/).filter(Boolean)
   const bad = emails.find(email => !EMAIL.test(email))
   const dup = emails.find(email => known.has(email.toLowerCase()))
-  const problem = emails.length === 0 ? t('quick.required') : bad !== undefined ? t('quick.invite.bad', { email: bad }) : dup !== undefined ? t('quick.invite.dup', { email: dup }) : undefined
+  const problem = bad !== undefined ? t('quick.invite.bad', { email: bad }) : dup !== undefined ? t('quick.invite.dup', { email: dup }) : undefined
   const formerEmail = emails.find(email => removed?.has(email.toLowerCase()) === true)
   const former = formerEmail === undefined ? undefined : removed?.get(formerEmail.toLowerCase())
   const restore = (member: { readonly id: string; readonly name: string }, address: string): void => {
@@ -675,21 +684,35 @@ export function InviteDialog({ t, known, removed, commands, onClose, onDone, onR
       else setText(rest.join(', '))
     })
   }
+  const copyLink = (key: string, token: string): void => {
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Insecure contexts omit clipboard.
+    if (navigator.clipboard === undefined) return
+    void navigator.clipboard.writeText(inviteLinkFor(token)).then(() => {
+      setCopiedKey(key)
+      setTimeout(() => { setCopiedKey(current => current === key ? null : current) }, 2000)
+    }, () => {})
+  }
   const submit = (): void => {
     if (busy || former !== undefined) return
     if (problem !== undefined) { setShown(true); return }
     setSubmitError(null)
     setBusy(true)
     void (async () => {
-      const rows: { email: string; password: string }[] = []
-      for (const email of emails) {
-        const outcome = await commands.invite(email)
+      const rows: { key: string; label: string; inviteToken: string }[] = []
+      const targets: readonly (string | undefined)[] = emails.length > 0 ? emails : [undefined]
+      for (const email of targets) {
+        const outcome = await commands.invite(email, role)
         if (!outcome.ok) {
           setSubmitError(outcomeErrorText(outcome, t))
-          onDone(outcome, email)
+          onDone(outcome, email ?? t('quick.invite.openLink'))
           break
         }
-        rows.push({ email, password: passwordOf(outcome.value) })
+        const token = inviteTokenOf(outcome.value)
+        rows.push({
+          key: email ?? (token || 'open'),
+          label: email ?? t('quick.invite.openLink'),
+          inviteToken: token,
+        })
       }
       setBusy(false)
       if (rows.length === 0) return
@@ -700,7 +723,23 @@ export function InviteDialog({ t, known, removed, commands, onClose, onDone, onR
   if (issued !== undefined) {
     return (
       <Dialog soft className={css.dialog} title={t('quick.invite.title')} description={t('quick.invite.done')} size="md" closeLabel={t('close')} onClose={onClose} footer={<Button variant="primary" onClick={onClose}>{t('quick.invite.close')}</Button>}>
-        <ul className={css.conseq}>{issued.map(row => <li key={row.email}>{row.email} · <code>{row.password}</code></li>)}</ul>
+        <ul className={css.conseq}>{issued.map(row => (
+          <li key={row.key}>
+            <div>
+              <strong>{row.label}</strong>
+              {row.inviteToken !== '' && (
+                <>
+                  {' · '}
+                  <code>{inviteLinkFor(row.inviteToken)}</code>
+                  {' '}
+                  <Button size="xs" variant="secondary" onClick={() => { copyLink(row.key, row.inviteToken) }}>
+                    {t(copiedKey === row.key ? 'quick.invite.copiedLink' : 'quick.invite.copyLink')}
+                  </Button>
+                </>
+              )}
+            </div>
+          </li>
+        ))}</ul>
       </Dialog>
     )
   }
@@ -718,6 +757,12 @@ export function InviteDialog({ t, known, removed, commands, onClose, onDone, onR
           </div>
         )}
         <BigField boxed label={t('quick.invite.email')} placeholder={t('quick.invite.ph')} value={text} onChange={setText} error={shown ? problem : undefined} onEnter={submit} />
+        <SettingRow layout="stacked" label={t('quick.invite.role')} control={
+          <SelectMenu<'admin' | 'member' | 'guest'> value={role} ariaLabel={t('quick.invite.role')} options={[
+            { id: 'admin', label: t('member.role.admin') },
+            { id: 'member', label: t('member.role.member') },
+            { id: 'guest', label: t('member.role.guest') },
+          ]} onChange={setRole} />} />
         <p className={css.note}>{t('quick.invite.note')}</p>
       </div>
     </Dialog>

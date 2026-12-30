@@ -21,6 +21,12 @@ export interface PersonEntity extends EntityBase {
   readonly name: string
   readonly status: 'active' | 'invited' | 'retired' | 'removed'
   readonly email?: string
+  /** Optional account handle (for example a GitHub username). */
+  readonly handle?: string | undefined
+  /** Linked authentication providers (`google`, `github`, `apple`, `email`). */
+  readonly providers?: readonly ('google' | 'github' | 'apple' | 'email')[] | undefined
+  /** Shareable invite token for pending email invitations. */
+  readonly inviteToken?: string | undefined
   readonly title?: string
   readonly about?: string
   /** Optional persisted bot silhouette & color specification (`"<shape>:<color>"`). */

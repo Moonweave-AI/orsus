@@ -5,7 +5,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ListFilter, Search, X } from 'lucide-react'
+import { ListFilter, Plus, Search, X } from 'lucide-react'
 import { ErrorBar,
   Button,
   EmptyState,
@@ -42,6 +42,8 @@ export interface ProjectsOverviewProps {
   readonly onMilestones: (project: Project) => void
   /** Opens a task detail peek. */
   readonly onOpenTask: (taskId: string) => void
+  /** Opens the new project dialog when editing is permitted. */
+  readonly onNewProject?: (() => void) | undefined
   /** Workspace More menu node rendered at the trailing end of the view bar. */
   readonly moreMenu: ReactNode
 }
@@ -60,6 +62,7 @@ export function ProjectsOverview({
   onEditProject,
   onMilestones,
   onOpenTask,
+  onNewProject,
   moreMenu,
 }: ProjectsOverviewProps) {
   const t = useT()
@@ -304,7 +307,16 @@ export function ProjectsOverview({
       ) : state === 'error' && allProjects.length === 0 ? (
         <ErrorState title={t('proj.loadFailed')} desc={t('error.safeDesc')} retryLabel={t('retry')} onRetry={onRetry} />
       ) : allProjects.length === 0 ? (
-        <EmptyState compact title={t('empty.projects.title')} />
+        <EmptyState
+          illustration="folder"
+          title={t('empty.projects.title')}
+          body={t('empty.projects.desc')}
+          action={work.readOnly || onNewProject === undefined ? undefined : (
+            <Button variant="primary" size="md" icon={<Plus size={16} />} onClick={onNewProject}>
+              {t('project.new')}
+            </Button>
+          )}
+        />
       ) : filteredSummaries.length === 0 && hasFilters ? (
         <EmptyState
           illustration="search-none"

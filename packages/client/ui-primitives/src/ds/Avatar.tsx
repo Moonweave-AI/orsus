@@ -1,5 +1,5 @@
 /** Canonical Avatar, PersonAvatar, and AvatarStack implementation shared by ds and kit surfaces. */
-import type { CSSProperties, ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { AgentAvatar, useAgentLook, type Activity } from '../avatar/Agent.tsx'
 import { Bot } from '../avatar/Bot.tsx'
@@ -7,6 +7,17 @@ import { hueAngleOf } from '../avatar/hue.ts'
 import css from './Avatar.module.css'
 
 export { hueAngleOf } from '../avatar/hue.ts'
+
+/**
+ * Determine whether a persisted avatar string is a safe image URL (`http:`, `https:`, or `data:image/`).
+ * @param value - candidate avatar string.
+ * @returns `true` when `value` can be rendered as an `<img>` source.
+ */
+export function isImageAvatarUrl(value: string | undefined): value is string {
+  if (value === undefined) return false
+  const trimmed = value.trim()
+  return /^https?:\/\//iu.test(trimmed) || /^data:image\//iu.test(trimmed)
+}
 
 /** Supported avatar sizes in px. */
 export type AvatarSize = 20 | 24 | 28 | 32 | 40 | 56 | 72
@@ -85,6 +96,9 @@ export const initials = initialsOf
 export function Avatar({ kind = 'human', agentId, avatar, name, src, size = 28, status, state, stateLabel, ring, artwork, live = false, className }: AvatarProps) {
   const storedAvatar = useAgentLook(kind === 'agent' && avatar === undefined ? (agentId ?? '') : '')
   const effectiveAvatar = avatar !== undefined ? (avatar.trim() === '' ? undefined : avatar) : storedAvatar
+  const effectiveSrc = src ?? (kind === 'human' && isImageAvatarUrl(effectiveAvatar) ? effectiveAvatar.trim() : undefined)
+  const [imgFailed, setImgFailed] = useState(false)
+  useEffect(() => { setImgFailed(false) }, [effectiveSrc])
   const dot = status ?? (kind === 'human' && state === 'online' ? 'online' : undefined)
   const botState = state === undefined || state === 'online' || state === 'none' ? 'idle' : state
   const style: CSSProperties & Record<`--dsw-${string}`, string | number> = {
@@ -106,8 +120,8 @@ export function Avatar({ kind = 'human', agentId, avatar, name, src, size = 28, 
     >
       {kind === 'agent' && artwork !== undefined
         ? <span className={css.artwork} aria-hidden="true">{artwork}</span>
-        : src !== undefined
-          ? <img className={css.img} src={src} alt="" draggable={false} />
+        : effectiveSrc !== undefined && !imgFailed
+          ? <img className={css.img} src={effectiveSrc} alt="" draggable={false} referrerPolicy="no-referrer" onError={() => { setImgFailed(true) }} />
           : kind === 'agent'
             ? <span className={css.artwork} aria-hidden="true"><Bot name={name} seedId={agentId} avatar={effectiveAvatar} size={Math.round(size * 0.86)} state={botState} live={live} /></span>
             : <span className={css.initials} aria-hidden="true">{initialsOf(name)}</span>}
@@ -184,6 +198,7 @@ export function PersonAvatar({
       kind="human"
       agentId={id}
       name={name}
+      {...(avatar === undefined ? {} : { avatar })}
       size={size}
       state={online ? 'online' : 'none'}
       {...(ring === undefined ? {} : { ring })}

@@ -732,9 +732,34 @@ export function apply(ctx: ClientContext): void {
     await store.refresh()
     return { status: result.ok ? 'saved' : 'conflict' }
   }
+  const mountWorkspace = async (
+    directoryWorkspaceId: string,
+    label: string | null,
+    makePrimary = false,
+  ): Promise<boolean> => {
+    const screen = store.getSnapshot()
+    const spaceId = screen.spaceId
+    if (spaceId === null) return false
+    const actorId = screen.actorId ?? localOwner.getPrincipalId?.(spaceId) ?? 'owner'
+    let mountId = screen.snapshot?.mounts.find(
+      item => item.status === 'active' && item.directoryWorkspaceId === directoryWorkspaceId,
+    )?.id
+    if (mountId === undefined) {
+      const attached = await store.mountDirectory(directoryWorkspaceId, label)
+      if (!attached) return false
+      mountId = store.getSnapshot().snapshot?.mounts.find(
+        item => item.status === 'active' && item.directoryWorkspaceId === directoryWorkspaceId,
+      )?.id
+    }
+    if (makePrimary && mountId !== undefined) {
+      await ctx.remote.space.setPrimaryMount({ spaceId, mountId, actorId }).catch(() => undefined)
+      await store.refresh()
+    }
+    return true
+  }
   const signInOpen = createSnapshotStore(false)
   ctx.effect(() => ctx.provide('uiSpaceMembers', createSpaceMemberDirectory(store, {
-    saveDescription: saveMemberDescription, openSignIn: () => { signInOpen.set(true) },
+    saveDescription: saveMemberDescription, openSignIn: () => { signInOpen.set(true) }, mountWorkspace,
   }, localOwner)), 'ui-space: member directory')
   const signInFace = {
     t, actions: createSpaceActions(store), startSso, close: () => { signInOpen.set(false) },
@@ -743,22 +768,33 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id: 'space.member-sign-in', locale: NS, inject: () => signInFace,
   }, SpaceSignInOverlay))
-  const pickFolderPath = async (enteredPath?: string): Promise<string | null> => {
-    if (enteredPath !== undefined) return enteredPath
+  const pickFolderSelection = async (enteredPath?: string): Promise<{ path: string; location?: import('@moonweaveai/orsus-api-workspace-controller/client').WorkspaceLocation } | null> => {
+    if (enteredPath !== undefined) return { path: enteredPath }
+    const browserPicker = (ctx as {
+      get?(name: string): { readonly pick: () => Promise<string | { readonly path: string; readonly location?: import('@moonweaveai/orsus-api-workspace-controller/client').WorkspaceLocation } | null> } | undefined
+    }).get?.('directoryBrowserPicker')
+    if (browserPicker !== undefined) {
+      const picked = await browserPicker.pick()
+      if (picked === null) return null
+      return typeof picked === 'string' ? { path: picked } : { path: picked.path, ...(picked.location === undefined ? {} : { location: picked.location }) }
+    }
     const desktopPicker = (globalThis as typeof globalThis & {
       readonly __ORSUS_DIRECTORY_PICKER__?: { readonly pick: () => Promise<string | null> }
     }).__ORSUS_DIRECTORY_PICKER__
-    if (desktopPicker !== undefined) return desktopPicker.pick()
-    const browserPicker = (ctx as {
-      get?(name: string): { readonly pick: () => Promise<string | null> } | undefined
-    }).get?.('directoryBrowserPicker')
-    if (browserPicker !== undefined) return browserPicker.pick()
-    return ctx.uiWorkspace.pickDirectory()
+    if (desktopPicker !== undefined) {
+      const path = await desktopPicker.pick()
+      return path === null ? null : { path }
+    }
+    const path = await ctx.uiWorkspace.pickDirectory()
+    return path === null ? null : { path }
   }
   const pickDirectory = async (enteredPath?: string): Promise<{ id: string; title: string; path: string } | null> => {
-    const path = await pickFolderPath(enteredPath)
-    if (path === null) return null
-    const workspace = await ctx.workspaces.create({ path }).catch((error: unknown) => {
+    const selection = await pickFolderSelection(enteredPath)
+    if (selection === null) return null
+    const createInput = selection.location === undefined || selection.location.kind === 'host'
+      ? { path: selection.path }
+      : { path: selection.path, location: selection.location }
+    const workspace = await ctx.workspaces.create(createInput).catch((error: unknown) => {
       // The workspace controller lives in a separate client bundle with its own error classes.
       if (error instanceof Error && error.name === 'WorkspaceCreateError'
         && (error as WorkspaceCreateError).rpcError.code === 'workspace/invalid-path') {

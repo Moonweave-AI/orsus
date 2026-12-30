@@ -81,6 +81,8 @@ HTTP 403 响应带有 `X-RateLimit-Remaining: 0` 或有效的 `Retry-After` 时�
 
 **变更。** 连接被关注时，调度分发器向应用询问变更；服务器也可以向 `/api/integrations/events/<connection>` 发送签名投递。变更在监听者运行前先保存，因此接受后一定会投递，重启后也是如此。一次询问返回的变更会全部接收；连接没有余量时，游标保持不动，下次询问会再次取回。`maxEventsPerDelivery` 只限制发来的单次投递。OAuth 登录返回到 `/api/integrations/oauth-callback`。
 
+登录方式可通过 `watchOnConnect` 将用户选择的监听设置随新连接一起保存。重新检查或续期时保留原有设置。应用可通过 `events.observe` 在两次定时轮询之间请求提前读取。每个被关注的连接共享一个监听器。读取期间收到的变更合并为一次后续读取。停止关注、断开连接、切换账号或卸载应用时释放监听器。监听失败时继续定时轮询。
+
 **Remote 与页面。** `integrations` 命名空间为插件页面服务，工作区领域的实体类型 `connection` 向页面通知变化。
 
 <a id="model-experience"></a>

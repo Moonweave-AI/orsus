@@ -43,6 +43,7 @@ import { keyFaultOf, keyPathOf } from './key-file.ts'
 import { destinationOf, isCodeHost } from './hosts.ts'
 import { sshSessionKey, sshTargetOf } from './profile-target.ts'
 import { isOwnedSecretRef, isSecretRefOf, isUnboundSecretRef, newSecretRef, secretTargetOf } from './secret-binding.ts'
+import { OverlayPeerDiscovery } from './overlay-discovery.ts'
 import type { SshEnvironmentProvider } from './provider.ts'
 import { importLocalSshConfig } from './ssh-config-parser.ts'
 import type {
@@ -51,6 +52,7 @@ import type {
   SshBrowseDirectoriesResult,
   SshConfigImportOptions,
   SshConfigImportResult,
+  SshOverlayCandidate,
   SshProfile,
   SshProfileHealth,
   SshProfileUpsertInput,
@@ -91,6 +93,8 @@ export interface SshProfilesServiceOptions {
   readonly sessions?: SshSessionPool | undefined
   /** Injectable reachability check of {@link SshProfilesService.checkHosts}. */
   readonly reach?: typeof reachSshServer | undefined
+  /** Injectable Tailscale/NetBird peer discovery instance for tests. */
+  readonly overlayDiscovery?: OverlayPeerDiscovery | undefined
 }
 
 const BROWSE_START_MARKER = 'ORSUS_BROWSE_START'
@@ -134,6 +138,7 @@ const upsertInputSchema = z.object({
   secret: z.string().optional(),
   remember: z.boolean().optional(),
   proxyJump: z.string().min(1).nullable().optional(),
+  proxyCommand: z.string().min(1).nullable().optional(),
   remoteWorkdir: z.string().startsWith('/').nullable().optional(),
   helperPath: z.string().startsWith('/').optional(),
   helperHash: z.string().regex(/^[0-9a-f]{64}$/).optional(),
@@ -165,6 +170,7 @@ export class SshProfilesService extends TypertRemoteService {
   /** Set when commands run through the system client, so that the real network can be examined. */
   private readonly live: boolean
   private readonly reach: typeof reachSshServer
+  private readonly overlayDiscovery: OverlayPeerDiscovery
   private checking: Promise<{ readonly checked: number }> | undefined
   private opening: Promise<void> | undefined
   private loaded = false
@@ -188,6 +194,7 @@ export class SshProfilesService extends TypertRemoteService {
     this.live = options.probe === undefined && options.executor === undefined
     this.sessions = this.live ? options.sessions : undefined
     this.reach = options.reach ?? reachSshServer
+    this.overlayDiscovery = options.overlayDiscovery ?? new OverlayPeerDiscovery()
     this.probeFn = options.probe ?? ((target, signal) => probeHost(target, signal, this.executor))
     ctx.effect(() => () => this.store.close(), 'environment-ssh.profiles-store')
   }
@@ -271,8 +278,29 @@ export class SshProfilesService extends TypertRemoteService {
   async listProfiles(signal?: AbortSignal): Promise<readonly SshProfileView[]> {
     signal?.throwIfAborted()
     await this.ensureLoaded()
+    if (this.live) {
+      await this.overlayDiscovery.discover({}, signal).catch(() => undefined)
+    }
     const profiles = this.store.list()
     return Promise.all(profiles.map(profile => this.toView(profile)))
+  }
+
+  /**
+   * Discover online Tailscale and NetBird overlay peers not yet saved as SSH profiles or listed in `~/.ssh/config`.
+   * @param options - set `force: true` to refresh cached overlay daemon queries.
+   * @param signal - optional cancellation signal.
+   * @returns deduplicated list of connectable overlay peer candidates.
+   */
+  @Remote
+  async listOverlayCandidates(
+    options?: { readonly force?: boolean },
+    signal?: AbortSignal,
+  ): Promise<readonly SshOverlayCandidate[]> {
+    signal?.throwIfAborted()
+    await this.ensureLoaded()
+    const peers = await this.overlayDiscovery.discover(options ?? {}, signal)
+    const configHosts = await this.configEntries()
+    return this.overlayDiscovery.candidatesNotIn(this.store.list(), configHosts, peers)
   }
 
   /**
@@ -335,8 +363,11 @@ export class SshProfilesService extends TypertRemoteService {
     const identityFile = data.identityFile === undefined ? existing?.identityFile
       : data.identityFile === null ? undefined : keyPathOf(data.identityFile, this.homeDir)
     const proxyJump = data.proxyJump === undefined ? existing?.proxyJump : data.proxyJump ?? undefined
+    const proxyCommand = data.proxyCommand === undefined ? existing?.proxyCommand : data.proxyCommand ?? undefined
     const remoteWorkdir = data.remoteWorkdir === undefined ? existing?.remoteWorkdir : data.remoteWorkdir ?? undefined
-    const sameRoute = identityFile === existing?.identityFile && proxyJump === existing?.proxyJump
+    const sameRoute = identityFile === existing?.identityFile
+      && proxyJump === existing?.proxyJump
+      && proxyCommand === existing?.proxyCommand
     if (existing === undefined && (data.source ?? 'manual') === 'manual') {
       this.refuseUnusableHost({ host: data.host, port: data.port ?? 22, username: data.username ?? '', proxyJump, identityFile })
     }
@@ -354,6 +385,7 @@ export class SshProfilesService extends TypertRemoteService {
       authMethod: data.authMethod ?? existing?.authMethod ?? (identityFile === undefined ? 'agent' : 'key'),
       ...(identityFile === undefined ? {} : { identityFile }),
       ...(proxyJump === undefined ? {} : { proxyJump }),
+      ...(proxyCommand === undefined ? {} : { proxyCommand }),
       ...(remoteWorkdir === undefined ? {} : { remoteWorkdir }),
       ...(data.helperPath !== undefined
         ? { helperPath: data.helperPath }
@@ -456,7 +488,7 @@ export class SshProfilesService extends TypertRemoteService {
     await this.ensureLoaded()
     const existing = this.store.get(id)
     if (existing === undefined) return { deleted: false }
-    await this.removeEnvironments(existing.alias, signal)
+    await this.removeEnvironments(existing.alias, signal, existing.id)
     const deleted = await this.store.delete(id)
     if (deleted) {
       this.unsavedSecrets.delete(id)
@@ -471,19 +503,50 @@ export class SshProfilesService extends TypertRemoteService {
   }
 
   /**
-   * Remove the computer records of a host that leaves the list, so that no list keeps showing it. A host that a
-   * conversation is using is refused before anything changes. A host of the deployment configuration stays.
+   * Remove the computer records of a host that leaves the list, so that no list keeps showing it. Only a host
+   * with a session turn actively running right now is refused; idle or failed records are detached and destroyed.
+   * A host of the deployment configuration stays.
    */
-  private async removeEnvironments(alias: string, signal?: AbortSignal): Promise<void> {
+  private async removeEnvironments(alias: string, signal?: AbortSignal, profileId?: string): Promise<void> {
     const environments = this.ctx.get('environments')
     if (environments === undefined || this.isStaticHost(alias)) return
-    const records = environments.list({ provider: 'ssh' })
-      .filter(record => record.state !== 'destroyed' && sshAliasOfImage(record.image) === alias)
-    const inUse = records.some(record => environments.listLeases(record.id).some(lease =>
-      lease.state === 'active' && (lease.holder.kind === 'session' || lease.holder.kind === 'resident')))
-    if (inUse) {
-      const message = 'A conversation is using this server. Switch it to another computer, then remove the server.'
-      throw new RemoteError('ssh-profiles/in-use', message, { alias })
+    const records = environments.list({ provider: 'ssh' }).filter(record =>
+      record.state !== 'destroyed'
+      && (sshAliasOfImage(record.image) === alias
+        || (record.owner.kind === 'ssh-profile'
+          && (record.owner.id === alias || (profileId !== undefined && record.owner.id === profileId)))))
+    const agents = this.ctx.get('agents')
+    const bindings = this.ctx.get('environmentBindings')
+    const recordIds = new Set(records.map(record => record.id))
+    const idleBoundAgents: Agent[] = []
+    for (const record of records) {
+      if (record.state === 'failed') continue
+      const activeLeases = environments.listLeases(record.id).filter(lease =>
+        lease.state === 'active' && (lease.holder.kind === 'session' || lease.holder.kind === 'resident'))
+      if (activeLeases.length === 0) continue
+      if (agents === undefined) {
+        const message = 'A conversation is using this server. Switch it to another computer, then remove the server.'
+        throw new RemoteError('ssh-profiles/in-use', message, { alias })
+      }
+      for (const lease of activeLeases) {
+        const agent = agents.get(lease.holder.id as Agent['id'])
+        if (agent?.status === 'running') {
+          const message = 'A conversation is using this server. Switch it to another computer, then remove the server.'
+          throw new RemoteError('ssh-profiles/in-use', message, { alias })
+        }
+        if (agent !== undefined && bindings !== undefined && !idleBoundAgents.includes(agent)) {
+          const current = bindings.current(agent)
+          if (current !== undefined && recordIds.has(current.data.environmentId)) {
+            idleBoundAgents.push(agent)
+          }
+        }
+      }
+    }
+    for (const agent of idleBoundAgents) {
+      const current = bindings?.current(agent)
+      if (current !== undefined && recordIds.has(current.data.environmentId)) {
+        await bindings?.rebind(agent, { mode: 'host' }, { source: 'command', residentId: current.residentId }, 'released')
+      }
     }
     for (const record of records) {
       await environments.destroy(record.id, { kind: 'system', id: 'environment-ssh' }, { keepVolumes: false }, signal)
@@ -581,7 +644,7 @@ export class SshProfilesService extends TypertRemoteService {
     const entry = found ?? await this.entryOf(nameOrId, signal)
     if (entry === undefined) return { removed: false, hidden: false }
     const { credentialRef: ref, ...kept } = entry
-    await this.removeEnvironments(entry.alias, signal)
+    await this.removeEnvironments(entry.alias, signal, entry.id)
     await this.store.put({ ...kept, hidden: true, updatedAt: Date.now() })
     this.unsavedSecrets.delete(entry.id)
     this.sessions?.drop(`${entry.id}\n`)
@@ -640,7 +703,9 @@ export class SshProfilesService extends TypertRemoteService {
 
   private async checkEach(): Promise<{ readonly checked: number }> {
     await this.ensureLoaded()
-    const due = this.store.list().filter(profile => profile.hidden !== true && profile.proxyJump === undefined
+    const due = this.store.list().filter(profile => profile.hidden !== true
+      && profile.proxyJump === undefined
+      && profile.proxyCommand === undefined
       && !isCodeHost(profile.host) && Date.now() - (profile.lastHealth?.checkedAt ?? 0) >= CHECK_FRESH_MS)
     let checked = 0
     const worker = async (): Promise<void> => {
@@ -723,6 +788,7 @@ export class SshProfilesService extends TypertRemoteService {
         // The file is the whole description of its host, so what it no longer names is removed from a replaced profile.
         identityFile: entry.identityFile ?? null,
         proxyJump: entry.proxyJump ?? null,
+        proxyCommand: entry.proxyCommand ?? null,
         forwardAgent: entry.forwardAgent ?? false,
         ...(entry.keepaliveSeconds === undefined ? {} : { keepaliveSeconds: entry.keepaliveSeconds }),
         strictHostKeyChecking: entry.strictHostKeyChecking ?? 'yes',
@@ -1038,7 +1104,11 @@ export class SshProfilesService extends TypertRemoteService {
       },
     }
     const current = bindings.current(agent)
-    const options = { source: 'command' as const, residentId: current?.residentId }
+    const options = {
+      source: 'command' as const,
+      residentId: current?.residentId,
+      owner: { kind: 'ssh-profile' as const, id: profile.id },
+    }
     const connecting = async <T>(operation: Promise<T>): Promise<T> => {
       try {
         return await operation
@@ -1121,6 +1191,7 @@ export class SshProfilesService extends TypertRemoteService {
     const connectionState = this.provider?.connectionStateOf(profile.alias) ?? 'disconnected'
     const setup = this.provider?.setupOf(profile.alias)
     const limit = this.provider?.limitOf(profile.alias)
+    const overlay = this.overlayDiscovery.matchHost(profile.host, profile.proxyCommand)
     return {
       ...shown,
       hasCredential,
@@ -1128,6 +1199,7 @@ export class SshProfilesService extends TypertRemoteService {
       connectionState,
       ...(setup === undefined ? {} : { setup }),
       ...(limit === undefined ? {} : { limit }),
+      ...(overlay === undefined ? {} : { overlay }),
     }
   }
 }

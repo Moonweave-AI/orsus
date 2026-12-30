@@ -3,13 +3,16 @@
 import { spawn, execFileSync } from 'node:child_process'
 import {
   chmodSync,
+  closeSync,
   constants as fsConstants,
   copyFileSync,
   existsSync,
   lstatSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
+  readSync,
   realpathSync,
   renameSync,
   rmSync,
@@ -20,6 +23,7 @@ import {
 import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { parseArgs } from 'node:util'
 import yaml from 'js-yaml'
 import { DESKTOP_HOST_PROTOCOL_VERSION } from '../src/host-protocol.ts'
@@ -50,6 +54,30 @@ const REQUIRED_DEV_BUNDLES = [
   '@moonweaveai/orsus-web-app',
   ORG_PROFILE_PACKAGE,
 ] as const
+const RETIRED_DEV_BUNDLES: ReadonlySet<string> = new Set([
+  '@moonweaveai/orsus-experimental-schedule-bundle',
+  '@moonweaveai/orsus-experimental-messages-profile',
+])
+const RETIRED_PATCH_PLUGINS: ReadonlySet<string> = new Set([
+  '@moonweaveai/orsus-experimental-client-ui-messages',
+  '@moonweaveai/orsus-experimental-messages-profile',
+])
+
+class CordisJsTag {
+  readonly source: string
+  constructor(source: string) {
+    this.source = source
+  }
+}
+
+const CORDIS_PATCH_SCHEMA = yaml.DEFAULT_SCHEMA.extend([
+  new yaml.Type('tag:yaml.org,2002:js', {
+    kind: 'scalar',
+    construct: (data: string) => new CordisJsTag(data),
+    instanceOf: CordisJsTag,
+    represent: (value: unknown) => (value as CordisJsTag).source,
+  }),
+])
 const PROFILE_PATCH_TEMPLATE = `# Your patch layer for this orsus profile, applied after every bundle layer:
 # a top-level YAML array of loader patch entries (id-targeted config
 # overrides, disables, and insert lists; \`!!js\` expressions allowed).
@@ -115,6 +143,12 @@ export interface DevelopmentHomeConvergenceResult {
   readonly copiedAttachments: readonly string[]
   /** Filenames copied under `storages/*.json`. */
   readonly copiedStorageJson: readonly string[]
+  /** True when `storages/orsus.sqlite` was seeded from a historical home. */
+  readonly copiedStorageSqlite: boolean
+  /** Relative paths copied under `memory/`, `agent_notes/`, `spaces/`, `principals/`, `workspaces/`, `models/`, and `settings/`. */
+  readonly copiedDataFiles: readonly string[]
+  /** Patch entry ids merged into `profiles/desktop/cordis.patch.yml`. */
+  readonly mergedPatchEntryIds: readonly string[]
   /** Credential keys added to `.credentials.yaml` (`records:<k>` or `refs:<k>`). */
   readonly mergedCredentialKeys: readonly string[]
   /** Path of the `.credentials.yaml.bak` backup written before merging, when created. */
@@ -122,6 +156,23 @@ export interface DevelopmentHomeConvergenceResult {
 }
 
 const IGNORED_CONVERGENCE_FILES = new Set(['.DS_Store', 'Thumbs.db', 'lock'])
+const SQLITE_CONVERGENCE_FILES: ReadonlySet<string> = new Set([
+  'agent-memory.sqlite',
+  'agent-memory.sqlite-wal',
+  'agent-memory.sqlite-shm',
+  'memory.sqlite',
+  'memory.sqlite-wal',
+  'memory.sqlite-shm',
+  'orsus.sqlite',
+  'orsus.sqlite-wal',
+  'orsus.sqlite-shm',
+])
+const SQLITE_MAGIC = Buffer.from('SQLite format 3\0', 'utf8')
+const SQLITE_ONLINE_BACKUP_SCRIPT = [
+  "import { DatabaseSync, backup } from 'node:sqlite';",
+  'const src = new DatabaseSync(process.env.ORSUS_SQLITE_SRC, { readOnly: true });',
+  'try { await backup(src, process.env.ORSUS_SQLITE_DST); } finally { src.close(); }',
+].join(' ')
 
 /**
  * Discover candidate historical homes for a development checkout: the parent main-repo
@@ -168,6 +219,7 @@ function copyTreeMissingFiles(
   relPrefix: string,
   remainingDepth: number,
   copied: string[],
+  excludedNames?: ReadonlySet<string>,
 ): void {
   let entries
   try {
@@ -178,12 +230,13 @@ function copyTreeMissingFiles(
   }
   for (const entry of entries) {
     if (IGNORED_CONVERGENCE_FILES.has(entry.name) || entry.isSymbolicLink()) continue
+    if (excludedNames !== undefined && excludedNames.has(entry.name)) continue
     const sourcePath = join(sourceDir, entry.name)
     const destPath = join(destDir, entry.name)
     const relPath = relPrefix === '' ? entry.name : `${relPrefix}/${entry.name}`
     if (entry.isDirectory()) {
       if (remainingDepth > 0) {
-        copyTreeMissingFiles(sourcePath, destPath, relPath, remainingDepth - 1, copied)
+        copyTreeMissingFiles(sourcePath, destPath, relPath, remainingDepth - 1, copied, excludedNames)
       }
       continue
     }
@@ -196,6 +249,228 @@ function copyTreeMissingFiles(
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
     }
   }
+}
+
+function isSqliteFile(filePath: string): boolean {
+  let fd: number | undefined
+  try {
+    fd = openSync(filePath, 'r')
+    const header = Buffer.alloc(SQLITE_MAGIC.length)
+    const bytesRead = readSync(fd, header, 0, SQLITE_MAGIC.length, 0)
+    return bytesRead === SQLITE_MAGIC.length && header.equals(SQLITE_MAGIC)
+  } catch (_error) {
+    return false
+  } finally {
+    if (fd !== undefined) {
+      try {
+        closeSync(fd)
+      } catch (_closeError) {
+        // Ignore close failure on read-only probe descriptor.
+      }
+    }
+  }
+}
+
+function removeSqliteSidecars(dbPath: string): void {
+  rmSync(`${dbPath}-wal`, { force: true })
+  rmSync(`${dbPath}-shm`, { force: true })
+}
+
+function backupExistingSqlite(destPath: string): void {
+  const backupPath = `${destPath}.pre-converge.bak`
+  if (existsSync(destPath)) copyFileSync(destPath, backupPath)
+  for (const suffix of ['-wal', '-shm'] as const) {
+    const sidecar = `${destPath}${suffix}`
+    if (existsSync(sidecar)) copyFileSync(sidecar, `${backupPath}${suffix}`)
+  }
+}
+
+function copySqliteWithSidecars(sourcePath: string, destPath: string): void {
+  mkdirSync(dirname(destPath), { recursive: true })
+  removeSqliteSidecars(destPath)
+  const tempPath = `${destPath}.converge-tmp-${String(process.pid)}-${String(Date.now())}`
+  try {
+    copyFileSync(sourcePath, tempPath)
+    renameSync(tempPath, destPath)
+  } catch (error) {
+    rmSync(tempPath, { force: true })
+    throw error
+  }
+  for (const suffix of ['-wal', '-shm'] as const) {
+    const srcSidecar = `${sourcePath}${suffix}`
+    if (existsSync(srcSidecar)) copyFileSync(srcSidecar, `${destPath}${suffix}`)
+  }
+}
+
+function snapshotSqliteFile(sourcePath: string, destPath: string): void {
+  mkdirSync(dirname(destPath), { recursive: true })
+  if (!isSqliteFile(sourcePath)) {
+    copySqliteWithSidecars(sourcePath, destPath)
+    return
+  }
+  const tempPath = `${destPath}.converge-tmp-${String(process.pid)}-${String(Date.now())}`
+  try {
+    execFileSync(
+      process.execPath,
+      ['--no-warnings', '--input-type=module', '-e', SQLITE_ONLINE_BACKUP_SCRIPT],
+      {
+        env: { ...process.env, ORSUS_SQLITE_SRC: sourcePath, ORSUS_SQLITE_DST: tempPath },
+        stdio: 'pipe',
+        timeout: 30_000,
+      },
+    )
+    renameSync(tempPath, destPath)
+    removeSqliteSidecars(destPath)
+  } catch (_backupError) {
+    rmSync(tempPath, { force: true })
+    removeSqliteSidecars(tempPath)
+    copySqliteWithSidecars(sourcePath, destPath)
+  }
+}
+
+function countFactVersions(dbPath: string): number | undefined {
+  if (!isSqliteFile(dbPath)) return undefined
+  let db: DatabaseSync | undefined
+  try {
+    db = new DatabaseSync(dbPath, { readOnly: true })
+    const table = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'fact_versions'").get()
+    if (table === undefined) return 0
+    const row = db.prepare('SELECT COUNT(*) AS cnt FROM fact_versions').get() as { cnt?: unknown } | undefined
+    return typeof row?.cnt === 'number' ? row.cnt : Number(row?.cnt ?? 0)
+  } catch (_error) {
+    return undefined
+  } finally {
+    db?.close()
+  }
+}
+
+function countAccountOwnedSpaces(dbPath: string): number | undefined {
+  if (!isSqliteFile(dbPath)) return undefined
+  let db: DatabaseSync | undefined
+  try {
+    db = new DatabaseSync(dbPath, { readOnly: true })
+    const table = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'u_space_spaces'").get()
+    if (table === undefined) return 0
+    const rows = db.prepare('SELECT value FROM u_space_spaces').all() as { value?: unknown }[]
+    let count = 0
+    for (const row of rows) {
+      if (typeof row.value !== 'string') continue
+      try {
+        const parsed: unknown = JSON.parse(row.value)
+        if (
+          isRecord(parsed)
+          && parsed['deleted'] !== true
+          && typeof parsed['createdBy'] === 'string'
+          && parsed['createdBy'].startsWith('account-')
+        ) {
+          count += 1
+        }
+      } catch (_parseError) {
+        // Ignore malformed space row during stub detection.
+      }
+    }
+    return count
+  } catch (_error) {
+    return undefined
+  } finally {
+    db?.close()
+  }
+}
+
+function writeConvergenceMarker(markerPath: string): void {
+  mkdirSync(dirname(markerPath), { recursive: true })
+  writeFileSync(markerPath, `${new Date().toISOString()}\n`, 'utf8')
+}
+
+function convergeSqliteDatabase(
+  sourcePath: string,
+  destPath: string,
+  markerName: string,
+  kind: 'agent-memory' | 'orsus-storage',
+): boolean {
+  if (!existsSync(sourcePath)) return false
+  const markerPath = join(dirname(destPath), `.converged-${markerName}`)
+  if (!existsSync(destPath)) {
+    snapshotSqliteFile(sourcePath, destPath)
+    writeConvergenceMarker(markerPath)
+    return true
+  }
+  if (existsSync(markerPath)) return false
+
+  if (kind === 'agent-memory') {
+    const srcFacts = countFactVersions(sourcePath)
+    const dstFacts = countFactVersions(destPath)
+    if (srcFacts !== undefined && dstFacts !== undefined && srcFacts > 0 && dstFacts < 50 && srcFacts >= Math.max(50, dstFacts * 10)) {
+      backupExistingSqlite(destPath)
+      snapshotSqliteFile(sourcePath, destPath)
+      writeConvergenceMarker(markerPath)
+      return true
+    }
+    return false
+  }
+
+  const srcSpaces = countAccountOwnedSpaces(sourcePath)
+  const dstSpaces = countAccountOwnedSpaces(destPath)
+  if (srcSpaces !== undefined && dstSpaces !== undefined && dstSpaces === 0 && srcSpaces >= 1) {
+    backupExistingSqlite(destPath)
+    snapshotSqliteFile(sourcePath, destPath)
+    writeConvergenceMarker(markerPath)
+    return true
+  }
+  return false
+}
+
+function mergeProfilePatchYaml(sourceHome: string, targetHome: string, mergedIds: string[]): void {
+  const sourcePath = join(sourceHome, 'profiles', 'desktop', 'cordis.patch.yml')
+  if (!existsSync(sourcePath)) return
+  let sourceDoc: unknown
+  try {
+    sourceDoc = yaml.load(readFileSync(sourcePath, 'utf8'), { schema: CORDIS_PATCH_SCHEMA })
+  } catch (_parseError) {
+    // Malformed historical patch file is skipped without touching the target.
+    return
+  }
+  if (!Array.isArray(sourceDoc) || sourceDoc.length === 0) return
+
+  const targetPath = join(targetHome, 'profiles', 'desktop', 'cordis.patch.yml')
+  let targetEntries: unknown[] = []
+  if (existsSync(targetPath)) {
+    try {
+      const parsed = yaml.load(readFileSync(targetPath, 'utf8'), { schema: CORDIS_PATCH_SCHEMA })
+      if (!Array.isArray(parsed)) return
+      targetEntries = [...parsed]
+    } catch (_parseError) {
+      // Never overwrite an unreadable existing patch file.
+      return
+    }
+  }
+
+  const existingIds = new Set<string>()
+  for (const entry of targetEntries) {
+    if (isRecord(entry) && typeof entry['id'] === 'string' && entry['id'].length > 0) {
+      existingIds.add(entry['id'])
+    }
+  }
+
+  const added: unknown[] = []
+  for (const entry of sourceDoc) {
+    if (!isRecord(entry)) continue
+    const id = typeof entry['id'] === 'string' ? entry['id'] : ''
+    const pluginName = typeof entry['name'] === 'string' ? entry['name'] : ''
+    if (id === '' || existingIds.has(id) || RETIRED_PATCH_PLUGINS.has(pluginName)) continue
+    existingIds.add(id)
+    added.push(entry)
+    mergedIds.push(id)
+  }
+  if (added.length === 0) return
+
+  mkdirSync(dirname(targetPath), { recursive: true })
+  const header = '# Your patch layer for this orsus profile, applied after every bundle layer:\n'
+    + '# a top-level YAML array of loader patch entries (id-targeted config\n'
+    + '# overrides, disables, and insert lists; `!!js` expressions allowed).\n'
+  const dumped = yaml.dump([...targetEntries, ...added], { schema: CORDIS_PATCH_SCHEMA, lineWidth: -1, noRefs: true })
+    .replaceAll('!<tag:yaml.org,2002:js>', '!!js')
+  writeFileSync(targetPath, `${header}${dumped}`, 'utf8')
 }
 
 function copyMissingLegacyStorageJson(sourceHome: string, targetHome: string, copied: string[]): void {
@@ -375,8 +650,15 @@ export function convergeDevelopmentHome(
   const copiedSessions: string[] = []
   const copiedAttachments: string[] = []
   const copiedStorageJson: string[] = []
+  let copiedStorageSqlite = false
+  let convergedAgentMemory = false
+  const copiedDataFiles: string[] = []
+  const mergedPatchEntryIds: string[] = []
   const mergedCredentialKeys: string[] = []
   let credentialsBackupPath: string | undefined
+
+  const targetStorageSqlite = join(resolvedTarget, 'storages', 'orsus.sqlite')
+  const targetAgentMemorySqlite = join(resolvedTarget, 'memory', 'agent-memory.sqlite')
 
   for (const sourceHome of candidates) {
     if (sourceHome === resolvedTarget) continue
@@ -388,13 +670,52 @@ export function convergeDevelopmentHome(
     }
     copyTreeMissingFiles(join(sourceHome, 'sessions'), join(resolvedTarget, 'sessions'), '', 6, copiedSessions)
     copyTreeMissingFiles(join(sourceHome, 'attachments'), join(resolvedTarget, 'attachments'), '', 6, copiedAttachments)
+    if (!copiedStorageSqlite && convergeSqliteDatabase(
+      join(sourceHome, 'storages', 'orsus.sqlite'),
+      targetStorageSqlite,
+      'orsus.sqlite',
+      'orsus-storage',
+    )) {
+      copiedStorageSqlite = true
+    }
+    if (!convergedAgentMemory && convergeSqliteDatabase(
+      join(sourceHome, 'memory', 'agent-memory.sqlite'),
+      targetAgentMemorySqlite,
+      'agent-memory.sqlite',
+      'agent-memory',
+    )) {
+      convergedAgentMemory = true
+      copiedDataFiles.push('memory/agent-memory.sqlite')
+    }
     copyMissingLegacyStorageJson(sourceHome, resolvedTarget, copiedStorageJson)
+    for (const subtree of ['memory', 'agent_notes', 'spaces', 'principals', 'workspaces', 'models', 'settings'] as const) {
+      copyTreeMissingFiles(
+        join(sourceHome, subtree),
+        join(resolvedTarget, subtree),
+        subtree,
+        6,
+        copiedDataFiles,
+        subtree === 'memory' ? SQLITE_CONVERGENCE_FILES : undefined,
+      )
+    }
+    mergeProfilePatchYaml(sourceHome, resolvedTarget, mergedPatchEntryIds)
     const backup = mergeCredentialsYaml(
       join(sourceHome, '.credentials.yaml'),
       join(resolvedTarget, '.credentials.yaml'),
       mergedCredentialKeys,
     )
     if (backup !== undefined) credentialsBackupPath ??= backup
+  }
+
+  // Always write convergence markers once checked so populated dev DBs are never overwritten on subsequent boots.
+  for (const [dbPath, markerName] of [
+    [targetStorageSqlite, 'orsus.sqlite'],
+    [targetAgentMemorySqlite, 'agent-memory.sqlite'],
+  ] as const) {
+    const markerPath = join(dirname(dbPath), `.converged-${markerName}`)
+    if (existsSync(dbPath) && !existsSync(markerPath)) {
+      writeConvergenceMarker(markerPath)
+    }
   }
 
   const aliasBackup = aliasRescopedCredentialRefs(join(resolvedTarget, '.credentials.yaml'), mergedCredentialKeys)
@@ -404,6 +725,9 @@ export function convergeDevelopmentHome(
     copiedSessions,
     copiedAttachments,
     copiedStorageJson,
+    copiedStorageSqlite,
+    copiedDataFiles,
+    mergedPatchEntryIds,
     mergedCredentialKeys,
     ...(credentialsBackupPath === undefined ? {} : { credentialsBackupPath }),
   }
@@ -462,6 +786,7 @@ export function ensureDevelopmentOrgProfile(home: string, repositoryRoot: string
   const linkedDeps: Record<string, unknown> = {}
   for (const [dep, spec] of Object.entries(existingDeps)) {
     const canonical = normalizeBundleName(dep)
+    if (RETIRED_DEV_BUNDLES.has(canonical)) continue
     if (canonical !== dep && (canonical === ORG_PROFILE_PACKAGE || STAGE2_DOMAIN_PACK_DIRS.some(d => canonical === `@moonweaveai/orsus-experimental-${d}`))) {
       continue
     }
@@ -485,7 +810,7 @@ export function ensureDevelopmentOrgProfile(home: string, repositoryRoot: string
   const bundles: string[] = []
   for (const raw of [...existingBundles, ...REQUIRED_DEV_BUNDLES]) {
     const normalized = normalizeBundleName(raw)
-    if (seenBundles.has(normalized)) continue
+    if (RETIRED_DEV_BUNDLES.has(normalized) || seenBundles.has(normalized)) continue
     seenBundles.add(normalized)
     bundles.push(normalized)
   }
@@ -627,17 +952,40 @@ async function main(): Promise<void> {
   const primaryRuntimeDir = resolve(process.env.ORSUS_DESKTOP_PRIMARY_RUNTIME_DIR ?? developmentRuntimeDirectory())
   const runtimeJsonPath = join(primaryRuntimeDir, 'runtime.json')
   const searxngDir = join(dirname(primaryRuntimeDir), 'searxng')
+  const wechatautoStampPath = join(dirname(primaryRuntimeDir), 'wechatauto', 'version.json')
   const smokeStampPath = join(locations.directory, '.dev-runtime-stamp.json')
+  const freshnessInputs = [
+    join(REPOSITORY_ROOT, 'apps', 'desktop', 'lib', 'main.js'),
+    join(REPOSITORY_ROOT, 'apps', 'web', 'dist', 'index.html'),
+    join(REPOSITORY_ROOT, 'packages', 'experimental', 'integration-apps', 'lib', 'index.js'),
+    join(REPOSITORY_ROOT, 'packages', 'experimental', 'client-ui-customize', 'lib', 'client', 'index.js'),
+    join(REPOSITORY_ROOT, 'packages', 'experimental', 'client-ui-environment-view', 'lib', 'client', 'index.js'),
+    join(REPOSITORY_ROOT, 'packages', 'experimental', 'client-ui-session-workbench', 'lib', 'client', 'index.js'),
+    join(REPOSITORY_ROOT, 'packages', 'client', 'ui-space', 'lib', 'client', 'index.js'),
+    join(REPOSITORY_ROOT, 'packages', 'client', 'ui-screen-bar', 'lib', 'bar.js'),
+  ]
+  const latestWorkspaceArtifactMtimeMs = (): number => {
+    let newest = 0
+    for (const candidate of freshnessInputs) {
+      if (!existsSync(candidate)) continue
+      const mtime = Math.trunc(lstatSync(candidate).mtimeMs)
+      if (mtime > newest) newest = mtime
+    }
+    return newest
+  }
+  const wechatautoReady = process.platform !== 'win32' || existsSync(wechatautoStampPath)
   let skipRuntimePrepare = false
-  if (values['skip-build'] && existsSync(runtimeJsonPath) && existsSync(searxngDir) && existsSync(smokeStampPath)) {
+  if (values['skip-build'] && existsSync(runtimeJsonPath) && existsSync(searxngDir) && wechatautoReady && existsSync(smokeStampPath)) {
     try {
       const runtimeStat = lstatSync(runtimeJsonPath)
+      const runtimeMtime = Math.trunc(runtimeStat.mtimeMs)
       const stamp: unknown = JSON.parse(readFileSync(smokeStampPath, 'utf8'))
       if (
         isRecord(stamp)
         && stamp['version'] === version
-        && stamp['runtimeJsonMtimeMs'] === Math.trunc(runtimeStat.mtimeMs)
+        && stamp['runtimeJsonMtimeMs'] === runtimeMtime
         && stamp['runtimeJsonSize'] === runtimeStat.size
+        && latestWorkspaceArtifactMtimeMs() <= runtimeMtime
       ) {
         skipRuntimePrepare = true
       }

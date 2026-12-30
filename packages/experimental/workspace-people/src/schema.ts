@@ -52,6 +52,8 @@ export const invitationSchema = z.object({
   invitedBy: z.string().min(1),
   invitedAt: z.number().int().nonnegative(),
   acceptedAt: z.number().int().nonnegative().optional(),
+  /** Shareable invite token/code for link-based Space joining. */
+  inviteToken: z.string().min(1).max(128).optional(),
 })
 
 /** Stored value of {@link invitationSchema}. */
@@ -64,9 +66,11 @@ export type InvitationRecord = z.infer<typeof invitationSchema>
 export const profileSchema = z.object({
   spaceId: spaceIdSchema,
   about: z.string().max(2000).optional(),
-  avatar: z.string().min(1).max(256).optional(),
+  avatar: z.string().min(1).max(65536).optional(),
   title: z.string().min(1).max(80).optional(),
   email: z.email().optional(),
+  handle: z.string().min(1).max(80).optional(),
+  providers: z.array(z.enum(['google', 'github', 'apple', 'email'])).optional(),
   /** Written by earlier releases; read so those profiles still open, never shown or written. */
   duties: z.array(z.json()).optional(),
   /** The agent's own autonomy choice; absent means it follows the workspace default. */
@@ -121,7 +125,11 @@ export const connectorConfigSchema = z.object({
   spaceId: spaceIdSchema,
   name: z.string().min(1).max(120),
   auth: z.enum(['oauth', 'apikey', 'local']).optional(),
+  transport: z.enum(['stdio', 'streamable-http']).optional(),
   target: z.string().max(1000).optional(),
+  args: z.array(z.string().max(1000)).max(64).optional(),
+  cwd: z.string().max(1000).optional(),
+  category: z.string().max(48).optional(),
   enabled: z.boolean(),
   removed: z.boolean().optional(),
   updatedAt: z.number().int().nonnegative(),
@@ -145,6 +153,10 @@ export const skillSchema = z.object({
   on: z.boolean(),
   draft: z.boolean().optional(),
   agents: z.array(z.string().min(1)),
+  /** Active Resident ids explicitly opted out of this skill when it would otherwise apply. */
+  excludedAgents: z.array(z.string().min(1)).optional(),
+  /** Canonical skill slug registered in `ctx.skills` and `$ORSUS_HOME/skills/<slug>/SKILL.md`. */
+  registrySlug: z.string().min(1).optional(),
   trashed: z.boolean().optional(),
   /** True when backed by a canonical `SKILL.md` manifest; missing manifests fail closed instead of serving `row.body`. */
   requiresManifest: z.boolean().optional(),

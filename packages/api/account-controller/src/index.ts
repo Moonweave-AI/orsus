@@ -3,7 +3,7 @@ import { Context } from '@moonweaveai/cordis'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/orsus-typert-protocol'
 import { isRunningAccountTask } from '@moonweaveai/orsus-account'
 import type {} from '@moonweaveai/orsus-agent'
-import type { AccountBonusBatch, AccountBonusOrderId, AccountClientMetadata, AccountDetails, AccountUserId, ConfigureOAuthClientInput } from '@moonweaveai/orsus-account/types'
+import type { AccountBonusBatch, AccountBonusOrderId, AccountClientMetadata, AccountCoordinationProbeResult, AccountDetails, AccountUserId, ConfigureOAuthClientInput, SetCoordinationServerInput } from '@moonweaveai/orsus-account/types'
 import type { AccountView, SignInAttemptId } from './types.ts'
 
 /** Account commands and reconnect-safe state stream. */
@@ -186,6 +186,39 @@ export class AccountController extends TypertRemoteService {
     return this.ctx.orsusAccount.startDeviceFlow(provider, clientId)
   }
   /**
+   * Persist the Coordination Hub mode (`official` or `self-hosted`) and optional custom server URL.
+   * @param input - coordination server mode and optional custom origin.
+   * @returns updated account snapshot reflecting the active coordination server.
+   */
+  @Remote
+  async setCoordinationServer(input: SetCoordinationServerInput): Promise<AccountView> {
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote arguments come from the wire, not the static type.
+    if (input.mode !== 'official' && input.mode !== 'self-hosted') {
+      throw new RemoteError('gateway/bad-request', 'Coordination server mode must be official or self-hosted.', {})
+    }
+    if (input.mode === 'self-hosted') {
+      const raw = typeof input.customOrigin === 'string' ? input.customOrigin.trim() : ''
+      if (raw === '' || !isValidCoordinationOrigin(raw)) {
+        throw new RemoteError('gateway/bad-request', 'A valid HTTP(S) coordination server URL is required for self-hosted mode.', {})
+      }
+    } else if (input.customOrigin !== undefined && input.customOrigin.trim() !== '' && !isValidCoordinationOrigin(input.customOrigin.trim())) {
+      throw new RemoteError('gateway/bad-request', 'Custom coordination server URL must be a valid HTTP(S) origin.', {})
+    }
+    return this.ctx.orsusAccount.setCoordinationServer(input)
+  }
+  /**
+   * Probe a Coordination Hub server URL for health and advertised capabilities.
+   * @param origin - optional server URL to probe; omits to probe the active coordination server.
+   * @returns reachability status, normalized origin, version, and advertised features.
+   */
+  @Remote
+  async probeCoordinationServer(origin?: string): Promise<AccountCoordinationProbeResult> {
+    if (origin !== undefined && origin.trim() !== '' && !isValidCoordinationOrigin(origin.trim())) {
+      throw new RemoteError('gateway/bad-request', 'Probe origin must be a valid HTTP(S) origin.', {})
+    }
+    return this.ctx.orsusAccount.probeCoordinationServer(origin)
+  }
+  /**
    * Cancel the named local attempt.
    * @param attemptId - attempt to cancel.
    * @returns settled cancellation or commit state.
@@ -238,3 +271,15 @@ export class AccountController extends TypertRemoteService {
   watch(signal: AbortSignal): AsyncIterable<AccountView> { return this.ctx.orsusAccount.watch(signal) }
 }
 export default AccountController
+
+function isValidCoordinationOrigin(value: string): boolean {
+  try {
+    const url = new URL(value)
+    return (url.protocol === 'https:' || url.protocol === 'http:')
+      && url.username === '' && url.password === ''
+      && (url.pathname === '/' || url.pathname === '')
+      && url.search === '' && url.hash === ''
+  } catch {
+    return false
+  }
+}

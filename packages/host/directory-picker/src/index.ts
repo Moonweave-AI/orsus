@@ -12,9 +12,9 @@
  */
 
 import { Context, Service } from '@moonweaveai/cordis'
-import type { DirectoryListing } from './types.ts'
+import type { DirectoryListing, DirectoryPickerTarget, WorkspaceLocation } from './types.ts'
 
-export type { DirectoryEntry, DirectoryListing } from './types.ts'
+export type { DirectoryEntry, DirectoryListing, DirectoryPickerTarget, WorkspaceLocation } from './types.ts'
 
 /** The native interaction: one OS directory chooser on the host display. */
 export interface DirectoryPickerNativeCapability {
@@ -35,27 +35,35 @@ export interface DirectoryPickerNativeCapability {
 export interface DirectoryPickerBrowseCapability {
   kind: 'browse'
   /**
+   * List available target locations (`This Computer`, SSH hosts, Agent Computers) for browsing.
+   * @param signal - caller lifetime; abort stops target discovery.
+   * @returns ordered target descriptors, with `{ kind: 'host' }` first.
+   */
+  listTargets?(signal?: AbortSignal): Promise<readonly DirectoryPickerTarget[]>
+  /**
    * List one directory level.
-   * @param path - absolute directory to list; absent lists the home directory.
+   * @param path - absolute directory to list; absent lists the target's default root/home directory.
    * @param signal - caller lifetime; abort stops the scan (a stalled network
    * directory must not outlive a disconnected caller) and rejects with the
    * abort reason.
+   * @param location - optional target location; absent or `{ kind: 'host' }` lists the local Host.
    * @returns the level's listing with ancestry; backends bound the complete
    * result, and a cut level reports `truncated`.
    * @throws {DirectoryPickerError} `directory-unreadable` when the target is not fully
    * qualified (a wire value must never resolve against the host cwd or, on
    * Windows, its current drive) or cannot be listed.
    */
-  list(path?: string, signal?: AbortSignal): Promise<DirectoryListing>
+  list(path?: string, signal?: AbortSignal, location?: WorkspaceLocation): Promise<DirectoryListing>
   /**
    * Create one child directory under an existing parent.
    * @param path - absolute existing parent directory.
    * @param name - single non-blank path segment (no separators, not `.`/`..`).
+   * @param location - optional target location; absent or `{ kind: 'host' }` creates on the local Host.
    * @returns the created directory's absolute path.
    * @throws {DirectoryPickerError} `directory-exists` for an existing child,
    * `directory-create-failed` for a parent that is not fully qualified or any other failure.
    */
-  createDirectory(path: string, name: string): Promise<string>
+  createDirectory(path: string, name: string, location?: WorkspaceLocation): Promise<string>
 }
 
 /**

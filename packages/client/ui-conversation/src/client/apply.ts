@@ -523,12 +523,16 @@ export function apply(ctx: Context, config: Config = Config({})): void {
       const scope = globalThis as typeof globalThis & {
         readonly __ORSUS_DIRECTORY_PICKER__?: { readonly pick: () => Promise<string | null> }
       }
-      const browser = (ctx as { get?(name: string): { readonly pick: () => Promise<string | null> } | undefined })
-        .get?.('directoryBrowserPicker')
-      const native = scope.__ORSUS_DIRECTORY_PICKER__ ?? browser
+      const browser = (ctx as {
+        get?(name: string): { readonly pick: () => Promise<string | { readonly path: string } | null> } | undefined
+      }).get?.('directoryBrowserPicker')
       let folder: string | null
-      if (native !== undefined) folder = await native.pick()
-      else {
+      if (browser !== undefined) {
+        const picked = await browser.pick()
+        folder = picked === null ? null : (typeof picked === 'string' ? picked : picked.path)
+      } else if (scope.__ORSUS_DIRECTORY_PICKER__ !== undefined) {
+        folder = await scope.__ORSUS_DIRECTORY_PICKER__.pick()
+      } else {
         const picker = ctx.get('remote.directoryPicker') as Context['remote']['directoryPicker'] | undefined
         const picked = await picker?.pick()
         if (picked?.ok !== true) throw new Error('no folder picker is available')

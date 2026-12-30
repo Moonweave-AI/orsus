@@ -993,17 +993,17 @@
   },
   {
     "id": "B006",
-    "name": "WeChat Official Account",
+    "name": "WeChat",
     "family": "messages",
     "admission": "account",
     "priority": "P2",
     "summary": {
-      "en": "Reply to followers through an authorized official account.",
-      "zh": "通过已授权的微信公众号向关注者回复消息。"
+      "en": "Automate desktop WeChat messages, media, groups, friends and Moments locally.",
+      "zh": "在本地自动化收发电脑版微信消息、媒体附件、群聊、好友与朋友圈。"
     },
     "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
     "cost": "own-account",
-    "upstream": "https://developers.weixin.qq.com/doc/offiaccount/",
+    "upstream": "https://github.com/fanyuantaier/wechatauto-replica",
     "app": "wechat",
     "mark": "wechat"
   },

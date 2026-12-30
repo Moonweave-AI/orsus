@@ -58,7 +58,7 @@ import { EngineClient } from './engine.ts'
 import { volumeOwnershipContainerBody } from './volume-ownership.ts'
 import { EngineError, TunnelError } from './errors.ts'
 import { createSubnettedNetwork, type Ipv4Block } from './network-subnets.ts'
-import type { ComputerImages } from './computer-image.ts'
+import { COMPUTER_IMAGE_REPOSITORY, type ComputerImages } from './computer-image.ts'
 import { engineLabel, normalizeContainerArch } from './runtime.ts'
 import { probeContainerRuntimeDetailed, socketsProblem, type DetailedContainerRuntimeProbe } from './runtime-detection.ts'
 import { prepareSocketDirectory, removeSocketDirectory, socketDirectoryOf } from './socket-directory.ts'
@@ -79,6 +79,7 @@ import type {
 } from './types.ts'
 
 const MIB = 1024 * 1024
+const LOCAL_COMPUTER_IMAGE_FALLBACKS = [`${COMPUTER_IMAGE_REPOSITORY}:release`, `${COMPUTER_IMAGE_REPOSITORY}:latest`] as const
 /** Environment of every helper process the provider starts in a container. */
 const HELPER_ENV: readonly string[] = ['NODE_OPTIONS=--disable-sigusr1']
 
@@ -182,7 +183,12 @@ interface DockerInstance {
 /** Options for constructing a {@link DockerEnvironmentProvider}. */
 export interface DockerEnvironmentProviderOptions {
   /** The engine Orsus starts itself. Passive status checks never launch it. */
-  readonly managed?: { readonly preferPresent?: boolean; ensure(signal?: AbortSignal): Promise<string>; stop(): Promise<void> }
+  readonly managed?: {
+    readonly preferPresent?: boolean
+    ready?(): boolean
+    ensure(signal?: AbortSignal): Promise<string>
+    stop(): Promise<void>
+  }
   /** The release's computer image. */
   readonly images?: Pick<ComputerImages, 'serves' | 'ids' | 'entry' | 'install'> | undefined
   /** Validated settings. */
@@ -233,6 +239,8 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   private readonly imports = new Map<string, Promise<string>>()
   private preparing: Promise<ProbeResult> | undefined
   private managedSocket: string | undefined
+  private onRuntimeReady: (() => void) | undefined
+  private runtimeReadyNotified = false
   private readonly injectedEngine: EngineClient | undefined
   private discovery: Promise<ContainerRuntimeDetectionResult> | undefined
   private readonly helpers: HelperClientFactory
@@ -315,6 +323,41 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     )
   }
 
+  /**
+   * Register a listener invoked when the managed container runtime socket becomes reachable.
+   * @param listener - callback invoked on managed runtime readiness, or `undefined` to clear.
+   */
+  setRuntimeReadyListener(listener: (() => void) | undefined): void {
+    this.onRuntimeReady = listener
+  }
+
+  /**
+   * Inspect a hydrated container on the Engine and mark its in-memory tracking running when the
+   * container is already running (`State.Running === true`).
+   * @param instanceId - provider instance identifier.
+   * @param signal - cancels the inspection.
+   * @returns `true` when the container exists on the Engine and is currently running.
+   */
+  async isInstanceRunning(instanceId: string, signal?: AbortSignal): Promise<boolean> {
+    if (signal?.aborted) throw abortErrorOf(signal)
+    if (this.disposed) return false
+    const instance = this.instances.get(instanceId)
+    if (instance === undefined || instance.removed) return false
+    if (this.engine.socketPath === '') return false
+    try {
+      const state = await this.engine.inspectContainer(instance.name, signal)
+      if (state?.running === true) {
+        instance.running = true
+        instance.egressFailure = undefined
+        return true
+      }
+      return false
+    } catch (_error: unknown) {
+      if (signal?.aborted) throw abortErrorOf(signal)
+      return false
+    }
+  }
+
   /** Start the packaged runtime on demand and check it with the same policy as an external engine. */
   async prepareRuntime(signal?: AbortSignal): Promise<ProbeResult> {
     if (this.disposed) throw this.closed()
@@ -324,13 +367,25 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     this.preparing ??= (async () => {
       if (managed.preferPresent === true && this.managedSocket === undefined) {
         const present = await this.probe(this.lifetime.signal)
-        if (present.available) return present
+        if (present.available) {
+          await this.reconcileHydratedInstances(this.lifetime.signal)
+          return present
+        }
       }
       this.managedSocket = await managed.ensure(this.lifetime.signal)
       if (this.disposed) throw this.closed()
-      return this.probe(this.lifetime.signal)
+      const probed = await this.probe(this.lifetime.signal)
+      if (probed.available) await this.reconcileHydratedInstances(this.lifetime.signal)
+      return probed
     })().finally(() => { this.preparing = undefined })
     return waitUnlessAborted(this.preparing, signal)
+  }
+
+  private async reconcileHydratedInstances(signal?: AbortSignal): Promise<void> {
+    for (const instance of this.instances.values()) {
+      if (instance.running || instance.removed) continue
+      await this.isInstanceRunning(instance.name, signal).catch((_inspectError: unknown) => undefined)
+    }
   }
 
   private async probeDetailed(signal?: AbortSignal): Promise<DetailedContainerRuntimeProbe> {
@@ -357,7 +412,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
         )
     )
     const socket = this.managedSocket
-    const detailed = await probeContainerRuntimeDetailed({
+    let detailed = await probeContainerRuntimeDetailed({
       spec: socket === undefined ? this.configured : { ...this.configured, socketPath: socket },
       host,
       runtimeCandidates: this.runtimeCandidates,
@@ -367,6 +422,34 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
       now: this.now,
     }, signal)
     if (socket !== this.managedSocket) return this.probeDetailed(signal)
+    if (
+      detailed.detection.status === 'unavailable'
+      && socket === undefined
+      && this.managed !== undefined
+      && this.managedSocket === undefined
+      && this.managed.ready?.() === true
+    ) {
+      try {
+        const ensured = await this.managed.ensure(signal)
+        if (this.disposed) throw this.closed()
+        this.managedSocket = ensured
+        const managedDetailed = await probeContainerRuntimeDetailed({
+          spec: { ...this.configured, socketPath: ensured },
+          host,
+          pathExists: this.pathExists,
+          engineFactory,
+          now: this.now,
+        }, signal)
+        if (managedDetailed.detection.status === 'available') {
+          detailed = managedDetailed
+        } else {
+          this.managedSocket = undefined
+        }
+      } catch (error: unknown) {
+        if (signal?.aborted) throw abortErrorOf(signal)
+        this.warn(`Managed container runtime attach failed during probe: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
     if (detailed.detection.status === 'available') {
       this.storageQuotaSupported = detailed.storageQuotaSupported
       this.engine.setSocketPath(detailed.detection.runtime.socketPath)
@@ -376,7 +459,12 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
         const admin = description !== undefined && socketsProblem(description) !== undefined
         this.docker = admin ? { ...this.configured, dataStreams: 'admin-only' } : this.configured
       }
+      if (this.managedSocket !== undefined && !this.runtimeReadyNotified) {
+        this.runtimeReadyNotified = true
+        this.onRuntimeReady?.()
+      }
     } else {
+      this.runtimeReadyNotified = false
       this.storageQuotaSupported = false
       if (this.docker.socketPath === '') {
         this.engine.setSocketPath('')
@@ -406,6 +494,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
         for (const id of await this.images.ids(this.computerPlatform())) {
           if (await this.engine.hasImage(id, signal)) return true
         }
+        if ((await this.findPreloadedComputerImage(signal)) !== undefined) return true
       }
       return false
     } catch (_error: unknown) {
@@ -984,7 +1073,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   /** Run `work`, converting an Engine failure to the provider's structured error; other errors pass through. */
   private async guard<T>(id: EnvironmentId | undefined, action: string, work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
     try {
-      if (this.engine.socketPath === '') await this.requireRuntime(id, signal, false)
+      if (this.engine.socketPath === '') await this.requireRuntime(id, signal, true)
       return await work()
     } catch (error: unknown) {
       throw this.translate(error, id, action)
@@ -1070,8 +1159,23 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     return arch === 'arm64' ? 'linux/arm64' : 'linux/amd64'
   }
 
+  private async findPreloadedComputerImage(signal?: AbortSignal): Promise<string | undefined> {
+    for (const tag of LOCAL_COMPUTER_IMAGE_FALLBACKS) {
+      if (await this.engine.hasImage(tag, signal)) return tag
+    }
+    return undefined
+  }
+
   private async computerImage(images: NonNullable<DockerEnvironmentProviderOptions['images']>, signal: AbortSignal): Promise<string> {
     const platform = this.computerPlatform()
+    const pinnedIds = await images.ids(platform)
+    for (const id of pinnedIds) {
+      if (await this.engine.hasImage(id, signal)) return id
+    }
+    if (pinnedIds.length === 0) {
+      const preloaded = await this.findPreloadedComputerImage(signal)
+      if (preloaded !== undefined) return preloaded
+    }
     const entry = await images.entry(platform)
     const present = async (): Promise<string | undefined> => {
       for (const id of entry.ids) if (await this.engine.hasImage(id, signal)) return id

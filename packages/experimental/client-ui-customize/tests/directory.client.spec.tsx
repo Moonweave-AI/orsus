@@ -614,15 +614,19 @@ describe('directory data', () => {
 })
 
 describe('Messaging onboarding & auto-watch / auto-send controls', () => {
-  const wechatApp = (): AppView => app({
+  const wechatApp = (placeholder = 'orsus-ready:wxid_demo'): AppView => app({
     id: 'wechat',
     name: 'WeChat',
     family: 'messages',
     cost: 'own-account',
-    server: { kind: 'editable', url: 'http://127.0.0.1:30001' },
+    server: { kind: 'fixed', url: 'https://local.wechat.orsus' },
     auth: [
-      { id: 'local-db', label: text('Local WeChat DB'), kind: 'fields', fields: [{ key: 'localAccount', label: text('Local WeChat account'), kind: 'text', required: false }] },
-      { id: 'hook', label: text('WeChat Hook PC Bridge'), kind: 'fields', fields: [{ key: 'hookToken', label: text('Hook API token'), kind: 'secret', required: false }] },
+      {
+        id: 'wechatauto',
+        label: text('Local WeChat (wechatauto)'),
+        kind: 'fields',
+        fields: [{ key: 'account', label: text('WeChat account directory'), kind: 'text', required: false, placeholder }],
+      },
     ],
     operations: [
       { id: 'chats.list', title: text('Conversations'), effect: 'read', input: {} },
@@ -631,47 +635,105 @@ describe('Messaging onboarding & auto-watch / auto-send controls', () => {
     polls: true,
   })
 
-  it('discovers local WeChat DB accounts, hides the HTTP URL input, connects candidate, and enables live watch automatically', async () => {
+  const desktopApp = (): AppView => app({
+    ...wechatApp(),
+    id: 'qq',
+    name: 'QQ',
+    server: { kind: 'editable', url: 'https://local.qq.orsus' },
+    auth: [{
+      id: 'local-qq', kind: 'fields', label: text('Local'),
+      fields: [
+        { key: 'localQqAccount', label: text('Account'), kind: 'text', required: false },
+        { key: 'desktopPreview', label: text('Notifications'), kind: 'text', required: false },
+      ],
+    }],
+  })
+
+  it('starts qq from the first Connect button and leaves other sign-in options available', async () => {
+    window.history.replaceState(null, '', '#/plugins/qq')
+    const cmds = commands({
+      connect: vi.fn(async () => ({ ok: true as const, value: connection({ watching: true }) })),
+      read: vi.fn(async () => ({ ok: true as const, value: { data: [{ liveSync: 'waiting-notifications' }], more: false, at: 1 } })),
+    })
+    const product = desktopApp()
+    mount(ready({ apps: [product], catalogue: [] }), cmds)
+    await act(async () => { press(/^Connect$/); press(/^Connect$/) })
+    expect(cmds.connect).toHaveBeenCalledTimes(1)
+    expect(cmds.connect).toHaveBeenCalledWith({
+      app: 'qq', method: 'local-qq', access: 'member', baseUrl: 'https://local.qq.orsus',
+      values: { localQqAccount: '', desktopPreview: 'enabled' },
+    })
+    expect(cmds.update).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByText(en['liveSync.waitingNotifications'])).toBeTruthy()
+    press(en['connect.otherWays'])
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(cmds.connect).toHaveBeenCalledTimes(1)
+  })
+
+  it('connects desktop qq in one click, without a key or auto-send, and reports an empty source', async () => {
+    const cmds = commands({
+      read: vi.fn(async () => ({ ok: true as const, value: { data: [{ liveSync: 'waiting-notifications' }], more: false, at: 1 } })),
+      update: vi.fn(async () => ({ ok: true as const, value: connection({ watching: true }) })),
+    })
+    const localWechat = { qqAction: vi.fn(), qqStatus: vi.fn() }
+    render(<ConnectDialog t={t} app={desktopApp()} commands={cmds} localWechat={localWechat} onClose={() => {}} />)
+    expect(screen.getByText(en['connect.desktopPreview'])).toBeTruthy()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(screen.queryByRole('switch', { name: en['connect.autoSend'] })).toBeNull()
+    await act(async () => { press(/^Connect$/) })
+    expect(cmds.connect).toHaveBeenCalledTimes(1)
+    expect(cmds.connect).toHaveBeenCalledWith({
+      app: 'qq', method: 'local-qq', access: 'member', baseUrl: 'https://local.qq.orsus',
+      values: { localQqAccount: '', desktopPreview: 'enabled' },
+    })
+    expect(cmds.update).toHaveBeenCalledWith('c1', { watch: true })
+    for (const action of Object.values(localWechat)) expect(action).not.toHaveBeenCalled()
+    expect(screen.getByRole('status').textContent).toMatchInlineSnapshot('"Waiting for the first Windows chat notification. The full source is unavailable and no chat messages have been read."')
+  })
+
+  it('warns when the local account is saved but background updates fail', async () => {
+    const cmds = commands({ update: vi.fn(async () => ({ ok: false as const, reason: 'unreachable' as const, message: '' })) })
+    render(<ConnectDialog t={t} app={desktopApp()} commands={cmds} onClose={() => {}} />)
+    await act(async () => { press(/^Connect$/) })
+    expect(screen.getByRole('status').textContent).toBe(en['connect.watchFailed'])
+    expect(cmds.read).not.toHaveBeenCalled()
+  })
+
+  it('connects WeChat via wechatauto with detected account radio, hides server URL, enables live watch, and supports opt-in auto-send', async () => {
     const cmds = commands({
       connect: vi.fn(async () => ({ ok: true as const, value: connection({ id: 'c-wx' as ConnectionView['id'], app: 'wechat' as ConnectionView['app'], account: 'wxid_demo' }) })),
     })
-    const localWechat = {
-      discover: vi.fn(async () => ({ status: 'ready' as const, candidates: [{ id: 'cand-1', label: 'wxid_demo' }] })),
-      connect: vi.fn(async () => ({ status: 'ready' as const, candidates: [{ id: 'cand-1', label: 'wxid_demo' }], connected: 'cand-1' })),
-    }
-    render(<ConnectDialog t={t} app={wechatApp()} commands={cmds} localWechat={localWechat} onClose={() => {}} />)
-    expect(await screen.findByLabelText('wxid_demo')).toBeTruthy()
+    render(<ConnectDialog t={t} app={wechatApp()} commands={cmds} onClose={() => {}} />)
+    expect(screen.getByText(en['connect.wechatAutoMode'])).toBeTruthy()
+    expect(screen.getByLabelText(/wxid_demo/)).toBeTruthy()
     expect(screen.queryByLabelText(en['connect.addressOptional'])).toBeNull()
-
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^Connect$/ })) })
-    expect(localWechat.connect).toHaveBeenCalledWith('cand-1', expect.any(AbortSignal))
-    expect(cmds.connect).toHaveBeenCalledWith(expect.objectContaining({
-      app: 'wechat',
-      method: 'local-db',
-      values: { localAccount: 'wxid_demo' },
-      baseUrl: 'https://local.wechat.orsus',
-    }))
-    expect(cmds.update).toHaveBeenCalledWith('c-wx', { watch: true })
-  })
-
-  it('offers one-click fallback to WeChat Hook (127.0.0.1:30001) when local DB reader is unavailable and supports opt-in auto-send', async () => {
-    const cmds = commands({
-      connect: vi.fn(async () => ({ ok: true as const, value: connection({ id: 'c-wxh' as ConnectionView['id'], app: 'wechat' as ConnectionView['app'], account: 'HookHost' }) })),
-    })
-    const localWechat = {
-      discover: vi.fn(async () => ({ status: 'unavailable' as const, reason: 'native-runtime-missing' })),
-      connect: vi.fn(async () => ({ status: 'unavailable' as const, reason: 'native-runtime-missing' })),
-    }
-    render(<ConnectDialog t={t} app={wechatApp()} commands={cmds} localWechat={localWechat} onClose={() => {}} />)
-    const fallbackBtn = await screen.findByRole('button', { name: en['connect.wechatSwitchHook'] })
-    fireEvent.click(fallbackBtn)
-    const urlInput = screen.getByLabelText<HTMLInputElement>(en['connect.addressOptional'])
-    expect(urlInput.value).toBe('http://127.0.0.1:30001')
 
     const autoSendSwitch = screen.getByRole('switch', { name: en['connect.autoSend'] })
     fireEvent.click(autoSendSwitch)
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^Connect$/ })) })
-    expect(cmds.update).toHaveBeenCalledWith('c-wxh', { watch: true, rules: { 'messages.send': 'allow' } })
+    expect(cmds.connect).toHaveBeenCalledWith(expect.objectContaining({
+      app: 'wechat',
+      method: 'wechatauto',
+      values: { account: 'wxid_demo' },
+    }))
+    expect(cmds.update).toHaveBeenCalledWith('c-wx', { watch: true, rules: { 'messages.send': 'allow' } })
+  })
+
+  it('allows one-click WeChat connection even before warmup populates detected accounts', async () => {
+    const cmds = commands({
+      connect: vi.fn(async () => ({ ok: true as const, value: connection({ id: 'c-wx2' as ConnectionView['id'], app: 'wechat' as ConnectionView['app'], account: 'Chika (wxid_demo)' }) })),
+    })
+    render(<ConnectDialog t={t} app={wechatApp('wxid_... (optional)')} commands={cmds} onClose={() => {}} />)
+    const connectBtn = screen.getByRole<HTMLButtonElement>('button', { name: /^Connect$/ })
+    expect(connectBtn.disabled).toBe(false)
+    await act(async () => { fireEvent.click(connectBtn) })
+    expect(cmds.connect).toHaveBeenCalledWith(expect.objectContaining({
+      app: 'wechat',
+      method: 'wechatauto',
+      values: { account: '' },
+    }))
+    expect(cmds.update).toHaveBeenCalledWith('c-wx2', { watch: true })
   })
 
   it('exposes the Auto-send replies toggle with confirmation in AppPage settings for messaging apps', async () => {

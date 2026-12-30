@@ -68,6 +68,7 @@ export const KNOWN_AGENT_CAPABILITY_PLUGINS: ReadonlySet<string> = new Set([
   '@moonweaveai/orsus-experimental-evolve',
   '@moonweaveai/orsus-experimental-capability-catalog',
   '@moonweaveai/orsus-experimental-intervention',
+  '@moonweaveai/orsus-experimental-integrations',
   '@moonweaveai/orsus-experimental-pack-ai-research',
   '@moonweaveai/orsus-experimental-pack-science',
   '@moonweaveai/orsus-experimental-pack-algorithms',
@@ -165,6 +166,12 @@ export const CAPABILITY_PLUGIN_MAP: Readonly<Record<string, readonly string[]>> 
   calendar: [
     '@moonweaveai/orsus-tool-schedule',
   ],
+  integrations: [
+    '@moonweaveai/orsus-experimental-integrations',
+  ],
+  workflow: [
+    '@moonweaveai/orsus-tool-workflow',
+  ],
   github: [
     'mcp:github',
   ],
@@ -230,12 +237,11 @@ export function expandCapabilityPermissions(
     let matchedAny = false
     for (const pluginId of liveTargets) {
       const available = offered.get(pluginId) ?? []
+      if (available.length === 0) continue
       const fitting = available.filter(level => rankOf(level) <= maxRank)
-      const chosen = fitting.sort((left, right) => rankOf(right) - rankOf(left))[0]
-      if (chosen !== undefined) {
-        assign(pluginId, chosen)
-        matchedAny = true
-      }
+      const chosen = fitting.sort((left, right) => rankOf(right) - rankOf(left))[0] ?? permission
+      assign(pluginId, chosen)
+      matchedAny = true
     }
     if (!matchedAny) assign(key, permission)
   }

@@ -153,10 +153,14 @@ export function createCuaApi(dispatch: CuaDispatch, sink?: CuaObservationSink): 
         })
       },
       async scroll(options) {
-        if (options.deltaLinesX === 0 && options.deltaLinesY === 0) throw new Error('At least one scroll delta must be nonzero')
+        const deltaLinesX = options.deltaLinesX ?? 0
+        const deltaLinesY = options.deltaLinesY ?? 0
+        if (deltaLinesX === 0 && deltaLinesY === 0) throw new Error('At least one scroll delta must be nonzero')
         return action('scroll', {
           ...snapshotParams(), windowId: windowId(),
-          x: options.x, y: options.y, deltaLinesX: options.deltaLinesX, deltaLinesY: options.deltaLinesY,
+          ...(options.x === undefined ? {} : { x: options.x }),
+          ...(options.y === undefined ? {} : { y: options.y }),
+          deltaLinesX, deltaLinesY,
           ...options.relative === undefined ? {} : { relative: options.relative },
         })
       },

@@ -242,7 +242,11 @@ export function GoalsOverview({
             }}
           />
         ) : stageGoals.length === 0 ? (
-          <EmptyState compact title={t(`tab.${stage}.empty`)} />
+          <EmptyState
+            illustration="goals"
+            title={t(`tab.${stage}.empty`)}
+            body={t(`tab.${stage}.emptyDesc`)}
+          />
         ) : null}
 
         {stage === 'finished' && finishedGoals.length > 0 && !readOnly && (

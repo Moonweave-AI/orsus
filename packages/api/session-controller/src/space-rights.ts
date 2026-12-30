@@ -32,19 +32,38 @@ interface SpaceRecordLike {
 
 type AccountScopeLike =
   | { readonly mode: 'unrestricted' }
+  | { readonly mode: 'local-owner' }
   | { readonly mode: 'account'; readonly principalId: string }
   | { readonly mode: 'signed-out' }
+
+interface AccountIdentityLike {
+  readonly userId: string
+  readonly name: string
+  readonly email?: string | undefined
+}
 
 interface SpaceRegistryLike {
   getSpace?(spaceId: string): SpaceRecordLike | undefined
   listSpaces?(): readonly SpaceRecordLike[]
+  visibleSpaces?(actorId: string | null, includeArchived?: boolean): readonly SpaceRecordLike[]
   listMembers?(spaceId: string): readonly SpaceMemberLike[]
   hasLeftSpace?(spaceId: string, principalId: string): boolean
   isLocalOwnerPrincipal?(principalId: string): boolean
   getAccountScope?(): AccountScopeLike
+  ensureAccountOwnerSpace?(identity: AccountIdentityLike): Promise<{ readonly space: SpaceRecordLike; readonly principalId: string }>
+  ensureCleanPersonalSpace?(displayName: string, title?: string): Promise<{ readonly space: SpaceRecordLike; readonly principalId: string }>
   hasAccessGrant?(spaceId: string, kind: string, targetId: string, principalId: string): boolean
   getSessionWorkSet?(sessionId: string): { readonly spaceId: string; readonly authorizedBy: string | null } | undefined
   getSessionRun?(sessionId: string): { readonly spaceId: string } | undefined
+}
+
+interface LocalOrganizationSpaceLike {
+  readOwner?(): VerifiedMemberLike | undefined
+  setActiveSpace?(spaceId: string): Promise<VerifiedMemberLike | undefined>
+}
+
+interface OrsusAccountIdentityHostLike {
+  getActiveIdentity?(): Promise<AccountIdentityLike | null>
 }
 
 interface VerifiedMemberLike {
@@ -102,13 +121,106 @@ export function earliestActiveSpaceId(registry: SpaceRegistryLike | undefined): 
   return spaces[0]?.id
 }
 
+function readLocalOrganizationOwner(ctx: Context): VerifiedMemberLike | undefined {
+  const orgSpace = optionalService(ctx, 'localOrganizationSpace') as LocalOrganizationSpaceLike | undefined
+  const bound = orgSpace?.readOwner?.()
+  if (bound !== undefined) return bound
+  const resolveLocal = optionalService(ctx, 'resolveLocalSpaceOwner') as ((spaceId?: string) => VerifiedMemberLike | undefined) | undefined
+  return resolveLocal?.()
+}
+
+/**
+ * Resolve the caller's default active Space id in priority order:
+ * (1) `localOrganizationSpace.readOwner()` when the caller is an active member (or Host),
+ * (2) `registry.visibleSpaces(caller.principalId)[0]` (sorted by creation time),
+ * (3) `earliestActiveSpaceId(registry)` fallback for legacy Hosts without `visibleSpaces`.
+ * @param ctx - Host Context.
+ * @param caller - resolved caller classification.
+ * @returns active Space id, or undefined when none exists yet.
+ */
+export function resolveCallerDefaultSpaceId(ctx: Context, caller: ResolvedSpaceCaller): string | undefined {
+  const registry = readSpaceRegistry(ctx)
+  if (caller.kind === 'person' && caller.spaceId !== undefined) {
+    const space = registry?.getSpace?.(caller.spaceId)
+    if (space === undefined || (!space.deleted && !space.archived && (space.lifecycle === undefined || space.lifecycle === 'active'))) {
+      return caller.spaceId
+    }
+  }
+  const bound = readLocalOrganizationOwner(ctx)
+  if (bound !== undefined) {
+    if (caller.kind === 'host' || caller.kind === 'unmounted') return bound.spaceId
+    if (caller.kind === 'person') {
+      const isActiveMember = (registry?.listMembers?.(bound.spaceId) ?? [])
+        .some(member => member.principalId === caller.principalId && member.status !== 'removed')
+      if (isActiveMember || bound.principalId === caller.principalId) return bound.spaceId
+    }
+  }
+  const actorId = caller.kind === 'person' ? caller.principalId : null
+  const visible = registry?.visibleSpaces?.(actorId)
+  if (visible !== undefined && visible.length > 0) {
+    const sorted = visible
+      .filter(space => !space.deleted && !space.archived && (space.lifecycle === undefined || space.lifecycle === 'active'))
+      .toSorted((left, right) => (left.createdAt ?? '').localeCompare(right.createdAt ?? '') || left.id.localeCompare(right.id))
+    if (sorted[0] !== undefined) return sorted[0].id
+  }
+  return earliestActiveSpaceId(registry)
+}
+
+/**
+ * Auto-provision or ensure an active personal Space for a signed-in account or local owner when none is bound yet.
+ * Used before `session/forWork` (including CUA `forWork({ kind: 'computer', ref: 'this-computer' })`) so local and
+ * account owners are never rejected for lacking a bound Space.
+ * @param ctx - Host Context.
+ * @param invocation - optional current Remote invocation.
+ * @returns ensured Space id when provisioning ran or an active Space already existed, otherwise undefined.
+ */
+export async function ensureCallerActiveSpace(
+  ctx: Context,
+  invocation: RemoteInvocation | undefined,
+): Promise<string | undefined> {
+  const registry = readSpaceRegistry(ctx)
+  if (registry === undefined) return undefined
+  const caller = resolveSpaceCaller(ctx, invocation)
+  if (caller.kind === 'unmounted' || caller.kind === 'unverified') return undefined
+  const existing = resolveCallerDefaultSpaceId(ctx, caller)
+  if (existing !== undefined) {
+    if (caller.kind === 'host') return existing
+    const isMember = (registry.listMembers?.(existing) ?? [])
+      .some(member => member.principalId === caller.principalId && member.status !== 'removed')
+    if (isMember || registry.isLocalOwnerPrincipal?.(caller.principalId) === true) return existing
+  }
+  const account = registry.getAccountScope?.()
+  if (account?.mode === 'account' && registry.ensureAccountOwnerSpace !== undefined) {
+    const accountHost = optionalService(ctx, 'orsusAccount') as OrsusAccountIdentityHostLike | undefined
+    const identity = await accountHost?.getActiveIdentity?.() ?? null
+    if (identity !== null) {
+      const { space } = await registry.ensureAccountOwnerSpace(identity)
+      const orgSpace = optionalService(ctx, 'localOrganizationSpace') as LocalOrganizationSpaceLike | undefined
+      await orgSpace?.setActiveSpace?.(space.id)
+      return space.id
+    }
+  }
+  if (registry.ensureCleanPersonalSpace !== undefined && (caller.kind === 'host' || account?.mode !== 'account')) {
+    const { space } = await registry.ensureCleanPersonalSpace('Owner')
+    const orgSpace = optionalService(ctx, 'localOrganizationSpace') as LocalOrganizationSpaceLike | undefined
+    await orgSpace?.setActiveSpace?.(space.id)
+    return space.id
+  }
+  return existing
+}
+
 /**
  * Resolve the calling person or Host authority for a Session Controller method.
+ * In-process Desktop IPC / Host calls (`invocation === undefined`) and unrestricted local owner peers
+ * resolve to the active account principal or local owner principal, never `{ kind: 'unverified' }`.
  * @param ctx - Host Context.
  * @param invocation - optional current Remote invocation.
  * @returns resolved caller classification.
  */
-export function resolveSpaceCaller(ctx: Context, invocation: RemoteInvocation | undefined): ResolvedSpaceCaller {
+export function resolveSpaceCaller(
+  ctx: Context,
+  invocation: Pick<RemoteInvocation, 'peer'> | undefined,
+): ResolvedSpaceCaller {
   const registry = readSpaceRegistry(ctx)
   const root = readSpaceRoot(ctx)
   if (registry === undefined && root === undefined) return { kind: 'unmounted' }
@@ -127,8 +239,14 @@ export function resolveSpaceCaller(ctx: Context, invocation: RemoteInvocation | 
     }
   }
   const account = registry?.getAccountScope?.()
-  if (account?.mode === 'signed-out') return { kind: 'unverified' }
-  if (account?.mode === 'account') return { kind: 'person', principalId: account.principalId }
+  const localOwner = readLocalOrganizationOwner(ctx)
+  if (account?.mode === 'account') {
+    const boundSpace = localOwner?.principalId === account.principalId ? localOwner.spaceId : undefined
+    return { kind: 'person', principalId: account.principalId, ...(boundSpace === undefined ? {} : { spaceId: boundSpace }) }
+  }
+  if (localOwner !== undefined) {
+    return { kind: 'person', principalId: localOwner.principalId, spaceId: localOwner.spaceId }
+  }
   return { kind: 'host' }
 }
 
@@ -285,7 +403,8 @@ export function resolveForWorkSpaceId(
     const located = root?.locatePath?.(request.cwd)?.spaceId
     if (located !== undefined) return located
   }
-  return callerSpaceId ?? earliestActiveSpaceId(registry)
+  if (callerSpaceId !== undefined) return callerSpaceId
+  return resolveCallerDefaultSpaceId(ctx, resolveSpaceCaller(ctx, ctx.invocation))
 }
 
 /**

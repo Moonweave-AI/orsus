@@ -10,7 +10,9 @@ import { residentBindingForSession } from '@moonweaveai/orsus-experimental-resid
 import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import type { Session } from '@moonweaveai/orsus-session'
 import type { ToolRunContext } from '@moonweaveai/orsus-tools'
+import type {} from '@moonweaveai/orsus-experimental-space-peer-auth'
 import type {} from '@moonweaveai/orsus-space'
+import type {} from '@moonweaveai/orsus-typert-protocol'
 import { localDayOf } from '@moonweaveai/orsus-util-time'
 import type { WorkspaceActor } from './types.ts'
 
@@ -66,6 +68,7 @@ interface OptionalSpaceRootPort {
   peek?(spaceId: string): { readonly rootDir: string; readonly workspaceId?: string } | undefined
   resolveDirSync?(spaceId: string): string | undefined
   starterOfSession?(sessionId: string): string | undefined
+  spaceOfSession?(sessionId: string): string | undefined
 }
 
 interface OptionalWorkspaceCommsPort {
@@ -199,11 +202,42 @@ export class ExecutionEnvelopeService {
 
   /**
    * Resolve the default active Space identifier from `ctx.spaceRegistry`.
+   * When an authenticated peer principal, explicit preferred principal, or signed-in account is known,
+   * prefers an active Space where that principal is an active member before falling back to the first active Space.
+   * @param preferredPrincipalId - optional principal id whose active Space membership takes priority.
    * @returns active non-archived Space identifier, or undefined when no Spaces exist.
    */
-  defaultSpaceId(): string | undefined {
+  defaultSpaceId(preferredPrincipalId?: string): string | undefined {
     const spaces = this.ctx.spaceRegistry.listSpaces()
-    return (spaces.find(space => !space.archived && !space.deleted) ?? spaces.find(space => !space.archived) ?? spaces[0])?.id
+    const active = spaces.filter(space => !space.archived && !space.deleted)
+    const unarchived = active.length > 0 ? active : spaces.filter(space => !space.archived)
+    const pool = unarchived.length > 0 ? unarchived : spaces
+    if (pool.length === 0) return undefined
+
+    const peer = this.authenticatedPeerMember()
+    if (peer?.spaceId !== undefined && pool.some(space => space.id === peer.spaceId)) {
+      const members = this.ctx.spaceRegistry.listMembers(peer.spaceId)
+      if (members.some(member => member.principalId === peer.principalId && member.status === 'active')) {
+        return peer.spaceId
+      }
+    }
+
+    const account = this.ctx.spaceRegistry.getAccountScope()
+    const accountPrincipal = account.mode === 'account' ? account.principalId : undefined
+    const candidates = [peer?.principalId, preferredPrincipalId, accountPrincipal]
+      .filter((id): id is string => id !== undefined && id !== '')
+    for (const principalId of candidates) {
+      const memberSpaces = pool.filter(space =>
+        this.ctx.spaceRegistry.listMembers(space.id)
+          .some(member => member.principalId === principalId && member.status === 'active'))
+      if (memberSpaces.length === 0) continue
+      const owned = memberSpaces.find(space =>
+        this.ctx.spaceRegistry.listMembers(space.id)
+          .some(member => member.principalId === principalId && member.role === 'owner' && member.status === 'active'))
+      return (owned ?? memberSpaces[0])?.id
+    }
+
+    return pool[0]?.id
   }
 
   /**
@@ -243,14 +277,16 @@ export class ExecutionEnvelopeService {
         ...(forMember === undefined || forMember === residentId ? {} : { forMember }),
       }
     } else {
-      spaceId = explicitSpace ?? chainSpace ?? this.defaultSpaceId()
+      const starterHint = this.chainStarterHint(chain)
+      spaceId = explicitSpace ?? chainSpace ?? this.defaultSpaceId(starterHint)
       if (spaceId === undefined) throw new Error('No active workspace Space is available.')
       const activeMembers = this.ctx.spaceRegistry.listMembers(spaceId).filter(member => member.status === 'active')
       const account = this.ctx.spaceRegistry.getAccountScope()
+      const peer = this.authenticatedPeerMember()
       const starter = this.sessionStarterIn(spaceId, chain, chainSpace)
       // The agent of a Session acts with the rights of the member who started it. Without that record a signed-in
-      // account is the person at this computer: the Space's owner never stands in for them.
-      const actingId = starter ?? (account.mode === 'account' ? account.principalId : undefined)
+      // account or authenticated peer is the person at this computer: the Space's owner never stands in for them.
+      const actingId = starter ?? peer?.principalId ?? (account.mode === 'account' ? account.principalId : undefined)
       const principal = actingId !== undefined
         ? activeMembers.find(member => member.principalId === actingId)
         : activeMembers.find(member => member.role === 'owner')
@@ -417,21 +453,50 @@ export class ExecutionEnvelopeService {
     return undefined
   }
 
+  private authenticatedPeerMember(): { readonly principalId: string; readonly spaceId?: string } | undefined {
+    const invocation = this.ctx.root.reflect.props['invocation']?.type === 'accessor'
+      ? this.ctx.invocation
+      : this.ctx.get('invocation')
+    const peer = invocation?.peer
+    if (peer === undefined) return undefined
+    const verified = this.ctx.get('verifiedSpaceMember')?.(peer)
+    if (verified !== undefined) {
+      return { principalId: String(verified.principalId), spaceId: String(verified.spaceId) }
+    }
+    const principal = peer.principal as { readonly principalId?: unknown }
+    if (typeof principal.principalId === 'string' && principal.principalId.trim() !== '') {
+      return { principalId: principal.principalId.trim() }
+    }
+    return undefined
+  }
+
+  private chainStarterHint(chain: readonly { readonly id: string }[]): string | undefined {
+    const spaceRoot = readOptionalService(this.ctx, 'spaceRoot') as OptionalSpaceRootPort | undefined
+    for (const node of chain) {
+      const starter = spaceRoot?.starterOfSession?.(node.id)?.trim()
+      if (starter !== undefined && starter !== '') return starter
+    }
+    return undefined
+  }
+
   private directSessionSpaceId(session: Session | undefined, sessionId: string): string | undefined {
     const workSet = this.ctx.spaceRegistry.getSessionWorkSet(sessionId)
     if (workSet !== undefined) return this.normalizeSpaceId(workSet.spaceId)
-    if (session === undefined) return undefined
-    // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
-    const events = session.snapshotEvents()
-    for (let index = events.length - 1; index >= 0; index -= 1) {
-      const event = events[index]
-      const type: string | undefined = event?.type
-      if (event !== undefined && type === 'space/context') {
-        const spaceId = contextEventSpaceId(event.data)
-        if (spaceId !== undefined) return this.normalizeSpaceId(spaceId)
+    if (session !== undefined) {
+      // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
+      const events = session.snapshotEvents()
+      for (let index = events.length - 1; index >= 0; index -= 1) {
+        const event = events[index]
+        const type: string | undefined = event?.type
+        if (event !== undefined && type === 'space/context') {
+          const spaceId = contextEventSpaceId(event.data)
+          if (spaceId !== undefined) return this.normalizeSpaceId(spaceId)
+        }
       }
     }
-    return undefined
+    const spaceRoot = readOptionalService(this.ctx, 'spaceRoot') as OptionalSpaceRootPort | undefined
+    const boundSpace = spaceRoot?.spaceOfSession?.(sessionId)
+    return boundSpace === undefined ? undefined : this.normalizeSpaceId(boundSpace)
   }
 
   private directSessionResidentId(session: Session): string | undefined {

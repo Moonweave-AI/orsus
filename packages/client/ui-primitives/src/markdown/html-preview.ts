@@ -141,6 +141,11 @@ function buildThemeCss(theme: OrsusThemeSnapshot): string {
     'background:var(--dsw-bg-surface);color:var(--dsw-text-1);',
     'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;}',
     '*,*::before,*::after{box-sizing:border-box;}',
+    '::-webkit-scrollbar{width:5px;height:5px;}',
+    '::-webkit-scrollbar-track{background:transparent;}',
+    '::-webkit-scrollbar-thumb{background:var(--dsw-border-default);border-radius:999px;}',
+    '::-webkit-scrollbar-thumb:hover{background:var(--dsw-border-strong);}',
+    '::-webkit-scrollbar-corner{background:transparent;}',
   ].join('')
 }
 

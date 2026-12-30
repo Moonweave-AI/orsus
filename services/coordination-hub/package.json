@@ -1,0 +1,12 @@
+{
+  "name": "orsus-coordination-hub",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^22.19 || >=24"
+  },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test tests/*.test.mjs"
+  }
+}

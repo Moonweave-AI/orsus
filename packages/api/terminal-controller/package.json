@@ -85,7 +85,8 @@
     "@moonweaveai/orsus-subprocess": "workspace:*",
     "@moonweaveai/orsus-subprocess-local": "workspace:*",
     "@moonweaveai/orsus-util-crypto": "workspace:*",
-    "@moonweaveai/orsus-working-directory": "workspace:*"
+    "@moonweaveai/orsus-working-directory": "workspace:*",
+    "@moonweaveai/orsus-workspace": "workspace:*"
   },
   "files": [
     "locale/*.json",

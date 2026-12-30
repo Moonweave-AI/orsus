@@ -113,7 +113,12 @@ export {
   selectEpisodes,
   selectProcedures,
 } from './compile.ts'
-export { recallTokenCeiling } from './compile.ts'
+export {
+  RECALL_SIZE_MAX_TOKENS,
+  RECALL_SIZE_MIN_TOKENS,
+  isValidRecallSize,
+  recallTokenCeiling,
+} from './compile.ts'
 export type { BundleInput } from './compile.ts'
 export {
   DEFAULT_MMR_LAMBDA,

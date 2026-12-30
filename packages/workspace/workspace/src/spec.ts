@@ -9,7 +9,25 @@ import { z } from 'zod'
 import { brandString } from '@moonweaveai/orsus-brand'
 import type { SessionId } from '@moonweaveai/orsus-session'
 import { defineDomain, domainTable } from '@moonweaveai/orsus-storage-domain'
-import type { WorkspaceId } from './types.ts'
+import type { WorkspaceId, WorkspaceLocation } from './types.ts'
+
+/** Default Host workspace location singleton. */
+export const DEFAULT_HOST_LOCATION: WorkspaceLocation = Object.freeze({ kind: 'host' })
+
+/** Durable schema for {@link WorkspaceLocation}. */
+export const workspaceLocation: z.ZodType<WorkspaceLocation> = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('host') }),
+  z.object({
+    kind: z.literal('ssh'),
+    profileId: z.string().min(1),
+    hostLabel: z.string().optional(),
+  }),
+  z.object({
+    kind: z.literal('environment'),
+    environmentId: z.string().min(1),
+    label: z.string().optional(),
+  }),
+])
 
 /** Workspace id schema at the durable boundary; branding has no runtime representation. */
 const workspaceId = z.string().transform(value => value as WorkspaceId)
@@ -24,6 +42,7 @@ const sessionId = z.string().transform(value => brandString<SessionId>(value))
 export const workspaceRecord = z.object({
   path: z.string(),
   title: z.string(),
+  location: workspaceLocation.default({ kind: 'host' }),
   sessionIds: z.array(sessionId),
   createdAt: z.string(),
   updatedAt: z.string(),

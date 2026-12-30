@@ -76,6 +76,55 @@ describe('Session creation failures', () => {
     await ctx.fiber.dispose()
   })
 
+  it('creates an SSH workspace session with header.cwd equal to workspace.path, skips local cwd ensure, and attaches', async () => {
+    const ctx = await baseContext()
+    const remotePath = '/mnt/data2/liuzhh/aevetra'
+    const attached: SessionId[] = []
+    const workspace = {
+      id: 'ws-ssh' as WorkspaceId,
+      path: remotePath,
+      location: { kind: 'ssh' as const, profileId: 'gpu-1', hostLabel: 'gpu-1' },
+      sessionIds: attached,
+      attachSession: vi.fn(async (sessionId: SessionId) => {
+        const header = ctx.sessions.get(sessionId)?.header
+        if (header?.cwd !== remotePath) {
+          throw new Error(`cwd mismatch: expected ${remotePath}, got ${String(header?.cwd)}`)
+        }
+        attached.push(sessionId)
+      }),
+    }
+    const bindSsh = vi.fn(async () => 'applied')
+    ctx.provide('workspaceRegistry', {
+      get: (id: WorkspaceId) => id === workspace.id ? workspace : undefined,
+      list: () => [workspace],
+      archivedSessionIds: [],
+    } as never)
+    ctx.provide('environmentBindings' as never, { bindSsh } as never)
+    const createSession = vi.fn(publishedSession(ctx, SessionId('session-ssh')))
+    const controller = new SessionCommandController(ctx, controllerAgents(ctx, { createSession }), '/default-workspace')
+
+    const created = await controller.create({ workspaceId: workspace.id })
+
+    expect(created).toEqual({ sessionId: 'session-ssh' })
+    expect(createSession).toHaveBeenCalledOnce()
+    const request = createSession.mock.calls[0]?.[0]
+    expect(request?.cwd).toBe(remotePath)
+    expect(request?.skipLocalCwdEnsure).toBe(true)
+    expect(ctx.sessions.get(created.sessionId)?.header.cwd).toBe(remotePath)
+    expect(bindSsh).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'session-ssh' }),
+      'gpu-1',
+      expect.objectContaining({
+        source: 'command',
+        owner: { kind: 'ssh-profile', id: 'gpu-1' },
+        workspacePath: remotePath,
+      }),
+    )
+    expect(workspace.attachSession).toHaveBeenCalledWith('session-ssh')
+    expect(attached).toEqual(['session-ssh'])
+    await ctx.fiber.dispose()
+  })
+
   it('never recreates a missing mounted directory or publishes an Agent after writer access is withdrawn', async () => {
     const ctx = await baseContext()
     const path = await mkdtemp(join(tmpdir(), 'orsus-session-project-'))
@@ -225,6 +274,54 @@ describe('Session creation failures', () => {
       workspaceId: 'workspace-1' as WorkspaceId,
       cwd: '/workspace',
     }), 'gateway/bad-request')
+    await ctx.fiber.dispose()
+  })
+
+  it('records the Space and starter via spaceRoot.noteSessionStarter on ordinary session.create', async () => {
+    const ctx = await baseContext()
+    ctx.provide('workspaceRegistry', { get: () => undefined, list: () => [], archivedSessionIds: [] } as never)
+    const noted: { spaceId: string; sessionId: string; principalId: string }[] = []
+    const starters = new Map<string, string>()
+    ctx.provide('spaceRegistry' as never, {
+      getSpace: (id: string) => ({ id, archived: false, deleted: false, lifecycle: 'active' }),
+      listSpaces: () => [
+        { id: 's-peer', createdAt: '2026-01-01', archived: false, deleted: false, lifecycle: 'active' },
+        { id: 's-cwd', createdAt: '2026-01-02', archived: false, deleted: false, lifecycle: 'active' },
+      ],
+      listMembers: () => [{ principalId: 'acct-alice', role: 'owner', status: 'active' }],
+      getAccountScope: () => ({ mode: 'account' as const, principalId: 'acct-alice' }),
+    } as never)
+    ctx.provide('spaceRoot' as never, {
+      locatePath: (absPath: string) => absPath === '/spaces/cwd-space' ? { spaceId: 's-cwd' } : undefined,
+      starterOfSession: (id: string) => starters.get(id),
+      noteSessionStarter: async (spaceId: string, sessionId: string, principalId: string) => {
+        starters.set(sessionId, principalId)
+        noted.push({ spaceId, sessionId, principalId })
+      },
+    } as never)
+    ctx.provide('verifiedSpaceMember' as never, ((peer: { member?: { spaceId: string; principalId: string } }) => peer.member) as never)
+
+    let seq = 0
+    const createSession = vi.fn((req: ApiSessionCreateRequest) =>
+      publishedSession(ctx, SessionId(`session-ordinary-${++seq}`))(req))
+    const controller = new SessionCommandController(ctx, controllerAgents(ctx, { createSession }), '/default')
+    const peer: PeerScope = Object.assign({
+      id: 'peer-1' as PeerId,
+      ctx,
+      principal: { kind: 'owner' as const },
+      interactions: 'answer' as const,
+      signal: new AbortController().signal,
+      dispose: async () => {},
+    }, { member: { spaceId: 's-peer', principalId: 'acct-alice' } })
+
+    // 1. Ordinary session without located cwd resolves the peer's active Space.
+    const first = await controller.create({}, peer)
+    expect(noted[0]).toEqual({ spaceId: 's-peer', sessionId: first.sessionId, principalId: 'acct-alice' })
+
+    // 2. Session whose cwd maps to a Space via spaceRoot.locatePath prefers that Space.
+    const second = await controller.create({ cwd: '/spaces/cwd-space' }, peer)
+    expect(noted[1]).toEqual({ spaceId: 's-cwd', sessionId: second.sessionId, principalId: 'acct-alice' })
+
     await ctx.fiber.dispose()
   })
 

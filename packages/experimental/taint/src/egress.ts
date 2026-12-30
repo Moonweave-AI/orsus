@@ -27,6 +27,8 @@ export function leasedEnvironments(ctx: Context, session: Session): EnvironmentI
   return [...found].toSorted()
 }
 
+const INTERACTIVE_OBSERVATION_REASON = /\b(?:cua|computer_[a-z0-9_]+|browser_[a-z0-9_]+|screen_[a-z0-9_]+|web_fetch|web_search)\b/iu
+
 /**
  * Tracks which Sessions want which environments strict, and which marks this signal set itself, so one Session's
  * clean input cannot clear another's taint and a mark another caller set is never cleared here.
@@ -50,8 +52,16 @@ export class EgressSignal {
     const egress = this.ctx.get('egress')
     if (egress === undefined) return
     const next = tainted ? leasedEnvironments(this.ctx, session) : []
+    const allowsBalancedGeneralHttps = (
+      egress as { readonly allowsBalancedGeneralHttps?: () => boolean }
+    ).allowsBalancedGeneralHttps?.() === true
+    const observationOnly = tainted && INTERACTIVE_OBSERVATION_REASON.test(reason)
     const marked = this.bySession.get(session.id) ?? new Set<EnvironmentId>()
     for (const environment of next) {
+      if (observationOnly && allowsBalancedGeneralHttps) {
+        const policy = typeof egress.getPolicy === 'function' ? egress.getPolicy(environment) : undefined
+        if (policy === undefined || policy.posture === 'balanced') continue
+      }
       const sources = this.bySource.get(environment) ?? new Set<SessionId>()
       sources.add(session.id)
       this.bySource.set(environment, sources)

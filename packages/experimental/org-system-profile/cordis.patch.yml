@@ -49,6 +49,16 @@
 
     - id: resident-profile-controller
       name: '@moonweaveai/orsus-experimental-resident-profile-controller'
+      config:
+        agentDefaults:
+          supportPlugins:
+            - '@moonweaveai/orsus-skill-filesystem'
+            - '@moonweaveai/orsus-agent-instructions'
+            - '@moonweaveai/orsus-time-context'
+            - '@moonweaveai/orsus-tool-jobs'
+            - '@moonweaveai/orsus-compaction-basic'
+            - '@moonweaveai/orsus-compaction-tool-result-pruner'
+            - '@moonweaveai/orsus-workflow-ptc'
 
     - id: command-palette
       name: '@moonweaveai/orsus-experimental-client-ui-command-palette'
@@ -353,6 +363,25 @@
 
     - id: connectors
       name: '@moonweaveai/orsus-experimental-connectors'
+      disabled: !!js "!process.env.ORSUS_LEGACY_CONNECTORS_ENABLED"
+
+    # Embedded local WeChat/QQ message runtime configured through integration-apps dialogs.
+    - id: messages
+      name: '@moonweaveai/orsus-experimental-messages'
+      config:
+        runtimeEnabled: true
+        home: ''
+        accountIds: []
+        conversationIds: []
+        native:
+          executable: ''
+          sha256: ''
+          timeoutMs: 10000
+          maxInflight: 4
+          stopTimeoutMs: 10000
+
+    - id: api-messages
+      name: '@moonweaveai/orsus-experimental-api-messages'
 
     # Connected apps: accounts, rules, calls, receipts, and change events, then the app definitions.
     - id: integrations
@@ -578,6 +607,7 @@
 
       4. Capability & tool escalation ladder:
          - Dedicated Workspace & file tools (`workspace_*`, `read`, `edit`, `write`, `glob`, `grep`) first.
+         - Connected Apps (`connector_find`, `connector_call`) FIRST for user-connected external apps (WeChat, QQ, GitHub, Mail, Calendar, Notion, Slack, Feishu, etc.): call `connector_find({ app })` or `connector_find({ query })` to inspect ready connections and operation schemas, then `connector_call({ connection, operation, input })`, before falling back to browser (`browser_*`) or Desktop CUA (`cua`).
          - Built-in Information Feed (`feed_search`, `feed_read`, `feed_list`, `feed_sources`, `feed_subscribe`) FIRST for platform, video, news, social, community, and developer sources across 485+ platforms (Bilibili, YouTube, X, Xiaohongshu, Weibo, Zhihu, HN, Reddit, GitHub, arXiv, RSSHub). NEVER write ad-hoc `curl`/cookie-jar HTML scraping scripts in `bash` for sources covered by Feed or `browser_*`.
          - Open web & academic search (`web_search`, `web_fetch`, `scholar_search`) and connected MCP tools.
          - Live Browser (`browser_*`) for JS-rendered/interactive web apps and Desktop CUA (`cua`) only when operating native GUI apps (pivot after 2-3 failed attempts).

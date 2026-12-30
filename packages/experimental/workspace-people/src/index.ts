@@ -22,7 +22,7 @@ import type {} from '@moonweaveai/orsus-skill'
 import { registerAutonomy } from './autonomy.ts'
 import { backfillLegacyResidentPermissions, type Autonomy } from './charterAutonomy.ts'
 import { DEFAULT_TEAM_NAME } from './orgEntities.ts'
-import { followInvitations } from './invitations.ts'
+import { followInvitations, reconcileSpaceIdentities } from './invitations.ts'
 import { personEntity, registerPeople } from './people.ts'
 import { registerPurge } from './purge.ts'
 import { registerCredentials } from './credentials.ts'
@@ -53,7 +53,7 @@ import { ensureDefaultTeam, registerTeams } from './teams.ts'
 import { registerThemes } from './themes.ts'
 
 export * from './schema.ts'
-export { DEFAULT_TEAM_NAME, ensureDefaultTeam }
+export { DEFAULT_TEAM_NAME, ensureDefaultTeam, reconcileSpaceIdentities }
 export { HARNESS_ID_PATTERN, normalizeHarnessId }
 export { PERSON_KIND, ROLE_KIND, SPACE_KIND, TEAM_KIND, THEME_KIND, PLUGIN_KIND, SKILL_KIND, CREDENTIAL_KIND }
 export {

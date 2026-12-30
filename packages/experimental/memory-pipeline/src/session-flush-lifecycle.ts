@@ -160,9 +160,19 @@ export class SessionFlushLifecycleController {
   private accepting = true
   private stopListeners: readonly (() => void)[] = []
   private resumeTimer: RetainFlushTimerHandle | undefined
+  private idleFlushMs: number
 
   constructor(private readonly options: SessionFlushLifecycleOptions) {
     this.timerHost = options.timerHost ?? DEFAULT_TIMER_HOST
+    this.idleFlushMs = options.idleFlushMs
+  }
+
+  /**
+   * Update the idle flush delay in milliseconds for future turns (`0` disables idle flushes).
+   * @param ms - non-negative idle delay in milliseconds.
+   */
+  setIdleFlushMs(ms: number): void {
+    this.idleFlushMs = Math.max(0, Math.round(ms))
   }
 
   /**
@@ -199,8 +209,8 @@ export class SessionFlushLifecycleController {
       this.triggerFlushForSession(session.id, 'session_close', false)
     })
     this.stopListeners = [stopEvent, stopDisposed]
-    if (this.options.idleFlushMs <= 0 || this.options.resumeSessionLimit <= 0) return
-    this.resumeTimer = this.timerHost.setTimeout(() => { void this.resumePending() }, this.options.idleFlushMs)
+    if (this.idleFlushMs <= 0 || this.options.resumeSessionLimit <= 0) return
+    this.resumeTimer = this.timerHost.setTimeout(() => { void this.resumePending() }, this.idleFlushMs)
   }
 
   /**
@@ -356,13 +366,13 @@ export class SessionFlushLifecycleController {
   }
 
   private scheduleIdleFlush(sessionId: string): void {
-    if (!this.accepting || this.options.idleFlushMs <= 0) return
+    if (!this.accepting || this.idleFlushMs <= 0) return
     this.cancelIdleTimer(sessionId)
     const handle = this.timerHost.setTimeout(() => {
       this.idleTimers.delete(sessionId)
       if (!this.accepting || this.activeTurnSessions.has(sessionId)) return
       this.triggerFlushForSession(sessionId, 'idle', false)
-    }, this.options.idleFlushMs)
+    }, this.idleFlushMs)
     this.idleTimers.set(sessionId, handle)
   }
 

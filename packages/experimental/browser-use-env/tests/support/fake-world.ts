@@ -98,10 +98,17 @@ export function fakeWorld(workspace: string, chromiumCommand = 'fake-chromium', 
           }
           const stdin = spec.stdio.stdin
           const [path] = rest
-          const args = command === 'cat' && path !== undefined && posix.dirname(path) === CHROMIUM_MANAGED_POLICY_DIR
-            ? [join(workspace, 'policies', posix.basename(path))]
-            : rest
-          const handle = realProcess(command as string, args, spec.cwd, typeof stdin === 'object' ? stdin.data : undefined)
+          const policyTarget = command === 'cat' && path !== undefined && posix.dirname(path) === CHROMIUM_MANAGED_POLICY_DIR
+            ? join(workspace, 'policies', posix.basename(path))
+            : undefined
+          const handle = command === 'cat' && (policyTarget !== undefined || path !== undefined)
+            ? realProcess(
+              process.execPath,
+              ['-e', 'const fs=require("node:fs");process.stdout.write(fs.readFileSync(process.argv[1]))', policyTarget ?? path!],
+              spec.cwd,
+              typeof stdin === 'object' ? stdin.data : undefined,
+            )
+            : realProcess(command as string, rest, spec.cwd, typeof stdin === 'object' ? stdin.data : undefined)
           return state.failReader ? { ...handle, done: Promise.reject(new Error('lost')) } : handle
         },
       } as SubprocessRuntime,

@@ -33,6 +33,12 @@
       "path": "../../typert/protocol"
     },
     {
+      "path": "../../fs/fs"
+    },
+    {
+      "path": "../../subprocess/subprocess"
+    },
+    {
       "path": "../../util/brand"
     }
   ]

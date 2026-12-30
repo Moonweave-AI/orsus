@@ -28,6 +28,7 @@ import { Confirm, AddConnectorDialog, ExchangeDialog } from './directory/McpDial
 import { RowsSkeleton } from './directory/parts.tsx'
 import { PluginsTab } from './directory/PluginsTab.tsx'
 import { failureText } from './directory/failure.ts'
+import { connectDesktopChat, desktopChatRequest } from './directory/desktop-chat.ts'
 import { formatPluginsHash, parsePluginsHash, type PluginsRoute, type PluginsTab as TabId } from './directory/route.ts'
 import { SkillEditor } from './directory/SkillEditor.tsx'
 import type { AppsCommands, AppsModel } from './directory/source.ts'
@@ -66,12 +67,6 @@ type MenuItems = Parameters<typeof Menu>[0]['items']
 
 const isDedicatedFeedItem = (item: PluginEntity): boolean => item.id === 'feeds'
 
-/** The local message settings are reached from the WeChat and QQ apps, so the Plugins list leaves them out. */
-const MESSAGES_BUNDLE_ID = '@moonweaveai/orsus-experimental-messages-profile'
-
-const isListedInApps = (item: { readonly id: string; readonly pkg?: string | undefined }): boolean =>
-  item.id === MESSAGES_BUNDLE_ID || item.pkg === MESSAGES_BUNDLE_ID
-
 function connectorTestNotice(outcome: Outcome, t: CustomizeT): OutcomeNotice {
   if (!outcome.ok) return { text: t(outcome.key), tone: 'danger' }
   const val = outcome.value
@@ -86,6 +81,7 @@ export interface CustomizeInjected {
   readonly commands: CustomizeController
   readonly market?: MarketClient | undefined
   readonly getConfigForm?: ConfigFormGetter | undefined
+  readonly ensureConfigForms?: (() => Promise<void>) | undefined
   readonly openInbox?: ((draftId?: string) => void) | undefined
   /** Commands of connected apps. */
   readonly apps?: AppsCommands | undefined
@@ -114,6 +110,7 @@ type Dlg =
   | { readonly kind: 'marketplace' }
   | { readonly kind: 'skill'; readonly skill?: SkillEntity }
   | { readonly kind: 'remove'; readonly item: PluginEntity }
+  | { readonly kind: 'disconnect'; readonly connection: ConnectionView }
   | { readonly kind: 'builds'; readonly packages: readonly string[]; readonly retry: () => void }
   | { readonly kind: 'delete'; readonly skill: SkillEntity }
   | { readonly kind: 'addConnector'; readonly template?: McpConnectorTemplate }
@@ -322,6 +319,7 @@ export function Customize(props: CustomizeProps): ReactNode {
   const [activation, setActivation] = useState<string | null>(null)
   const [dialog, setDialog] = useState<Dlg | null>(null)
   const { notice, setNotice, report, run } = useOutcomeNotice(t)
+  const desktopRequests = useRef(new Set<string>())
   const scroller = useRef<HTMLDivElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const searchBox = useRef<HTMLDivElement>(null)
@@ -471,17 +469,17 @@ export function Customize(props: CustomizeProps): ReactNode {
     return inFilter(domain) && matchesWithTaxonomy(q, [copy.name, copy.desc, item.name, item.desc, item.pkg], domain, item.tags, t)
   }
   const sourceMatches = (official: boolean): boolean => filter.source === 'all' || (filter.source === 'official') === official
-  const listed = model.plugins.filter(item => item.group !== 'runtime' && !isDedicatedFeedItem(item) && !isListedInApps(item))
+  const listed = model.plugins.filter(item => item.group !== 'runtime' && !isDedicatedFeedItem(item))
   const isBuiltIn = (item: PluginEntity): boolean => item.tier === 'core' || item.readOnly === true
   const installed = listed.filter(item => item.installed && !isBuiltIn(item) && (!filter.enabled || item.on)
     && sourceMatches(item.tier !== 'workspace') && pluginMatches(item))
   const builtIn = listed.filter(item => item.installed && isBuiltIn(item) && filter.source !== 'community' && pluginMatches(item))
   const bundles = filter.enabled ? [] : model.plugins.filter(item => item.group === 'bundle' && !item.installed
-    && !isListedInApps(item) && sourceMatches(item.tier !== 'workspace') && pluginMatches(item))
+    && sourceMatches(item.tier !== 'workspace') && pluginMatches(item))
   const knownBundleIds = new Set(model.plugins.filter(item => item.group === 'bundle')
     .flatMap(item => item.pkg !== undefined && item.pkg !== '' ? [item.id as string, item.pkg] : [item.id as string]))
   const marketRows = marketEntries.filter((entry) => {
-    if (filter.enabled || knownBundleIds.has(entry.id) || isListedInApps(entry) || (filter.hideInstalled && entry.installed)
+    if (filter.enabled || knownBundleIds.has(entry.id) || (filter.hideInstalled && entry.installed)
       || !sourceMatches(entry.official) || (filter.kind !== 'all' && (entry.kind ?? 'plugin') !== filter.kind)) return false
     const copy = marketCopy(entry, t)
     const domain = domainOfMarketEntry(entry)
@@ -516,31 +514,21 @@ export function Customize(props: CustomizeProps): ReactNode {
     setAccess: (agent, plugin, level) => run(commands.setAccess(agent, plugin, level), t('updated')),
   }), [commands, run, setNotice, t])
 
-  const messagesBundle = model.plugins.find(item => item.id === MESSAGES_BUNDLE_ID)
-  const messageSettings = messagesBundle === undefined
-    ? undefined
-    : () => { setDialog(null); open({ tab: 'plugins', id: MESSAGES_BUNDLE_ID }) }
+  const { ensureConfigForms } = props
   const enableLocalMessages = useMemo<(() => Promise<boolean>) | undefined>(() => {
-    if (messagesBundle === undefined && getConfigForm?.('messages') === undefined) return undefined
+    if (getConfigForm === undefined) return undefined
     return async () => {
-      if (messagesBundle !== undefined) {
-        if (!messagesBundle.installed) {
-          const inst = await commands.install(messagesBundle.id)
-          if (!inst.ok) return false
-        }
-        if (!messagesBundle.on) {
-          const enabledOut = await commands.setEnabled(messagesBundle.id, true)
-          if (!enabledOut.ok) return false
-        }
-      }
-      const formRef = getConfigForm?.('messages')
+      await ensureConfigForms?.()
+      const formRef = getConfigForm('messages')
       const snap = formRef?.getSnapshot()
       if (formRef !== undefined && snap?.status === 'ready' && snap.writable && snap.value?.['runtimeEnabled'] === false) {
-        await formRef.set('runtimeEnabled', true)
+        const saved = await formRef.set('runtimeEnabled', true)
+        if (!saved) return false
       }
+      await apps?.reload().catch(() => undefined)
       return true
     }
-  }, [commands, getConfigForm, messagesBundle])
+  }, [apps, ensureConfigForms, getConfigForm])
 
   // The entry an address names.
   const isAppLikeTab = tab === 'apps' || tab === 'mcp'
@@ -617,7 +605,19 @@ export function Customize(props: CustomizeProps): ReactNode {
     readonly fallbackMcpId?: string | undefined
     readonly mark?: string | undefined
     readonly existing?: ConnectionView | undefined
-  }): void => {
+  }, manual = false): void => {
+    const input = !manual && !params.existing ? desktopChatRequest(params.app) : undefined
+    if (input && apps && !data?.connections.some(row => row.app === input.app)) {
+      const pending = desktopRequests.current
+      if (pending.has(input.app)) return
+      pending.add(input.app)
+      void connectDesktopChat(apps, input).then((answer) => {
+        if (!answer.ok) setNotice({ text: failureText(t, answer), tone: 'danger' })
+        else if (answer.value.notice) setNotice({ text: t(answer.value.notice), tone: 'danger' })
+        else setNotice({ text: t('connect.connectedAs', { account: answer.value.connection.account }), tone: 'success' })
+      }).finally(() => { pending.delete(input.app) })
+      return
+    }
     setDialog({ kind: 'connect', ...params })
   }
 
@@ -798,6 +798,7 @@ export function Customize(props: CustomizeProps): ReactNode {
           }}
           onToggle={(row, on) => { enable(row.id, on) }}
           onRemove={(row) => { if (row.connector !== undefined) setDialog({ kind: 'remove', item: row.connector }) }}
+          onDisconnect={apps === undefined ? undefined : (connection) => { setDialog({ kind: 'disconnect', connection }) }}
         />
       </>
     )
@@ -924,16 +925,16 @@ export function Customize(props: CustomizeProps): ReactNode {
           mark={resolvedMark}
           entry={entry}
           connections={appView === undefined ? [] : (data?.connections ?? []).filter(item => item.app === appView.id)}
+          allConnections={data?.connections ?? []}
           agents={model.agents}
           people={model.people}
           freeOnly={data?.settings.freeOnly ?? true}
           commands={apps}
           mcpCommands={mcpAppCommands}
-          onMessageSettings={messageSettings}
           onHookSecret={renew => commands.createWebhookSecret(renew)}
           onTry={(text) => { props.openSession?.(resolvedName, text) }}
           onAutomate={(connection, trigger) => { props.openAutomationEditor?.(connection, trigger) }}
-          onConnect={(existing) => {
+          onConnect={(existing, manual) => {
             openUnifiedConnect({
               app: appView,
               mcpTemplate: appTemplate,
@@ -941,7 +942,7 @@ export function Customize(props: CustomizeProps): ReactNode {
               fallbackMcpId: route.id?.startsWith('mcp:') ? route.id : undefined,
               mark: resolvedMark,
               existing,
-            })
+            }, manual)
           }}
         />
       </>,
@@ -1002,6 +1003,9 @@ export function Customize(props: CustomizeProps): ReactNode {
           void install(id)
         }}
         onRemove={(item) => { setDialog({ kind: 'remove', item }) }}
+        onSetAccess={(agentId, pluginId, level) => {
+          flip(`access:${agentId}:${pluginId}`, level !== 'off', () => commands.setAccess(agentId, pluginId, level))
+        }}
         onReauth={reauth}
         onTestConnector={testConnector}
         renderSlot={renderSlot}
@@ -1035,7 +1039,6 @@ export function Customize(props: CustomizeProps): ReactNode {
             commands={apps}
             mcpCommands={mcpAppCommands}
             localWechat={props.localWechat}
-            onMessageSettings={messageSettings}
             onEnableLocalMessages={enableLocalMessages}
             existing={dialog.existing}
             onClose={() => { setDialog(null) }}
@@ -1137,6 +1140,24 @@ export function Customize(props: CustomizeProps): ReactNode {
             onConfirm={() => {
               setDialog(null)
               dialog.retry()
+            }}
+          />
+        )}
+        {dialog?.kind === 'disconnect' && (
+          <Confirm
+            t={t}
+            title={t('remove', { name: dialog.connection.label })}
+            confirm={t('disconnect')}
+            lines={[t('callsInFlightFinishFirst')]}
+            onClose={() => { setDialog(null) }}
+            onConfirm={() => {
+              const { connection } = dialog
+              setDialog(null)
+              if (apps === undefined) return
+              void apps.disconnect(connection.id).then((answer) => {
+                if (answer.ok) setNotice({ text: t('removed'), tone: 'success' })
+                else setNotice({ text: failureText(t, answer), tone: 'danger' })
+              })
             }}
           />
         )}

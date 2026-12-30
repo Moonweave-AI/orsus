@@ -1,6 +1,12 @@
 /** Opt-in Host adapter for Space-authenticated resident profile calls. */
 
 import { mountLocalOrganizationSpace } from './organization.ts'
+import {
+  acceptInvitationOnHub,
+  lookupInvitationOnHub,
+  syncWithCoordinationHub,
+  type CoordinationHubSession,
+} from './hub-sync.ts'
 import { SpacePublicLinksController } from './public-link-controller.ts'
 import { mountSpaceSaml } from './saml-browser.ts'
 import { guardSessionCalls } from './session-guard.ts'
@@ -25,6 +31,9 @@ import {
 import {
   spaceMemberSearchQueryLimit,
   spaceMemberSearchResultLimit,
+  spacePeerCookieName,
+  spacePeerInviteLookupRoute,
+  spacePeerJoinSpaceRoute,
   spacePeerUnaryEndpoints,
   spacePeerBindRoute,
   spacePeerProofHeader,
@@ -36,6 +45,8 @@ import {
 import type { SpaceLocalOwnerResult, SpaceMemberSearchPageId, SpaceMemberSearchRequest, SpaceMemberSearchResult } from './protocol.ts'
 
 export { LOCAL_SPACE, mountLocalOrganizationSpace, organizationOwner, organizationSpace } from './organization.ts'
+export { acceptInvitationOnHub, lookupInvitationOnHub, publishInvitationToHub, syncWithCoordinationHub } from './hub-sync.ts'
+export type { CoordinationAccountHost, CoordinationHubSession, HubAcceptedInvitation, HubInvitationPreview } from './hub-sync.ts'
 export { residentProfileEndpoints } from './protocol.ts'
 export { Config, isLoopbackOnlyHost, resolveAccountSpaceOwner, resolveConfig, resolveLocalOwner } from './local-owner.ts'
 export type { ConfigInput, LocalOwnerConfig } from './local-owner.ts'
@@ -177,9 +188,21 @@ function searchQuery(request: unknown): string {
   return query
 }
 
+function cookieProof(headers: Headers): string | undefined {
+  const raw = headers.get('cookie')
+  if (raw === null) return undefined
+  for (const part of raw.split(';')) {
+    const trimmed = part.trim()
+    if (!trimmed.startsWith(`${spacePeerCookieName}=`)) continue
+    const value = trimmed.slice(spacePeerCookieName.length + 1)
+    if (spacePeerProofPattern.test(value)) return value
+  }
+  return undefined
+}
+
 function proofHash(headers: Headers): string | undefined {
-  const proof = headers.get(spacePeerProofHeader)
-  return proof === null || !spacePeerProofPattern.test(proof) ? undefined : hash(proof)
+  const proof = headers.get(spacePeerProofHeader) ?? cookieProof(headers)
+  return proof === null || proof === undefined || !spacePeerProofPattern.test(proof) ? undefined : hash(proof)
 }
 
 function hash(proof: string): string {
@@ -195,10 +218,12 @@ interface OrsusAccountHost {
   getActiveIdentity(): Promise<AccountSpaceOwnerIdentity | null>
   hasRegisteredAccounts(): Promise<boolean>
   sessionVisibleIds?(ids: readonly string[]): Promise<ReadonlySet<string>>
+  getCoordinationSession?(): Promise<CoordinationHubSession | null>
 }
 
 type AccountBindingState =
   | { readonly mode: 'unrestricted' }
+  | { readonly mode: 'local-owner' }
   | { readonly mode: 'signed-out' }
   | { readonly mode: 'account'; readonly identity: AccountSpaceOwnerIdentity; readonly principalId: string }
 
@@ -241,24 +266,61 @@ export async function apply(ctx: Context, input?: ConfigInput): Promise<void> {
     const registered = hasRegistered ?? (identity !== null ? true : (await account?.hasRegisteredAccounts()) === true)
     if (identity !== null) {
       const principalId = accountOwnerPrincipalId(identity.userId)
+      let ensuredSpaceId: string | undefined
+      if (owner.enabled && isLoopbackOnlyHost(ctx)) {
+        // Ensure the owner's Space, active members row, and claimed email invitations exist BEFORE activating scope.
+        const { space } = await ctx.spaceRegistry.ensureAccountOwnerSpace({
+          userId: identity.userId,
+          name: identity.name,
+          ...(identity.email === undefined ? {} : { email: identity.email }),
+          ...(identity.handle === undefined ? {} : { handle: identity.handle }),
+          ...(identity.avatarUrl === undefined ? {} : { avatarUrl: identity.avatarUrl }),
+          ...(identity.providers === undefined ? {} : { providers: identity.providers }),
+        })
+        ensuredSpaceId = space.id
+      }
       accountState = { mode: 'account', identity, principalId }
       ctx.spaceRegistry.setAccountScope({ mode: 'account', principalId })
-      if (owner.enabled && isLoopbackOnlyHost(ctx)) {
-        const { space } = await ctx.spaceRegistry.ensureAccountOwnerSpace(identity)
+      void syncWithCoordinationHub(ctx, account, identity).catch((error: unknown) => {
+        ctx.logger.debug('Coordination Hub Space sync skipped or failed offline.', error)
+      })
+      if (ensuredSpaceId !== undefined) {
         const currentBound = ctx.get('localOrganizationSpace')?.readOwner()
         if (owner.bindOrganization && ctx.get('localOrganizationSpace')?.setActiveSpace !== undefined) {
           if (currentBound?.principalId !== principalId) {
-            await ctx.get('localOrganizationSpace')?.setActiveSpace?.(space.id)
+            await ctx.get('localOrganizationSpace')?.setActiveSpace?.(ensuredSpaceId)
           } else {
             ctx.emit('space/changed', { spaceId: currentBound.spaceId, reason: 'local-organization-bound' })
           }
         } else {
-          ctx.emit('space/changed', { spaceId: space.id, reason: 'local-organization-bound' })
+          ctx.emit('space/changed', { spaceId: ensuredSpaceId, reason: 'local-organization-bound' })
         }
       }
       return
     }
     if (registered) {
+      if (owner.enabled && isLoopbackOnlyHost(ctx)) {
+        // Keep the local Desktop/Host owner operational in an isolated local-owner Space instead of unverified limbo.
+        accountState = { mode: 'local-owner' }
+        ctx.spaceRegistry.setAccountScope({ mode: 'local-owner' })
+        const existingLocal = ctx.spaceRegistry.visibleSpaces(null)
+          .find(space => !space.deleted && !space.archived && space.lifecycle === 'active')
+        if (existingLocal !== undefined) {
+          if (owner.bootstrap && owner.bindOrganization) {
+            await ctx.spaceRegistry.provisionLocalOwner(existingLocal.id, desktopUserName())
+          }
+          if (owner.bindOrganization && ctx.get('localOrganizationSpace')?.setActiveSpace !== undefined) {
+            await ctx.get('localOrganizationSpace')?.setActiveSpace?.(existingLocal.id)
+          } else {
+            ctx.emit('space/changed', { spaceId: existingLocal.id, reason: 'local-organization-bound' })
+          }
+        } else if (ctx.get('localOrganizationSpace')?.clearActiveSpace !== undefined) {
+          ctx.get('localOrganizationSpace')?.clearActiveSpace?.()
+        } else {
+          ctx.emit('space/changed', { spaceId: '', reason: 'local-organization-bound' })
+        }
+        return
+      }
       accountState = { mode: 'signed-out' }
       ctx.spaceRegistry.setAccountScope({ mode: 'signed-out' })
       if (ctx.get('localOrganizationSpace')?.clearActiveSpace !== undefined) {
@@ -418,8 +480,15 @@ export async function apply(ctx: Context, input?: ConfigInput): Promise<void> {
     const binding = { peer, identity, isCurrent: login.isCurrent, cancelExpiry: scheduleExpiry(key, login.expiresAt) }
     bindings.set(key, binding)
     verifiedPeers.set(peer, binding)
-    return Response.json({ proof, leaseMs: Math.max(0, login.expiresAt - systemClock.now().getTime()) },
-      { headers: { 'cache-control': 'no-store' } })
+    const leaseMs = Math.max(0, login.expiresAt - systemClock.now().getTime())
+    const maxAgeSec = Math.max(0, Math.floor(leaseMs / 1000))
+    const secure = ctx.get('webServer')?.protocol === 'https:' ? '; Secure' : ''
+    return Response.json({ proof, leaseMs }, {
+      headers: {
+        'cache-control': 'no-store',
+        'set-cookie': `${spacePeerCookieName}=${proof}; Path=/; Max-Age=${maxAgeSec}; SameSite=Lax; HttpOnly${secure}`,
+      },
+    })
   }
   ctx.connection.fetch.register({
     path: spacePeerBindRoute,
@@ -434,7 +503,88 @@ export async function apply(ctx: Context, input?: ConfigInput): Promise<void> {
     async fetch(request) {
       const key = proofHash(request.headers)
       if (key !== undefined) await remove(key)
-      return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } })
+      return new Response(null, {
+        status: 204,
+        headers: {
+          'cache-control': 'no-store',
+          'set-cookie': `${spacePeerCookieName}=; Path=/; Max-Age=0; SameSite=Lax; HttpOnly`,
+        },
+      })
+    },
+  })
+  ctx.connection.fetch.register({
+    path: spacePeerInviteLookupRoute,
+    methods: ['GET'],
+    requestBody: 'buffered',
+    async fetch(request) {
+      const url = new URL(request.url, 'http://local.test')
+      const token = url.searchParams.get('token') ?? ''
+      const invite = ctx.spaceRegistry.lookupInvitationByToken(token)
+      if (invite !== undefined) {
+        return Response.json({ invitation: invite }, { headers: { 'cache-control': 'no-store' } })
+      }
+      const remoteInvite = await lookupInvitationOnHub(readOrsusAccount(ctx), token.trim())
+      if (remoteInvite !== null) {
+        return Response.json({ invitation: remoteInvite }, { headers: { 'cache-control': 'no-store' } })
+      }
+      return new Response('not-found', { status: 404, headers: { 'cache-control': 'no-store' } })
+    },
+  })
+  ctx.connection.fetch.register({
+    path: spacePeerJoinSpaceRoute,
+    methods: ['POST'],
+    requestBody: 'buffered',
+    async fetch(request) {
+      let token = ''
+      try {
+        const body: unknown = await request.json()
+        if (typeof body === 'object' && body !== null && 'token' in body && typeof body.token === 'string') {
+          token = body.token.trim()
+        }
+      } catch {
+        // Malformed JSON request body is rejected below.
+      }
+      if (token === '') {
+        return new Response('bad-request', { status: 400, headers: { 'cache-control': 'no-store' } })
+      }
+      await provisioning
+      const currentState = readAccountState()
+      const identity = currentState.mode === 'account'
+        ? currentState.identity
+        : await readOrsusAccount(ctx)?.getActiveIdentity() ?? null
+      if (identity === null) return unauthorized()
+      try {
+        const joined = await ctx.spaceRegistry.acceptInvitationByToken(token, identity)
+        if (owner.bindOrganization && ctx.get('localOrganizationSpace')?.setActiveSpace !== undefined) {
+          await ctx.get('localOrganizationSpace')?.setActiveSpace?.(joined.spaceId)
+        }
+        return Response.json({ joined }, { headers: { 'cache-control': 'no-store' } })
+      } catch (localError: unknown) {
+        const account = readOrsusAccount(ctx)
+        const bareToken = /(?:orsus:\/\/join\/|#\/join\/|\/join\/)([A-Za-z0-9_-]{6,128})/u.exec(token)?.[1] ?? token
+        const hubAccepted = await acceptInvitationOnHub(account, bareToken)
+        if (hubAccepted !== null) {
+          await syncWithCoordinationHub(ctx, account, identity)
+          const principalId = accountOwnerPrincipalId(identity.userId)
+          if (ctx.spaceRegistry.getSpace(hubAccepted.spaceId) === undefined) {
+            await ctx.spaceRegistry.syncHubSpace({
+              id: hubAccepted.spaceId,
+              title: hubAccepted.spaceTitle,
+              ownerUserId: identity.userId,
+              members: [{ ...identity, role: hubAccepted.role }],
+            })
+          }
+          if (owner.bindOrganization && ctx.get('localOrganizationSpace')?.setActiveSpace !== undefined) {
+            await ctx.get('localOrganizationSpace')?.setActiveSpace?.(hubAccepted.spaceId)
+          }
+          return Response.json(
+            { joined: { spaceId: hubAccepted.spaceId, principalId, role: hubAccepted.role } },
+            { headers: { 'cache-control': 'no-store' } },
+          )
+        }
+        const message = localError instanceof Error ? localError.message : 'Invitation could not be accepted.'
+        return Response.json({ error: message }, { status: 400, headers: { 'cache-control': 'no-store' } })
+      }
     },
   })
   ctx.connection.fetch.register({
@@ -460,7 +610,7 @@ export async function apply(ctx: Context, input?: ConfigInput): Promise<void> {
         return new Response('forbidden', { status: 403, headers: { 'cache-control': 'no-store' } })
       }
       await provisioning
-      if (accountState.mode === 'unrestricted' && owner.bootstrap && owner.bindOrganization) {
+      if ((accountState.mode === 'unrestricted' || accountState.mode === 'local-owner') && owner.bootstrap && owner.bindOrganization) {
         await ctx.spaceRegistry.provisionLocalOwner(spaceId, desktopUserName())
       }
       const selected = owner.bindOrganization && ctx.get('localOrganizationSpace')?.setActiveSpace !== undefined
@@ -478,14 +628,14 @@ export async function apply(ctx: Context, input?: ConfigInput): Promise<void> {
   ctx.connection.rpc.scopeUnaryPeer(spacePeerUnaryEndpoints, (headers, transportPeer) => {
     // oxlint-disable-next-line typescript/no-unnecessary-condition -- other packages merge non-owner kinds into PrincipalMap.
     if (transportPeer.principal.kind !== 'owner') return undefined
-    if (!headers.has(spacePeerProofHeader)) {
+    const key = proofHash(headers)
+    if (key === undefined) {
+      if (headers.has(spacePeerProofHeader)) return undefined
       return read(transportPeer) === undefined ? undefined : {
         peer: transportPeer,
         isCurrent: () => read(transportPeer) !== undefined,
       }
     }
-    const key = proofHash(headers)
-    if (key === undefined) return undefined
     const binding = bindings.get(key)
     if (binding === undefined) return undefined
     const isCurrent = (): boolean => {
@@ -506,6 +656,8 @@ export async function apply(ctx: Context, input?: ConfigInput): Promise<void> {
       const currentState = readAccountState()
       if (currentState.mode === 'account') {
         await syncAccountIdentity(currentState.identity, true)
+      } else if (currentState.mode === 'local-owner') {
+        await syncAccountIdentity(null, true)
       } else if (currentState.mode === 'signed-out') {
         ctx.get('localOrganizationSpace')?.clearActiveSpace?.()
       } else {
