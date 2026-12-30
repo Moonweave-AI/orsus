@@ -584,7 +584,7 @@ export function apply(ctx: Context, config: Config = {}): void {
         const orsusEnv = ctx.shellEnv.collect(exec)
         // When running on a Windows Host against a non-Windows target (Linux container or SSH)
         // whose `ctx.shell` is still a Windows PowerShell executor, dispatch through `/bin/bash`.
-        if (targetPlatform !== 'win32' && subprocess !== undefined && /pwsh/iu.test(ctx.shell.constructor.name)) {
+        if (process.platform === 'win32' && targetPlatform !== 'win32' && subprocess !== undefined && /pwsh/iu.test(ctx.shell.constructor.name)) {
           const resolvedCwd = workdir ?? '/'
           const resolvedTimeout = args.timeoutMs ?? 120_000
           return marked(await executePosixBashViaSubprocess(

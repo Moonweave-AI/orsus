@@ -176,6 +176,36 @@ async function setupWithJobs(toolConfig: Partial<ToolPwsh.Config> = {}, orsusHom
   return { ctx, bash }
 }
 
+/** Named like the real PowerShell executors, which is how the tool recognises them. */
+class FakePwsh extends FakeBash {}
+
+/** Run one command on `hostPlatform` while the commands of the session go to a POSIX target. */
+async function runOnPosixTarget(hostPlatform: NodeJS.Platform) {
+  const ctx = new Context()
+  provideWorkingDirectoryFixture(ctx)
+  const spawn = vi.fn(() => ({
+    stdout: undefined, stderr: undefined, terminate: vi.fn(), done: Promise.resolve({ exitCode: 0, signal: null }),
+  }))
+  await ctx.plugin(SystemPrompt)
+  await ctx.plugin(ToolRuntime)
+  await ctx.plugin(BashEnvPlugin)
+  await ctx.plugin(FakePwsh)
+  ctx.provide('subprocess', { terminalEnvironment: async () => ({ platform: 'posix' }), spawn } as never)
+  await ctx.plugin(ToolPwsh, { promoteOnTimeout: false })
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+  Object.defineProperty(process, 'platform', { value: hostPlatform, configurable: true })
+  try {
+    const result = await ctx.tools.execute({
+      signal: testToolSignal, callId: ToolCallId('posix-target'), name: 'pwsh',
+      arguments: { command: 'Write-Output hi', description: 'say hi' },
+    })
+    return { result, spawn, specs: (ctx.shell as FakePwsh).specs }
+  } finally {
+    Object.defineProperty(process, 'platform', platform)
+    await ctx.fiber.dispose()
+  }
+}
+
 /**
  * A CONFINING fake executor (`sandboxMode` advertised): the tool must resolve
  * the calling session's standing policy and stamp it on the request, exactly
@@ -1307,5 +1337,21 @@ describe('resolved launch directory metadata', () => {
       await ctx.fiber.dispose()
       rmSync(directory, { recursive: true, force: true })
     }
+  })
+})
+
+describe('a session whose commands go to a POSIX target', () => {
+  it.each(['linux', 'darwin'] as const)('keeps PowerShell on a %s host, where it runs on the same system', async (host) => {
+    const { result, spawn, specs } = await runOnPosixTarget(host)
+    expect(result.isError).toBe(false)
+    expect(specs.map(spec => spec.command)).toEqual(['Write-Output hi'])
+    expect(spawn).not.toHaveBeenCalled()
+  })
+
+  it('uses the shell of the target from a Windows host, whose PowerShell does not exist there', async () => {
+    const { result, spawn, specs } = await runOnPosixTarget('win32')
+    expect(result.isError).toBe(false)
+    expect(specs).toEqual([])
+    expect(spawn).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ argv: ['/bin/bash', '-c', 'Write-Output hi'] }))
   })
 })
