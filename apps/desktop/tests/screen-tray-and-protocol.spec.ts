@@ -618,7 +618,7 @@ describe('DesktopScreenShell coordination', () => {
       permissions: {
         probeInputMonitoring: () => 'granted',
         systemPreferences: {
-          getMediaAccessStatus: () => 'granted',
+          getMediaAccessStatus: () => 'granted' as const,
           askForMediaAccess: async () => false,
           isTrustedAccessibilityClient: () => true,
         },
@@ -683,8 +683,12 @@ describe('DesktopScreenShell coordination', () => {
     expect(shell.inspect().bar.visible).toBe(true)
     expect(shell.status().live).toEqual(live)
 
-    // Closing the Orsus window brings back a running bar that is off screen.
+    // While working, barVisible:false collapses to orb rather than hiding; closing Orsus recovers an OS-hidden bar.
     shell.handleHostMessage({ type: 'screen.state', sessionId: 's2', state: { kind: 'working' }, barVisible: false })
+    expect(shell.inspect().bar.visible).toBe(true)
+    expect(shell.status().barExpanded).toBe(false)
+    expect(shell.inspect().overlays[0]?.visible).toBe(true)
+    barWin.hide()
     expect(shell.inspect().bar.visible).toBe(false)
     primaryVisible = false
     shell.primaryWindowHidden()
@@ -899,6 +903,88 @@ describe('DesktopScreenShell coordination', () => {
     // Second toggle-bar when already visible, expanded, and focused forwards to Host to hide.
     toggleShortcut()
     expect(sent.at(-1)).toMatchObject({ type: 'screen.shortcut', id: 'toggle-bar' })
+
+    shell.dispose()
+  })
+
+  it('stops via global shortcut when the bar is destroyed or Host is down, unregisters when finished, and never stops on sidebar open', () => {
+    const display: ScreenDisplayInfo = {
+      id: 1,
+      bounds: { x: 0, y: 0, width: 1440, height: 900 },
+      workArea: { x: 0, y: 24, width: 1440, height: 876 },
+      scaleFactor: 2,
+    }
+    class InlineScreenFacade extends EventEmitter implements ScreenDisplayFacade {
+      getPrimaryDisplay(): ScreenDisplayInfo { return display }
+      getAllDisplays(): readonly ScreenDisplayInfo[] { return [display] }
+    }
+    const shortcutCallbacks = new Map<string, () => void>()
+    const shortcutBackend: GlobalShortcutBackend = {
+      register: (acc, cb) => { shortcutCallbacks.set(acc, cb); return true },
+      unregister: (acc) => { shortcutCallbacks.delete(acc) },
+      isRegistered: acc => shortcutCallbacks.has(acc),
+    }
+    let reachable = false
+    const sent: DesktopToHostScreenMessage[] = []
+    const barWindows: (ScreenBarBrowserWindowLike & ScreenOverlayBrowserWindowLike)[] = []
+    const shell = new DesktopScreenShell({
+      barPreloadPath: '/app/lib/screen-bar-preload.cjs',
+      overlayPreloadPath: '/app/lib/screen-overlay-preload.cjs',
+      platform: 'win32',
+      shortcutBackend,
+      screenFacade: new InlineScreenFacade(),
+      ipcMainFacade: { handle: vi.fn(), removeHandler: vi.fn(), on: vi.fn(), off: vi.fn() },
+      createBarWindow: (opts) => {
+        const win = createFakeScreenWindow(opts)
+        barWindows.push(win)
+        return win
+      },
+      createOverlayWindow: createFakeScreenWindow,
+      now: () => 4321,
+      sendToHost: (message) => {
+        if (reachable) sent.push(message)
+        return reachable
+      },
+      firstUseCompleted: true,
+    })
+    shell.start()
+
+    // Enter working -> global stop shortcut registered; sidebar open while working expands without sending stop.
+    reachable = true
+    shell.handleHostMessage({ type: 'screen.state', sessionId: 's-run', state: { kind: 'working' }, orbMode: true })
+    expect(shortcutCallbacks.has('CommandOrControl+Alt+Period')).toBe(true)
+    expect(shell.status().barExpanded).toBe(false)
+    sent.length = 0
+    shell.openFromEntry({ source: 'sidebar' })
+    expect(shell.inspect().state).toEqual({ kind: 'working' })
+    expect(shell.status().barExpanded).toBe(true)
+    expect(sent.some(m => m.type === 'screen.command' && m.command.action === 'stop')).toBe(false)
+    expect(sent).toEqual([{ type: 'screen.command', command: { action: 'open', source: 'sidebar' }, timestamp: 4321 }])
+
+    // With the bar window destroyed and the Host unreachable, the stop shortcut still stops locally, recreates the bar
+    // and unregisters itself.
+    reachable = false
+    sent.length = 0
+    barWindows.at(-1)!.destroy()
+    expect(shell.inspect().bar.created).toBe(false)
+
+    shortcutCallbacks.get('CommandOrControl+Alt+Period')?.()
+    expect(shell.inspect().state).toEqual({ kind: 'finished', outcome: 'stopped' })
+    expect(shell.inspect().bar.created).toBe(true)
+    expect(shell.inspect().bar.visible).toBe(true)
+    expect(shell.inspect().overlays[0]?.visible).toBe(false)
+    expect(shell.inspect().stopRegistered).toBe(false)
+    expect(shortcutCallbacks.has('CommandOrControl+Alt+Period')).toBe(false)
+    const recreatedSend = barWindows.at(-1)!.webContents.send as ReturnType<typeof vi.fn>
+    expect(recreatedSend).toHaveBeenCalledWith(
+      'orsus-screen-bar:voice-event',
+      expect.objectContaining({ kind: 'error', code: 'stop-failed', sessionId: 's-run' }),
+    )
+
+    // Once the Host becomes ready again, the unconfirmed stop is resent automatically.
+    reachable = true
+    shell.hostReady()
+    expect(sent).toContainEqual({ type: 'screen.command', command: { action: 'stop' }, timestamp: 4321 })
 
     shell.dispose()
   })

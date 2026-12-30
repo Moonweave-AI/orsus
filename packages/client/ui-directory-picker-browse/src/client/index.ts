@@ -8,7 +8,7 @@
  * for surfaces such as Files and Space folder settings.
  */
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type { WorkspaceLocation } from '@moonweaveai/orsus-api-remotes/client'
+import type { DirectoryListing, WorkspaceLocation } from '@moonweaveai/orsus-api-remotes/client'
 import type { HostObservable } from '@moonweaveai/orsus-client-ui-slots'
 // Type-only: pulls the SlotMap merge declaring the directory-flow holes and shell.overlay.
 import type {} from '@moonweaveai/orsus-client-ui-workspace/client'
@@ -96,6 +96,15 @@ export function apply(ctx: ClientContext): void {
         'browser.target.environment': '智能体电脑',
         'browser.overlay.tailscale': 'Tailscale',
         'browser.overlay.netbird': 'NetBird',
+        'browser.refreshing': '正在刷新',
+        'browser.offline': '离线，上次读取于 {time}',
+        'browser.offlineNoTime': '离线，显示上次读取内容',
+        'browser.retry': '重试',
+        'browser.recentFolders': '此设备的文件夹',
+        'browser.error.unreadable': '无法读取这个文件夹，请检查路径和权限后重试',
+        'browser.error.exists': '这里已经有同名的文件夹',
+        'browser.error.createFailed': '无法新建这个文件夹，请检查权限后重试',
+        'browser.error.unavailable': '无法读取此设备上的文件夹，请检查连接后重试',
       }],
       ['en', {
         'browser.title': 'Select Workspace Directory',
@@ -124,6 +133,15 @@ export function apply(ctx: ClientContext): void {
         'browser.target.environment': 'Agent Computer',
         'browser.overlay.tailscale': 'Tailscale',
         'browser.overlay.netbird': 'NetBird',
+        'browser.refreshing': 'Refreshing',
+        'browser.offline': 'Offline, last read {time}',
+        'browser.offlineNoTime': 'Offline, showing last read',
+        'browser.retry': 'Retry',
+        'browser.recentFolders': 'Folders on this device',
+        'browser.error.unreadable': 'Could not read this folder. Check the path and permissions, then try again.',
+        'browser.error.exists': 'A folder with that name already exists here.',
+        'browser.error.createFailed': 'Could not create this folder. Check permissions and try again.',
+        'browser.error.unavailable': 'Could not read folders on this device. Check the connection and try again.',
       }],
     ]
     try {
@@ -135,16 +153,70 @@ export function apply(ctx: ClientContext): void {
     return () => { for (const dispose of disposers) dispose() }
   }, 'directory-picker-browse: dialog dictionaries')
 
+  const MAX_KEPT_LISTINGS = 256
+  const keptListings = new Map<string, { readonly listing: DirectoryListing; readonly fetchedAt: number }>()
+  const locationKey = (loc?: WorkspaceLocation): string => {
+    if (loc === undefined || loc.kind === 'host') return 'host'
+    if (loc.kind === 'ssh') return `ssh:${loc.profileId}`
+    return `environment:${loc.environmentId}`
+  }
+  const sameLocation = (a?: WorkspaceLocation, b?: WorkspaceLocation): boolean => locationKey(a) === locationKey(b)
+  const cacheKey = (path: string | undefined, loc?: WorkspaceLocation): string => `${locationKey(loc)}\0${path ?? '__home__'}`
+  const rememberListing = (requestedPath: string | undefined, loc: WorkspaceLocation | undefined, listing: DirectoryListing): void => {
+    const stampedAt = listing.fetchedAt ?? Date.now()
+    const record = { listing, fetchedAt: stampedAt }
+    for (const key of [cacheKey(requestedPath, loc), cacheKey(listing.path, loc)]) {
+      keptListings.delete(key)
+      keptListings.set(key, record)
+    }
+    while (keptListings.size > MAX_KEPT_LISTINGS) {
+      const oldest = keptListings.keys().next().value
+      if (oldest === undefined) break
+      keptListings.delete(oldest)
+    }
+  }
+  const peekListing: NonNullable<BrowseFlowInjected['peekListing']> = (path, loc) => {
+    const hit = keptListings.get(cacheKey(path, loc))
+    if (hit === undefined) return undefined
+    return hit.listing.fetchedAt === undefined
+      ? { ...hit.listing, stale: true, fetchedAt: hit.fetchedAt }
+      : { ...hit.listing, stale: true }
+  }
+
   const injected = (): BrowseFlowInjected => ({
     listTargets: typeof ctx.uiWorkspace.listDirectoryTargets === 'function'
       ? signal => ctx.uiWorkspace.listDirectoryTargets(signal)
       : undefined,
-    listDirectory: (path, signal, location) => location === undefined
-      ? ctx.uiWorkspace.listDirectory(path, signal)
-      : ctx.uiWorkspace.listDirectory(path, signal, location),
-    createDirectory: (path, name, location) => location === undefined
-      ? ctx.uiWorkspace.createDirectory(path, name)
-      : ctx.uiWorkspace.createDirectory(path, name, location),
+    listDirectory: async (path, signal, location, options) => {
+      const listing = options !== undefined
+        ? await ctx.uiWorkspace.listDirectory(path, signal, location, options)
+        : location === undefined
+          ? await ctx.uiWorkspace.listDirectory(path, signal)
+          : await ctx.uiWorkspace.listDirectory(path, signal, location)
+      rememberListing(path, location, listing)
+      return listing
+    },
+    createDirectory: async (path, name, location) => {
+      const created = location === undefined
+        ? await ctx.uiWorkspace.createDirectory(path, name)
+        : await ctx.uiWorkspace.createDirectory(path, name, location)
+      keptListings.delete(cacheKey(path, location))
+      return created
+    },
+    peekListing,
+    foldersOf: (location) => {
+      const listFn = (ctx.uiWorkspace as {
+        readonly foldersOf?: (loc: WorkspaceLocation) => readonly { readonly location: WorkspaceLocation; readonly path: string }[]
+      }).foldersOf
+      if (typeof listFn !== 'function') return []
+      return listFn.call(ctx.uiWorkspace, location).filter(item => sameLocation(item.location, location))
+    },
+    currentLocation: () => {
+      const current = (ctx.uiWorkspace as {
+        readonly currentFolder?: { getSnapshot(): { readonly location: WorkspaceLocation } | undefined }
+      }).currentFolder
+      return current?.getSnapshot()?.location
+    },
     t: ctx.locale.bind(LOCALE_NS),
   })
   // Both declaration lifetimes must be live before the pair installs; the

@@ -143,6 +143,9 @@
     },
     {
       "path": "../../deliverables/workspace-changes"
+    },
+    {
+      "path": "../../util/workspace-path"
     }
   ]
 }

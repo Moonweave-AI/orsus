@@ -67,3 +67,57 @@ it.each(['win32', 'linux'] as const)('leaves system authorization to Chromium on
   expect(done).toHaveBeenCalledWith(true)
   expect(access.askForMediaAccess).not.toHaveBeenCalled()
 })
+it.each(['darwin', 'win32'] as const)('allows audio for the screen bar page and nothing else on %s', async (platform) => {
+  vi.stubGlobal('process', { ...process, platform })
+  access.getMediaAccessStatus.mockReturnValue('granted')
+  access.askForMediaAccess.mockResolvedValue(true)
+  const setPermissionCheckHandler = vi.fn<Session['setPermissionCheckHandler']>()
+  const setPermissionRequestHandler = vi.fn<Session['setPermissionRequestHandler']>()
+  const makeContents = (url: string): WebContents =>
+    Object.assign({} as WebContents, { mainFrame: { url } as WebContents['mainFrame'] })
+  const primary = makeContents('orsus-app://app/index.html')
+  let liveBar: WebContents | undefined = makeContents('orsus-app://screen-bar/index.html')
+  installMicrophonePermissions({ setPermissionCheckHandler, setPermissionRequestHandler }, () => primary, () => liveBar)
+  const check = setPermissionCheckHandler.mock.calls[0]![0]!
+  const request = setPermissionRequestHandler.mock.calls[0]![0]!
+  const audioCheck = { isMainFrame: true, mediaType: 'audio' as const }
+
+  // Allowed: main frame audio on the screen-bar document.
+  expect(check(liveBar, 'media', 'orsus-app://screen-bar', audioCheck)).toBe(true)
+  expect(check(liveBar, 'media', 'orsus-app://screen-bar/index.html', audioCheck)).toBe(true)
+  const allowedDone = vi.fn()
+  request(liveBar, 'media', allowedDone, {
+    isMainFrame: true,
+    requestingUrl: 'orsus-app://screen-bar/index.html',
+    mediaTypes: ['audio'],
+  })
+  await vi.waitFor(() => { expect(allowedDone).toHaveBeenCalledExactlyOnceWith(true) })
+
+  // Denied: camera/video, subframes, other paths/hosts, non-media permissions, and stale/replaced bar WebContents.
+  expect(check(liveBar, 'media', 'orsus-app://screen-bar', { isMainFrame: true, mediaType: 'video' })).toBe(false)
+  expect(check(liveBar, 'media', 'orsus-app://screen-bar', { isMainFrame: false, mediaType: 'audio' })).toBe(false)
+  expect(check(liveBar, 'media', 'orsus-app://screen-bar/other.html', audioCheck)).toBe(false)
+  expect(check(liveBar, 'media', 'orsus-app://screen-overlay/index.html', audioCheck)).toBe(false)
+  expect(check(liveBar, 'media', 'https://example.com', audioCheck)).toBe(false)
+  expect(check(liveBar, 'geolocation', 'orsus-app://screen-bar', audioCheck)).toBe(false)
+  expect(check(liveBar, 'notifications', 'orsus-app://screen-bar', audioCheck)).toBe(false)
+
+  for (const deniedRequest of [
+    { permission: 'media' as const, details: { isMainFrame: true, requestingUrl: 'orsus-app://screen-bar/index.html', mediaTypes: ['video' as const] } },
+    { permission: 'media' as const, details: { isMainFrame: true, requestingUrl: 'orsus-app://screen-bar/index.html', mediaTypes: ['audio' as const, 'video' as const] } },
+    { permission: 'media' as const, details: { isMainFrame: false, requestingUrl: 'orsus-app://screen-bar/index.html', mediaTypes: ['audio' as const] } },
+    { permission: 'media' as const, details: { isMainFrame: true, requestingUrl: 'orsus-app://screen-bar/other.html', mediaTypes: ['audio' as const] } },
+    { permission: 'media' as const, details: { isMainFrame: true, requestingUrl: 'orsus-app://screen-overlay/index.html', mediaTypes: ['audio' as const] } },
+    { permission: 'geolocation' as const, details: { isMainFrame: true, requestingUrl: 'orsus-app://screen-bar/index.html' } },
+  ]) {
+    const done = vi.fn()
+    request(liveBar, deniedRequest.permission, done, deniedRequest.details)
+    expect(done).toHaveBeenCalledExactlyOnceWith(false)
+  }
+
+  // After a bar window crash/recreation replaces liveBar, the destroyed bar's WebContents is rejected and the new one works.
+  const oldBar = liveBar
+  liveBar = makeContents('orsus-app://screen-bar/index.html')
+  expect(check(oldBar, 'media', 'orsus-app://screen-bar', audioCheck)).toBe(false)
+  expect(check(liveBar, 'media', 'orsus-app://screen-bar', audioCheck)).toBe(true)
+})

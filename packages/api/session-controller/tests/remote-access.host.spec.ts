@@ -250,7 +250,7 @@ describe('Session Controller access', () => {
     await expect(prompt(OWNER, 'owner-1')).resolves.toEqual({ accepted: true })
     // The durable Inbox splice records each accepted message with its source.
     const logged = shared.session.snapshotEvents()
-      .flatMap(event => event.type === 'agent/inbox/spliced' ? event.data.inserted.map(item => item.source) : [])
+      .flatMap(event => event.type === 'agent/inbox/spliced' && event.data.target === 'next-turn' ? event.data.inserted.map(item => item.source) : [])
     expect(logged).toEqual([
       { kind: 'user', rpcId: 'guest-1', principal: GUEST },
       { kind: 'user', rpcId: 'owner-1' },
@@ -276,7 +276,7 @@ describe('Session Controller access', () => {
     await restricted.sessionController.prompt(request('restricted-sign-in'), signal)
     await as(OWNER, 'prompt').sessionController.prompt(request('unasked', PRIVATE), signal)
     const sources = (agent: Agent) => agent.session.snapshotEvents()
-      .flatMap(event => event.type === 'agent/inbox/spliced' ? event.data.inserted.map(item => item.source) : [])
+      .flatMap(event => event.type === 'agent/inbox/spliced' && event.data.target === 'next-turn' ? event.data.inserted.map(item => item.source) : [])
     expect(sources(shared)).toEqual([
       { kind: 'user', rpcId: 'direct', ownerEntry: true },
       { kind: 'user', rpcId: 'in-process' },

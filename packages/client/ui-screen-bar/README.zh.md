@@ -41,7 +41,7 @@ AudioWorklet 向渲染进程提供 PCM 帧。能直接接收 MessagePort 的音�
 
 控制条包含头像拖柄、指令输入框、展开按钮，以及停止、麦克风、暂停或发送、返回 Orsus 按钮。点按拖柄将控制条收为图标，拖动拖柄移动控制条。工作或暂停时默认展开进度，可手动收起。收起审批卡后停用决策快捷键，重新展开时仍核对原审批目标。拖柄动画显示最近操作，启用减少动态效果时停用。审批期间与讲解期间没有可暂停的操作，暂停按钮不可用，并在悬停提示中说明原因。
 
-Host 通过 Session Controller 将智能体绑定到所选显示器。输入文本或语音识别的最终结果可启动或调整任务，稳定的中间转写仅用于预览。控制栏只能对自己创建的会话中仍待确认、且详情与当前请求相符的电脑操作作出决定。其他请求请在对话中查看。停止任务会取消当前轮次。Host 无法确认送达时，错误事件带回该指令：控制栏说明情况并把文字放回输入框；任务已结束时先显示该文字，开始新任务后放回输入框。请先检查对话再重试。
+Host 通过 Session Controller 将智能体绑定到所选显示器。文本输入与语音识别最终结果可在 `ready`、`teaching`、`working`、`paused`、`review` 与 `finished` 全状态下启动或转向任务；语音绝不会批准或拒绝待确认项。已配置的整句停止词 `stopWords`（默认含 `停`、`停下`、`停一下`、`停止`、`暂停`、`等等`、`等一下`、`等一等`、`stop`、`wait`、`pause`、`hold on`）在 `working` 或未固定 `paused` 下从部分转写即可立即暂停输入。绑定会话及其子智能体的所有审批与用户提问按先进先出顺序（`1 / N`）进入单滚动区、不超过 360 px 的确认卡片（`允许一次`、`拒绝` 以及承载常驻授权范围、手动接管和在 Orsus 中打开的 `…` 菜单），在控制条或 Orsus 主窗口任一处作答都会立即关闭另一处。从 Orsus 主窗口发起或继续回合时，绑定的控制条会自动进入 `working`。停止任务会取消当前轮次。Host 无法确认送达时，错误事件带回该指令：控制栏说明情况并把文字放回输入框；任务已结束时先显示该文字，开始新任务后放回输入框。请先检查对话再重试。
 
 -----
 
@@ -51,7 +51,7 @@ Host 通过 Session Controller 将智能体绑定到所选显示器。输入文�
 <details>
 <summary>维护者信息 — 点击展开</summary>
 
-Host 侧（`src/index.ts`、`tsconfig.host.json`）导出经 Schemastery 校验的配置解析（`resolveScreenBarConfig`）、二进制 `OAF1` 编解码器（`oaf1.ts`）以及 `ScreenVoiceStreamBridge`——负责解码 `OAF1` 帧并将单声道 PCM-16 样本送入 `ctx.speechToText.openStream`，同时向控制栏回传识别服务位置（`host-local` 或 `cloud`）与增量转写事件。Client 侧（`src/client/index.ts`、`tsconfig.client.json`）注册 `screen-bar` 词典命名空间，并提供 `Pcm20msFramer` / `ScreenBarVoiceCapture`（`AudioWorklet` -> `MessagePort` 零拷贝传输与 30 Hz RMS 声波）、`SpeculativeVoiceController`（600 ms 稳定转写预览、运行中语音转向与 `⌘D` 长按/切换快捷键）以及仅使用 `--dsw-*` CSS 令牌的纯 React 展示组件。
+Host 侧（`src/index.ts`、`tsconfig.host.json`）导出经 Schemastery 校验的配置解析（`resolveScreenBarConfig`，含 `stopWords` 与 `speechProviderId`）、本地化平实确认卡格式化（`review-copy.ts`）、整句停止词匹配（`stop-words.ts`）、二进制 `OAF1` 编解码器（`oaf1.ts`）、`DesktopScreenHostBridge`（跟踪 `ctx.speechToText.follow()` 就绪状态、在打开控制条时自动加载 `standby` 模型、为计时提问持有 `attachWait` 声明、统一排队父会话与子智能体的审批及提问，并在审批后异常时发送 `continueNow` / `askAgain` 恢复提示）以及 `ScreenVoiceStreamBridge`（按 `streamId` 去重开流错误）。Client 侧（`src/client/index.ts`、`tsconfig.client.json`）注册 `screen-bar` 词典命名空间，并提供 `Pcm20msFramer` / `ScreenBarVoiceCapture`（`AudioWorklet` -> `MessagePort` 零拷贝传输、记忆 `audioDeviceId` 并在设备断开时回退默认麦克风，以及 30 Hz RMS 声波）、`resolveMicStatus`（`mic-status.ts`，将语音模型、系统权限或设备阻塞映射为一句话和一个修复按钮）、`SpeculativeVoiceController` 以及仅使用 `--dsw-*` CSS 令牌的纯 React 展示组件。
 
 </details>
 

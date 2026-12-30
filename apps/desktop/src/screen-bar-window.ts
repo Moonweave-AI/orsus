@@ -23,6 +23,7 @@ import {
   type ScreenPermissionsReport,
   type ScreenState,
   type ScreenVoiceProviderWire,
+  type ScreenVoiceReadinessEventWire,
 } from './host-protocol.ts'
 import {
   ScreenBarDock,
@@ -68,6 +69,8 @@ const EXTENDED_BAR_IPC = {
 } as const
 
 const SCREEN_BAR_ORB_SIZE = 56
+/** A drag that stopped sending moves for this long no longer owns the window's place. */
+const DRAG_HOLD_MS = 1_500
 
 const VALID_PERMISSION_KINDS = new Set<string>(['screen-recording', 'accessibility', 'input-monitoring', 'microphone'])
 
@@ -92,8 +95,8 @@ export interface ScreenBarLayoutConfigInput {
 /** Default bar window width in display points: the 390 point bar plus 8 points of shadow on each side. */
 export const DEFAULT_SCREEN_BAR_PILL_WIDTH = 406
 
-/** Default floating bar pill height in display points. */
-export const DEFAULT_SCREEN_BAR_PILL_HEIGHT = 56
+/** Default bar window height without a sheet in display points: the 54 point bar plus its shadow. */
+export const DEFAULT_SCREEN_BAR_PILL_HEIGHT = 64
 
 /** Default maximum expandable sheet height below the bar in display points. */
 export const DEFAULT_SCREEN_BAR_MAX_SHEET_HEIGHT = 360
@@ -131,20 +134,29 @@ export interface ScreenBarBrowserWindowLike {
     send(channel: string, ...args: unknown[]): void
     setWindowOpenHandler(handler: (details: { readonly url: string }) => { readonly action: 'deny' }): void
     on(event: 'will-navigate', listener: (event: { preventDefault(): void }, url: string) => void): unknown
+    on(event: 'render-process-gone', listener: (event: unknown, details?: { readonly reason?: string }) => void): unknown
+    on(event: 'unresponsive', listener: () => void): unknown
     isDestroyed?(): boolean
+    isCrashed?(): boolean
   }
   show(): void
   showInactive(): void
   hide(): void
+  restore?(): void
   focus(): void
+  blur?(): void
   moveTop?(): void
   destroy(): void
   isDestroyed(): boolean
   isVisible(): boolean
+  isMinimized?(): boolean
   isFocused?(): boolean
   isFocusable?(): boolean
-  /** Subscribes to window `focus`; absent in minimal test doubles. */
-  on?(event: 'focus', listener: () => void): unknown
+  /** Subscribes to window lifecycle events; absent in minimal test doubles. */
+  on?(
+    event: 'focus' | 'hide' | 'minimize' | 'close' | 'closed',
+    listener: (event?: { preventDefault?: () => void }) => void,
+  ): unknown
   setBounds(bounds: ScreenOverlayBounds): void
   setAlwaysOnTop(flag: boolean, level?: ScreenWindowLevel): void
   setVisibleOnAllWorkspaces(
@@ -228,6 +240,23 @@ export interface ScreenBarWindowOptions {
   readonly dockTimers?: ScreenBarDockTimers
   /** Called after the bar opens from or rests as its icon because of the pointer. */
   readonly onPresentationChange?: () => void
+  /** Called when the bar window unexpectedly hides, minimizes, closes, or loses its renderer. */
+  readonly onWindowAnomaly?: (reason: 'hide' | 'minimize' | 'close' | 'closed' | 'render-process-gone' | 'unresponsive') => void
+}
+
+/** Optional metadata and presentation flags updated alongside {@link ScreenBarWindow.setState}. */
+export interface ScreenBarStateOptions {
+  readonly sessionId?: string
+  readonly displayId?: number
+  readonly barVisible?: boolean
+  readonly focusInput?: boolean
+  readonly orbMode?: boolean
+  readonly agentName?: string
+  readonly stopHint?: boolean
+  readonly shortcutLabel?: string
+  readonly voiceProvider?: ScreenVoiceProviderWire
+  readonly speechReadiness?: ScreenVoiceReadinessEventWire
+  readonly live?: ScreenLiveActivityWire
 }
 
 function assertPositiveFinite(value: number, name: string): number {
@@ -274,10 +303,12 @@ export function computeScreenBarBounds(
   layout: ScreenBarLayoutConfig,
 ): ScreenOverlayBounds {
   const clampedSheet = Math.max(0, Math.min(layout.maxSheetHeight, Math.round(Number.isFinite(sheetHeight) ? sheetHeight : 0)))
-  const width = Math.min(layout.pillWidth, Math.max(1, Math.round(display.workArea.width)))
-  // A small screen at high scaling is shorter than the pill plus the tallest sheet.
-  const height = Math.min(layout.pillHeight + clampedSheet, Math.max(layout.pillHeight,
-    Math.round(display.workArea.height) - layout.topMargin))
+  const workWidth = Math.max(1, Math.round(display.workArea.width))
+  const workHeight = Math.max(1, Math.round(display.workArea.height))
+  const width = Math.min(layout.pillWidth, workWidth)
+  const minPillHeight = Math.min(layout.pillHeight, workHeight)
+  // A small screen at 150-200% scaling is shorter than the pill plus the tallest sheet.
+  const height = Math.min(layout.pillHeight + clampedSheet, Math.max(minPillHeight, workHeight - layout.topMargin))
   const minX = Math.round(display.workArea.x)
   const maxX = Math.max(minX, Math.round(display.workArea.x + display.workArea.width - width))
   let rawX: number
@@ -293,8 +324,16 @@ export function computeScreenBarBounds(
       break
   }
   const x = Math.max(minX, Math.min(maxX, rawX))
-  const y = Math.round(display.workArea.y + layout.topMargin)
+  const minY = Math.round(display.workArea.y)
+  const maxY = Math.max(minY, Math.round(display.workArea.y + display.workArea.height - height))
+  const y = Math.max(minY, Math.min(maxY, Math.round(display.workArea.y + layout.topMargin)))
   return { x, y, width, height }
+}
+
+const RUNNING_BAR_STATES: ReadonlySet<ScreenState['kind']> = new Set(['working', 'paused', 'review', 'teaching'])
+
+function boundsEqual(a: ScreenOverlayBounds, b: ScreenOverlayBounds): boolean {
+  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
 }
 
 function stateAllowsFocus(state: ScreenState, focusInput: boolean): boolean {
@@ -461,15 +500,19 @@ export function serveScreenBarDocument(
  * strict focus discipline, live permissions polling, first-use state, and sandboxed binary/MessagePort IPC.
  */
 export class ScreenBarWindow {
+  private readonly preloadPath: string
   private readonly layout: ScreenBarLayoutConfig
   private locale: 'en' | 'zh' | undefined
   private readonly platform: NodeJS.Platform
+  private readonly createWindowFn: (options: BrowserWindowConstructorOptions) => ScreenBarBrowserWindowLike
   private readonly screenFacade: ScreenDisplayFacade
   private readonly ipcMainFacade: ScreenBarIpcMainFacade
   private readonly now: () => number
   private readonly onCommand: ((message: ScreenCommandMessage) => void) | undefined
   private readonly onAudioFrame: ((packet: Uint8Array) => void) | undefined
   private readonly onVisibilityChange: ((visible: boolean) => void) | undefined
+  private readonly onFocusFn: (() => void) | undefined
+  private readonly onWindowAnomaly: ScreenBarWindowOptions['onWindowAnomaly']
   private readonly probePermissionsFn: (options?: ScreenPermissionsProbeOptions) => Promise<ScreenPermissionsReport>
   private readonly revealAppFn: (() => void) | undefined
   private readonly relaunchAppFn: (() => void) | undefined
@@ -497,6 +540,16 @@ export class ScreenBarWindow {
   private readonly handleDisplayRemoved: (...args: unknown[]) => void
   private activeAudioPort: ScreenBarAudioPortLike | undefined
   private window: ScreenBarBrowserWindowLike | undefined
+  private rendererGone = false
+  private suppressHideAnomaly = false
+  private suppressClosedAnomaly = false
+  /** Until this time a drag owns the window's place; a drag that lost its release ends by itself. */
+  private dragHoldUntil = 0
+  private pendingBlur = false
+  private needsReviewFocus = false
+  private pendingMoveTop = false
+  private stateDirty = false
+  private speechReadiness: ScreenVoiceReadinessEventWire | undefined
   private state: ScreenState = { kind: 'idle' }
   private firstUse: ScreenBarFirstUseState
   private sessionId: string | undefined
@@ -514,15 +567,19 @@ export class ScreenBarWindow {
 
   /** @param options - Preload path, layout config, platform/window facades, permissions probes, and host callbacks. */
   constructor(options: ScreenBarWindowOptions) {
+    this.preloadPath = options.preloadPath
     this.layout = resolveScreenBarLayoutConfig(options.layout)
     this.locale = options.locale
     this.platform = options.platform ?? process.platform
+    this.createWindowFn = options.createWindow ?? (windowOptions => new BrowserWindow(windowOptions))
     this.screenFacade = options.screenFacade ?? screen
     this.ipcMainFacade = options.ipcMainFacade ?? ipcMain
     this.now = options.now ?? (() => Date.now())
     this.onCommand = options.onCommand
     this.onAudioFrame = options.onAudioFrame
     this.onVisibilityChange = options.onVisibilityChange
+    this.onFocusFn = options.onFocus
+    this.onWindowAnomaly = options.onWindowAnomaly
     const fallbackProbe = new SharedScreenPermissionProbe({
       probe: () => probeScreenPermissions({ platform: this.platform }),
       now: this.now,
@@ -559,51 +616,13 @@ export class ScreenBarWindow {
       onChange: () => { this.applyDockPresentation() },
     })
 
-    const createWindow = options.createWindow ?? (windowOptions => new BrowserWindow(windowOptions))
-    const window = createWindow({
-      x: this.currentBounds.x,
-      y: this.currentBounds.y,
-      width: this.currentBounds.width,
-      height: this.currentBounds.height,
-      show: false,
-      frame: false,
-      transparent: true,
-      resizable: false,
-      skipTaskbar: this.platform !== 'darwin',
-      hasShadow: false,
-      focusable: true,
-      // A macOS panel joins every Space, including another app's full-screen Space, and takes key focus without activating Orsus.
-      ...(this.platform === 'darwin' ? { type: 'panel' } : {}),
-      webPreferences: {
-        preload: options.preloadPath,
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: true,
-        webSecurity: true,
-      },
-    })
-    if (this.platform === 'darwin') {
-      window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
-    } else if (this.platform === 'linux') {
-      window.setVisibleOnAllWorkspaces(true)
-    }
-    window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-    window.webContents.on('will-navigate', (event, url) => {
-      if (!isAllowedBarDocumentUrl(url, this.documentHref)) event.preventDefault()
-    })
-    window.on?.('focus', () => {
-      if (this.disposed) return
-      this.traceWindow('focus')
-      try {
-        options.onFocus?.()
-      } catch (error) {
-        console.error('screen bar: focus listener failed', error)
-      }
-    })
-    this.window = window
+    this.window = this.createBarBrowserWindow()
 
     this.ipcMainFacade.handle(SCREEN_BAR_IPC.stateGet, (event) => {
       this.assertOwnedSender(event.sender, event.senderFrame)
+      if (this.speechReadiness !== undefined) {
+        this.liveWindow()?.webContents.send(EXTENDED_BAR_IPC.voiceEvent, this.speechReadiness)
+      }
       return this.snapshot()
     })
     this.ipcMainFacade.handle(SCREEN_BAR_IPC.command, (event, rawCommand: unknown) => {
@@ -662,7 +681,7 @@ export class ScreenBarWindow {
       if (port === undefined) return
       this.closeActiveAudioPort()
       this.activeAudioPort = port
-      if (!this.visible) {
+      if (!this.isVisible) {
         this.closeActiveAudioPort()
         return
       }
@@ -682,7 +701,7 @@ export class ScreenBarWindow {
     }
     this.handlePermissionsPollIpc = (event, rawVisible: unknown) => {
       if (!this.isOwnedSender(event.sender, event.senderFrame)) return
-      if (rawVisible === true && this.visible) {
+      if (rawVisible === true && this.isVisible) {
         this.permissionsPoller.start()
       } else if (rawVisible === false) {
         this.permissionsPoller.stop()
@@ -730,22 +749,23 @@ export class ScreenBarWindow {
     }
     this.handleDisplayRemoved = (...args: unknown[]) => {
       const removed = args[1] as ScreenDisplayInfo | undefined
-      if (removed !== undefined && removed.id === this.displayId) {
+      const stillPresent = this.screenFacade.getAllDisplays().some(display => display.id === this.displayId)
+      if ((removed !== undefined && removed.id === this.displayId) || !stillPresent) {
         const fallback = this.screenFacade.getPrimaryDisplay()
         this.displayId = fallback.id
         this.repositionOnDisplay(fallback)
+        this.pushState()
       }
     }
     this.screenFacade.on('display-metrics-changed', this.handleDisplayMetricsChanged)
     this.screenFacade.on('display-removed', this.handleDisplayRemoved)
-
-    void window.loadURL(this.documentUrl).catch((error: unknown) => {
-      if (!this.disposed) console.warn('screen bar: failed loading document', error)
-    })
   }
 
-  /** Whether the bar window is currently visible. */
-  get isVisible(): boolean { return this.visible }
+  /** Whether the bar window currently exists, has a live renderer, is visible on screen, and is not minimized. */
+  get isVisible(): boolean {
+    const window = this.liveWindow()
+    return window !== undefined && this.visible && window.isVisible() && window.isMinimized?.() !== true
+  }
 
   /**
    * Report whether the bar window is currently alive and focused.
@@ -813,7 +833,7 @@ export class ScreenBarWindow {
       ...(this.locale === undefined ? {} : { locale: this.locale }),
       ...(this.sessionId === undefined ? {} : { sessionId: this.sessionId }),
       displayId: this.displayId,
-      visible: this.visible,
+      visible: this.isVisible,
       snapPosition: this.snapPositionForDisplay(this.displayId),
       state: this.state,
       ...(this.orbMode === undefined ? {} : { orbMode: this.orbMode }),
@@ -822,52 +842,202 @@ export class ScreenBarWindow {
       ...(this.stopHint === undefined ? {} : { stopHint: this.stopHint }),
       ...(this.shortcutLabel === undefined ? {} : { shortcutLabel: this.shortcutLabel }),
       ...(this.voiceProvider === undefined ? {} : { voiceProvider: this.voiceProvider }),
+      ...(this.speechReadiness === undefined ? {} : { speechReadiness: this.speechReadiness }),
       ...(this.live === undefined ? {} : { live: this.live }),
     }
   }
 
   /**
-   * Reveal the pre-created bar window, using `show()` + `moveTop()` + `focus()` when the active state
+   * Update session state and metadata without changing window visibility; pair with {@link ensure}.
+   * Records `blur()` when leaving `review` and focus demand when entering a new `review` approval.
+   * @param nextState - Next full-screen session state.
+   * @param options - Optional session id, display id, collapsed flag, and live metadata.
+   */
+  applyStateMetadata(nextState: ScreenState, options: ScreenBarStateOptions = {}): void {
+    const previous = this.state
+    if (previous.kind === 'review' && nextState.kind !== 'review') {
+      this.pendingBlur = true
+    }
+    if (nextState.kind === 'review') {
+      if (previous.kind !== 'review' || previous.approval !== nextState.approval) {
+        this.needsReviewFocus = true
+      }
+    } else {
+      this.needsReviewFocus = false
+    }
+    if (previous.kind !== nextState.kind) {
+      this.pendingMoveTop = true
+    }
+    this.state = nextState
+    this.stateDirty = true
+    const fresh = nextState.kind === 'ready' && (previous.kind === 'idle' || previous.kind === 'finished')
+    const sessionChanged = options.sessionId !== undefined && options.sessionId !== this.sessionId
+    if (options.live !== undefined) this.live = options.live
+    else if (nextState.kind === 'idle' || nextState.kind === 'ready' || nextState.kind === 'finished' || sessionChanged) this.live = undefined
+    if (nextState.kind === 'idle' || fresh || options.sessionId !== undefined) this.sessionId = options.sessionId
+    if (nextState.kind === 'review' || this.firstUse.show) this.orbMode = false
+    else if (options.orbMode !== undefined) this.orbMode = options.orbMode
+    else if (nextState.kind !== 'working' && nextState.kind !== 'paused' && nextState.kind !== 'teaching') this.orbMode = undefined
+    if (nextState.kind === 'idle' || fresh || options.agentName !== undefined) this.agentName = options.agentName
+    this.stopHint = options.stopHint
+    if (options.shortcutLabel !== undefined) this.shortcutLabel = options.shortcutLabel
+    if (options.voiceProvider !== undefined) this.voiceProvider = options.voiceProvider
+    if (options.speechReadiness !== undefined) this.speechReadiness = options.speechReadiness
+    if (options.displayId !== undefined && this.displayId !== options.displayId) {
+      const display = this.resolveDisplay(options.displayId)
+      this.displayId = display.id
+      this.repositionOnDisplay(display)
+    } else if (this.syncDock()) {
+      this.repositionOnDisplay(this.resolveDisplay(this.displayId))
+    }
+  }
+
+  /**
+   * Reconcile the real bar `BrowserWindow` with the desired visibility, focusability, bounds, and topmost stacking.
+   * Recreates the window and re-pushes current state if it was destroyed or its renderer exited.
+   * @param options - Desired visibility, optional forced topmost re-assertion, and explicit input focus request.
+   */
+  ensure(options: { readonly visible: boolean; readonly force?: boolean; readonly focusInput?: boolean }): void {
+    if (this.disposed) return
+    if (!options.visible) {
+      const live = this.liveWindow()
+      if (this.pendingBlur) {
+        this.pendingBlur = false
+        live?.blur?.()
+      }
+      this.permissionsPoller.stop()
+      this.closeActiveAudioPort()
+      const wasVisible = this.visible || (live !== undefined && live.isVisible())
+      if (live !== undefined && wasVisible) {
+        this.suppressHideAnomaly = true
+        try {
+          live.hide()
+        } finally {
+          this.suppressHideAnomaly = false
+        }
+        this.levelController.restore(live)
+      }
+      const changed = this.visible
+      this.visible = false
+      this.stateDirty = false
+      const redocked = this.syncDock()
+      if (redocked) this.repositionOnDisplay(this.resolveDisplay(this.displayId))
+      if (wasVisible) this.traceWindow('hide')
+      if (live !== undefined && (changed || redocked)) this.pushState()
+      if (changed) this.notifyVisibility(false)
+      return
+    }
+
+    let recreated = false
+    let window = this.liveWindow()
+    if (window === undefined) {
+      if (this.window !== undefined && !this.window.isDestroyed()) {
+        this.suppressClosedAnomaly = true
+        try {
+          this.levelController.restore(this.window)
+          this.window.destroy()
+        } finally {
+          this.suppressClosedAnomaly = false
+        }
+      }
+      window = this.createBarBrowserWindow()
+      this.window = window
+      recreated = true
+      this.traceWindow('recreate')
+    }
+
+    const display = this.resolveDisplay(this.displayId)
+    const displayChanged = display.id !== this.displayId
+    if (displayChanged) this.displayId = display.id
+
+    const wasTrackedVisible = this.visible
+    const wasMinimized = window.isMinimized?.() === true
+    const reallyVisible = window.isVisible() && !wasMinimized
+    this.visible = true
+
+    const dockChanged = this.syncDock()
+    const effectiveLayout = this.activeLayout()
+    const effectiveSheet = effectiveLayout.maxSheetHeight === 0 ? 0 : this.sheetHeight
+    const nextBounds = computeScreenBarBounds(display, this.snapPositionForDisplay(display.id), effectiveSheet, effectiveLayout)
+    // The person is moving the bar: its place follows the pointer until the drag ends.
+    const dragging = !recreated && this.now() < this.dragHoldUntil
+    const moved = displayChanged || dockChanged || !boundsEqual(this.currentBounds, nextBounds)
+    if (!dragging && (recreated || moved || options.force === true)) {
+      this.currentBounds = nextBounds
+      window.setBounds(nextBounds)
+    }
+
+    if (wasMinimized) {
+      window.restore?.()
+    }
+
+    // Return OS focus to the target application when leaving review before dropping focusability.
+    if (this.pendingBlur) {
+      this.pendingBlur = false
+      if (!recreated) window.blur?.()
+    }
+
+    const wantsFocusNow = stateAllowsFocus(this.state, options.focusInput === true)
+      && (options.focusInput === true || this.needsReviewFocus || (this.state.kind === 'review' && !reallyVisible))
+    if (wantsFocusNow) {
+      this.needsReviewFocus = false
+      window.show()
+      this.levelController.apply(window, this.state, options.force === true || reallyVisible || wasTrackedVisible)
+      window.moveTop?.()
+      window.focus()
+      if (!reallyVisible) this.traceWindow('show')
+    } else if (!reallyVisible) {
+      window.showInactive()
+      this.levelController.apply(window, this.state, options.force === true || wasTrackedVisible)
+      window.moveTop?.()
+      this.traceWindow('show')
+    } else {
+      const raised = this.levelController.apply(window, this.state, options.force === true)
+      if (raised) this.traceWindow('level')
+      if (options.force === true || this.pendingMoveTop || this.state.kind !== 'idle') {
+        window.moveTop?.()
+      }
+    }
+    this.pendingMoveTop = false
+
+    if (recreated || !wasTrackedVisible || !reallyVisible || displayChanged || dockChanged || this.stateDirty) {
+      this.stateDirty = false
+      this.pushState()
+      if (recreated) {
+        this.pushFirstUse()
+        if (this.speechReadiness !== undefined) {
+          window.webContents.send(EXTENDED_BAR_IPC.voiceEvent, this.speechReadiness)
+        }
+      }
+    }
+    if (!wasTrackedVisible || recreated) {
+      this.notifyVisibility(true)
+    }
+  }
+
+  /**
+   * Reveal the bar window, using `show()` + `moveTop()` + `focus()` when the active state
    * accepts focus (`ready`/`teaching` with `focusInput` or `review`), and `showInactive()` otherwise.
    * @param options - Optional target display id and explicit text-input focus request.
    */
   show(options: { readonly displayId?: number; readonly focusInput?: boolean } = {}): void {
-    const window = this.liveWindow()
-    if (window === undefined) return
-    if (options.displayId !== undefined) this.moveToDisplay(options.displayId)
-    const wasVisible = this.visible
-    const changed = !wasVisible
-    this.visible = true
-    if (this.syncDock()) this.repositionOnDisplay(this.resolveDisplay(this.displayId))
-    if (stateAllowsFocus(this.state, options.focusInput === true)) {
-      window.show()
-      this.levelController.apply(window, this.state, wasVisible)
-      window.moveTop?.()
-      window.focus()
-    } else {
-      window.showInactive()
-      this.levelController.apply(window, this.state, wasVisible)
-      window.moveTop?.()
+    if (options.displayId !== undefined) {
+      const display = this.resolveDisplay(options.displayId)
+      this.displayId = display.id
+      this.repositionOnDisplay(display)
     }
-    this.traceWindow('show')
-    this.pushState()
-    if (changed) this.notifyVisibility(true)
+    this.stateDirty = true
+    this.ensure({
+      visible: true,
+      ...(options.focusInput === true ? { focusInput: true } : {}),
+    })
   }
 
-  /** Hide the pre-created bar window without destroying it, stopping active permission polling and audio port. */
+  /** Hide the bar window without destroying it, stopping active permission polling and audio port. */
   hide(): void {
-    const window = this.liveWindow()
-    if (window === undefined) return
-    this.permissionsPoller.stop()
-    this.closeActiveAudioPort()
-    window.hide()
-    this.levelController.restore(window)
-    const changed = this.visible
-    this.visible = false
-    if (this.syncDock()) this.repositionOnDisplay(this.resolveDisplay(this.displayId))
-    this.traceWindow('hide')
-    this.pushState()
-    if (changed) this.notifyVisibility(false)
+    const wasVisible = this.visible
+    this.ensure({ visible: false })
+    if (wasVisible) this.pushState()
   }
 
   /**
@@ -877,66 +1047,22 @@ export class ScreenBarWindow {
    * @param options - Optional session id, display id, visibility toggle, text-input focus flag, and live progress.
    *   Live progress stays until the next one arrives, the session changes, or it returns to `ready`, `finished`, or `idle`.
    */
-  setState(
-    nextState: ScreenState,
-    options: {
-      readonly sessionId?: string
-      readonly displayId?: number
-      readonly barVisible?: boolean
-      readonly focusInput?: boolean
-      readonly orbMode?: boolean
-      readonly agentName?: string
-      readonly stopHint?: boolean
-      readonly shortcutLabel?: string
-      readonly voiceProvider?: ScreenVoiceProviderWire
-      readonly live?: ScreenLiveActivityWire
-    } = {},
-  ): void {
-    const previous = this.state
-    this.state = nextState
-    const fresh = nextState.kind === 'ready' && (previous.kind === 'idle' || previous.kind === 'finished')
-    const sessionChanged = options.sessionId !== undefined && options.sessionId !== this.sessionId
-    if (options.live !== undefined) this.live = options.live
-    else if (nextState.kind === 'idle' || nextState.kind === 'ready' || nextState.kind === 'finished' || sessionChanged) this.live = undefined
-    if (nextState.kind === 'idle' || fresh || options.sessionId !== undefined) this.sessionId = options.sessionId
-    if (nextState.kind === 'review' || this.firstUse.show) this.orbMode = false
-    else if (options.orbMode !== undefined) this.orbMode = options.orbMode
-    else if (nextState.kind !== 'working' && nextState.kind !== 'paused' && nextState.kind !== 'teaching') this.orbMode = undefined
-    const compactChanged = this.syncDock()
-    if (nextState.kind === 'idle' || fresh || options.agentName !== undefined) this.agentName = options.agentName
-    this.stopHint = options.stopHint
-    if (options.shortcutLabel !== undefined) this.shortcutLabel = options.shortcutLabel
-    if (options.voiceProvider !== undefined) this.voiceProvider = options.voiceProvider
-    if (options.displayId !== undefined && this.displayId !== options.displayId) {
-      const display = this.resolveDisplay(options.displayId)
-      this.displayId = display.id
-      this.repositionOnDisplay(display)
-    } else if (compactChanged) {
-      this.repositionOnDisplay(this.resolveDisplay(this.displayId))
-    }
-
-    if (options.barVisible === true && !this.visible) {
-      this.show(options.focusInput === undefined ? {} : { focusInput: options.focusInput })
+  setState(nextState: ScreenState, options: ScreenBarStateOptions = {}): void {
+    this.applyStateMetadata(nextState, options)
+    const targetVisible = options.barVisible ?? this.visible
+    if (!targetVisible && !this.visible) {
+      this.stateDirty = false
+      this.pushState()
       return
     }
-    if (options.barVisible === false && this.visible) {
-      this.hide()
-      return
+    const wasVisible = this.visible
+    this.ensure({
+      visible: targetVisible,
+      ...(options.focusInput === true ? { focusInput: true } : {}),
+    })
+    if (!targetVisible && wasVisible) {
+      this.pushState()
     }
-    const window = this.liveWindow()
-    if (window !== undefined && this.visible && this.levelController.apply(window, nextState)) this.traceWindow('level')
-    const focusChanged = previous.kind !== nextState.kind || !stateAllowsFocus(previous, false)
-      || (previous.kind === 'review' && nextState.kind === 'review' && previous.approval !== nextState.approval)
-    if (window !== undefined && this.visible && (focusChanged || options.focusInput === true)
-      && stateAllowsFocus(nextState, options.focusInput === true)) {
-      window.show()
-      this.levelController.apply(window, nextState)
-      window.moveTop?.()
-      window.focus()
-    } else if (window !== undefined && this.visible && nextState.kind !== 'idle') {
-      window.moveTop?.()
-    }
-    this.pushState()
   }
 
   /**
@@ -946,7 +1072,7 @@ export class ScreenBarWindow {
    */
   requestInputFocus(): boolean {
     const window = this.liveWindow()
-    if (window === undefined || !this.visible) return false
+    if (window === undefined || !this.isVisible) return false
     if (!stateAllowsFocus(this.state, true)) return false
     window.show()
     this.levelController.apply(window, this.state, true)
@@ -970,6 +1096,11 @@ export class ScreenBarWindow {
    * @param event - Live voice event from Host `ctx.speechToText.openStream`.
    */
   pushVoiceEvent(event: ScreenBarVoiceEvent): void {
+    if (event.kind === 'readiness') {
+      this.speechReadiness = event
+    } else if (event.kind === 'provider') {
+      this.voiceProvider = event.provider
+    }
     const window = this.liveWindow()
     if (window === undefined) return
     window.webContents.send(EXTENDED_BAR_IPC.voiceEvent, event)
@@ -1082,14 +1213,14 @@ export class ScreenBarWindow {
   dragAlongTopRail(screenX: number, grabOffsetX: number): ScreenOverlayBounds {
     const display = this.resolveDisplayForScreenX(screenX)
     this.displayId = display.id
-    const width = this.activeLayout().pillWidth
-    const effectiveWidth = Math.min(width, Math.max(1, Math.round(display.workArea.width)))
-    const height = this.activeLayout().pillHeight + (this.dock.docked ? 0 : this.sheetHeight)
+    const effectiveLayout = this.activeLayout()
+    const effectiveSheet = effectiveLayout.maxSheetHeight === 0 ? 0 : this.sheetHeight
+    const snapped = computeScreenBarBounds(display, 'left', effectiveSheet, effectiveLayout)
     const minX = Math.round(display.workArea.x)
-    const maxX = Math.max(minX, Math.round(display.workArea.x + display.workArea.width - effectiveWidth))
+    const maxX = Math.max(minX, Math.round(display.workArea.x + display.workArea.width - snapped.width))
     const x = Math.max(minX, Math.min(maxX, Math.round(screenX - grabOffsetX)))
-    const y = Math.round(display.workArea.y + this.layout.topMargin)
-    this.currentBounds = { x, y, width: effectiveWidth, height }
+    this.currentBounds = { x, y: snapped.y, width: snapped.width, height: snapped.height }
+    this.dragHoldUntil = this.now() + DRAG_HOLD_MS
     const window = this.liveWindow()
     if (window !== undefined) window.setBounds(this.currentBounds)
     return this.currentBounds
@@ -1103,6 +1234,7 @@ export class ScreenBarWindow {
    * @returns Chosen horizontal snap position.
    */
   finishTopRailDrag(screenX: number, grabOffsetX: number): ScreenBarSnapPosition {
+    this.dragHoldUntil = 0
     const display = this.resolveDisplayForScreenX(screenX)
     const width = Math.min(this.activeLayout().pillWidth, Math.max(1, Math.round(display.workArea.width)))
     const centerX = (screenX - grabOffsetX) + width / 2
@@ -1146,8 +1278,13 @@ export class ScreenBarWindow {
     const window = this.window
     this.window = undefined
     if (window !== undefined && !window.isDestroyed()) {
-      this.levelController.restore(window)
-      window.destroy()
+      this.suppressClosedAnomaly = true
+      try {
+        this.levelController.restore(window)
+        window.destroy()
+      } finally {
+        this.suppressClosedAnomaly = false
+      }
     }
     this.ipcMainFacade.removeHandler(SCREEN_BAR_IPC.stateGet)
     this.ipcMainFacade.removeHandler(SCREEN_BAR_IPC.command)
@@ -1170,7 +1307,7 @@ export class ScreenBarWindow {
   }
 
   private forwardRawAudioFrame(rawMetadata: unknown, rawBytes: unknown): void {
-    if (!this.visible) return
+    if (!this.isVisible) return
     const metadata = parseScreenAudioFrameMetadata(rawMetadata)
     if (metadata === undefined) return
     const pcmBytes = rawBytes instanceof Uint8Array
@@ -1214,8 +1351,125 @@ export class ScreenBarWindow {
     })
   }
 
+  private createBarBrowserWindow(): ScreenBarBrowserWindowLike {
+    this.levelController.reset()
+    this.rendererGone = false
+    const window = this.createWindowFn({
+      x: this.currentBounds.x,
+      y: this.currentBounds.y,
+      width: this.currentBounds.width,
+      height: this.currentBounds.height,
+      show: false,
+      frame: false,
+      transparent: true,
+      resizable: false,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      skipTaskbar: this.platform !== 'darwin',
+      hasShadow: false,
+      focusable: true,
+      // A macOS panel joins every Space, including another app's full-screen Space, and takes key focus without activating Orsus.
+      ...(this.platform === 'darwin' ? { type: 'panel' } : {}),
+      webPreferences: {
+        preload: this.preloadPath,
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        webSecurity: true,
+      },
+    })
+    if (this.platform === 'darwin') {
+      window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
+    } else if (this.platform === 'linux') {
+      window.setVisibleOnAllWorkspaces(true)
+    }
+    window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    window.webContents.on('will-navigate', (event, url) => {
+      if (!isAllowedBarDocumentUrl(url, this.documentHref)) event.preventDefault()
+    })
+    window.webContents.on('render-process-gone', (_event, details) => {
+      if (this.disposed || this.window !== window || details?.reason === 'clean-exit') return
+      this.rendererGone = true
+      this.closeActiveAudioPort()
+      this.traceWindow('render-process-gone')
+      this.notifyWindowAnomaly('render-process-gone')
+    })
+    window.webContents.on('unresponsive', () => {
+      if (this.disposed || this.window !== window) return
+      this.rendererGone = true
+      this.closeActiveAudioPort()
+      this.traceWindow('unresponsive')
+      this.notifyWindowAnomaly('unresponsive')
+    })
+    window.on?.('focus', () => {
+      if (this.disposed || this.window !== window) return
+      this.traceWindow('focus')
+      try {
+        this.onFocusFn?.()
+      } catch (error) {
+        console.error('screen bar: focus listener failed', error)
+      }
+    })
+    window.on?.('close', (event) => {
+      if (this.disposed || this.window !== window) return
+      if (RUNNING_BAR_STATES.has(this.state.kind)) {
+        event?.preventDefault?.()
+        this.traceWindow('close-prevented')
+        this.notifyWindowAnomaly('close')
+      }
+    })
+    window.on?.('closed', () => {
+      if (this.disposed || this.suppressClosedAnomaly || this.window !== window) return
+      this.closeActiveAudioPort()
+      this.window = undefined
+      this.visible = false
+      this.traceWindow('closed')
+      this.notifyWindowAnomaly('closed')
+    })
+    window.on?.('hide', () => {
+      if (this.disposed || this.suppressHideAnomaly || this.window !== window) return
+      this.visible = false
+      this.traceWindow('external-hide')
+      this.notifyWindowAnomaly('hide')
+    })
+    window.on?.('minimize', () => {
+      if (this.disposed || this.window !== window) return
+      this.traceWindow('external-minimize')
+      this.notifyWindowAnomaly('minimize')
+    })
+    void window.loadURL(this.documentUrl).then(() => {
+      if (this.disposed || this.window !== window) return
+      this.pushState()
+      this.pushFirstUse()
+      if (this.speechReadiness !== undefined) {
+        window.webContents.send(EXTENDED_BAR_IPC.voiceEvent, this.speechReadiness)
+      }
+    }).catch((error: unknown) => {
+      if (!this.disposed) console.warn('screen bar: failed loading document', error)
+    })
+    return window
+  }
+
+  private notifyWindowAnomaly(
+    reason: 'hide' | 'minimize' | 'close' | 'closed' | 'render-process-gone' | 'unresponsive',
+  ): void {
+    try {
+      this.onWindowAnomaly?.(reason)
+    } catch (error) {
+      console.error('screen bar: window anomaly listener failed', error)
+    }
+  }
+
   private liveWindow(): ScreenBarBrowserWindowLike | undefined {
-    if (this.disposed || this.window === undefined || this.window.isDestroyed()) return undefined
+    if (this.disposed
+      || this.window === undefined
+      || this.window.isDestroyed()
+      || this.rendererGone
+      || this.window.webContents.isDestroyed?.() === true
+      || this.window.webContents.isCrashed?.() === true) {
+      return undefined
+    }
     return this.window
   }
 
@@ -1226,10 +1480,26 @@ export class ScreenBarWindow {
 
   private resolveDisplayForScreenX(screenX: number): ScreenDisplayInfo {
     const displays = this.screenFacade.getAllDisplays()
-    const match = displays.find(
+    const inWorkArea = displays.find(
       display => screenX >= display.workArea.x && screenX < display.workArea.x + display.workArea.width,
     )
-    return match ?? this.resolveDisplay(this.displayId)
+    if (inWorkArea !== undefined) return inWorkArea
+    const inBounds = displays.find(
+      display => screenX >= display.bounds.x && screenX < display.bounds.x + display.bounds.width,
+    )
+    if (inBounds !== undefined) return inBounds
+    let nearest: ScreenDisplayInfo | undefined
+    let bestDistance = Number.POSITIVE_INFINITY
+    for (const display of displays) {
+      const left = display.workArea.x
+      const right = display.workArea.x + display.workArea.width
+      const distance = screenX < left ? left - screenX : screenX > right ? screenX - right : 0
+      if (distance < bestDistance) {
+        bestDistance = distance
+        nearest = display
+      }
+    }
+    return nearest ?? this.resolveDisplay(this.displayId)
   }
 
   private activeLayout(): ScreenBarLayoutConfig {
@@ -1245,6 +1515,7 @@ export class ScreenBarWindow {
   }
 
   private repositionOnDisplay(display: ScreenDisplayInfo): void {
+    this.dragHoldUntil = 0
     const snap = this.snapPositionForDisplay(display.id)
     const effectiveLayout = this.activeLayout()
     const effectiveSheet = effectiveLayout.maxSheetHeight === 0 ? 0 : this.sheetHeight
@@ -1295,19 +1566,24 @@ export class ScreenBarWindow {
     }
   }
 
+  private canDecideApproval(approvalId: string): boolean {
+    if (!this.isVisible || this.state.kind !== 'review' || this.state.approval !== approvalId) return false
+    const review = this.state.review
+    if (review === undefined) return false
+    if ('canDecide' in review && !review.canDecide) return false
+    if ('approvalId' in review && review.approvalId !== approvalId) return false
+    if ('id' in review && review.id !== approvalId) return false
+    if ('kind' in review && review.kind !== 'approval') return false
+    return true
+  }
+
   private applyRendererCommand(command: ScreenBarCommand): void {
-    if ((command.action === 'approve' || command.action === 'deny')
-      && (!this.visible || this.state.kind !== 'review' || this.state.approval !== command.approvalId
-        || this.state.review?.canDecide !== true || this.state.review.approvalId !== command.approvalId)) {
+    if ((command.action === 'approve' || command.action === 'deny') && !this.canDecideApproval(command.approvalId)) {
       this.pushVoiceEvent({ kind: 'error', code: 'review-unavailable', message: 'review-unavailable' })
       return
     }
     if (command.action === 'snapPosition') {
       this.setSnapPosition(command.position, command.displayId ?? this.displayId)
-    } else if (command.action === 'hide') {
-      this.hide()
-    } else if (command.action === 'show') {
-      this.show()
     }
     try {
       this.onCommand?.({ type: 'screen.command', command, timestamp: this.now() })

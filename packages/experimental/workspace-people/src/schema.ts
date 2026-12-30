@@ -47,7 +47,7 @@ export type RevRecord = z.infer<typeof revSchema>
 export const invitationSchema = z.object({
   spaceId: spaceIdSchema,
   principalId: z.string().min(1),
-  email: z.string().min(1),
+  email: z.string(),
   state: z.enum(['invited', 'accepted']),
   invitedBy: z.string().min(1),
   invitedAt: z.number().int().nonnegative(),

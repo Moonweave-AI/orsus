@@ -489,6 +489,8 @@ export type ConvViewProps = PropsRuntime<'conversation.view'>
 export interface ConversationInjected {
   /** Open a recent Session through the Workspace navigation owner. */
   openRecent: (id: SessionId) => void
+  /** Pick a folder and open its first conversation; present only while no conversation is shown. */
+  requestFolder?: () => void
   /** Return an archived Session to the workspace list; rejects when the Host refuses. */
   restoreSession: (id: SessionId) => Promise<void>
   /** Connect and open a blank Session in the selected Workspace. */

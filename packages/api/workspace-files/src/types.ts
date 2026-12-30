@@ -110,6 +110,12 @@ export interface WorkspaceDirectoryEntry {
   readonly size?: number
 }
 
+/** Options accepted by `workspaceFiles.list`. */
+export interface WorkspaceListDirectoryOptions {
+  /** When `true`, bypass any kept directory listing and await a fresh target read. */
+  readonly fresh?: boolean
+}
+
 /** Direct children of one workspace directory. */
 export interface WorkspaceDirectoryListing {
   /**
@@ -125,6 +131,12 @@ export interface WorkspaceDirectoryListing {
   readonly entries: readonly WorkspaceDirectoryEntry[]
   /** Whether the entry cap dropped children from {@link entries}. */
   readonly truncated: boolean
+  /** `true` when answered from memory past its freshness TTL or while offline after a failed refresh. */
+  readonly stale?: boolean
+  /** Epoch milliseconds when `entries` were read from the target filesystem. */
+  readonly fetchedAt?: number
+  /** `true` when the latest refresh failed and the kept listing was retained in memory. */
+  readonly offline?: boolean
 }
 
 /**

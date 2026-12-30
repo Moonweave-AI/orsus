@@ -14,6 +14,7 @@ Browser-safe path helpers shared by Workspace-facing client and controller packa
 ## Table of Contents
 
 - [File addresses](#file-addresses)
+- [Execution locations](#execution-locations)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
 - [Dev Note](#dev-note)
 
@@ -27,6 +28,11 @@ A resource address is `orsus-resource://<type>/…`, and the type — the URI ho
 `sessionFileAddress(sessionId, path)` normalizes `\` to `/` and drops leading `./`, but preserves leading `/` characters. Every id and path segment is component-encoded with `:` kept literal. `fileAddressFor(sessionId, cwd, path)` always builds a Session address: paths inside `cwd` become relative; other absolute paths, including when `cwd` is unknown, stay absolute within that Session address. `absoluteFileAddress(absolutePath)` builds only the Session-less form. `parseFileAddress(address)` checks the exact file-address prefix, ignores query and fragment suffixes, decodes each segment, and returns `{ scope, sessionId, path }` for a Session address or `{ scope, path }` for the Session-less form. Another type or scheme, an unknown scope, a missing id or path, or a malformed escape returns `undefined`.
 
 `fileMediaUrl(base, path)` builds an authenticated file-route URL from an already-decoded absolute path. It accepts HTTP(S) application bases and the Desktop `orsus-app://app/` origin, preserves literal percent signs and deployment prefixes, and rejects other application bases, relative paths, network-path prefixes, and control characters. Markdown owners decode authored URLs before calling it; native file-card paths are passed unchanged.
+
+<a id="execution-locations"></a>
+## Execution locations
+
+`sameLocationDevice(left, right)` compares the device two Workspace locations name: this computer, an SSH profile, or an agent computer. `sameLocation(left, right)` also compares the text shown for it. `workingDirectoryNotice(previous, directory, recovered)` is the model-visible sentence for a changed working directory.
 
 -----
 

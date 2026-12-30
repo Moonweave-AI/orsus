@@ -66,14 +66,20 @@ export function providerSentence(message: string): string {
   return status === undefined ? said : `${said} (${status})`
 }
 
+/** The first line of a message that starts with a whole sentence and continues with technical detail on further lines. */
+function leadingSentence(message: string): string {
+  const [first = '', ...detail] = message.split('\n')
+  return detail.length > 0 && /[.!?。！？]$/u.test(first.trim()) ? first.trim() : message
+}
+
 /**
  * Describe a recorded model or Turn failure to the reader.
  * @param message - sanitized provider message.
  * @param code - stable failure code, when recorded.
  * @param t - Chat namespace translator.
- * @returns localized copy for a known code, otherwise the provider's own sentence.
+ * @returns localized copy for a known code, otherwise the recorded sentence without its technical detail.
  */
 export function failureMessage(message: string, code: unknown, t: ChatViewSlotProps['t']): string {
   const key = typeof code === 'string' && Object.hasOwn(SENTENCES, code) ? SENTENCES[code] : undefined
-  return key === undefined ? providerSentence(message) : t(key)
+  return key === undefined ? leadingSentence(providerSentence(message)) : t(key)
 }

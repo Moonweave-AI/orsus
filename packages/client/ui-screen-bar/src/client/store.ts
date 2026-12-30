@@ -12,6 +12,8 @@ export interface ScreenBarPreferencesSnapshot {
   readonly snapPosition: ScreenBarSnapPosition
   /** The person folded the step list. */
   readonly stepsFolded: boolean
+  /** Selected audio input device id, or `undefined` for the system default microphone. */
+  readonly audioDeviceId?: string
 }
 
 /** Injectable persistence adapter (for example `window.localStorage` or an in-memory test map). */
@@ -28,6 +30,8 @@ export interface ScreenBarPreferencesStoreOptions {
   readonly initialFirstUseCompleted?: boolean
   /** Initial horizontal snap position (default `'center'`). */
   readonly initialSnapPosition?: ScreenBarSnapPosition
+  /** Initial selected microphone device id. */
+  readonly initialAudioDeviceId?: string
   /** Optional bridge hook notified whenever `"Show again"` or completion runs. */
   readonly onFirstUseChange?: (state: ScreenBarFirstUseState) => void
 }
@@ -35,6 +39,13 @@ export interface ScreenBarPreferencesStoreOptions {
 const FIRST_USE_STORAGE_KEY = 'orsus.screenBar.firstUseCompleted'
 const SNAP_STORAGE_KEY = 'orsus.screenBar.snapPosition'
 const STEPS_STORAGE_KEY = 'orsus.screenBar.stepsFolded'
+const AUDIO_DEVICE_STORAGE_KEY = 'orsus.screenBar.audioDeviceId'
+
+function readStoredAudioDeviceId(storage: ScreenBarStorageLike | undefined): string | undefined {
+  if (storage === undefined) return undefined
+  const value = storage.getItem(AUDIO_DEVICE_STORAGE_KEY)?.trim()
+  return value !== undefined && value.length > 0 ? value : undefined
+}
 
 function readStoredSnap(storage: ScreenBarStorageLike | undefined): ScreenBarSnapPosition | undefined {
   if (storage === undefined) return undefined
@@ -73,6 +84,8 @@ export interface ScreenBarPreferencesStore {
   setSnapPosition(position: ScreenBarSnapPosition): void
   /** Remember whether the step list is folded. */
   setStepsFolded(folded: boolean): void
+  /** Persist a chosen microphone input device id (`undefined` restores the system default). */
+  setAudioDeviceId(deviceId: string | undefined): void
 }
 
 /**
@@ -87,11 +100,13 @@ export function createScreenBarPreferencesStore(
   const storedCompleted = readStoredFirstUseCompleted(storage)
   const completed = options.initialFirstUseCompleted ?? storedCompleted ?? false
   const initialSnap = options.initialSnapPosition ?? readStoredSnap(storage) ?? 'center'
+  const initialAudioDevice = options.initialAudioDeviceId ?? readStoredAudioDeviceId(storage)
 
   let snapshot: ScreenBarPreferencesSnapshot = {
     firstUse: { completed, show: !completed },
     snapPosition: initialSnap,
     stepsFolded: storage?.getItem(STEPS_STORAGE_KEY) !== '0',
+    ...(initialAudioDevice === undefined ? {} : { audioDeviceId: initialAudioDevice }),
   }
   const listeners = new Set<() => void>()
 
@@ -147,6 +162,19 @@ export function createScreenBarPreferencesStore(
       if (storage !== undefined) {
         try { storage.setItem(SNAP_STORAGE_KEY, position) } catch (_error) {
           // Storage write errors must not block snap positioning.
+        }
+      }
+      notify()
+    },
+    setAudioDeviceId: (deviceId) => {
+      const normalized = deviceId?.trim()
+      const next = normalized !== undefined && normalized.length > 0 ? normalized : undefined
+      if (snapshot.audioDeviceId === next) return
+      const { audioDeviceId: _prev, ...rest } = snapshot
+      snapshot = next === undefined ? rest : { ...rest, audioDeviceId: next }
+      if (storage !== undefined) {
+        try { storage.setItem(AUDIO_DEVICE_STORAGE_KEY, next ?? '') } catch (_error) {
+          // Storage write errors must not block switching microphones.
         }
       }
       notify()

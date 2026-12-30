@@ -8,6 +8,7 @@
  */
 
 import { Buffer } from 'node:buffer'
+import { performance } from 'node:perf_hooks'
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import { computerUseTargetOf, type ComputerUseIsolation } from '@moonweaveai/orsus-computer-use'
@@ -15,6 +16,7 @@ import { ComputerUseProviderName } from '@moonweaveai/orsus-computer-use/brand'
 import {
   buildCuaResultMeta,
   CUA_BURST_GUIDANCE,
+  confirmCuaActionTarget,
   CuaCoordinates,
   CuaLookAgainGate,
   enforceCuaBeforeAction,
@@ -36,6 +38,7 @@ import { NativeError } from '@moonweaveai/orsus-cua/native-client'
 import { cuaAttestedEffect, cuaToolParameters, Request } from '@moonweaveai/orsus-cua/protocol'
 import {
   DisplayId,
+  type DisplayBounds,
   type DisplayFrame,
   type DisplayInfo,
   type DisplayInputAction,
@@ -48,12 +51,14 @@ import {
 } from '@moonweaveai/orsus-experimental-screen-session/types'
 import type {} from '@moonweaveai/orsus-system-prompt'
 import type {} from '@moonweaveai/orsus-tools'
+import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 import { assertNever, type JsonValue } from '@moonweaveai/orsus-util-values'
 import type { ResolvedConfig } from './config.ts'
 import { encodeImageBuffer, HostScreenFrameCache, mimeTypeForFormat, prepareModelScreenshotFrame } from './encode.ts'
 import {
   HostScreenTakeoverCoordinator,
   Tier3SequenceInterruptedError,
+  type Tier3SequenceGate,
 } from './takeover-coordinator.ts'
 import { mountCuaApprovalPolicy } from './approval-policy.ts'
 import {
@@ -94,6 +99,60 @@ const CRASH_NATIVE_CODES: ReadonlySet<string> = new Set([
   'NATIVE_CLOSED',
   'NATIVE_CLEANUP',
 ])
+
+const PARTIAL_INPUT_NOTE = 'Input may be partly sent; take a screenshot; do not repeat it blindly.'
+const NOT_SENT_STEER_MESSAGE = 'Input was not sent (dispatched: false) because a new instruction from the person superseded this action.'
+const NOT_SENT_TAKEOVER_MESSAGE = 'Input was not sent (dispatched: false) because person control or pause intervened before dispatch. Take a new screenshot before acting.'
+const NOT_SENT_ABORT_MESSAGE = 'Input was not sent (dispatched: false) because execution stopped before reaching the operating system.'
+const APPROVAL_RECHECK_ELAPSED_MS = 1000
+
+interface ReplyIntentEntry {
+  readonly steer: AbortController
+  takenOver: boolean
+  fromRequest: boolean
+}
+
+type ManagedInputOutcome =
+  | {
+    readonly delivery: 'sent'
+    readonly dispatched: true
+    readonly verified: boolean
+    readonly tier: 1 | 2 | 3
+    readonly note?: string | undefined
+    readonly guardWaitMs: number
+    readonly dispatchMs: number
+    readonly observeMs?: number | undefined
+  }
+  | {
+    readonly delivery: 'partial'
+    readonly dispatched: false
+    readonly verified: false
+    readonly tier: 1 | 2 | 3
+    readonly interruptedByTakeover: true
+    readonly note: string
+    readonly guardWaitMs: number
+    readonly dispatchMs: number
+    readonly observeMs?: number | undefined
+  }
+
+function roundMs(value: number): number {
+  return Math.max(0, Math.round(value * 100) / 100)
+}
+
+function hasPendingUserSteer(agent: Agent): boolean {
+  const maybeInbox = (agent as {
+    readonly inbox?: {
+      readonly nextStep?: readonly { readonly source?: { readonly kind?: string } }[]
+    }
+  }).inbox
+  return maybeInbox?.nextStep?.some(message => message.source?.kind === 'user') === true
+}
+
+/** Optional dependencies accepted by {@link mountHostScreenProvider}. */
+export interface MountHostScreenProviderOptions {
+  /** Clock used for timestamps and post-approval target recheck elapsed-time calculation. */
+  readonly clock?: Clock | undefined
+}
 
 function isHelperCrashError(error: unknown): boolean {
   if (error instanceof HostScreenDriverError && error.code === 'HELPER_CRASHED') return true
@@ -213,12 +272,15 @@ export async function selfTestHostScreen(
  * @param ctx - Host Cordis context.
  * @param config - validated frozen plugin configuration.
  * @param driver - OS-specific or fake {@link HostScreenDriver}.
+ * @param options - optional clock override for deterministic tests.
  */
 export async function mountHostScreenProvider(
   ctx: Context,
   config: ResolvedConfig,
   driver: HostScreenDriver,
+  options: MountHostScreenProviderOptions = {},
 ): Promise<void> {
+  const clock = options.clock ?? systemClock
   const lifetime = new AbortController()
   mountCuaApprovalPolicy(ctx)
   const frameCache = new HostScreenFrameCache(config.maxCachedFrames, config.captureFormat, config.captureQuality)
@@ -226,6 +288,31 @@ export async function mountHostScreenProvider(
   const agentLastDisplayId = new WeakMap<Agent, DisplayId>()
   const lastFrameAttachmentId = new WeakMap<Agent, string>()
   const agentEffectCleanups = new Map<Agent, () => Promise<void>>()
+  const replyIntents = new WeakMap<Agent, ReplyIntentEntry>()
+  const activeCallIntents = new Map<Agent, Set<ReplyIntentEntry>>()
+
+  const createReplyIntent = (agent: Agent, fromRequest: boolean): ReplyIntentEntry => {
+    const steer = new AbortController()
+    if (hasPendingUserSteer(agent)) {
+      steer.abort(new HostScreenDriverError('INPUT_SUPERSEDED', NOT_SENT_STEER_MESSAGE))
+    }
+    return { steer, takenOver: false, fromRequest }
+  }
+
+  const throwNotSentForAbort = (entry: ReplyIntentEntry | undefined, signal: AbortSignal): never => {
+    if (entry?.steer.signal.aborted === true) {
+      const reason: unknown = entry.steer.signal.reason
+      throw reason instanceof HostScreenDriverError
+        ? reason
+        : new HostScreenDriverError('INPUT_SUPERSEDED', NOT_SENT_STEER_MESSAGE)
+    }
+    const reason: unknown = signal.reason
+    throw new HostScreenDriverError(
+      'INPUT_SUPERSEDED',
+      NOT_SENT_ABORT_MESSAGE,
+      reason !== undefined ? { cause: reason } : undefined,
+    )
+  }
 
   let cachedDisplays: readonly DisplayInfo[] = []
   let cachedPointerDisplay: DisplayInfo | undefined
@@ -375,6 +462,7 @@ export async function mountHostScreenProvider(
     signal?: AbortSignal,
   ): Promise<DriverCaptureResult> => {
     const generation = displayGeneration
+    const captureStartedAt = performance.now()
     const capture = await runDriverOp(
       () => driver.captureDisplay({
         displayId,
@@ -386,6 +474,12 @@ export async function mountHostScreenProvider(
       }),
       { duringInput: false, signal },
     )
+    const captureMs = roundMs(performance.now() - captureStartedAt)
+    ctx.logger.debug('[host-screen] timings', {
+      stage: 'capture',
+      displayId: String(capture.displayId),
+      captureMs,
+    })
     signal?.throwIfAborted()
     if (generation !== displayGeneration) {
       throw new HostScreenDriverError('DISPLAY_UNAVAILABLE', 'Display changed during capture. Take a new screenshot.')
@@ -467,82 +561,184 @@ export async function mountHostScreenProvider(
     screenSession: ScreenSessionService | undefined,
     sessionId: Agent['id'] | undefined,
     signal: AbortSignal,
-  ): Promise<{ readonly receipt: DisplayInputReceipt; readonly interruptedByTakeover: boolean }> => {
+    replyEntry?: ReplyIntentEntry,
+    preInspected = false,
+  ): Promise<ManagedInputOutcome> => {
     const generation = displayGeneration
     const expectedSession = sessionId === undefined ? undefined : screenSession?.findBySession(sessionId)
+    const guardStartedAt = performance.now()
     let dispatchLease: { readonly screenSession: ScreenSessionSnapshot; readonly guard: TargetInputGuard } | undefined
-    if (screenSession !== undefined) {
-      if (sessionId !== undefined && activeCoordinator !== undefined) {
-        dispatchLease = await activeCoordinator.acquireDispatchGuard(sessionId, HOST_SCREEN_PROVIDER_NAME, signal)
-      } else {
-        const bound = sessionId !== undefined
-          ? screenSession.findBySession(sessionId)
-          : targetDisplayId === undefined
-            ? undefined
-            : screenSession.list().find(s => s.spec.display.id === targetDisplayId && s.state.kind !== 'finished')
-        if (bound !== undefined) {
-          dispatchLease = await acquireFallbackGuard(screenSession, bound, sessionId ?? String(targetDisplayId ?? 'host'), signal)
+    try {
+      if (screenSession !== undefined) {
+        if (sessionId !== undefined && activeCoordinator !== undefined) {
+          dispatchLease = await activeCoordinator.acquireDispatchGuard(sessionId, HOST_SCREEN_PROVIDER_NAME, signal)
+        } else {
+          const bound = sessionId !== undefined
+            ? screenSession.findBySession(sessionId)
+            : targetDisplayId === undefined
+              ? undefined
+              : screenSession.list().find(s => s.spec.display.id === targetDisplayId && s.state.kind !== 'finished')
+          if (bound !== undefined) {
+            dispatchLease = await acquireFallbackGuard(screenSession, bound, sessionId ?? String(targetDisplayId ?? 'host'), signal)
+          }
         }
+      }
+    } catch (error: unknown) {
+      if (signal.aborted) {
+        throwNotSentForAbort(replyEntry, signal)
+      }
+      throw error
+    }
+    const guardWaitMs = roundMs(performance.now() - guardStartedAt)
+
+    const boundScreenSession = dispatchLease?.screenSession
+    let entered = false
+    let interruptedByTakeover = false
+    let preEntryTakeover = false
+    let completedReceipt: DisplayInputReceipt | undefined
+    let dispatchMs = 0
+    let observeMs: number | undefined
+    let gate: Tier3SequenceGate | undefined
+    let releasedOnce = false
+
+    const ensureReleasedOnce = async (): Promise<void> => {
+      if (releasedOnce) return
+      releasedOnce = true
+      if (gate !== undefined && gate.cancelled) {
+        await gate.ensureReleased()
+        return
+      }
+      try {
+        await driver.releaseHeldInputs()
+      } catch (releaseError: unknown) {
+        ctx.logger.warn('[host-screen] failed to release held inputs after interrupted input', { error: releaseError })
       }
     }
 
-    const boundScreenSession = dispatchLease?.screenSession
-    let receipt: DisplayInputReceipt = { dispatched: true, verified: false, tier: 3 }
-    let interruptedByTakeover = false
     try {
-      signal.throwIfAborted()
+      if (signal.aborted) {
+        throwNotSentForAbort(replyEntry, signal)
+      }
+      if (replyEntry?.steer.signal.aborted === true) {
+        throwNotSentForAbort(replyEntry, signal)
+      }
+      if (replyEntry?.takenOver === true) {
+        throw new HostScreenDriverError('INPUT_SUPERSEDED', NOT_SENT_TAKEOVER_MESSAGE)
+      }
       if (generation !== displayGeneration) {
         throw new HostScreenDriverError('DISPLAY_UNAVAILABLE', 'Display changed while input was paused. Take a new screenshot.')
       }
       if (expectedSession !== undefined && boundScreenSession?.id !== expectedSession.id) {
-        throw new Tier3SequenceInterruptedError(expectedSession.id, actionMethod, 0)
-      }
-      if (boundScreenSession !== undefined && screenSession !== undefined) {
-        screenSession.markInputDispatched(boundScreenSession.id, {
-          action: actionMethod,
-          tier: 3,
-          ...(targetLabel === undefined ? {} : { label: targetLabel }),
-        })
+        throw new HostScreenDriverError('INPUT_SUPERSEDED', NOT_SENT_TAKEOVER_MESSAGE)
       }
 
       if (boundScreenSession !== undefined && activeCoordinator !== undefined) {
         // Pass text in one request so native drivers can cancel between events without re-querying focus for each character.
-        const gate = activeCoordinator.beginTier3Sequence(boundScreenSession.id, driverAction.kind, signal)
-        const stepSignal = AbortSignal.any([signal, gate.signal])
+        gate = activeCoordinator.beginTier3Sequence(boundScreenSession.id, driverAction.kind, signal)
+        const activeGate = gate
+        const stepSignal = AbortSignal.any([signal, activeGate.signal])
+        const dispatchStartedAt = performance.now()
         try {
-          gate.checkBetweenSteps()
-          receipt = await runDriverOp(
-            () => driver.dispatchInput(targetDisplayId, driverAction, stepSignal),
+          activeGate.checkBetweenSteps()
+          if (signal.aborted) {
+            throwNotSentForAbort(replyEntry, signal)
+          }
+          if (screenSession !== undefined) {
+            screenSession.markInputDispatched(boundScreenSession.id, {
+              action: actionMethod,
+              tier: 3,
+              ...(targetLabel === undefined ? {} : { label: targetLabel }),
+            })
+          }
+          entered = true
+          completedReceipt = await runDriverOp(
+            () => driver.dispatchInput(targetDisplayId, driverAction, stepSignal, { preInspected }),
             { duringInput: true, signal },
           )
-          gate.recordStepCompleted()
-          if (gate.cancelled && !signal.aborted) {
-            await gate.ensureReleased()
+          activeGate.recordStepCompleted()
+          if (activeGate.cancelled && !signal.aborted) {
+            await ensureReleasedOnce()
             interruptedByTakeover = true
           }
         } catch (error: unknown) {
-          if (gate.cancelled && !signal.aborted && isTakeoverAbortError(error, gate.signal)) {
-            await gate.ensureReleased()
+          if (!entered) {
+            if (signal.aborted) {
+              throwNotSentForAbort(replyEntry, signal)
+            }
+            if (activeGate.cancelled && isTakeoverAbortError(error, activeGate.signal)) {
+              preEntryTakeover = true
+            } else {
+              throw error
+            }
+          } else if (signal.aborted) {
+            await ensureReleasedOnce()
+            throw new HostScreenDriverError(
+              'INPUT_PARTIAL',
+              PARTIAL_INPUT_NOTE,
+              error instanceof Error ? { cause: error } : undefined,
+            )
+          } else if (activeGate.cancelled && isTakeoverAbortError(error, activeGate.signal)) {
+            await ensureReleasedOnce()
             interruptedByTakeover = true
           } else {
             throw error
           }
         } finally {
-          gate.finish()
+          dispatchMs = roundMs(performance.now() - dispatchStartedAt)
+          observeMs = driver.lastObserveMs
+          if (entered && signal.aborted) {
+            await ensureReleasedOnce()
+          }
+          activeGate.finish()
         }
       } else {
-        receipt = await runDriverOp(
-          () => driver.dispatchInput(targetDisplayId, driverAction, signal),
-          { duringInput: true, signal },
-        )
+        if (signal.aborted) {
+          throwNotSentForAbort(replyEntry, signal)
+        }
+        if (boundScreenSession !== undefined && screenSession !== undefined) {
+          screenSession.markInputDispatched(boundScreenSession.id, {
+            action: actionMethod,
+            tier: 3,
+            ...(targetLabel === undefined ? {} : { label: targetLabel }),
+          })
+        }
+        entered = true
+        const dispatchStartedAt = performance.now()
+        try {
+          completedReceipt = await runDriverOp(
+            () => driver.dispatchInput(targetDisplayId, driverAction, signal, { preInspected }),
+            { duringInput: true, signal },
+          )
+        } catch (error: unknown) {
+          if (signal.aborted) {
+            await ensureReleasedOnce()
+            throw new HostScreenDriverError(
+              'INPUT_PARTIAL',
+              PARTIAL_INPUT_NOTE,
+              error instanceof Error ? { cause: error } : undefined,
+            )
+          }
+          throw error
+        } finally {
+          dispatchMs = roundMs(performance.now() - dispatchStartedAt)
+          observeMs = driver.lastObserveMs
+          if (signal.aborted) {
+            await ensureReleasedOnce()
+          }
+        }
       }
 
-      if (boundScreenSession !== undefined && screenSession !== undefined) {
+      if (entered && signal.aborted) {
+        await ensureReleasedOnce()
+        throw new HostScreenDriverError('INPUT_PARTIAL', PARTIAL_INPUT_NOTE)
+      }
+
+      if (completedReceipt !== undefined && !interruptedByTakeover && boundScreenSession !== undefined && screenSession !== undefined) {
         const latest = screenSession.get(boundScreenSession.id)
         if (latest !== undefined && latest.state.kind !== 'finished') {
           screenSession.markInputDispatched(boundScreenSession.id, {
             action: actionMethod,
-            tier: receipt.tier,
+            tier: completedReceipt.tier,
             ...(targetLabel === undefined ? {} : { label: targetLabel }),
           })
         }
@@ -553,11 +749,53 @@ export async function mountHostScreenProvider(
       dispatchLease?.guard.release()
     }
 
-    if (interruptedByTakeover && boundScreenSession !== undefined && screenSession !== undefined) {
-      await screenSession.waitUntilNotPaused(boundScreenSession.id, signal)
+    if ((interruptedByTakeover || preEntryTakeover) && boundScreenSession !== undefined && screenSession !== undefined) {
+      try {
+        await screenSession.waitUntilNotPaused(boundScreenSession.id, signal)
+      } catch (error: unknown) {
+        if (entered && signal.aborted) {
+          throw new HostScreenDriverError(
+            'INPUT_PARTIAL',
+            PARTIAL_INPUT_NOTE,
+            error instanceof Error ? { cause: error } : undefined,
+          )
+        }
+        if (!entered && signal.aborted) {
+          throwNotSentForAbort(replyEntry, signal)
+        }
+        throw error
+      }
     }
 
-    return { receipt, interruptedByTakeover }
+    if (preEntryTakeover) {
+      throw new HostScreenDriverError('INPUT_SUPERSEDED', NOT_SENT_TAKEOVER_MESSAGE)
+    }
+
+    if (interruptedByTakeover) {
+      return {
+        delivery: 'partial',
+        dispatched: false,
+        verified: false,
+        tier: completedReceipt?.tier ?? 3,
+        interruptedByTakeover: true,
+        note: PARTIAL_INPUT_NOTE,
+        guardWaitMs,
+        dispatchMs,
+        ...(observeMs === undefined ? {} : { observeMs }),
+      }
+    }
+
+    const finalReceipt = completedReceipt ?? { dispatched: true as const, verified: false, tier: 3 as const }
+    return {
+      delivery: 'sent',
+      dispatched: true,
+      verified: finalReceipt.verified,
+      tier: finalReceipt.tier,
+      ...(finalReceipt.note === undefined ? {} : { note: finalReceipt.note }),
+      guardWaitMs,
+      dispatchMs,
+      ...(observeMs === undefined ? {} : { observeMs }),
+    }
   }
 
   const windowTexts = new WeakMap<Agent, { readonly snapshotId: string; readonly text: DriverWindowText }>()
@@ -669,7 +907,7 @@ export async function mountHostScreenProvider(
             dispatched: true,
             verified: true,
             stateChanged: true,
-            diffSummary: scrolled?.summary ?? 'Scrolled the Agent Browser Tab.',
+            diffSummary: scrolled.summary ?? 'Scrolled the Agent Browser Tab.',
           }
         }
       }
@@ -681,7 +919,7 @@ export async function mountHostScreenProvider(
             dispatched: true,
             verified: true,
             stateChanged: true,
-            diffSummary: pressed?.summary ?? `Pressed ${request.params.key} in the Agent Browser Tab.`,
+            diffSummary: pressed.summary ?? `Pressed ${request.params.key} in the Agent Browser Tab.`,
           }
         }
       }
@@ -713,10 +951,19 @@ export async function mountHostScreenProvider(
       : undefined
 
     if (request.method === 'screenshot') {
+      const screenshotStartedAt = performance.now()
       const route = await screenModelFor(ctx, agent, signal)
       if (!route.seesImages) return await describeFrontWindow(agent, route.model, signal)
       const capture = await captureAndCache(requestedDisplayId, [agent.id], signal)
+      const prepareStartedAt = performance.now()
       const prepared = await prepareModelScreenshotFrame(ctx, route, capture, config, signal)
+      const prepareMs = roundMs(performance.now() - prepareStartedAt)
+      ctx.logger.debug('[host-screen] timings', {
+        method: 'screenshot',
+        displayId: String(capture.displayId),
+        prepareMs,
+        totalMs: roundMs(performance.now() - screenshotStartedAt),
+      })
       signal.throwIfAborted()
       if (agentCoordinates.get(agent) !== coords) {
         throw new HostScreenDriverError('DISPLAY_UNAVAILABLE', 'Display changed during capture. Take a new screenshot.')
@@ -738,7 +985,7 @@ export async function mountHostScreenProvider(
         agentName: agentDisplayName(agent),
         method: request.method,
         displayOrigin: { x: capture.bounds.x, y: capture.bounds.y },
-        at: Date.now(),
+        at: clock.now().getTime(),
       })
 
       const previewEmitter = ctx.root as Context & { emit(name: string, data: unknown): void }
@@ -778,143 +1025,284 @@ export async function mountHostScreenProvider(
     }
 
     // Display-scoped input action: click, drag, scroll, hover, typeText, pressKey.
-    // An element's point is already in logical display points, not screenshot pixels.
-    const converted = element === undefined ? coords.parameters(request) : request.params as Record<string, JsonValue>
-    const targetDisplayId = requestedDisplayId ?? agentLastDisplayId.get(agent) ?? cachedPointerDisplay?.id
-    if (request.method === 'scroll' && (typeof converted.x !== 'number' || typeof converted.y !== 'number')) {
-      const targetDisplay = cachedDisplays.find(display => display.id === targetDisplayId) ?? cachedPointerDisplay ?? cachedDisplays[0]
-      converted.x = targetDisplay !== undefined ? Math.round(targetDisplay.bounds.width / 2) : 0
-      converted.y = targetDisplay !== undefined ? Math.round(targetDisplay.bounds.height / 2) : 0
+    const actionTotalStartedAt = performance.now()
+    const replyEntry = replyIntents.get(agent) ?? createReplyIntent(agent, false)
+    let agentCallSet = activeCallIntents.get(agent)
+    if (agentCallSet === undefined) {
+      agentCallSet = new Set()
+      activeCallIntents.set(agent, agentCallSet)
     }
-    const inspectX = typeof converted.x === 'number'
-      ? converted.x
-      : typeof converted.fromX === 'number'
-        ? converted.fromX
-        : undefined
-    const inspectY = typeof converted.y === 'number'
-      ? converted.y
-      : typeof converted.fromY === 'number'
-        ? converted.fromY
-        : undefined
+    agentCallSet.add(replyEntry)
 
-    let inspection: HostScreenTargetInspection
-    if (inspectX !== undefined && inspectY !== undefined) {
-      inspection = await runDriverOp(
-        () => driver.inspectTarget(inspectX, inspectY, targetDisplayId, signal),
-        { duringInput: false, signal },
-      )
-    } else {
-      const inspectFocused = driver.inspectFocusedTarget?.bind(driver)
-      const focused = inspectFocused === undefined ? undefined : await runDriverOp(
-        () => inspectFocused(targetDisplayId, signal),
-        { duringInput: false, signal },
-      )
-      inspection = focused ?? {
-        app: targetDisplayId === undefined ? {} : { displayId: String(targetDisplayId) },
-        isSecureField: false,
+    const inputSignal = AbortSignal.any([execution.signal, lifetime.signal, replyEntry.steer.signal])
+
+    try {
+      if (inputSignal.aborted) {
+        throwNotSentForAbort(replyEntry, inputSignal)
       }
-    }
-
-    if (isCuaInputAction(request)) {
-      const targetBounds = inspection.bounds
-        ?? (typeof converted.fromX === 'number' && typeof converted.fromY === 'number'
-          && typeof converted.toX === 'number' && typeof converted.toY === 'number'
-          ? {
-            x: Math.min(converted.fromX, converted.toX),
-            y: Math.min(converted.fromY, converted.toY),
-            width: Math.abs(converted.toX - converted.fromX),
-            height: Math.abs(converted.toY - converted.fromY),
+      if (replyEntry.takenOver) {
+        const screenSessionNow = screenSessionServiceOf(ctx)
+        const boundNow = screenSessionNow?.findBySession(agent.id)
+        if (boundNow !== undefined && screenSessionNow !== undefined && (boundNow.state.kind === 'paused' || screenSessionNow.isHostInputBlocked(boundNow.id))) {
+          try {
+            await screenSessionNow.waitUntilNotPaused(boundNow.id, inputSignal)
+          } catch (error: unknown) {
+            if (inputSignal.aborted) throwNotSentForAbort(replyEntry, inputSignal)
+            throw error
           }
-          : inspectX !== undefined && inspectY !== undefined
-            ? { x: inspectX, y: inspectY, width: 0, height: 0 }
-            : undefined)
-      const beforeTarget: CuaBeforeActionTarget = {
-        app: inspection.app,
-        ...(inspection.role === undefined ? {} : { role: inspection.role }),
-        ...(inspection.title === undefined ? {} : { title: inspection.title }),
-        ...(targetBounds === undefined ? {} : { bounds: targetBounds }),
-        isSecureField: inspection.isSecureField,
+        }
+        throw new HostScreenDriverError('INPUT_SUPERSEDED', NOT_SENT_TAKEOVER_MESSAGE)
       }
-      const residentId = boundResidentOfAgent(ctx, agent)
-      const frameAttachmentId = lastFrameAttachmentId.get(agent)
-      await enforceCuaBeforeAction(ctx, {
-        ...cuaCallerFields(agent, residentId, frameAttachmentId),
-        target: beforeTarget,
-        action: request.method,
-        ...declaredActionFields(rawParams),
-        callId: execution.callId,
-        signal,
-      })
-      signal.throwIfAborted()
-    }
 
-    if (request.method === 'typeText' && inspection.isSecureField) {
-      throw new HostScreenDriverError(
-        'SECURE_FIELD_REFUSED',
-        'Refused text input into a secure password/credential field (AXSecureTextField).',
+      // An element's point is already in logical display points, not screenshot pixels.
+      const converted = element === undefined ? coords.parameters(request) : request.params as Record<string, JsonValue>
+      const targetDisplayId = requestedDisplayId ?? agentLastDisplayId.get(agent) ?? cachedPointerDisplay?.id
+      if (request.method === 'scroll' && (typeof converted.x !== 'number' || typeof converted.y !== 'number')) {
+        const targetDisplay = cachedDisplays.find(display => display.id === targetDisplayId) ?? cachedPointerDisplay ?? cachedDisplays[0]
+        converted.x = targetDisplay !== undefined ? Math.round(targetDisplay.bounds.width / 2) : 0
+        converted.y = targetDisplay !== undefined ? Math.round(targetDisplay.bounds.height / 2) : 0
+      }
+      const inspectX = typeof converted.x === 'number'
+        ? converted.x
+        : typeof converted.fromX === 'number'
+          ? converted.fromX
+          : undefined
+      const inspectY = typeof converted.y === 'number'
+        ? converted.y
+        : typeof converted.fromY === 'number'
+          ? converted.fromY
+          : undefined
+
+      const fallbackBounds: DisplayBounds | undefined = typeof converted.fromX === 'number'
+        && typeof converted.fromY === 'number'
+        && typeof converted.toX === 'number'
+        && typeof converted.toY === 'number'
+        ? {
+          x: Math.min(converted.fromX, converted.toX),
+          y: Math.min(converted.fromY, converted.toY),
+          width: Math.abs(converted.toX - converted.fromX),
+          height: Math.abs(converted.toY - converted.fromY),
+        }
+        : inspectX !== undefined && inspectY !== undefined
+          ? { x: inspectX, y: inspectY, width: 0, height: 0 }
+          : undefined
+
+      const toBeforeActionTarget = (inspected: HostScreenTargetInspection): CuaBeforeActionTarget => {
+        const targetBounds = inspected.bounds ?? fallbackBounds
+        return {
+          app: inspected.app,
+          ...(inspected.windowId === undefined ? {} : { windowId: inspected.windowId }),
+          ...(inspected.windowTitle === undefined ? {} : { windowTitle: inspected.windowTitle }),
+          ...(inspected.role === undefined ? {} : { role: inspected.role }),
+          ...(inspected.title === undefined ? {} : { title: inspected.title }),
+          ...(inspected.value === undefined ? {} : { value: inspected.value }),
+          ...(inspected.identifier === undefined ? {} : { axIdentifier: inspected.identifier }),
+          ...(targetBounds === undefined ? {} : { bounds: targetBounds }),
+          isSecureField: inspected.isSecureField,
+        }
+      }
+
+      const inspectCurrentTarget = async (activeSignal: AbortSignal): Promise<HostScreenTargetInspection> => {
+        try {
+          if (inspectX !== undefined && inspectY !== undefined) {
+            return await runDriverOp(
+              () => driver.inspectTarget(inspectX, inspectY, targetDisplayId, activeSignal),
+              { duringInput: false, signal: activeSignal },
+            )
+          }
+          const inspectFocused = driver.inspectFocusedTarget?.bind(driver)
+          const focused = inspectFocused === undefined ? undefined : await runDriverOp(
+            () => inspectFocused(targetDisplayId, activeSignal),
+            { duringInput: false, signal: activeSignal },
+          )
+          return focused ?? {
+            app: targetDisplayId === undefined ? {} : { displayId: String(targetDisplayId) },
+            isSecureField: false,
+          }
+        } catch (error: unknown) {
+          if (activeSignal.aborted) throwNotSentForAbort(replyEntry, activeSignal)
+          throw error
+        }
+      }
+
+      let inspectMs = 0
+      const initialInspectStartedAt = performance.now()
+      let inspection: HostScreenTargetInspection = await inspectCurrentTarget(inputSignal)
+      inspectMs += performance.now() - initialInspectStartedAt
+
+      let approvalMs = 0
+      if (isCuaInputAction(request)) {
+        const beforeTarget = toBeforeActionTarget(inspection)
+        const residentId = boundResidentOfAgent(ctx, agent)
+        const frameAttachmentId = lastFrameAttachmentId.get(agent)
+        // An object, because the callback below changes it while this call waits.
+        const recheck = { done: false }
+        let waitedForPerson = false
+
+        const reinspect = async (reinspectSignal?: AbortSignal): Promise<CuaBeforeActionTarget> => {
+          const activeSignal = reinspectSignal === undefined ? inputSignal : AbortSignal.any([inputSignal, reinspectSignal])
+          if (activeSignal.aborted) throwNotSentForAbort(replyEntry, activeSignal)
+          const recheckStartedAt = performance.now()
+          const refreshed = await inspectCurrentTarget(activeSignal)
+          inspectMs += performance.now() - recheckStartedAt
+          inspection = refreshed
+          recheck.done = true
+          return toBeforeActionTarget(refreshed)
+        }
+
+        const seqBefore = agent.session.seq
+        const beforeStartedClockMs = clock.now().getTime()
+        const approvalPerfStartedAt = performance.now()
+        const unobserveApproval = ctx.on('approval/request', (req, next) => {
+          if (req.agent === agent) waitedForPerson = true
+          return next()
+        })
+        const unobserveScreen = ctx.on('screen/state', (ev) => {
+          if (ev.session === agent.id && ev.state.kind === 'review') waitedForPerson = true
+        })
+
+        try {
+          await enforceCuaBeforeAction(ctx, {
+            ...cuaCallerFields(agent, residentId, frameAttachmentId),
+            target: beforeTarget,
+            action: request.method,
+            ...declaredActionFields(rawParams),
+            callId: execution.callId,
+            signal: inputSignal,
+            reinspect,
+          })
+        } catch (error: unknown) {
+          if (inputSignal.aborted) {
+            throwNotSentForAbort(replyEntry, inputSignal)
+          }
+          throw error
+        } finally {
+          unobserveApproval()
+          unobserveScreen()
+          approvalMs = roundMs(performance.now() - approvalPerfStartedAt)
+        }
+
+        if (inputSignal.aborted) {
+          throwNotSentForAbort(replyEntry, inputSignal)
+        }
+        const elapsedClockMs = clock.now().getTime() - beforeStartedClockMs
+        if (agent.session.seq > seqBefore) {
+          waitedForPerson = true
+        }
+        // A guard that waited for the person without the approval service has not looked at the target again.
+        if (!recheck.done && (waitedForPerson || elapsedClockMs >= APPROVAL_RECHECK_ELAPSED_MS)) {
+          await confirmCuaActionTarget(beforeTarget, reinspect, inputSignal)
+        }
+      }
+
+      if (request.method === 'typeText' && inspection.isSecureField) {
+        throw new HostScreenDriverError(
+          'SECURE_FIELD_REFUSED',
+          'Refused text input into a secure password/credential field (AXSecureTextField).',
+        )
+      }
+
+      if (agentCoordinates.get(agent) !== coords) {
+        throw new HostScreenDriverError('DISPLAY_UNAVAILABLE', 'Display changed during inspection. Take a new screenshot.')
+      }
+      const driverAction = buildDriverInputAction(request, converted, config)
+      const screenSession = screenSessionServiceOf(ctx)
+      const outcome = await dispatchManagedInput(
+        targetDisplayId,
+        driverAction,
+        request.method,
+        inspection.title,
+        screenSession,
+        agent.id,
+        inputSignal,
+        replyEntry,
+        true,
       )
-    }
 
-    if (agentCoordinates.get(agent) !== coords) {
-      throw new HostScreenDriverError('DISPLAY_UNAVAILABLE', 'Display changed during inspection. Take a new screenshot.')
-    }
-    const driverAction = buildDriverInputAction(request, converted, config)
-    const screenSession = screenSessionServiceOf(ctx)
-    const dispatched = await dispatchManagedInput(
-      targetDisplayId,
-      driverAction,
-      request.method,
-      inspection.title,
-      screenSession,
-      agent.id,
-      signal,
-    )
-    const { receipt, interruptedByTakeover } = dispatched
+      ctx.logger.debug('[host-screen] timings', {
+        method: request.method,
+        inspectMs: roundMs(inspectMs),
+        approvalMs,
+        guardWaitMs: outcome.guardWaitMs,
+        dispatchMs: outcome.dispatchMs,
+        ...(outcome.observeMs === undefined ? {} : { observeMs: outcome.observeMs }),
+        totalMs: roundMs(performance.now() - actionTotalStartedAt),
+        delivery: outcome.delivery,
+      })
 
-    const activityX = request.method === 'drag' && typeof converted.toX === 'number'
-      ? converted.toX
-      : inspectX
-    const activityY = request.method === 'drag' && typeof converted.toY === 'number'
-      ? converted.toY
-      : inspectY
-    const resolvedLabel = inspection.title ?? inspection.app.name
-    // Positions are relative to the target display; the overlay needs to know which one that is.
-    const targetDisplayBounds = cachedDisplays.find(display => display.id === targetDisplayId)?.bounds
+      const activityX = request.method === 'drag' && typeof converted.toX === 'number'
+        ? converted.toX
+        : inspectX
+      const activityY = request.method === 'drag' && typeof converted.toY === 'number'
+        ? converted.toY
+        : inspectY
+      const resolvedLabel = inspection.title ?? inspection.app.name
+      // Positions are relative to the target display; the overlay needs to know which one that is.
+      const targetDisplayBounds = cachedDisplays.find(display => display.id === targetDisplayId)?.bounds
 
-    emitActivity({
-      sessionId: agent.id,
-      agentName: agentDisplayName(agent),
-      method: request.method,
-      ...(activityX === undefined ? {} : { x: activityX }),
-      ...(activityY === undefined ? {} : { y: activityY }),
-      ...(resolvedLabel === undefined ? {} : { targetLabel: resolvedLabel }),
-      ...(inspection.bounds === undefined ? {} : { targetBounds: inspection.bounds }),
-      ...(targetDisplayBounds === undefined ? {} : { displayOrigin: { x: targetDisplayBounds.x, y: targetDisplayBounds.y } }),
-      tier: receipt.tier,
-      at: Date.now(),
-    })
+      emitActivity({
+        sessionId: agent.id,
+        agentName: agentDisplayName(agent),
+        method: request.method,
+        ...(activityX === undefined ? {} : { x: activityX }),
+        ...(activityY === undefined ? {} : { y: activityY }),
+        ...(resolvedLabel === undefined ? {} : { targetLabel: resolvedLabel }),
+        ...(inspection.bounds === undefined ? {} : { targetBounds: inspection.bounds }),
+        ...(targetDisplayBounds === undefined ? {} : { displayOrigin: { x: targetDisplayBounds.x, y: targetDisplayBounds.y } }),
+        tier: outcome.tier,
+        at: clock.now().getTime(),
+      })
 
-    const meta = serializeCuaResultMeta(buildCuaResultMeta({
-      request,
-      tier: receipt.tier,
-      frameAttachmentId: lastFrameAttachmentId.get(agent),
-    }))
-    if (request.method === 'hover') {
+      const meta = serializeCuaResultMeta(buildCuaResultMeta({
+        request,
+        tier: outcome.tier,
+        frameAttachmentId: lastFrameAttachmentId.get(agent),
+      }))
+
+      if (outcome.delivery === 'partial') {
+        if (request.method === 'hover') {
+          return {
+            dispatched: false,
+            delivery: 'partial',
+            verified: false,
+            interruptedByTakeover: true,
+            note: outcome.note,
+            hoverRoute: outcome.tier === 3 ? 'system-pointer' : 'accessibility',
+            systemPointerMoved: outcome.tier === 3,
+            meta,
+          }
+        }
+        return {
+          dispatched: false,
+          delivery: 'partial',
+          verified: false,
+          interruptedByTakeover: true,
+          note: outcome.note,
+          meta,
+        }
+      }
+
+      if (request.method === 'hover') {
+        return {
+          dispatched: true,
+          verified: outcome.verified,
+          hoverRoute: outcome.tier === 3 ? 'system-pointer' : 'accessibility',
+          systemPointerMoved: outcome.tier === 3,
+          meta,
+        }
+      }
       return {
-        dispatched: receipt.dispatched,
-        verified: receipt.verified,
-        ...(interruptedByTakeover ? { interruptedByTakeover: true } : {}),
-        hoverRoute: receipt.tier === 3 ? 'system-pointer' : 'accessibility',
-        systemPointerMoved: receipt.tier === 3,
+        dispatched: true,
+        verified: outcome.verified,
+        ...(outcome.note === undefined ? {} : { note: outcome.note }),
         meta,
       }
-    }
-    return {
-      dispatched: receipt.dispatched,
-      verified: receipt.verified,
-      ...(interruptedByTakeover ? { interruptedByTakeover: true } : {}),
-      ...(receipt.note === undefined ? {} : { note: receipt.note }),
-      meta,
+    } finally {
+      const set = activeCallIntents.get(agent)
+      if (set !== undefined) {
+        set.delete(replyEntry)
+        if (set.size === 0) activeCallIntents.delete(agent)
+      }
     }
   }
 
@@ -948,7 +1336,7 @@ export async function mountHostScreenProvider(
       const driverAction = mapDisplayInputAction(action, config)
       const screenSession = screenSessionServiceOf(ctx)
       const bound = screenSession?.list().find(s => s.spec.display.id === displayId && s.state.kind !== 'finished')
-      const { receipt } = await dispatchManagedInput(
+      const outcome = await dispatchManagedInput(
         displayId,
         driverAction,
         action.kind,
@@ -957,7 +1345,12 @@ export async function mountHostScreenProvider(
         bound?.spec.session,
         lifetime.signal,
       )
-      return receipt
+      return {
+        dispatched: true,
+        verified: outcome.verified,
+        tier: outcome.tier,
+        ...(outcome.note === undefined ? {} : { note: outcome.note }),
+      }
     },
     annotate: (displayId: DisplayId, marks: readonly ScreenMark[]): Promise<readonly ScreenMark[]> => {
       emitActivity({
@@ -1071,8 +1464,63 @@ export async function mountHostScreenProvider(
       ),
     })
 
+    yield ctx.on('agent/request', ({ agent }, next) => {
+      replyIntents.set(agent, createReplyIntent(agent, true))
+      return next()
+    })
+
     yield ctx.on('agent/assistant-stream', ({ agent, frame }) => {
-      if (frame.type === 'start') lookAgain.startReply(agent)
+      if (frame.type !== 'start') return
+      lookAgain.startReply(agent)
+      const existing = replyIntents.get(agent)
+      if (existing !== undefined && existing.fromRequest) {
+        existing.fromRequest = false
+        if (hasPendingUserSteer(agent) && !existing.steer.signal.aborted) {
+          existing.steer.abort(new HostScreenDriverError('INPUT_SUPERSEDED', NOT_SENT_STEER_MESSAGE))
+        }
+      } else {
+        replyIntents.set(agent, createReplyIntent(agent, false))
+      }
+    })
+
+    yield ctx.on('agent/inbox/inserted', ({ agent, message }) => {
+      if (message.source.kind !== 'user') return
+      if (!agent.inbox.nextStep.some(queued => queued === message || queued.id === message.id)) return
+      const superseded = new HostScreenDriverError('INPUT_SUPERSEDED', NOT_SENT_STEER_MESSAGE)
+      const reply = replyIntents.get(agent)
+      if (reply !== undefined && !reply.steer.signal.aborted) {
+        reply.steer.abort(superseded)
+      }
+      const calls = activeCallIntents.get(agent)
+      if (calls !== undefined) {
+        for (const callEntry of calls) {
+          if (!callEntry.steer.signal.aborted) {
+            callEntry.steer.abort(superseded)
+          }
+        }
+      }
+    })
+
+    yield ctx.on('agent/status', ({ agent, status }) => {
+      if (status === 'idle') {
+        replyIntents.delete(agent)
+      }
+    })
+
+    yield ctx.on('screen/state', (event) => {
+      if (event.state.kind !== 'paused' && event.state.kind !== 'finished') return
+      const agent = ctx.agents.get(event.session)
+      if (agent === undefined) return
+      const reply = replyIntents.get(agent)
+      if (reply !== undefined) {
+        reply.takenOver = true
+      }
+      const calls = activeCallIntents.get(agent)
+      if (calls !== undefined) {
+        for (const callEntry of calls) {
+          callEntry.takenOver = true
+        }
+      }
     })
     yield ctx.computerUse.claimToolSlot(() => {
       const disposeTool = ctx.tools.register(cuaTool)

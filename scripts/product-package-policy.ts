@@ -24,7 +24,6 @@ export const PRODUCT_PACKAGE_POLICY: Readonly<Record<string, ProductPackagePolic
   'packages/lsp/lsp-stdio': { category: 'optional', reason: 'Requires an explicit server list and language-server executables.' },
   'packages/lsp/tool-lsp': { category: 'optional', reason: 'Model tools selected together with a configured LSP provider.' },
   'packages/ssh/ssh-helper-runtime': { category: 'optional', reason: 'Private executable carrier for explicitly configured SSH connections.' },
-  'packages/ssh/fs-remote-helper': { category: 'optional', reason: 'Remote filesystem provider selected over a named remote-helper connection.' },
   'packages/ssh/sandbox-remote-helper': { category: 'optional', reason: 'Remote confinement provider selected over a named remote-helper connection.' },
   'packages/subagent/subagent-orsus-sdk': { category: 'optional', reason: 'Requires an explicitly configured external Orsus home.' },
   'packages/web/web-search-orsus': { category: 'optional', reason: 'Orsus Messages search provider; the shipped default is SearXNG.' },

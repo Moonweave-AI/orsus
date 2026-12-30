@@ -4,8 +4,5 @@
   "AutofillAddressEnabled": false,
   "PaymentMethodQueryEnabled": false,
   "BrowserSignin": 0,
-  "SyncDisabled": true,
-  "ProxyMode": "fixed_servers",
-  "ProxyServer": "127.0.0.1:3128",
-  "ProxyBypassList": "localhost;127.0.0.1;gateway.orsus.internal"
+  "SyncDisabled": true
 }

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { PROFILE_POLICY } from '../../browser-use-env/src/policy.ts'
@@ -9,6 +10,20 @@ describe('env-gui image', () => {
   it('carries the managed Chromium policy that browser-use-env requires, hashed into the build report', () => {
     expect(recipe.contextFiles).toContain('chromium-policy.json')
     expect(JSON.parse(readFileSync(`${IMAGES_DIR}env-gui/chromium-policy.json`, 'utf8'))).toEqual(PROFILE_POLICY)
+  })
+
+  it('matches the committed env-gui build report policy digest and omits hardcoded proxy flags from browser argv', () => {
+    const policyBytes = readFileSync(`${IMAGES_DIR}env-gui/chromium-policy.json`)
+    const report = JSON.parse(readFileSync(`${IMAGES_DIR}reports/env-gui.json`, 'utf8')) as {
+      contextFiles: Record<string, string>
+    }
+    expect(createHash('sha256').update(policyBytes).digest('hex')).toBe(report.contextFiles['chromium-policy.json'])
+    const parsedPolicy = JSON.parse(policyBytes.toString('utf8')) as Record<string, unknown>
+    expect(parsedPolicy).not.toHaveProperty('ProxyMode')
+    expect(parsedPolicy).not.toHaveProperty('ProxyServer')
+    expect(parsedPolicy).not.toHaveProperty('ProxyBypassList')
+    const browser = recipe.lazyServices.find(service => service.name === 'browser')
+    expect(browser?.argv.some(arg => arg.startsWith('--proxy-server') || arg.startsWith('--proxy-bypass-list'))).toBe(false)
   })
 
   it('installs the policy root-owned and read-only and never hands the policy directory to the agent user', () => {

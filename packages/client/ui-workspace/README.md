@@ -114,6 +114,8 @@ The first-use directory name and its stored title are fixed, so neither follows 
 
 The package injects the Client `remoteAccess` service and provides the root standard Hook `useWorkspaceAccess(workspaceId, action)`, which answers whether the current Peer may call `action` on one Workspace resource; its snapshot semantics belong to [`orsus-api-remote-access`](../../api/remote-access/README.md#client-face).
 
+The `uiWorkspace` service also owns the active working-folder state (`{ location, path }`): `currentFolder` and `locationOf(sessionId)` publish the current or per-Session folder with its `ready`, `pending`, or `failed` phase and `started` lock, `foldersOf(location)` returns that device's folders in most-recently-used order from memory, and `selectLocation({ location, path?, sessionId? })` applies a pending overlay synchronously, reuses or creates the matching Workspace, opens a new Session when the current conversation has already started, and restores the prior pair with a localized notice if the Host refuses the choice.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 

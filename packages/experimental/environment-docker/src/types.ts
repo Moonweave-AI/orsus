@@ -153,6 +153,8 @@ export interface DockerSpec {
   readonly workspaceVolume: boolean
   /** Absolute in-container mount path of the default workspace volume. */
   readonly workspaceVolumePath: string
+  /** Whether every environment gets writable named volumes for the agent's home and tool downloads. */
+  readonly agentVolumes: boolean
   /** Absolute in-image path of the helper executable. */
   readonly helperPath: string
   /** Absolute in-image path of the helper's SHA-256 file. */

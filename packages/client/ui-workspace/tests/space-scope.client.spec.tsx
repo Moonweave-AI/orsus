@@ -286,15 +286,37 @@ describe('Workspace Space Isolation (#16a)', () => {
     })
     const released: string[] = []
     const history = createSnapshotStore<Pick<SessionSnapshot, 'openState' | 'subagent'>>({ openState: 'open', subagent: null })
-    const session = { rename: vi.fn(), getSnapshot: () => history.getSnapshot() }
+    const emptyProjection = { getSnapshot: () => undefined, subscribe: () => () => {} }
+    const session = {
+      rename: vi.fn(),
+      subscribe: (listener: () => void) => history.subscribe(listener),
+      getSnapshot: () => ({
+        ...history.getSnapshot(),
+        blank: true,
+        running: false,
+        awaitingFirstTurn: false,
+      }),
+      projections: { faceOf: () => emptyProjection },
+    }
+    const eventSource = {
+      getSnapshot: () => ({ entries: [], hasMore: false, revision: 0, change: { kind: 'reset' } }),
+      subscribe: () => () => {},
+    }
+    const makeBinding = (target: SessionId) => ({
+      sessionId: target,
+      session,
+      eventSource,
+      ctx: { effect: () => () => {} },
+    })
     const sessionsService = {
       list: sessionsList,
       create: createSession,
       retain: (target: SessionId) => ({
         sessionId: target,
+        binding: makeBinding(target),
         release: () => { released.push(target) },
       }),
-      binding: () => ({ session }),
+      binding: (target: SessionId) => makeBinding(target),
       subagentAddress: () => undefined,
       refreshProjections: vi.fn(async () => {}),
       search: vi.fn(async () => ({ ok: true as const, value: { items: [], hasMore: false } })),

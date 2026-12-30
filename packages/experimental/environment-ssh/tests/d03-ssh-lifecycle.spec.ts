@@ -67,8 +67,9 @@ describe('D03 SSH config and profile lifecycle hardening', () => {
     ].join('\n')
 
     const { entries, warnings } = parseSshConfigWithWarnings(config, '/home/test')
+    // ProxyCommand stays as inert metadata, still warned about, for overlay detection; it is never run.
     expect(entries).toEqual([
-      { alias: 'prod', host: 'prod.example.internal', port: 22, username: 'deploy' },
+      { alias: 'prod', host: 'prod.example.internal', port: 22, username: 'deploy', proxyCommand: 'nc %h %p' },
       { alias: 'bad', host: 'bad', port: 22, username: '' },
     ])
     const directives = warnings.map(warning => warning.directive)

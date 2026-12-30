@@ -1088,19 +1088,29 @@ async function readLiveQqBridgeBufferedEvents(
   return out
 }
 
+/**
+ * Check whether a live QQ bridge IPC socket reports `ready: true` for the requested account.
+ * @param socketPath - path or endpoint of the live QQ bridge IPC socket.
+ * @param account - target QQ account UIN or `'*'` wildcard.
+ * @returns `true` when the socket responds within 600ms and is ready for `account`.
+ */
+async function isLiveQqBridgeSocketReady(socketPath: string, account: string): Promise<boolean> {
+  let statusRaw: unknown
+  try {
+    statusRaw = await queryQqBridgeSocket(socketPath, { method: 'status', account }, 600)
+  } catch (_err: unknown) {
+    return false
+  }
+  const status = asRecord(statusRaw)
+  return status?.['ready'] === true && (account === '*' || status['account'] === account)
+}
+
 async function readLiveQqBridgeConversations(
   sockets: readonly string[],
   account: string,
 ): Promise<readonly Record<string, unknown>[]> {
   for (const sock of sockets) {
-    let statusRaw: unknown
-    try {
-      statusRaw = await queryQqBridgeSocket(sock, { method: 'status', account }, 600)
-    } catch (_err: unknown) {
-      continue
-    }
-    const status = asRecord(statusRaw)
-    if (status?.['ready'] !== true || (account !== '*' && status['account'] !== account)) continue
+    if (!(await isLiveQqBridgeSocketReady(sock, account))) continue
     let contactsRaw: unknown
     try {
       contactsRaw = await queryQqBridgeSocket(sock, { method: 'contacts', account }, 1500)
@@ -1168,14 +1178,7 @@ async function readLiveQqBridgeMessages(
   const chatType = match[1] === 'private' ? 1 : match[1] === 'group' ? 2 : 8
   const peerUid = match[2]
   for (const sock of sockets) {
-    let statusRaw: unknown
-    try {
-      statusRaw = await queryQqBridgeSocket(sock, { method: 'status', account }, 600)
-    } catch (_err: unknown) {
-      continue
-    }
-    const status = asRecord(statusRaw)
-    if (status?.['ready'] !== true || (account !== '*' && status['account'] !== account)) continue
+    if (!(await isLiveQqBridgeSocketReady(sock, account))) continue
     let historyRaw: unknown
     try {
       historyRaw = await queryQqBridgeSocket(sock, {

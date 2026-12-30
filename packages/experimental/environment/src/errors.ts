@@ -56,6 +56,9 @@ export type EnvironmentErrorCode =
   | 'ENVIRONMENT_INPUT_LEASED'
   | 'ENVIRONMENT_INPUT_DRAIN_TIMEOUT'
 
+/** Recovery actions offered when a Session's target execution device or folder cannot be connected. */
+export type EnvironmentRecoveryAction = 'retry' | 'choose-folder'
+
 /** Structured diagnostic context attached to an {@link EnvironmentError}. */
 export interface EnvironmentErrorOptions extends ErrorOptions {
   /** Target environment id, when the failure concerns one. */
@@ -82,6 +85,14 @@ export interface EnvironmentErrorOptions extends ErrorOptions {
   readonly unsupportedPosture?: EgressPosture | undefined
   /** Exclusive input lease owner that rejected or timed out an input operation. */
   readonly inputLeaseOwner?: string | undefined
+  /** Human-readable device label when connecting a Session's execution target failed. */
+  readonly deviceLabel?: string | undefined
+  /** Working folder path on the target device when connecting or validating failed. */
+  readonly workspacePath?: string | undefined
+  /** Whether retrying the turn once the target is reachable can recover without mutating the Session. */
+  readonly retryable?: boolean | undefined
+  /** Structured recovery actions available to the caller or UI (`'retry'`, `'choose-folder'`). */
+  readonly actions?: readonly EnvironmentRecoveryAction[] | undefined
 }
 
 /** Structured failure raised by `ctx.environments` and environment providers. */
@@ -111,6 +122,14 @@ export class EnvironmentError extends HarnessError {
   readonly unsupportedPosture: EgressPosture | undefined
   /** Exclusive input lease owner, or `undefined` for non-input-lease errors. */
   readonly inputLeaseOwner: string | undefined
+  /** Human-readable target device label, or `undefined` when not scoped to a Session device connection. */
+  readonly deviceLabel: string | undefined
+  /** Target working folder path, or `undefined` when not scoped to a Session working folder. */
+  readonly workspacePath: string | undefined
+  /** Whether retrying the turn can recover once the device is reachable. */
+  readonly retryable: boolean | undefined
+  /** Recovery actions offered to the caller or UI, or `undefined` when none apply. */
+  readonly actions: readonly EnvironmentRecoveryAction[] | undefined
 
   /**
    * @param message - actionable description of what failed.
@@ -132,5 +151,9 @@ export class EnvironmentError extends HarnessError {
     this.unsupportedPosture = options?.unsupportedPosture
     this.approvalOutcome = options?.approvalOutcome
     this.inputLeaseOwner = options?.inputLeaseOwner
+    this.deviceLabel = options?.deviceLabel
+    this.workspacePath = options?.workspacePath
+    this.retryable = options?.retryable
+    this.actions = options?.actions
   }
 }

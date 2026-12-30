@@ -60,6 +60,7 @@
     "@moonweaveai/cordis": "workspace:~"
   },
   "dependencies": {
+    "@moonweaveai/orsus-timeout": "workspace:*",
     "@moonweaveai/orsus-util-crypto": "workspace:*",
     "zod": "4.6.7"
   },

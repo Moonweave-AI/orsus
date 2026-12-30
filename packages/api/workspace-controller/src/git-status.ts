@@ -2,8 +2,13 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import type { SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
-import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
-import { WorkspaceId } from '@moonweaveai/orsus-workspace'
+import { RemoteError, remoteErrorOf } from '@moonweaveai/orsus-typert-protocol'
+import {
+  WorkspaceId,
+  workspaceLocationKey,
+  type WorkspaceLocation,
+  type WorkspaceLocationResolver,
+} from '@moonweaveai/orsus-workspace'
 import { workspaceNotFound } from './commands.ts'
 import type { WorkspaceGitStatusRequest, WorkspaceGitStatusValue } from './types.ts'
 
@@ -96,7 +101,8 @@ export class WorkspaceGitStatus {
   constructor(private readonly ctx: Context, private readonly timeoutMs: number) {}
 
   /**
-   * Read one Workspace's git status. Requests for a directory whose status is being read share that git program.
+   * Read one Workspace's git status. Requests for a directory on the same execution location whose status is
+   * being read share that git program; remote Workspaces run on their target location's subprocess runtime.
    * @param request - Workspace to read.
    * @param signal - caller lifetime; the git child is terminated once every caller sharing it has aborted.
    * @returns the status, or `repository: false` when the directory is outside a git work tree or git is not installed.
@@ -105,6 +111,15 @@ export class WorkspaceGitStatus {
   async read(request: WorkspaceGitStatusRequest, signal: AbortSignal): Promise<WorkspaceGitStatusValue> {
     const workspace = this.ctx.workspaceRegistry.get(WorkspaceId(request.workspaceId))
     if (workspace === undefined) throw workspaceNotFound(request.workspaceId)
+    signal.throwIfAborted()
+    const readKey = workspaceLocationKey(workspace.path, workspace.location)
+    if (workspace.location.kind !== 'host') {
+      const resolver = this.ctx.get('workspaceLocationResolver')
+      if (resolver === undefined) {
+        throw new RemoteError('workspace/git-unavailable', 'no workspace location resolver is composed for remote git status', {})
+      }
+      return this.shared(readKey, runSignal => this.remoteStatus(resolver, workspace.location, workspace.path, runSignal), signal)
+    }
     const subprocess = this.ctx.get('subprocess')
     if (subprocess === undefined) {
       throw new RemoteError('workspace/git-unavailable', 'no subprocess runtime is composed for git status', {})
@@ -117,20 +132,22 @@ export class WorkspaceGitStatus {
       signal.throwIfAborted()
       return { repository: false }
     }
-    return this.shared(subprocess, executable, workspace.path, signal)
+    return this.shared(readKey, runSignal => this.status(subprocess, executable, workspace.path, runSignal), signal)
   }
 
   private async shared(
-    subprocess: SubprocessRuntime, executable: string, path: string, signal: AbortSignal,
+    readKey: string,
+    run: (signal: AbortSignal) => Promise<WorkspaceGitStatusValue>,
+    signal: AbortSignal,
   ): Promise<WorkspaceGitStatusValue> {
-    let read = this.reads.get(path)
+    let read = this.reads.get(readKey)
     if (read === undefined) {
       const abort = new AbortController()
-      read = { abort, callers: 0, result: this.status(subprocess, executable, path, abort.signal) }
-      this.reads.set(path, read)
+      read = { abort, callers: 0, result: run(abort.signal) }
+      this.reads.set(readKey, read)
     }
     read.callers++
-    const forget = (): void => { if (this.reads.get(path) === read) this.reads.delete(path) }
+    const forget = (): void => { if (this.reads.get(readKey) === read) this.reads.delete(readKey) }
     // A later request must see changes made after this status was read.
     void read.result.then(forget, forget)
     try {
@@ -143,11 +160,66 @@ export class WorkspaceGitStatus {
     }
   }
 
-  private async status(
+  private async remoteStatus(
+    resolver: WorkspaceLocationResolver,
+    location: WorkspaceLocation,
+    path: string,
+    signal: AbortSignal,
+  ): Promise<WorkspaceGitStatusValue> {
+    const timeout = AbortSignal.timeout(this.timeoutMs)
+    const lifetime = AbortSignal.any([signal, timeout])
+    let resolved: Awaited<ReturnType<WorkspaceLocationResolver['resolve']>> | undefined
+    try {
+      resolved = await resolver.resolve(location, lifetime)
+    } catch (error) {
+      signal.throwIfAborted()
+      if (timeout.aborted) {
+        throw new RemoteError('workspace/git-unavailable', `git status timed out after ${this.timeoutMs}ms`, {})
+      }
+      if (remoteErrorOf(error) !== undefined) throw error
+      throw new RemoteError(
+        'workspace/git-unavailable',
+        `remote git status unavailable: ${error instanceof Error ? error.message : String(error)}`,
+        {},
+        { cause: error },
+      )
+    }
+    try {
+      if (resolved.subprocess === undefined) {
+        throw new RemoteError('workspace/git-unavailable', 'target location exposes no subprocess runtime for git status', {})
+      }
+      let executable: string
+      try {
+        executable = await resolved.subprocess.resolveExecutable('git', undefined, lifetime)
+      } catch (_notInstalled) {
+        signal.throwIfAborted()
+        if (timeout.aborted) {
+          throw new RemoteError('workspace/git-unavailable', `git status timed out after ${this.timeoutMs}ms`, {})
+        }
+        return { repository: false }
+      }
+      return await this.statusWithLifetime(resolved.subprocess, executable, path, signal, timeout, lifetime)
+    } finally {
+      await resolved.release?.().catch(() => undefined)
+    }
+  }
+
+  private status(
     subprocess: SubprocessRuntime, executable: string, path: string, signal: AbortSignal,
   ): Promise<WorkspaceGitStatusValue> {
     const timeout = AbortSignal.timeout(this.timeoutMs)
     const lifetime = AbortSignal.any([signal, timeout])
+    return this.statusWithLifetime(subprocess, executable, path, signal, timeout, lifetime)
+  }
+
+  private async statusWithLifetime(
+    subprocess: SubprocessRuntime,
+    executable: string,
+    path: string,
+    signal: AbortSignal,
+    timeout: AbortSignal,
+    lifetime: AbortSignal,
+  ): Promise<WorkspaceGitStatusValue> {
     const handle = subprocess.spawn({
       argv: [executable, ...SAFE_CONFIG, 'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=normal'],
       cwd: path,

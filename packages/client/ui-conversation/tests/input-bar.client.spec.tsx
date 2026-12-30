@@ -1907,7 +1907,7 @@ describe('command launcher chrome and control seats', () => {
     expect([...new Set(slotCalls.map(c => c.key))]).toEqual([
       'conversation.input.overlay', 'conversation.input.attachments',
       'conversation.input.plan', 'conversation.input.left', 'conversation.input.right', 'conversation.input.activity',
-      'conversation.composer.project', 'conversation.composer.location', 'conversation.composer.dock',
+      'conversation.composer.location', 'conversation.composer.project', 'conversation.composer.dock',
       'conversation.input.permission', 'conversation.input.model',
     ])
     expect(view.queryByLabelText('Plan mode')).toBeNull()

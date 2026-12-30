@@ -130,8 +130,11 @@ describe('overview layout, stage tabs, hero card, and bottom sections', () => {
     failed.unmount()
 
     setup(ready())
-    expect(screen.getByRole('heading', { name: en.empty }).parentElement?.textContent).toBe(en.empty)
-    fireEvent.click(screen.getAllByRole('button', { name: new RegExp(en.newGoal) })[0]!)
+    expect(screen.getByRole('heading', { name: en.empty })).toBeTruthy()
+    expect(screen.getByText(en.emptyDesc)).toBeTruthy()
+    const newGoalButtons = screen.getAllByRole('button', { name: new RegExp(en.newGoal) })
+    expect(newGoalButtons).toHaveLength(2)
+    fireEvent.click(newGoalButtons[1]!)
     expect(screen.getByLabelText(en.goalTitle)).toBeTruthy()
   })
 
@@ -549,7 +552,8 @@ describe('goal detail page, KR history, check-ins, and mutations', () => {
 
   it('offers New goal once in the header, launches bound agent sessions, and renders EntityRichText + force delete', async () => {
     const emptyView = setup({ status: 'ready', goals: [] })
-    expect(screen.getAllByRole('button', { name: new RegExp(en.newGoal) })).toHaveLength(1)
+    expect(within(document.querySelector('header')!).getAllByRole('button', { name: new RegExp(en.newGoal) })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: new RegExp(en.newGoal) })).toHaveLength(2)
     emptyView.unmount()
 
     const openGoalSession = vi.fn(async () => 'ses-goal-1')

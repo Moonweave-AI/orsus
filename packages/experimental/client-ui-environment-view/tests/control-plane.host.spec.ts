@@ -167,7 +167,7 @@ describe('EnvironmentViewController control plane & virtual cursor streaming', (
     await collector.settled()
   })
 
-  it('lists saved SSH profiles in controlPlane() and delegates switchTarget() to rebind/bindSessionToSsh', async () => {
+  it('lists saved SSH profiles in controlPlane(), asks for a folder when unknown, and switches device and folder together without blocking', async () => {
     const clock = createFakeClock(new Date('2026-12-07T00:00:00Z'))
     const places = new Map<Agent, Place>()
     const fake = agentOf('s-switch')
@@ -178,6 +178,11 @@ describe('EnvironmentViewController control plane & virtual cursor streaming', (
     const bindings = Object.assign(bindingsOf(places), { rebind })
     envCtx.provide('environmentBindings', bindings)
     provideRequestContext(envCtx)
+    const relocate = vi.fn(async () => undefined)
+    envCtx.provide('workingDirectory' as never, {
+      defaultDirectory: '/Users/local/work',
+      relocate,
+    } as never)
     const envStub = environmentsOf(clock, {
       list: () => [],
       listProviders: () => ['host', 'docker', 'ssh'],
@@ -189,45 +194,81 @@ describe('EnvironmentViewController control plane & virtual cursor streaming', (
     })
     envCtx.provide('environments', envStub.service)
     const importSshConfig = vi.fn()
+    const bindSessionToSshAtPath = vi.fn(async () => ({ sessionId: fake.agent.id, profileId: 'p1', alias: 'gpu', status: 'applied' }))
     const bindSessionToSsh = vi.fn(async () => ({ sessionId: fake.agent.id, profileId: 'p1', alias: 'gpu', status: 'applied' }))
     envCtx.provide('sshProfiles' as never, {
       listProfiles: async () => [
         { id: 'p1', alias: 'gpu', host: '10.0.0.8', port: 22, username: 'ml', connectionState: 'disconnected', lastHealth: { ok: true, latencyMs: 14, remoteOs: 'linux' } },
       ],
-      bindSessionToSsh, importSshConfig,
+      bindSessionToSshAtPath,
+      bindSessionToSsh,
+      importSshConfig,
     } as never)
 
     const controller = new EnvironmentViewController(envCtx, Config({}), { clock })
     const abort = new AbortController()
+    await vi.waitFor(async () => {
+      expect((await controller.controlPlane(fake.agent, abort.signal)).dockerRunning).toBe(true)
+    })
     const plane = await controller.controlPlane(fake.agent, abort.signal)
     expect(plane.dockerRunning).toBe(true)
     expect(plane.targets.some(t => t.id === 'container:own')).toBe(false)
     expect(plane.targets.find(t => t.id === 'host')?.latencyMs).toBeUndefined()
     expect(plane.targets.some(t => t.id === 'ssh:gpu' && t.latencyMs === 14 && t.os === 'linux')).toBe(true)
 
-    await controller.switchTarget(fake.agent, 'ssh:gpu', abort.signal)
-    expect(bindSessionToSsh).toHaveBeenCalledWith(fake.agent, 'gpu', abort.signal)
-    expect(bindSessionToSsh.mock.contexts[0]).toBeDefined()
-    bindSessionToSsh.mockRejectedValueOnce(new Error('Connection refused'))
-    await expect(controller.switchTarget(fake.agent, 'ssh:gpu', abort.signal)).rejects.toThrow('Connection refused')
+    const withoutKnownFolder = await controller.switchTarget(fake.agent, 'ssh:gpu', abort.signal)
+    expect(withoutKnownFolder.chooseFolder).toBe(true)
+    expect(withoutKnownFolder.chooseFolderLocation).toEqual({
+      kind: 'ssh',
+      profileId: 'p1',
+      hostLabel: 'gpu',
+    })
+    expect(relocate).not.toHaveBeenCalled()
+    expect(bindSessionToSshAtPath).not.toHaveBeenCalled()
+
+    await controller.selectTargetDirectory(fake.agent, 'ssh:gpu', '/home/ml/project', abort.signal)
+    expect(relocate).toHaveBeenLastCalledWith(
+      fake.agent,
+      { location: { kind: 'ssh', profileId: 'p1', hostLabel: 'gpu' }, path: '/home/ml/project' },
+      abort.signal,
+    )
+    await vi.waitFor(() => {
+      expect(bindSessionToSshAtPath).toHaveBeenCalledWith(fake.agent, 'gpu', '/home/ml/project', expect.any(AbortSignal))
+    })
     expect(importSshConfig).not.toHaveBeenCalled()
-    expect(bindSessionToSsh).toHaveBeenCalledTimes(2)
+
+    bindSessionToSshAtPath.mockRejectedValueOnce(new Error('Connection refused'))
+    await expect(
+      controller.selectTargetDirectory(fake.agent, 'ssh:gpu', '/home/ml/project', abort.signal),
+    ).resolves.toMatchObject({ dockerRunning: true })
+    await vi.waitFor(() => {
+      expect(bindSessionToSshAtPath).toHaveBeenCalledTimes(2)
+    })
 
     await controller.switchTarget(fake.agent, 'container:own', abort.signal)
-    expect(rebind).toHaveBeenCalledWith(
-      fake.agent,
-      { mode: 'own', request: { provider: 'docker', profile: 'isolated', desktopProfile: 'gui' } },
-      expect.objectContaining({ source: 'command' }),
-      'command',
-    )
+    await vi.waitFor(() => {
+      expect(rebind).toHaveBeenCalledWith(
+        fake.agent,
+        { mode: 'own', request: { provider: 'docker', profile: 'isolated', desktopProfile: 'gui' } },
+        expect.objectContaining({ source: 'command', workspacePath: '/workspace' }),
+        'command',
+      )
+    })
 
     await controller.switchTarget(fake.agent, 'host', abort.signal)
-    expect(rebind).toHaveBeenCalledWith(
+    expect(relocate).toHaveBeenLastCalledWith(
       fake.agent,
-      { mode: 'host' },
-      expect.objectContaining({ source: 'command' }),
-      'command',
+      { location: { kind: 'host' }, path: '/Users/local/work' },
+      abort.signal,
     )
+    await vi.waitFor(() => {
+      expect(rebind).toHaveBeenCalledWith(
+        fake.agent,
+        { mode: 'host' },
+        expect.objectContaining({ source: 'command', workspacePath: '/Users/local/work' }),
+        'command',
+      )
+    })
   })
 
   it('names a leased SSH environment by its alias and lists the host once', async () => {
@@ -278,7 +319,7 @@ describe('EnvironmentViewController control plane & virtual cursor streaming', (
     provideRequestContext(envCtx)
     envCtx.provide('environments', environmentsOf(clock, {
       list: () => [
-        { id: eid('env_failed'), provider: 'ssh', isolation: 'remote', state: 'failed', image: sshImageRef('sys01') },
+        { id: eid('env_failed'), provider: 'ssh', isolation: 'remote', state: 'failed', image: sshImageRef('sys01'), workspacePath: '/srv/sys01' },
         { id: eid('env_gone'), provider: 'ssh', isolation: 'remote', state: 'destroyed', image: sshImageRef('retired') },
       ],
       listProviders: () => ['host', 'ssh'],
@@ -298,7 +339,13 @@ describe('EnvironmentViewController control plane & virtual cursor streaming', (
 
     await controller.switchTarget(fake.agent, 'ssh:sys01', signal)
     await controller.switchTarget(fake.agent, 'env_failed', signal)
-    expect(bindSessionToSsh.mock.calls).toEqual([[fake.agent, 'sys01', signal], [fake.agent, 'sys01', signal]])
+    await vi.waitFor(() => {
+      expect(bindSessionToSsh).toHaveBeenCalledTimes(2)
+    })
+    expect(bindSessionToSsh.mock.calls).toEqual([
+      [fake.agent, 'sys01', expect.any(AbortSignal)],
+      [fake.agent, 'sys01', expect.any(AbortSignal)],
+    ])
     expect(bindSsh).not.toHaveBeenCalled()
   })
 
@@ -494,5 +541,115 @@ describe('EnvironmentViewController control plane & virtual cursor streaming', (
 
     abort.abort()
     await collector.settled()
+  })
+
+  it('answers controlPlane, switchTarget, and selectTargetDirectory from memory without waiting on hanging probes or connects, streams followState, and refuses started sessions', async () => {
+    const clock = createFakeClock(new Date('2026-12-10T00:00:00Z'))
+    const fake = agentOf('s-nonblocking-cp')
+    let sessionBlank = true
+    const envCtx = new Context()
+    ctx = envCtx
+    const hangingRebind = Promise.withResolvers<'applied'>()
+    const rebind = vi.fn(() => hangingRebind.promise)
+    envCtx.provide('environmentBindings', Object.assign(bindingsOf(new Map<Agent, Place>()), { rebind }))
+    provideRequestContext(envCtx, (_session?: unknown, key?: unknown) => {
+      if (key === 'sessionListMetadata') return { blank: sessionBlank }
+      return undefined
+    })
+
+    const hangingProbe = Promise.withResolvers<{
+      isolatedAvailable: boolean
+      providers: Array<{ kind: string; available: boolean }>
+    }>()
+    const probeRuntimeAvailability = vi.fn(() => hangingProbe.promise)
+    envCtx.provide('environments', environmentsOf(clock, {
+      list: () => [],
+      listProviders: () => ['host', 'docker', 'ssh'],
+      probeRuntimeAvailability,
+    }).service)
+
+    const hangingBindSsh = Promise.withResolvers<unknown>()
+    const bindSessionToSshAtPath = vi.fn(() => hangingBindSsh.promise)
+    envCtx.provide('sshProfiles' as never, {
+      listProfiles: async () => [
+        { id: 'prof-lab', alias: 'lab', label: 'Lab Box', remoteWorkdir: '/home/lab/repo', connectionState: 'disconnected' },
+      ],
+      bindSessionToSshAtPath,
+    } as never)
+
+    const relocate = vi.fn(async () => undefined)
+    envCtx.provide('workingDirectory' as never, {
+      defaultDirectory: '/Users/me/projects',
+      relocate,
+    } as never)
+
+    const controller = new EnvironmentViewController(envCtx, Config({}), { clock })
+    const followAbort = new AbortController()
+    const stateFrames = new Collector(controller.followState(fake.agent, followAbort.signal))
+    await vi.waitFor(() => {
+      expect(stateFrames.items).toContainEqual({ kind: 'ready' })
+    })
+
+    // Measure microtask resolution while runtime probe never settles.
+    expect(probeRuntimeAvailability).toHaveBeenCalledOnce()
+    let ticks = 0
+    let planeSettled = false
+    const ticker = (async () => {
+      while (!planeSettled && ticks < 20) {
+        ticks += 1
+        await Promise.resolve()
+      }
+    })()
+    const initialPlane = await controller.controlPlane(fake.agent, followAbort.signal)
+    planeSettled = true
+    await ticker
+    expect(ticks).toBeLessThanOrEqual(6)
+    expect(probeRuntimeAvailability).toHaveBeenCalledOnce()
+    expect(initialPlane.dockerRunning).toBe(false)
+    expect(initialPlane.targets.some(item => item.id === 'ssh:lab')).toBe(true)
+
+    // switchTarget returns in the same macrotask turn (within microtasks) and relocates device + folder together
+    // while bindSessionToSshAtPath hangs.
+    let macrotaskTurnFired = false
+    setImmediate(() => { macrotaskTurnFired = true })
+    let switchTicks = 0
+    let switchSettled = false
+    const switchTicker = (async () => {
+      while (!switchSettled && switchTicks < 32) {
+        switchTicks += 1
+        await Promise.resolve()
+      }
+    })()
+    await controller.switchTarget(fake.agent, 'ssh:lab', followAbort.signal)
+    switchSettled = true
+    await switchTicker
+    expect(macrotaskTurnFired).toBe(false)
+    expect(switchTicks).toBeLessThanOrEqual(16)
+    expect(relocate).toHaveBeenCalledWith(
+      fake.agent,
+      { location: { kind: 'ssh', profileId: 'prof-lab', hostLabel: 'Lab Box' }, path: '/home/lab/repo' },
+      followAbort.signal,
+    )
+    expect(bindSessionToSshAtPath).toHaveBeenCalledWith(fake.agent, 'lab', '/home/lab/repo', expect.any(AbortSignal))
+
+    // Resolving the background runtime probe notifies followState and flips dockerRunning on the next memory read.
+    hangingProbe.resolve({
+      isolatedAvailable: true,
+      providers: [{ kind: 'docker', available: true }],
+    })
+    await vi.waitFor(() => {
+      expect(stateFrames.items).toContainEqual({ kind: 'changed', scopes: ['controlPlane'] })
+    })
+    expect((await controller.controlPlane(fake.agent, followAbort.signal)).dockerRunning).toBe(true)
+
+    // A started conversation keeps its device and refuses switchTarget / selectTargetDirectory.
+    sessionBlank = false
+    await expect(controller.switchTarget(fake.agent, 'host', followAbort.signal))
+      .rejects.toMatchObject({ code: 'environmentView/in-use' })
+    await expect(controller.selectTargetDirectory(fake.agent, 'ssh:lab', '/home/lab/other', followAbort.signal))
+      .rejects.toMatchObject({ code: 'environmentView/in-use' })
+
+    followAbort.abort()
+    await stateFrames.settled()
   })
 })

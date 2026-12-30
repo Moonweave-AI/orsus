@@ -40,7 +40,7 @@ describe('taint plugin to egress composition', () => {
             dnsResolver: network.resolver,
             connectAddress: network.connector,
           }),
-          Config({ socketRoot: join(cwd, 's'), balancedAllowGeneralHttpRead: true }),
+          Config({ socketRoot: join(cwd, 's'), balancedAllowGeneralHttpRead: true, balancedAllowGeneralHttps: false }),
         )
         const environments: Pick<EnvironmentService, 'listLeases'> = {
           listLeases: () => [{

@@ -12,11 +12,13 @@ import type { CuaPointerModifier } from '@moonweaveai/orsus-cua'
 import type { CuaMouseButton } from '@moonweaveai/orsus-cua/api'
 import type { DisplayId, DisplayInfo, PersonInput } from '@moonweaveai/orsus-experimental-screen-session/types'
 import { assertNever } from '@moonweaveai/orsus-util-values'
+/* jscpd:ignore-start -- The X11 and Wayland drivers implement one driver interface and import the same types. */
 import type { ResolvedConfig } from '../../config.ts'
 import {
   HostScreenDriverError,
   type DriverCaptureOptions,
   type DriverCaptureResult,
+  type DriverDispatchOptions,
   type DriverInputAction,
   type DriverInputReceipt,
   type HostScreenCapabilities,
@@ -27,6 +29,7 @@ import {
   type ReleasedHeldInputs,
 } from '../../types.ts'
 import { LinuxScreenDriverBase, type LinuxDriverTuningOptions } from './driver-base.ts'
+/* jscpd:ignore-end */
 import {
   assertNotSecureField,
   canAttemptAtSpiTier1,
@@ -100,7 +103,7 @@ export type XInput2RawEvent =
   }
 
 /** Extended target inspection returned by {@link X11NativeBackend} including X11 window routing metadata. */
-export interface X11TargetInfo extends HostScreenTargetInspection {
+export interface X11TargetInfo extends Omit<HostScreenTargetInspection, 'windowId'> {
   /** Target X11 window identifier (`Window`) used for Tier-2 `XSendEvent` delivery when available. */
   readonly windowId?: number | undefined
   /** Optional hint indicating whether the target window is known to reject `XSendEvent`. */
@@ -148,6 +151,14 @@ export interface X11NativeBackend {
    * @returns focused target metadata, or `undefined` when no element is focused.
    */
   inspectFocusedTarget(signal?: AbortSignal): Promise<X11TargetInfo | undefined>
+  /**
+   * Activate `windowId` when focus was temporarily on an Orsus window, verifying `expectedPid` when supplied.
+   * @param windowId - X11 window identifier to activate.
+   * @param expectedPid - optional expected owning process ID.
+   * @param signal - optional cancellation signal.
+   * @returns `true` when the window still belongs to `expectedPid` and became active.
+   */
+  activateWindow?(windowId: number, expectedPid?: number, signal?: AbortSignal): Promise<boolean>
   /**
    * Attempt Tier-1 AT-SPI2 semantic execution (`doAction` / `EditableText.setTextContents`) without moving the pointer.
    * @param target - inspected AT-SPI2 target metadata, if resolved.
@@ -337,7 +348,7 @@ function toX11PersonInput(event: XInput2RawEvent): PersonInput | undefined {
  * Full-capability Linux X11 {@link HostScreenDriver} built over RandR, overlay hide-capture-restore,
  * AT-SPI2 / `XSendEvent` / `XTest` 3-tier input, and XInput2 raw monitoring with virtual XTEST filtering.
  */
-export class LinuxX11HostScreenDriver extends LinuxScreenDriverBase<'x11'> implements HostScreenDriver {
+export class LinuxX11HostScreenDriver extends LinuxScreenDriverBase<'x11', X11TargetInfo> implements HostScreenDriver {
   protected readonly protocolName = 'X11' as const
   readonly capabilities = X11_HOST_SCREEN_CAPABILITIES
 
@@ -349,6 +360,7 @@ export class LinuxX11HostScreenDriver extends LinuxScreenDriverBase<'x11'> imple
   private unsubXInput2: (() => void) | undefined
   private _ignoredXTestEventCount = 0
   private lastTarget: X11TargetInfo | undefined
+  private lastNonOrsusTarget: X11TargetInfo | undefined
 
   /**
    * @param config - validated host-screen plugin configuration.
@@ -440,20 +452,93 @@ export class LinuxX11HostScreenDriver extends LinuxScreenDriverBase<'x11'> imple
     return await this.encodeCapture(display, captured, options, combined)
   }
 
+  private toInspection(raw: X11TargetInfo, displayId: DisplayId): HostScreenTargetInspection {
+    const normalized = normalizeTargetInspection(
+      {
+        ...raw,
+        ...(raw.windowId === undefined ? {} : { windowId: raw.windowId }),
+      },
+      displayId,
+    )
+    return normalized
+  }
+
+  private rememberNonOrsusTarget(raw: X11TargetInfo | undefined): void {
+    if (raw === undefined || this.isOrsusPid(raw.app.pid)) return
+    if (raw.windowId === undefined && raw.app.pid === undefined) return
+    this.lastNonOrsusTarget = raw
+  }
+
+  private async restoreFromOrsusFocus(signal: AbortSignal): Promise<X11TargetInfo> {
+    const candidate = this.lastTarget ?? this.lastNonOrsusTarget
+    if (candidate === undefined) {
+      throw new HostScreenDriverError(
+        'ORSUS_WINDOW',
+        'Focus is on an Orsus window, which the agent never operates. Select another window first.',
+      )
+    }
+    if (candidate.windowId === undefined || this.backend.activateWindow === undefined) {
+      throw new HostScreenDriverError(
+        'WINDOW_CHANGED',
+        'The intended window changed while Orsus had focus. Take a new screenshot and select the target again.',
+      )
+    }
+    const activated = await this.backend.activateWindow(candidate.windowId, candidate.app.pid, signal)
+    signal.throwIfAborted()
+    if (!activated) {
+      throw new HostScreenDriverError(
+        'WINDOW_CHANGED',
+        'The intended window closed or changed while Orsus had focus. Take a new screenshot and select the target again.',
+      )
+    }
+    const refreshed = await this.backend.inspectFocusedTarget(signal)
+    signal.throwIfAborted()
+    if (
+      refreshed === undefined
+      || this.isOrsusPid(refreshed.app.pid)
+      || (refreshed.windowId !== undefined && refreshed.windowId !== candidate.windowId)
+      || (candidate.app.pid !== undefined && refreshed.app.pid !== undefined && refreshed.app.pid !== candidate.app.pid)
+    ) {
+      throw new HostScreenDriverError(
+        'WINDOW_CHANGED',
+        'The intended window changed while Orsus had focus. Take a new screenshot and select the target again.',
+      )
+    }
+    return refreshed
+  }
+
+  /**
+   * Remember a target outside Orsus and report it with its X11 window fields.
+   * @param raw - target found by the backend.
+   * @param displayId - display that was inspected.
+   * @returns the inspection given to the caller.
+   */
+  protected override describeInspectedTarget(raw: X11TargetInfo, displayId: DisplayId): HostScreenTargetInspection {
+    this.rememberNonOrsusTarget(raw)
+    return this.toInspection(raw, displayId)
+  }
+
   async inspectFocusedTarget(displayId?: DisplayId, signal?: AbortSignal): Promise<HostScreenTargetInspection | undefined> {
     const combined = this.requireActiveSignal(signal)
     const remembered = this.config.preserveUserFocus ? this.lastTarget : undefined
-    const target = remembered?.windowId !== undefined ? remembered : await this.backend.inspectFocusedTarget(combined)
+    let target = remembered?.windowId !== undefined ? remembered : await this.backend.inspectFocusedTarget(combined)
+    const hasEarlierTarget = this.lastTarget !== undefined || this.lastNonOrsusTarget !== undefined
+    if (target !== undefined && hasEarlierTarget && this.isOrsusPid(target.app.pid)) {
+      target = await this.restoreFromOrsusFocus(combined)
+    } else {
+      this.rememberNonOrsusTarget(target)
+    }
     if (target === undefined) return undefined
     const id = displayId ?? (await this.resolveDisplayAsync(undefined, combined)).id
     combined.throwIfAborted()
-    return normalizeTargetInspection(target, id)
+    return this.toInspection(target, id)
   }
 
   async dispatchInput(
     displayId: DisplayId | undefined,
     action: DriverInputAction,
     signal?: AbortSignal,
+    _options?: DriverDispatchOptions,
   ): Promise<DriverInputReceipt> {
     const combined = this.requireActiveSignal(signal)
     const display = await this.resolveDisplayAsync(displayId, combined)
@@ -463,6 +548,13 @@ export class LinuxX11HostScreenDriver extends LinuxScreenDriverBase<'x11'> imple
     if (point !== undefined) {
       target = await this.backend.inspectTargetAt(point.x, point.y, display, combined)
       combined.throwIfAborted()
+      if (this.isOrsusPid(target.app.pid)) {
+        throw new HostScreenDriverError(
+          'ORSUS_WINDOW',
+          'This point is on an Orsus window, which the agent never operates. Work in another window.',
+        )
+      }
+      this.rememberNonOrsusTarget(target)
     }
 
     const remembered = point === undefined && this.config.preserveUserFocus ? this.lastTarget : undefined
@@ -473,6 +565,11 @@ export class LinuxX11HostScreenDriver extends LinuxScreenDriverBase<'x11'> imple
         focusedQueried = true
         focused = await this.backend.inspectFocusedTarget(combined)
         combined.throwIfAborted()
+        if (focused !== undefined && this.isOrsusPid(focused.app.pid)) {
+          focused = await this.restoreFromOrsusFocus(combined)
+        } else {
+          this.rememberNonOrsusTarget(focused)
+        }
       }
       return focused
     }
@@ -480,11 +577,11 @@ export class LinuxX11HostScreenDriver extends LinuxScreenDriverBase<'x11'> imple
     if (action.kind === 'typeText' || action.kind === 'setValue') {
       const candidate = target ?? remembered
       if (candidate !== undefined) {
-        assertNotSecureField(normalizeTargetInspection(candidate, display.id), action.kind)
+        assertNotSecureField(this.toInspection(candidate, display.id), action.kind)
       } else {
         const focusTarget = await readFocused()
         if (focusTarget !== undefined) {
-          assertNotSecureField(normalizeTargetInspection(focusTarget, display.id), action.kind)
+          assertNotSecureField(this.toInspection(focusTarget, display.id), action.kind)
         }
       }
     } else if (target === undefined && remembered === undefined && action.kind === 'pressKey') {
@@ -492,8 +589,11 @@ export class LinuxX11HostScreenDriver extends LinuxScreenDriverBase<'x11'> imple
     }
 
     const rememberDestination = (): void => {
-      if (target !== undefined && this.config.preserveUserFocus && (action.kind === 'click' || action.kind === 'setValue')) {
-        this.lastTarget = target
+      if (target !== undefined) {
+        this.rememberNonOrsusTarget(target)
+        if (this.config.preserveUserFocus && (action.kind === 'click' || action.kind === 'setValue')) {
+          this.lastTarget = target
+        }
       }
     }
     const effectiveTarget = target ?? remembered ?? focused
@@ -532,6 +632,8 @@ export class LinuxX11HostScreenDriver extends LinuxScreenDriverBase<'x11'> imple
       if (!matches) {
         throw new HostScreenDriverError('FOCUS_MOVED', 'The original keyboard destination is no longer focused. Select it again.')
       }
+    } else if (point === undefined && action.kind === 'pressKey') {
+      await readFocused()
     }
     if (action.kind === 'typeText' || (action.kind === 'setValue' && point === undefined)) {
       this.requireTextTarget(await readFocused(), display.id, action.kind)
@@ -606,6 +708,7 @@ export class LinuxX11HostScreenDriver extends LinuxScreenDriverBase<'x11'> imple
     this.displayChangeListeners.clear()
     this.frameCache.clear()
     this.lastTarget = undefined
+    this.lastNonOrsusTarget = undefined
 
     if (this.heldButtons.size > 0 || this.heldModifiers.size > 0) {
       try {
@@ -669,6 +772,7 @@ export class LinuxX11HostScreenDriver extends LinuxScreenDriverBase<'x11'> imple
     if (this.disposed) return
     this.frameCache.clear()
     this.lastTarget = undefined
+    this.lastNonOrsusTarget = undefined
     this.emitDisplayChange(displays, 'linux.x11.randr')
   }
 
@@ -676,7 +780,7 @@ export class LinuxX11HostScreenDriver extends LinuxScreenDriverBase<'x11'> imple
     if (target === undefined) {
       throw new HostScreenDriverError('TARGET_UNVERIFIED', 'Cannot verify the focused text field. Enable AT-SPI and focus an editable control.')
     }
-    assertNotSecureField(normalizeTargetInspection(target, id), kind)
+    assertNotSecureField(this.toInspection(target, id), kind)
   }
 
   private async pressModifiers(modifiers: readonly CuaPointerModifier[] | undefined, signal: AbortSignal): Promise<number[]> {

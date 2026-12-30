@@ -65,6 +65,7 @@ export { useUnmountSave, type UnmountSave } from './useUnmountSave.ts'
 export { useRowWindow, type RowWindow, type RowWindowOptions, type RowWindowSegment } from './row-window.ts'
 export { fromSpreadsheetText, toSpreadsheetText } from './spreadsheet-text.ts'
 export { focusWithoutRing } from './focus.ts'
+export { folderNameOfTrimmed, formatReadTime } from './folder-read.ts'
 export { useContentMark, useContentMarks, watchContent, type ContentMark, type ContentWatch } from './content-mark.ts'
 export {
   closeTopModal, isBehindModal, modalSelector, openPageClose, popupSelector, useClosablePage, useModalLayer,

@@ -236,6 +236,29 @@ export interface ApprovalRequestEvent extends ApprovalDetails {
   readonly signal?: AbortSignal
 }
 
+/** Abort reason stamped onto `ApprovalRequestEvent.signal` when a request settles via an answerer or `resolvePending`. */
+export interface ApprovalSettledSignalReason {
+  readonly kind: 'approval-settled'
+  readonly requestId: ApprovalRequestId
+  readonly outcome: ApprovalOutcome
+}
+
+/**
+ * Extract the settled approval outcome when an `ApprovalRequestEvent.signal` aborted because the request finished.
+ * Returns `undefined` when the abort came from caller cancellation rather than a decision settlement.
+ * @param reason - `AbortSignal.reason` read from `ApprovalRequestEvent.signal`.
+ * @returns settled closed outcome, or `undefined` for caller cancellation.
+ */
+export function settledApprovalOutcomeOf(reason: unknown): ApprovalOutcome | undefined {
+  if (typeof reason !== 'object' || reason === null || !('kind' in reason) || reason.kind !== 'approval-settled') {
+    return undefined
+  }
+  const outcome = 'outcome' in reason ? reason.outcome : undefined
+  return outcome === 'allowed-once' || outcome === 'rejected' || outcome === 'cancelled' || outcome === 'unavailable'
+    ? outcome
+    : undefined
+}
+
 declare module '@moonweaveai/cordis' {
   interface Events {
     /**

@@ -173,5 +173,63 @@ describe('Host ScreenVoiceStreamBridge over OAF1 binary audio -> ctx.speechToTex
     expect(resolveScreenBarConfig({ liveTextMaxChars: 40 }).liveTextMaxChars).toBe(40)
     expect(() => resolveScreenBarConfig({ liveTextMaxChars: 39 })).toThrow(/liveTextMaxChars/)
     expect(() => resolveScreenBarConfig({ liveTextMaxChars: 2001 })).toThrow(/liveTextMaxChars/)
+    expect(resolveScreenBarConfig({}).stopWords).toContain('停')
+    expect(resolveScreenBarConfig({}).stopWords).toContain('hold on')
+    expect(() => resolveScreenBarConfig({ stopWords: ['stop', '   '] })).toThrow(/stopWords/)
+  })
+
+  it('emits speech-stream-unavailable once per failed streamId instead of spamming every 20 ms frame, and retries on the next streamId', async () => {
+    let modelReady = false
+    let openAttempts = 0
+    const fakeProvider = createFakeSpeechProvider(
+      { id: 'sherpa-streaming-local', name: 'Sherpa Local', location: 'host-local' },
+      [{ onFinish: true, event: { kind: 'final', text: 'ready now', startMs: 0, endMs: 100 } }],
+    )
+    const speechToText: ScreenBarSpeechServiceFacade = {
+      resolveStream: (request: ScreenBarSpeechStreamRequest): ScreenBarSpeechStreamSpec => ({
+        provider: fakeProvider,
+        language: request.language ?? 'auto',
+        sampleRate: request.sampleRate,
+      }),
+      openStream: () => {
+        openAttempts++
+        if (!modelReady) throw new Error('Speech model is not prepared')
+        return fakeProvider.openStream()
+      },
+    }
+
+    const events: ScreenBarVoiceEvent[] = []
+    const bridge = new ScreenVoiceStreamBridge({
+      speechToText,
+      onVoiceEvent: (event) => { events.push(event) },
+    })
+
+    for (let seq = 0; seq < 25; seq++) {
+      bridge.pushPacket(encodeOaf1Frame({
+        streamId: 1,
+        sequence: seq,
+        sampleRate: 16000,
+        channels: 1,
+        endOfStream: seq === 24,
+        pcm: new Int16Array(160),
+      }))
+    }
+    expect(openAttempts).toBe(1)
+    expect(events.filter(event => event.kind === 'error')).toHaveLength(1)
+
+    modelReady = true
+    bridge.pushPacket(encodeOaf1Frame({
+      streamId: 2,
+      sequence: 0,
+      sampleRate: 16000,
+      channels: 1,
+      endOfStream: true,
+      pcm: new Int16Array(160),
+    }))
+    await vi.waitFor(() => {
+      expect(events.some(event => event.kind === 'final')).toBe(true)
+    })
+    expect(openAttempts).toBe(2)
+    await bridge.dispose()
   })
 })

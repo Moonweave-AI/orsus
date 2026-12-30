@@ -13,6 +13,7 @@ import { NamedEntries, ScopedLayers } from '@moonweaveai/orsus-scope'
 import type { ScopeKey, ScopeLayer } from '@moonweaveai/orsus-scope'
 import { SessionSeq } from '@moonweaveai/orsus-session'
 import type { Session, SessionEvent, SessionEventMap } from '@moonweaveai/orsus-session'
+import { untilAborted } from '@moonweaveai/orsus-timeout'
 import { TypertRemoteService, Remote } from '@moonweaveai/orsus-typert-protocol'
 import { CommandId } from './brand.ts'
 import type { CommandDefinitionId } from './brand.ts'
@@ -153,25 +154,11 @@ function renderThrown(value: unknown): string {
 
 /** Stop awaiting an uncooperative handler once its owning UI request aborts. */
 function withAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) return Promise.reject(abortError(signal))
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = (): void => {
-      signal.removeEventListener('abort', onAbort)
-      reject(abortError(signal))
-    }
-    signal.addEventListener('abort', onAbort, { once: true })
-    promise.then(
-      (value) => {
-        signal.removeEventListener('abort', onAbort)
-        resolve(value)
-      },
-      (error: unknown) => {
-        signal.removeEventListener('abort', onAbort)
-        reject(error instanceof Error
-          ? error
-          : new Error(`command handler rejected with a non-Error value: ${renderThrown(error)}`, { cause: error }))
-      },
-    )
+  return untilAborted(promise, signal, {
+    aborted: () => abortError(signal),
+    failed: error => error instanceof Error
+      ? error
+      : new Error(`command handler rejected with a non-Error value: ${renderThrown(error)}`, { cause: error }),
   })
 }
 

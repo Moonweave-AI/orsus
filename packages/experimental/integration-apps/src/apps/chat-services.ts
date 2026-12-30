@@ -28,6 +28,12 @@ import {
   asRecord, asStr, buildQqBotMessagePayload, callDiscoveredLoopbackOneBot, probeActiveLocalOneBot, qqBotRoute,
   QqBotGatewaySupervisor, QqBotTokenCache, QqReplySequence, recallQqBotMessage, sendQqBotMedia, type LocalOneBotEndpoint,
 } from './qqbot-v2.ts'
+import type {
+  AutomationAttachment,
+  AutomationChatRow,
+  AutomationPollResult,
+  AutomationRichMessageFields,
+} from './automation-worker.ts'
 import type { QqautoClient } from './qqauto-bridge.ts'
 import { watchPosition } from './watch-position.ts'
 import { WechatSendLimit } from './send-limit.ts'
@@ -263,11 +269,215 @@ function wechatautoAccountOf(context: AppContext): string | undefined {
   return saved.startsWith('wxid_') ? saved : undefined
 }
 
-const wechatautoCursorSchema = z.object({
-  mode: z.literal('wechatauto'),
+const automationCursorSchema = z.object({
+  mode: z.enum(['wechatauto', 'qqauto']),
   seq: z.number().int().min(0),
   dirDigest: z.string().optional(),
 })
+
+/**
+ * Fetch up to 200 recent conversations from a local automation bridge and clip previews for tool output.
+ * @param client - automation client providing `listChats`.
+ * @param context - integration operation execution context.
+ * @param account - optional resolved local account identifier.
+ * @returns bounded conversation page and `more` continuation flag.
+ */
+async function listAutomationChats(
+  client: {
+    listChats(
+      options?: { readonly account?: string | undefined; readonly limit?: number | undefined },
+      signal?: AbortSignal,
+    ): Promise<readonly AutomationChatRow[]>
+  },
+  context: AppContext,
+  account: string | undefined,
+): Promise<{ readonly data: Record<string, JsonValue>[]; readonly more: boolean }> {
+  const limit = Math.min(context.maxItems, 200)
+  const rows = await client.listChats({ account, limit }, context.signal)
+  return {
+    data: rows.slice(0, context.maxItems).map(row => ({
+      id: row.id,
+      name: row.name,
+      kind: row.kind,
+      unread: row.unread,
+      preview: clip(row.preview, 160),
+      lastSender: row.lastSender,
+      at: row.at,
+    })),
+    more: rows.length >= limit,
+  }
+}
+
+/**
+ * Fetch up to 200 searchable directory entries from a local automation bridge and map each visible item.
+ * @param context - integration operation execution context.
+ * @param account - optional resolved local account identifier.
+ * @param search - optional search filter string.
+ * @param fetchRows - client method accepting `{ account, search?, limit }` and an abort signal.
+ * @param mapRow - row projection into tool output fields.
+ * @returns bounded projected page and `more` continuation flag.
+ */
+async function listPagedAutomationRows<TRow, TOut extends Record<string, JsonValue>>(
+  context: AppContext,
+  account: string | undefined,
+  search: string | undefined,
+  fetchRows: (
+    options: { readonly account?: string | undefined; readonly search?: string | undefined; readonly limit?: number | undefined },
+    signal?: AbortSignal,
+  ) => Promise<readonly TRow[]>,
+  mapRow: (row: TRow) => TOut,
+): Promise<{ readonly data: TOut[]; readonly more: boolean }> {
+  const limit = Math.min(context.maxItems, 200)
+  const rows = await fetchRows({
+    account,
+    ...(search ? { search } : {}),
+    limit,
+  }, context.signal)
+  return {
+    data: rows.slice(0, context.maxItems).map(mapRow),
+    more: rows.length >= limit,
+  }
+}
+
+/**
+ * Project optional attachments and rich message metadata shared by local automation message rows.
+ * @param m - message row returned by `wechatauto` or `qqauto`.
+ * @returns normalized optional fields ready to spread into a message item.
+ */
+function mapAutomationMessageExtras(
+  m: AutomationRichMessageFields & {
+    readonly attachments?: readonly AutomationAttachment[] | undefined
+    readonly quotedMessageId?: string | undefined
+  },
+): Record<string, JsonValue> {
+  return {
+    ...(m.attachments && m.attachments.length > 0 ? {
+      attachments: m.attachments.map(a => ({
+        kind: a.kind,
+        name: a.name,
+        state: a.state,
+        ...(a.path ? { path: a.path } : {}),
+        ...(a.url ? { url: a.url } : {}),
+        ...(a.bytes !== undefined && a.bytes > 0 ? { bytes: a.bytes } : {}),
+        ...(a.width !== undefined && a.width > 0 ? { width: a.width } : {}),
+        ...(a.height !== undefined && a.height > 0 ? { height: a.height } : {}),
+        ...(a.durationSec !== undefined && a.durationSec > 0 ? { durationSec: a.durationSec } : {}),
+        ...(a.md5 ? { md5: a.md5 } : {}),
+      })),
+    } : {}),
+    ...(m.quotedMessageId === undefined ? {} : { quotedMessageId: m.quotedMessageId }),
+    ...(m.filePath ? { filePath: m.filePath } : {}),
+    ...(m.fileName ? { fileName: m.fileName } : {}),
+    ...(m.fileSize !== undefined && m.fileSize > 0 ? { fileSize: m.fileSize } : {}),
+    ...(m.url ? { url: m.url } : {}),
+    ...(m.title ? { title: m.title } : {}),
+    ...(m.description ? { description: m.description } : {}),
+    ...(m.card ? { card: m.card } : {}),
+    ...(m.location ? { location: m.location } : {}),
+    ...(m.quotedMessage ? { quotedMessage: m.quotedMessage } : {}),
+    ...(m.forwardedMessages && m.forwardedMessages.length > 0 ? { forwardedMessages: [...m.forwardedMessages] } : {}),
+  }
+}
+
+/**
+ * Convert one incoming automation message row into normalized integration inbound events.
+ * @param mode - cursor and event ID prefix (`'wechatauto'` or `'qqauto'`).
+ * @param seq - worker event sequence number.
+ * @param row - message fields common to both automation bridges.
+ * @param author - sender account or user identifier.
+ * @param authorName - human-readable sender display name.
+ * @param at - parsed epoch millisecond timestamp.
+ * @returns inbound trigger events emitted for this message.
+ */
+function buildAutomationInboundEvents(
+  mode: 'wechatauto' | 'qqauto',
+  seq: number,
+  row: {
+    readonly id: string
+    readonly chat: string
+    readonly chatName: string
+    readonly text: string
+    readonly messageType: string
+    readonly group: boolean
+  },
+  author: string,
+  authorName: string,
+  at: number,
+): readonly AppEvent[] {
+  return buildInboundEvent({
+    id: `${mode}:${seq}:${row.id}`,
+    chat: row.chat,
+    chatName: row.chatName,
+    author,
+    authorName,
+    text: clip(row.text, 2000),
+    messageType: row.messageType,
+    at,
+    messageId: row.id,
+    group: row.group,
+  })
+}
+
+/**
+ * Seed or incrementally poll a sequence-indexed automation worker event stream and track directory digest updates.
+ * @param options - mode tag, account filter, cursor string, cancellation signal, automation client, and per-event mapper.
+ * @returns sorted emitted events and updated JSON cursor string.
+ */
+async function pollAutomationWorkerEvents<TEvent>(options: {
+  readonly mode: 'wechatauto' | 'qqauto'
+  readonly account: string | undefined
+  readonly cursor: string | undefined
+  readonly signal: AbortSignal
+  readonly client: {
+    pollEvents(
+      params?: { readonly account?: string | undefined; readonly sinceSeq?: number | undefined },
+      signal?: AbortSignal,
+    ): Promise<AutomationPollResult<TEvent>>
+  }
+  readonly mapEvent: (entry: TEvent) => readonly AppEvent[]
+}): Promise<{ readonly events: AppEvent[]; readonly cursor: string }> {
+  let parsedPrev: { readonly seq: number; readonly dirDigest?: string | undefined } | undefined
+  if (options.cursor) {
+    try {
+      const check = automationCursorSchema.safeParse(JSON.parse(options.cursor))
+      if (check.success && check.data.mode === options.mode) parsedPrev = check.data
+    } catch (_err) {
+      // Unrecognized cursor format from an older connection: re-seed cleanly.
+    }
+  }
+  if (parsedPrev === undefined) {
+    const seeded = await options.client.pollEvents({ account: options.account }, options.signal)
+    return {
+      events: [],
+      cursor: JSON.stringify({ mode: options.mode, seq: seeded.seq, dirDigest: seeded.directory.digest }),
+    }
+  }
+  const polled = await options.client.pollEvents({ account: options.account, sinceSeq: parsedPrev.seq }, options.signal)
+  const emitted: AppEvent[] = []
+  for (const entry of polled.events) {
+    emitted.push(...options.mapEvent(entry))
+  }
+  if (
+    parsedPrev.dirDigest !== undefined
+    && polled.directory.digest !== ''
+    && polled.directory.digest !== parsedPrev.dirDigest
+  ) {
+    emitted.push(buildDirectoryUpdatedEvent(
+      polled.directory.digest,
+      polled.directory.groupCount,
+      polled.directory.friendCount,
+    ))
+  }
+  emitted.sort((a, b) => a.at - b.at)
+  return {
+    events: emitted,
+    cursor: JSON.stringify({
+      mode: options.mode,
+      seq: Math.max(parsedPrev.seq, polled.seq),
+      dirDigest: polled.directory.digest || parsedPrev.dirDigest,
+    }),
+  }
+}
 
 function buildWechatApp(wechatauto: WechatautoClient, sendLimit: WechatSendLimit): AppDefinition {
   const wechatautoAuth: AuthMethod = {
@@ -323,20 +533,7 @@ function buildWechatApp(wechatauto: WechatautoClient, sendLimit: WechatSendLimit
     effect: 'read',
     input: z.strictObject({}),
     async run(context) {
-      const limit = Math.min(context.maxItems, 200)
-      const rows = await wechatauto.listChats({ account: wechatautoAccountOf(context), limit }, context.signal)
-      return {
-        data: rows.slice(0, context.maxItems).map(row => ({
-          id: row.id,
-          name: row.name,
-          kind: row.kind,
-          unread: row.unread,
-          preview: clip(row.preview, 160),
-          lastSender: row.lastSender,
-          at: row.at,
-        })),
-        more: rows.length >= limit,
-      }
+      return listAutomationChats(wechatauto, context, wechatautoAccountOf(context))
     },
   })
 
@@ -347,22 +544,19 @@ function buildWechatApp(wechatauto: WechatautoClient, sendLimit: WechatSendLimit
     effect: 'read',
     input: nameSearch,
     async run(context, { search }) {
-      const limit = Math.min(context.maxItems, 200)
-      const rows = await wechatauto.listGroups({
-        account: wechatautoAccountOf(context),
-        ...(search ? { search } : {}),
-        limit,
-      }, context.signal)
-      return {
-        data: rows.slice(0, context.maxItems).map(row => ({
+      return listPagedAutomationRows(
+        context,
+        wechatautoAccountOf(context),
+        search,
+        (opts, sig) => wechatauto.listGroups(opts, sig),
+        row => ({
           id: row.id,
           name: row.name,
           owner: row.owner,
           memberCount: row.memberCount,
           kind: 'group',
-        })),
-        more: rows.length >= limit,
-      }
+        }),
+      )
     },
   })
 
@@ -373,14 +567,12 @@ function buildWechatApp(wechatauto: WechatautoClient, sendLimit: WechatSendLimit
     effect: 'read',
     input: nameSearch,
     async run(context, { search }) {
-      const limit = Math.min(context.maxItems, 200)
-      const rows = await wechatauto.listContacts({
-        account: wechatautoAccountOf(context),
-        ...(search ? { search } : {}),
-        limit,
-      }, context.signal)
-      return {
-        data: rows.slice(0, context.maxItems).map(row => ({
+      return listPagedAutomationRows(
+        context,
+        wechatautoAccountOf(context),
+        search,
+        (opts, sig) => wechatauto.listContacts(opts, sig),
+        row => ({
           id: row.id,
           name: row.name,
           nickname: row.nickname,
@@ -388,9 +580,8 @@ function buildWechatApp(wechatauto: WechatautoClient, sendLimit: WechatSendLimit
           origNickname: row.origNickname ?? '',
           alias: row.alias,
           kind: 'friend',
-        })),
-        more: rows.length >= limit,
-      }
+        }),
+      )
     },
   })
 
@@ -446,30 +637,7 @@ function buildWechatApp(wechatauto: WechatautoClient, sendLimit: WechatSendLimit
           messageType: m.messageType,
           rawType: m.rawType,
           at: m.occurredAt,
-          ...(m.attachments && m.attachments.length > 0 ? {
-            attachments: m.attachments.map(a => ({
-              kind: a.kind,
-              name: a.name,
-              state: a.state,
-              ...(a.path ? { path: a.path } : {}),
-              ...(a.url ? { url: a.url } : {}),
-              ...(a.bytes !== undefined && a.bytes > 0 ? { bytes: a.bytes } : {}),
-              ...(a.width !== undefined && a.width > 0 ? { width: a.width } : {}),
-              ...(a.height !== undefined && a.height > 0 ? { height: a.height } : {}),
-              ...(a.durationSec !== undefined && a.durationSec > 0 ? { durationSec: a.durationSec } : {}),
-              ...(a.md5 ? { md5: a.md5 } : {}),
-            })),
-          } : {}),
-          ...(m.filePath ? { filePath: m.filePath } : {}),
-          ...(m.fileName ? { fileName: m.fileName } : {}),
-          ...(m.fileSize !== undefined && m.fileSize > 0 ? { fileSize: m.fileSize } : {}),
-          ...(m.url ? { url: m.url } : {}),
-          ...(m.title ? { title: m.title } : {}),
-          ...(m.description ? { description: m.description } : {}),
-          ...(m.card ? { card: m.card } : {}),
-          ...(m.location ? { location: m.location } : {}),
-          ...(m.quotedMessage ? { quotedMessage: m.quotedMessage } : {}),
-          ...(m.forwardedMessages && m.forwardedMessages.length > 0 ? { forwardedMessages: [...m.forwardedMessages] } : {}),
+          ...mapAutomationMessageExtras(m),
         })),
         more: res.items.length >= maxRows,
       }
@@ -759,85 +927,37 @@ function buildWechatApp(wechatauto: WechatautoClient, sendLimit: WechatSendLimit
       { id: 'directory.updated', title: { en: 'WeChat groups or friends updated', zh: '微信群聊或好友名单更新' }, fields: directoryTriggerFields },
     ],
     async poll(context, cursor) {
-      const account = wechatautoAccountOf(context)
-      let parsedPrev: z.infer<typeof wechatautoCursorSchema> | undefined
-      if (cursor) {
-        try {
-          const check = wechatautoCursorSchema.safeParse(JSON.parse(cursor))
-          if (check.success) parsedPrev = check.data
-        } catch (_err) {
-          // Unrecognized cursor format from an older connection: re-seed cleanly.
-        }
-      }
-
-      if (parsedPrev === undefined) {
-        const seeded = await wechatauto.pollEvents({ account }, context.signal)
-        return {
-          events: [],
-          cursor: JSON.stringify({ mode: 'wechatauto', seq: seeded.seq, dirDigest: seeded.directory.digest }),
-        }
-      }
-
-      const polled = await wechatauto.pollEvents({ account, sinceSeq: parsedPrev.seq }, context.signal)
-      const emitted: AppEvent[] = []
-      for (const entry of polled.events) {
-        const row = entry.data
-        const at = parseTimestampMs(row.occurredAt)
-        if (entry.kind === 'recalled') {
-          emitted.push({
-            id: `wechatauto-recalled:${entry.seq}:${row.id}`,
-            trigger: 'message.recalled',
-            title: row.chatName,
-            subject: row.chat,
-            actor: row.senderName || row.senderId,
-            at,
-            data: {
-              chat: row.chat,
-              chatName: row.chatName,
-              author: row.senderName || row.senderId,
-              text: clip(row.originalText || row.text, 2000),
-              messageId: row.id,
-              messageType: 'recall',
-            },
-          })
-          continue
-        }
-        if (row.fromSelf) continue
-        emitted.push(...buildInboundEvent({
-          id: `wechatauto:${entry.seq}:${row.id}`,
-          chat: row.chat,
-          chatName: row.chatName,
-          author: row.senderId,
-          authorName: row.senderName,
-          text: clip(row.text, 2000),
-          messageType: row.messageType,
-          at,
-          messageId: row.id,
-          group: row.group,
-        }))
-      }
-
-      if (
-        parsedPrev.dirDigest !== undefined
-        && polled.directory.digest !== ''
-        && polled.directory.digest !== parsedPrev.dirDigest
-      ) {
-        emitted.push(buildDirectoryUpdatedEvent(
-          polled.directory.digest,
-          polled.directory.groupCount,
-          polled.directory.friendCount,
-        ))
-      }
-
-      emitted.sort((a, b) => a.at - b.at)
-      return {
-        events: emitted,
-        cursor: JSON.stringify({
-          mode: 'wechatauto',
-          seq: Math.max(parsedPrev.seq, polled.seq),
-          dirDigest: polled.directory.digest || parsedPrev.dirDigest,
-        }),
-      }
+      return pollAutomationWorkerEvents({
+        mode: 'wechatauto',
+        account: wechatautoAccountOf(context),
+        cursor,
+        signal: context.signal,
+        client: wechatauto,
+        mapEvent: (entry) => {
+          const row = entry.data
+          const at = parseTimestampMs(row.occurredAt)
+          if (entry.kind === 'recalled') {
+            return [{
+              id: `wechatauto-recalled:${entry.seq}:${row.id}`,
+              trigger: 'message.recalled',
+              title: row.chatName,
+              subject: row.chat,
+              actor: row.senderName || row.senderId,
+              at,
+              data: {
+                chat: row.chat,
+                chatName: row.chatName,
+                author: row.senderName || row.senderId,
+                text: clip(row.originalText || row.text, 2000),
+                messageId: row.id,
+                messageType: 'recall',
+              },
+            }]
+          }
+          if (row.fromSelf) return []
+          return buildAutomationInboundEvents('wechatauto', entry.seq, row, row.senderId, row.senderName, at)
+        },
+      })
     },
   }
 
@@ -1007,11 +1127,27 @@ function parseNumericQqId(raw: string): number {
   return num
 }
 
-const qqautoCursorSchema = z.object({
-  mode: z.literal('qqauto'),
-  seq: z.number().int().min(0),
-  dirDigest: z.string().optional(),
-})
+/**
+ * Normalize a OneBot v11 `get_group_member_list` response payload into a bounded member page.
+ * @param data - raw OneBot `get_group_member_list` response value.
+ * @param maxItems - maximum items to include in the returned page.
+ * @returns normalized group member rows and pagination flag.
+ */
+function mapOnebotGroupMemberPage(
+  data: unknown,
+  maxItems: number,
+): { readonly data: Record<string, JsonValue>[]; readonly more: boolean } {
+  const arr = Array.isArray(data) ? data : []
+  const rows = arr.slice(0, maxItems).flatMap((raw) => {
+    const row = asRecord(raw)
+    const uid = asStr(row?.['user_id'])
+    if (uid === '') return []
+    const card = asStr(row?.['card'])
+    const nickname = asStr(row?.['nickname'])
+    return [{ id: uid, name: card || nickname || uid, nickname, card, role: asStr(row?.['role']) || 'member' }]
+  })
+  return { data: rows, more: arr.length > maxItems }
+}
 
 function buildQqApp(
   hostOf: LocalMessageHostResolver,
@@ -1392,20 +1528,7 @@ function buildQqApp(
       if (mode === 'local-qq' && !endpoint) {
         const qa = activeQqauto()
         if (qa !== undefined) {
-          const limit = Math.min(context.maxItems, 200)
-          const rows = await qa.listChats({ account: qqAccount(context), limit }, context.signal)
-          return {
-            data: rows.slice(0, context.maxItems).map(row => ({
-              id: row.id,
-              name: row.name,
-              kind: row.kind,
-              unread: row.unread,
-              preview: clip(row.preview, 160),
-              lastSender: row.lastSender,
-              at: row.at,
-            })),
-            more: rows.length >= limit,
-          }
+          return listAutomationChats(qa, context, qqAccount(context))
         }
         const desktop = await desktopSnapshot(hostOf(), 'qq', context)
         if (desktop) return desktopRows(desktop, context.maxItems)
@@ -1423,6 +1546,36 @@ function buildQqApp(
     },
   })
 
+  /**
+   * Resolve a QQ directory listing via explicit OneBot or an auto-discovered local OneBot endpoint when available.
+   * @param context - integration operation execution context.
+   * @param mode - detected QQ connection mode.
+   * @param listExplicit - fetcher used in explicit `'onebot'` mode.
+   * @param autoAction - OneBot action name invoked when `'local-qq'` discovers a local endpoint.
+   * @param mapAuto - mapper applied to the raw auto-OneBot response.
+   * @returns paged directory result when handled by OneBot, or `undefined` to continue local/bot fallbacks.
+   */
+  async function tryListQqOnebotDirectory<TRow extends Record<string, JsonValue>>(
+    context: AppContext,
+    mode: QqMode,
+    listExplicit: (ctx: AppContext) => Promise<readonly TRow[]>,
+    autoAction: string,
+    mapAuto: (raw: unknown) => readonly TRow[],
+  ): Promise<{ readonly data: TRow[]; readonly more: boolean } | undefined> {
+    if (mode === 'onebot') {
+      const rows = await listExplicit(context)
+      return { data: rows.slice(0, context.maxItems), more: rows.length > context.maxItems }
+    }
+    if (mode === 'local-qq') {
+      const ep = await findAutoLocalOneBot(context)
+      if (ep !== undefined) {
+        const rows = mapAuto(await autoOnebotAction(ep, autoAction, undefined, context.signal))
+        return { data: rows.slice(0, context.maxItems), more: rows.length > context.maxItems }
+      }
+    }
+    return undefined
+  }
+
   const groupsOp = operation({
     id: 'groups.list',
     title: { en: 'QQ groups', zh: 'QQ 群聊名单' },
@@ -1431,29 +1584,23 @@ function buildQqApp(
     input: z.strictObject({}),
     async run(context) {
       const mode = detectQqMode(context)
-      if (mode === 'onebot') {
-        const rows = await listOnebotGroups(context)
-        return { data: rows.slice(0, context.maxItems), more: rows.length > context.maxItems }
-      }
+      const onebotRes = await tryListQqOnebotDirectory(context, mode, listOnebotGroups, 'get_group_list', mapOnebotGroups)
+      if (onebotRes !== undefined) return onebotRes
       if (mode === 'local-qq') {
-        const ep = await findAutoLocalOneBot(context)
-        if (ep !== undefined) {
-          const rows = mapOnebotGroups(await autoOnebotAction(ep, 'get_group_list', undefined, context.signal))
-          return { data: rows.slice(0, context.maxItems), more: rows.length > context.maxItems }
-        }
         const qa = activeQqauto()
         if (qa !== undefined) {
-          const limit = Math.min(context.maxItems, 200)
-          const rows = await qa.listGroups({ account: qqAccount(context), limit }, context.signal)
-          return {
-            data: rows.slice(0, context.maxItems).map(g => ({
+          return listPagedAutomationRows(
+            context,
+            qqAccount(context),
+            undefined,
+            (opts, sig) => qa.listGroups(opts, sig),
+            g => ({
               id: g.id,
               groupId: g.groupId,
               name: g.name,
               memberCount: g.memberCount,
-            })),
-            more: rows.length >= limit,
-          }
+            }),
+          )
         }
         const convs = await listLocalQqConversations(hostOf(), qqAccount(context), Math.max(context.maxItems, 200))
         const groups = convs.filter(c => c.kind === 'group').map(c => ({ id: c.id, groupId: c.id.replace(/^qq:group:/u, ''), name: c.name, memberCount: 0 }))
@@ -1489,31 +1636,25 @@ function buildQqApp(
     input: z.strictObject({}),
     async run(context) {
       const mode = detectQqMode(context)
-      if (mode === 'onebot') {
-        const rows = await listOnebotFriends(context)
-        return { data: rows.slice(0, context.maxItems), more: rows.length > context.maxItems }
-      }
+      const onebotRes = await tryListQqOnebotDirectory(context, mode, listOnebotFriends, 'get_friend_list', mapOnebotFriends)
+      if (onebotRes !== undefined) return onebotRes
       if (mode === 'local-qq') {
-        const ep = await findAutoLocalOneBot(context)
-        if (ep !== undefined) {
-          const rows = mapOnebotFriends(await autoOnebotAction(ep, 'get_friend_list', undefined, context.signal))
-          return { data: rows.slice(0, context.maxItems), more: rows.length > context.maxItems }
-        }
         const qa = activeQqauto()
         if (qa !== undefined) {
-          const limit = Math.min(context.maxItems, 200)
-          const rows = await qa.listContacts({ account: qqAccount(context), limit }, context.signal)
-          return {
-            data: rows.slice(0, context.maxItems).map(f => ({
+          return listPagedAutomationRows(
+            context,
+            qqAccount(context),
+            undefined,
+            (opts, sig) => qa.listContacts(opts, sig),
+            f => ({
               id: f.id,
               userId: f.userId,
               name: f.name,
               remark: f.remark,
               nickname: f.nickname,
               origNickname: f.origNickname,
-            })),
-            more: rows.length >= limit,
-          }
+            }),
+          )
         }
         const convs = await listLocalQqConversations(hostOf(), qqAccount(context), Math.max(context.maxItems, 200))
         const friends = convs.filter(c => c.kind === 'friend').map(c => ({ id: c.id, userId: c.id.replace(/^qq:private:/u, ''), name: c.name, nickname: c.name, remark: '' }))
@@ -1535,16 +1676,7 @@ function buildQqApp(
         const ep = await findAutoLocalOneBot(context)
         if (ep !== undefined) {
           const data = await autoOnebotAction(ep, 'get_group_member_list', { group_id: parseNumericQqId(chat) }, context.signal)
-          const arr = Array.isArray(data) ? data : []
-          const rows = arr.slice(0, context.maxItems).flatMap((raw) => {
-            const row = asRecord(raw)
-            const uid = asStr(row?.['user_id'])
-            if (uid === '') return []
-            const card = asStr(row?.['card'])
-            const nickname = asStr(row?.['nickname'])
-            return [{ id: uid, name: card || nickname || uid, nickname, card, role: asStr(row?.['role']) || 'member' }]
-          })
-          return { data: rows, more: arr.length > context.maxItems }
+          return mapOnebotGroupMemberPage(data, context.maxItems)
         }
         const qa = activeQqauto()
         if (qa !== undefined) {
@@ -1570,16 +1702,7 @@ function buildQqApp(
         throw new IntegrationError('QQ group member listing requires local NTQQ (qqauto) or OneBot v11 bridge mode.', 'INTEGRATION_NOT_ALLOWED')
       }
       const data = await onebotCall(context, 'get_group_member_list', { group_id: parseNumericQqId(chat) })
-      const arr = Array.isArray(data) ? data : []
-      const rows = arr.slice(0, context.maxItems).flatMap((raw) => {
-        const row = asRecord(raw)
-        const uid = asStr(row?.['user_id'])
-        if (uid === '') return []
-        const card = asStr(row?.['card'])
-        const nickname = asStr(row?.['nickname'])
-        return [{ id: uid, name: card || nickname || uid, nickname, card, role: asStr(row?.['role']) || 'member' }]
-      })
-      return { data: rows, more: arr.length > context.maxItems }
+      return mapOnebotGroupMemberPage(data, context.maxItems)
     },
   })
 
@@ -1612,31 +1735,7 @@ function buildQqApp(
               messageType: m.messageType,
               at: m.at,
               own: m.own,
-              ...(m.attachments.length > 0 ? {
-                attachments: m.attachments.map(a => ({
-                  kind: a.kind,
-                  name: a.name,
-                  state: a.state,
-                  ...(a.path ? { path: a.path } : {}),
-                  ...(a.url ? { url: a.url } : {}),
-                  ...(a.bytes !== undefined && a.bytes > 0 ? { bytes: a.bytes } : {}),
-                  ...(a.width !== undefined && a.width > 0 ? { width: a.width } : {}),
-                  ...(a.height !== undefined && a.height > 0 ? { height: a.height } : {}),
-                  ...(a.durationSec !== undefined && a.durationSec > 0 ? { durationSec: a.durationSec } : {}),
-                  ...(a.md5 ? { md5: a.md5 } : {}),
-                })),
-              } : {}),
-              ...(m.quotedMessageId === undefined ? {} : { quotedMessageId: m.quotedMessageId }),
-              ...(m.filePath ? { filePath: m.filePath } : {}),
-              ...(m.fileName ? { fileName: m.fileName } : {}),
-              ...(m.fileSize !== undefined && m.fileSize > 0 ? { fileSize: m.fileSize } : {}),
-              ...(m.url ? { url: m.url } : {}),
-              ...(m.title ? { title: m.title } : {}),
-              ...(m.description ? { description: m.description } : {}),
-              ...(m.card ? { card: m.card } : {}),
-              ...(m.location ? { location: m.location } : {}),
-              ...(m.quotedMessage ? { quotedMessage: m.quotedMessage } : {}),
-              ...(m.forwardedMessages && m.forwardedMessages.length > 0 ? { forwardedMessages: [...m.forwardedMessages] } : {}),
+              ...mapAutomationMessageExtras(m),
             })),
             more: res.items.length >= limit,
           }
@@ -1903,62 +2002,25 @@ function buildQqApp(
       if (mode === 'local-qq' && endpoint === undefined) {
         const qa = activeQqauto()
         if (qa !== undefined) {
-          const account = qqAccount(context)
-          let parsedPrev: z.infer<typeof qqautoCursorSchema> | undefined
-          if (cursor) {
-            try {
-              const check = qqautoCursorSchema.safeParse(JSON.parse(cursor))
-              if (check.success) parsedPrev = check.data
-            } catch (_err) {
-              // Unrecognized cursor format from an older connection: re-seed cleanly.
-            }
-          }
-          if (parsedPrev === undefined) {
-            const seeded = await qa.pollEvents({ account }, context.signal)
-            return {
-              events: [],
-              cursor: JSON.stringify({ mode: 'qqauto', seq: seeded.seq, dirDigest: seeded.directory.digest }),
-            }
-          }
-          const polled = await qa.pollEvents({ account, sinceSeq: parsedPrev.seq }, context.signal)
-          const emitted: AppEvent[] = []
-          for (const entry of polled.events) {
-            const row = entry.data
-            if (row.own) continue
-            const at = parseTimestampMs(row.at)
-            emitted.push(...buildInboundEvent({
-              id: `qqauto:${entry.seq}:${row.id}`,
-              chat: row.chat,
-              chatName: row.chatName,
-              author: row.senderId || row.author,
-              authorName: row.author,
-              text: clip(row.text, 2000),
-              messageType: row.messageType,
-              at,
-              messageId: row.id,
-              group: row.group,
-            }))
-          }
-          if (
-            parsedPrev.dirDigest !== undefined
-            && polled.directory.digest !== ''
-            && polled.directory.digest !== parsedPrev.dirDigest
-          ) {
-            emitted.push(buildDirectoryUpdatedEvent(
-              polled.directory.digest,
-              polled.directory.groupCount,
-              polled.directory.friendCount,
-            ))
-          }
-          emitted.sort((a, b) => a.at - b.at)
-          return {
-            events: emitted,
-            cursor: JSON.stringify({
-              mode: 'qqauto',
-              seq: Math.max(parsedPrev.seq, polled.seq),
-              dirDigest: polled.directory.digest || parsedPrev.dirDigest,
-            }),
-          }
+          return pollAutomationWorkerEvents({
+            mode: 'qqauto',
+            account: qqAccount(context),
+            cursor,
+            signal: context.signal,
+            client: qa,
+            mapEvent: (entry) => {
+              const row = entry.data
+              if (row.own) return []
+              return buildAutomationInboundEvents(
+                'qqauto',
+                entry.seq,
+                row,
+                row.senderId || row.author,
+                row.author,
+                parseTimestampMs(row.at),
+              )
+            },
+          })
         }
         const desktop = await desktopSnapshot(hostOf(), 'qq', context, true)
         if (desktop) return desktopUpdates(desktop, cursor)

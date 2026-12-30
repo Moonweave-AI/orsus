@@ -91,6 +91,7 @@ export const environmentRecordSchema: z.ZodType<EnvironmentRecord> = z.object({
   providerInstanceId: nonEmptyString.optional(),
   isolation: isolationSchema,
   image: imageRefSchema,
+  workspacePath: nonEmptyString.optional(),
   volumes: z.array(environmentVolumeSchema),
   network: egressPolicyRefSchema,
   resources: environmentResourcesSchema,

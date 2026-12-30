@@ -199,7 +199,10 @@ describe('S2 client-ui-files fixes', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: t('linkFolder') }))
     await waitFor(() => { expect(mountLocalFolder).toHaveBeenCalledOnce() })
     rerender(<FilesSidebar t={t} />)
-    await waitFor(() => { expect(screen.getByRole('button', { name: t('localFiles') }).getAttribute('title')).toBe('/Users/dev/orsus') })
+    await waitFor(() => {
+      const headerBtn = screen.getByRole('button', { name: `orsus · ${t('device.host')}` })
+      expect(headerBtn.getAttribute('title')).toBe(`orsus · ${t('device.host')} — /Users/dev/orsus`)
+    })
 
     fireEvent.click(screen.getByRole('button', { name: t('addMenu') }))
     fireEvent.click(screen.getByRole('menuitem', { name: t('newFile') }))

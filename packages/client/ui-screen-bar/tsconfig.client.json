@@ -8,7 +8,10 @@
   "include": [
     "src/client",
     "src/css-modules.d.ts",
+    "src/locales.ts",
     "src/notices.ts",
+    "src/review-copy.ts",
+    "src/stop-words.ts",
     "src/types.ts"
   ],
   "references": [

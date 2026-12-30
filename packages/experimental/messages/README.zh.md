@@ -25,7 +25,7 @@ kind: "package-reference"
 
 微信文章信息流通过 `wechatArticleSourceId` 选择一个已配置来源，不会停用其他采集。所选来源必须存在、已启用且属于 `accountIds`；暂停的选择显示不可用，不会回退到其他账号。未指定选择器时，必须恰有一个符合条件的来源。
 
-可选的[浏览器配置插件](../client-ui-messages/README.zh.md) 针对 id 为 `messages` 的消息 profile 组件，在 Web 和 Desktop 提供相同配置页；页面负责暂存来源设置和操作反馈，原生服务负责来源任务。
+可选的[浏览器配置插件](../client-ui-customize/README.zh.md) 针对 id 为 `messages` 的消息 profile 组件，在 Web 和 Desktop 提供相同配置页；页面负责暂存来源设置和操作反馈，原生服务负责来源任务。
 
 模型可以调用 `messages_capabilities`、`messages_source_status`、`messages_list_conversations`、`messages_get`、`messages_search`、`messages_context`、`messages_media`、`messages_list_contacts` 和 `messages_group`。消息正文和名称是不可信数据。连接来源、导入归档和确认事件留在宿主控制角色。
 

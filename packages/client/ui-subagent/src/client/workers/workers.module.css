@@ -34,7 +34,7 @@
 .scroll { flex: 1; min-block-size: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; font-size: var(--dsw-font-size, var(--dsw-content-font-size, 14px)); line-height: 1.65; color: var(--dsw-text-1); }
 
 .saidRow { display: flex; justify-content: flex-end; }
-.said { max-inline-size: 82%; padding: 9px 14px; border-radius: 18px; background: var(--dsw-user-bubble, var(--dsw-bg-sunken)); color: var(--dsw-text-1); font-size: var(--dsw-font-size, var(--dsw-content-font-size, 14px)); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.said { max-inline-size: 82%; padding: 9px 14px; border-radius: var(--dsw-radius-16); background: var(--dsw-user-bubble, var(--dsw-bg-sunken)); color: var(--dsw-text-1); font-size: var(--dsw-font-size, var(--dsw-content-font-size, 14px)); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .answer { font-size: var(--dsw-font-size, var(--dsw-content-font-size, 14px)); line-height: 1.65; color: var(--dsw-text-1); overflow-wrap: anywhere; }
 
@@ -73,7 +73,7 @@ pre.stepBody { padding: 8px 10px; border-radius: var(--dsw-radius-8); background
 @keyframes worker-pulse { from { opacity: 0.35; } to { opacity: 1; } }
 
 .composerWrap { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px 10px; flex: none; }
-.composer { display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 8px 14px; border: var(--dsw-border-width) solid var(--dsw-border-default); border-radius: 20px; background: var(--dsw-composer-bg, var(--dsw-bg-raised)); box-shadow: var(--dsw-composer-shadow, var(--dsw-elevation-sm)); }
+.composer { display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 8px 14px; border: var(--dsw-border-width) solid var(--dsw-border-default); border-radius: var(--dsw-radius-composer); background: var(--dsw-composer-bg, var(--dsw-bg-raised)); box-shadow: var(--dsw-composer-shadow, var(--dsw-elevation-sm)); }
 .composer:focus-within { border-color: var(--dsw-border-strong); }
 .composer textarea { inline-size: 100%; min-block-size: 24px; max-block-size: 140px; resize: none; border: 0; outline: 0; background: none; color: var(--dsw-text-1); font-family: var(--dsw-font-family); font-size: var(--dsw-font-size, var(--dsw-content-font-size, 14px)); line-height: 1.5; padding: 0; }
 .composer textarea::placeholder { color: var(--dsw-text-3); }

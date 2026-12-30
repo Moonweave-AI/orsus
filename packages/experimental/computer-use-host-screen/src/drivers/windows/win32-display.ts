@@ -54,7 +54,7 @@ export function bindWin32Display(ffi: KoffiModule, log: (message: string) => voi
   enumerateMonitors(): WindowsMonitorInfo[]
   listWindows(): WindowsScreenWindow[]
   sharesPixels(hwnd: WindowsHwnd, point: { readonly x: number; readonly y: number }): boolean
-  capture(handle: WindowsHwnd): WindowsCapturedFrame
+  capture(handle: WindowsHwnd, region?: DisplayBounds): WindowsCapturedFrame
 } {
   const user = ffi.load('user32.dll')
   const gdi = ffi.load('gdi32.dll')
@@ -237,8 +237,23 @@ export function bindWin32Display(ffi: KoffiModule, log: (message: string) => voi
     })
   }
 
-  function capture(hmonitor: WindowsHwnd): WindowsCapturedFrame {
-    const { x, y, width, height } = describe(hmonitor).pixelBounds
+  function capture(hmonitor: WindowsHwnd, region?: DisplayBounds): WindowsCapturedFrame {
+    const monitorBounds = describe(hmonitor).pixelBounds
+    const bounds = region === undefined
+      ? monitorBounds
+      : (() => {
+        const left = Math.max(monitorBounds.x, Math.round(region.x))
+        const top = Math.max(monitorBounds.y, Math.round(region.y))
+        const right = Math.min(monitorBounds.x + monitorBounds.width, Math.round(region.x + region.width))
+        const bottom = Math.min(monitorBounds.y + monitorBounds.height, Math.round(region.y + region.height))
+        return right > left && bottom > top
+          ? { x: left, y: top, width: right - left, height: bottom - top }
+          : undefined
+      })()
+    if (bounds === undefined) {
+      return { encoding: 'raw-rgba', bytes: Buffer.alloc(0), pixelWidth: 0, pixelHeight: 0 }
+    }
+    const { x, y, width, height } = bounds
     const size = width * height * 4
     requireDisplay(Number.isSafeInteger(size) && size <= 0x7fffffff, 'Bitmap size')
     const screen = getDC(0)
@@ -280,5 +295,11 @@ export function bindWin32Display(ffi: KoffiModule, log: (message: string) => voi
     }
   }
 
-  return { physical, enumerateMonitors, listWindows, sharesPixels, capture: (handle: WindowsHwnd) => physical(() => capture(handle)) }
+  return {
+    physical,
+    enumerateMonitors,
+    listWindows,
+    sharesPixels,
+    capture: (handle: WindowsHwnd, region?: DisplayBounds) => physical(() => capture(handle, region)),
+  }
 }

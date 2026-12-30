@@ -50,7 +50,7 @@ With these rows mounted, creating a project shows up in the list immediately and
 
 ### Creating and ordering projects
 
-Create a project from any fully qualified directory that exists: filesystem roots such as `C:\` and ordinary directories are valid. Relative paths, Windows drive-relative paths such as `C:work`, missing paths, and files are rejected without creating a project; creating a project for a directory that already has one returns the existing project unchanged. Rename a project at any time, and move it to any position in the list:
+Create a project from any fully qualified directory on the Host or a non-Host execution location (`ssh` or `environment`): Host filesystem roots such as `C:\` and ordinary directories are canonicalized through `fs.realpath`, while remote POSIX paths are syntax-validated and normalized synchronously without blocking on a network connection (remote directory existence is checked lazily through `workspace.status()`). Relative paths, Windows drive-relative paths such as `C:work`, missing Host paths, and Host files are rejected without creating a project; creating a project for a `(location, path)` pair that already has one returns the existing project unchanged (`createOrResolve` also reports `created`). Rename a project at any time, and move it to any position in the list:
 
 ```text
 // Host consumer code, after the composition above is loaded:
@@ -90,7 +90,7 @@ This section explains the design decisions behind the feature and points at the 
 
 ### Design philosophy
 
-- **One record per canonical path.** `fs.realpath` is the single uniqueness canon: paths are stored canonicalized, so a symlink to an owned directory collides, and uniqueness is string equality of canonical paths.
+- **One record per `(location, canonicalPath)` pair.** Host paths use `fs.realpath` as their uniqueness canon so symlinks to an owned Host directory collide; non-Host locations (`ssh` and `environment`) normalize POSIX paths without touching the Host filesystem, and `locationOfSession` exposes non-Host membership for legacy Session location repair.
 - **Membership starts from the recorded account.** The header index validates ordered `sessionIds`; missing-directory candidates retain their account, while other invalid candidates are filtered on read and pruned by the next mutation. The strict canonical-path index used for history bootstrap includes existing directories only.
 - **Header-only reads.** Bootstrap and attach validation read `SessionHeader` fields only; event bodies are never loaded.
 - **Two-write mutations with an explicit marker.** Create and delete persist a `pendingMutation` marker before the record/order pair can diverge, so startup completes exactly the interrupted operation and unmarked divergence fails loud as corruption.

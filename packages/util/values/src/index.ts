@@ -370,3 +370,37 @@ export function sameSet<T>(left: ReadonlySet<T>, right: ReadonlySet<T>): boolean
   }
   return true
 }
+
+/**
+ * Return a thrown value as an `Error`, keeping an `Error` as it is.
+ * @param reason - thrown or rejected value.
+ * @param fallback - message for a value that is not a string, number, boolean, or bigint.
+ * @returns `reason` itself, or an error whose `cause` is `reason` unless it is `undefined`.
+ */
+export function asError(reason: unknown, fallback: string): Error {
+  if (reason instanceof Error) return reason
+  const message = typeof reason === 'string'
+    ? reason
+    : typeof reason === 'number' || typeof reason === 'boolean' || typeof reason === 'bigint'
+      ? String(reason)
+      : fallback
+  return reason === undefined ? new Error(message) : new Error(message, { cause: reason })
+}
+
+/**
+ * Whether `ancestor` is above `start` in a parent chain. A chain that returns to a visited member ends without a match.
+ * @param start - member whose chain is walked; it is not its own ancestor.
+ * @param ancestor - member to find.
+ * @param parentOf - direct parent of a member, or `undefined` at the top.
+ * @returns true when the walk reaches `ancestor`.
+ */
+export function hasAncestor<T>(start: T, ancestor: T, parentOf: (member: T) => T | undefined): boolean {
+  const visited = new Set<T>([start])
+  let parent = parentOf(start)
+  while (parent !== undefined && !visited.has(parent)) {
+    if (parent === ancestor) return true
+    visited.add(parent)
+    parent = parentOf(parent)
+  }
+  return false
+}

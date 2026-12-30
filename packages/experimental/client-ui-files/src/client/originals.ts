@@ -1,6 +1,7 @@
 /** Original file content stays in memory. Only opaque tab identifiers enter the layout. */
+import type { WorkspaceLocation } from '@moonweaveai/orsus-api-remotes/client'
 import { useSyncExternalStore } from 'react'
-import { readMount } from './LinkedFileDialog.tsx'
+import { readMount, readWorkingOriginal } from './LinkedFileDialog.tsx'
 import { readLocal } from './LocalFileEditor.tsx'
 import { runtime, type LinkedSave, type LinkedSource } from './runtime.tsx'
 import { activate, openTab, pinTab, tabOf, useWb, type WB } from './store.ts'
@@ -26,8 +27,21 @@ export interface MountInput {
   readOnly: boolean
 }
 
+/** A file inside the active conversation's working folder (local or remote). */
+export interface WorkingFileInput {
+  kind: 'working'
+  scope: string
+  location: WorkspaceLocation
+  locationKey: string
+  absolutePath: string
+  relativePath: string
+  name: string
+  folder: string
+  readOnly: boolean
+}
+
 /** The exact file a tree row or picker opens. */
-export type OriginalInput = LocalInput | MountInput
+export type OriginalInput = LocalInput | MountInput | WorkingFileInput
 
 /** A localized read, save or external-open failure. */
 export type OriginalIssue = Extract<LinkedSave, { ok: false }>['reason'] | 'linkedOpenFailed'
@@ -92,7 +106,9 @@ export function resetOriginals(): void {
  */
 export function original(id: string): OriginalDocument | undefined {
   const doc = opened.get(id)
-  return doc && runtime().memberScope?.() === doc.input.scope ? doc : undefined
+  if (!doc) return undefined
+  const currentScope = runtime().memberScope?.() ?? (doc.input.kind === 'working' ? 'working-folder' : undefined)
+  return currentScope === doc.input.scope ? doc : undefined
 }
 
 /**
@@ -140,7 +156,13 @@ export async function loadOriginal(doc: OriginalDocument, retry = false): Promis
   const ticket = ++doc.revision
   doc.issue = undefined
   const input = doc.input
-  const value = await (input.kind === 'mount' ? readMount(input) : readLocal(input, retry))
+  const value = await (
+    input.kind === 'mount'
+      ? readMount(input)
+      : input.kind === 'working'
+        ? readWorkingOriginal(input)
+        : readLocal(input, retry)
+  )
   if (original(doc.id) !== doc || doc.revision !== ticket) return
   if (typeof value === 'string') {
     doc.issue = value
@@ -175,6 +197,9 @@ export async function alreadyOpen(scope: string, handle: FileSystemFileHandle): 
 function matches(a: OriginalInput, b: OriginalInput): boolean {
   if (a.scope !== b.scope) return false
   if (a.kind === 'mount') return b.kind === 'mount' && a.mountId === b.mountId && a.relativePath === b.relativePath
+  if (a.kind === 'working') {
+    return b.kind === 'working' && a.locationKey === b.locationKey && a.absolutePath === b.absolutePath
+  }
   return b.kind === 'local' && (a.handle === b.handle || (a.bookmark !== undefined && b.bookmark === a.bookmark))
 }
 
@@ -185,11 +210,13 @@ function matches(a: OriginalInput, b: OriginalInput): boolean {
 export function useOpenOriginal(): (input: OriginalInput, pin?: boolean) => void {
   const [, setWb] = useWb()
   return (input, pin = false) => {
-    if (runtime().memberScope?.() !== input.scope) return
+    const expectedScope = runtime().memberScope?.() ?? (input.kind === 'working' ? 'working-folder' : undefined)
+    if (expectedScope !== input.scope) return
     const existing = [...opened.values()].find(doc => matches(doc.input, input))
     const name = input.kind === 'local' ? input.handle.name : input.name
+    const docPath = input.kind === 'local' ? name : `${input.folder}/${input.relativePath}`
     const doc: OriginalDocument = existing ?? {
-      id: `original-${performance.timeOrigin}-${++documentNumber}`, input, name, path: input.kind === 'mount' ? input.folder + '/' + input.relativePath : name,
+      id: `original-${performance.timeOrigin}-${++documentNumber}`, input, name, path: docPath,
       draft: '', dirty: false, busy: false, restricted: input.readOnly, revision: 0, content: undefined, issue: undefined,
     }
     if (input.kind === 'local' && doc.input.kind === 'local' && input.access) doc.input.access = input.access

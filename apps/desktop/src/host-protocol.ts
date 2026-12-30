@@ -29,8 +29,68 @@ export interface ScreenStepCaption {
   readonly stepIndex?: number
 }
 
-/** Review evidence attached to the same pending approval as the floating card. */
-export interface ScreenReviewCard {
+/** Scope choice offered when approving a review card in the docked bar. */
+export type ScreenReviewScope = 'once' | 'session' | 'always'
+
+/** Placement of a question option in the docked review card. */
+export type ScreenReviewOptionPlacement = 'row' | 'primary' | 'decline' | 'more'
+
+/** Selectable option rendered on a question review card. */
+export interface ScreenReviewOption {
+  /** Value submitted in `selected` when chosen. */
+  readonly value: string
+  /** Localized label displayed on the card. */
+  readonly label: string
+  /** Optional localized one-line description under the label. */
+  readonly description?: string
+  /** Optional footer or overflow placement for permission-style questions. */
+  readonly placement?: ScreenReviewOptionPlacement
+}
+
+/** One question step when a `user-questions/request` batch contains multiple questions. */
+export interface ScreenReviewQuestionStep {
+  readonly id: string
+  readonly title: string
+  readonly details?: string
+  readonly multiSelect?: boolean
+  readonly allowCustom?: boolean
+  readonly options: readonly ScreenReviewOption[]
+}
+
+/** Queue position (`1`-based `index` of `total`) of the active review card. */
+export interface ScreenReviewQueuePosition {
+  readonly index: number
+  readonly total: number
+}
+
+/** Localized approval or question review card delivered to the docked screen bar. */
+export interface ScreenReviewItemCard {
+  readonly id: string
+  readonly kind: 'approval' | 'question'
+  readonly title: string
+  readonly app?: string
+  readonly object?: string
+  readonly command?: string
+  readonly recipients?: readonly string[]
+  readonly fileName?: string
+  readonly warning?: string
+  readonly details?: string
+  readonly scopes: readonly ScreenReviewScope[]
+  readonly queue: ScreenReviewQueuePosition
+  readonly options?: readonly ScreenReviewOption[]
+  readonly questions?: readonly ScreenReviewQuestionStep[]
+  readonly questionItemId?: string
+  readonly multiSelect?: boolean
+  readonly allowCustom?: boolean
+  readonly cropImageUrl?: string
+  readonly targetCenterRatioX?: number
+  readonly approvalId?: string
+  readonly canDecide?: boolean
+  readonly viewerName?: string
+}
+
+/** Legacy computer-action review card accepted by older Desktop window fixtures. */
+export interface LegacyScreenReviewCard {
   readonly approvalId: string
   readonly question: string
   readonly appName?: string
@@ -45,6 +105,9 @@ export interface ScreenReviewCard {
   readonly viewerName?: string
   readonly targetCenterRatioX?: number
 }
+
+/** Review evidence attached to the active `review` screen state. */
+export type ScreenReviewCard = ScreenReviewItemCard | LegacyScreenReviewCard
 
 /** Snapshot of the full-screen session state mirrored to the bar, overlay, tray, and shortcut manager. */
 export type ScreenState =
@@ -196,6 +259,13 @@ export type ScreenPermissionsReport =
     readonly permissions: readonly ScreenPermissionEntry[]
   }
 
+/** One question's answer submitted from a bar review card. */
+export interface ScreenQuestionItemAnswerWire {
+  readonly id: string
+  readonly selected: readonly string[]
+  readonly custom?: string
+}
+
 /** Commands emitted by the screen bar renderer or tray and forwarded to the Host. */
 export type ScreenBarCommand =
   | { readonly action: 'open'; readonly source?: string; readonly sessionId?: string }
@@ -206,8 +276,13 @@ export type ScreenBarCommand =
   | { readonly action: 'show' }
   | { readonly action: 'openConversation'; readonly sessionId?: string }
   | { readonly action: 'newTask' }
-  | { readonly action: 'approve'; readonly approvalId: string }
+  | { readonly action: 'approve'; readonly approvalId: string; readonly scope?: ScreenReviewScope }
   | { readonly action: 'deny'; readonly approvalId: string }
+  | { readonly action: 'answerQuestion'; readonly questionId: string; readonly answers: readonly ScreenQuestionItemAnswerWire[] }
+  | { readonly action: 'prepareSpeech' }
+  | { readonly action: 'cancelSpeechPreparation' }
+  | { readonly action: 'continueNow' }
+  | { readonly action: 'askAgain' }
   | { readonly action: 'snapPosition'; readonly position: ScreenBarSnapPosition; readonly displayId?: number }
 
 /** Main-to-Host message reporting a global shortcut activation. */
@@ -260,9 +335,28 @@ export interface ScreenVoiceProviderWire {
   readonly location: 'host-local' | 'cloud'
 }
 
+/** Readiness phase of the configured streaming speech-to-text provider. */
+export type ScreenSpeechReadinessPhase =
+  | 'unavailable'
+  | 'unprepared'
+  | 'preparing'
+  | 'standby'
+  | 'ready'
+  | 'failed'
+
+/** Streaming speech-to-text readiness update forwarded from Host to the bar renderer. */
+export interface ScreenVoiceReadinessEventWire {
+  readonly kind: 'readiness'
+  readonly phase: ScreenSpeechReadinessPhase
+  readonly completedBytes?: number
+  readonly totalBytes?: number
+  readonly message?: string
+}
+
 /** Live streaming voice transcript or provider event forwarded from Host to the bar renderer. */
 export type ScreenVoiceEventWire =
   | { readonly kind: 'provider'; readonly provider: ScreenVoiceProviderWire }
+  | ScreenVoiceReadinessEventWire
   | { readonly kind: 'speech-start' }
   | { readonly kind: 'partial'; readonly text: string }
   | { readonly kind: 'speech-end' }
@@ -322,6 +416,7 @@ export interface ScreenStateMessage {
   readonly stopHint?: boolean
   readonly shortcutLabel?: string
   readonly voiceProvider?: ScreenVoiceProviderWire
+  readonly speechReadiness?: ScreenVoiceReadinessEventWire
   /** Latest progress of the bound work Session. */
   readonly live?: ScreenLiveActivityWire
 }
@@ -578,6 +673,9 @@ const VALID_PERMISSION_KINDS = new Set<string>(['screen-recording', 'accessibili
 const VALID_PERMISSION_STATUSES = new Set<string>(['granted', 'denied', 'not-determined', 'restricted', 'not-required', 'unknown'])
 const VALID_OVERLAY_KINDS = new Set<string>(['idle', 'move', 'click', 'type', 'drag', 'scroll', 'annotate', 'capture', 'think', 'read'])
 const VALID_OPERATION_KINDS = new Set<string>(['click', 'type', 'key', 'scroll', 'move', 'drag', 'open', 'focus', 'capture', 'wait', 'command', 'page', 'ask', 'look', 'select', 'other'])
+const VALID_REVIEW_SCOPES = new Set<string>(['once', 'session', 'always'])
+const VALID_REVIEW_OPTION_PLACEMENTS = new Set<string>(['row', 'primary', 'decline', 'more'])
+const VALID_SPEECH_READINESS_PHASES = new Set<string>(['unavailable', 'unprepared', 'preparing', 'standby', 'ready', 'failed'])
 
 /** Machine-readable failure codes for binary audio frame encoding and decoding. */
 export type ScreenAudioFrameErrorCode =
@@ -684,8 +782,124 @@ function isTextList(value: unknown): value is string[] {
   return Array.isArray(value) && value.every(item => typeof item === 'string')
 }
 
+function parseReviewScope(value: unknown): ScreenReviewScope | undefined {
+  return typeof value === 'string' && VALID_REVIEW_SCOPES.has(value) ? value as ScreenReviewScope : undefined
+}
+
+function parseReviewOption(value: unknown): ScreenReviewOption | undefined {
+  if (!isRecord(value) || typeof value.value !== 'string' || value.value.length === 0
+    || typeof value.label !== 'string' || value.label.length === 0
+    || !optionalText(value.description)) return undefined
+  if (value.placement !== undefined
+    && (typeof value.placement !== 'string' || !VALID_REVIEW_OPTION_PLACEMENTS.has(value.placement))) return undefined
+  return {
+    value: value.value,
+    label: value.label,
+    ...(value.description === undefined ? {} : { description: value.description }),
+    ...(value.placement === undefined ? {} : { placement: value.placement as ScreenReviewOptionPlacement }),
+  }
+}
+
+function parseReviewOptions(value: unknown): readonly ScreenReviewOption[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const options: ScreenReviewOption[] = []
+  for (const item of value) {
+    const parsed = parseReviewOption(item)
+    if (parsed === undefined) return undefined
+    options.push(parsed)
+  }
+  return options
+}
+
+function parseReviewQuestionStep(value: unknown): ScreenReviewQuestionStep | undefined {
+  if (!isRecord(value) || typeof value.id !== 'string' || value.id.length === 0
+    || typeof value.title !== 'string' || value.title.length === 0
+    || !optionalText(value.details)) return undefined
+  if (value.multiSelect !== undefined && typeof value.multiSelect !== 'boolean') return undefined
+  if (value.allowCustom !== undefined && typeof value.allowCustom !== 'boolean') return undefined
+  const options = parseReviewOptions(value.options)
+  if (options === undefined) return undefined
+  return {
+    id: value.id,
+    title: value.title,
+    ...(value.details === undefined ? {} : { details: value.details }),
+    ...(value.multiSelect === undefined ? {} : { multiSelect: value.multiSelect }),
+    ...(value.allowCustom === undefined ? {} : { allowCustom: value.allowCustom }),
+    options,
+  }
+}
+
+function parseReviewQuestionSteps(value: unknown): readonly ScreenReviewQuestionStep[] | undefined {
+  if (!Array.isArray(value) || value.length === 0) return undefined
+  const steps: ScreenReviewQuestionStep[] = []
+  for (const item of value) {
+    const parsed = parseReviewQuestionStep(item)
+    if (parsed === undefined) return undefined
+    steps.push(parsed)
+  }
+  return steps
+}
+
+function parseReviewItemCard(value: Record<string, unknown>, approval: string): ScreenReviewItemCard | undefined {
+  if (value.id !== approval || (value.kind !== 'approval' && value.kind !== 'question')
+    || typeof value.title !== 'string' || value.title.length === 0) return undefined
+  if (!optionalText(value.app) || !optionalText(value.object) || !optionalText(value.command)
+    || !optionalText(value.fileName) || !optionalText(value.warning) || !optionalText(value.details)
+    || !optionalText(value.questionItemId) || !optionalText(value.viewerName)) return undefined
+  if (value.approvalId !== undefined && value.approvalId !== approval) return undefined
+  if (value.canDecide !== undefined && typeof value.canDecide !== 'boolean') return undefined
+  if (value.multiSelect !== undefined && typeof value.multiSelect !== 'boolean') return undefined
+  if (value.allowCustom !== undefined && typeof value.allowCustom !== 'boolean') return undefined
+  if (value.recipients !== undefined && !isTextList(value.recipients)) return undefined
+  if (value.targetCenterRatioX !== undefined && (!isFiniteNumber(value.targetCenterRatioX)
+    || value.targetCenterRatioX < 0 || value.targetCenterRatioX > 1)) return undefined
+  if (value.cropImageUrl !== undefined && (typeof value.cropImageUrl !== 'string'
+    || !value.cropImageUrl.startsWith('data:image/') || value.cropImageUrl.length > MAX_LIVE_PICTURE_CHARS)) {
+    return undefined
+  }
+  if (!Array.isArray(value.scopes)) return undefined
+  const scopes: ScreenReviewScope[] = []
+  for (const entry of value.scopes) {
+    const scope = parseReviewScope(entry)
+    if (scope === undefined) return undefined
+    scopes.push(scope)
+  }
+  if (!isRecord(value.queue) || !isSafeNonNegativeInt(value.queue.index) || !isSafeNonNegativeInt(value.queue.total)
+    || value.queue.index < 1 || value.queue.total < value.queue.index) return undefined
+  const options = value.options === undefined ? undefined : parseReviewOptions(value.options)
+  if (value.options !== undefined && options === undefined) return undefined
+  const questions = value.questions === undefined ? undefined : parseReviewQuestionSteps(value.questions)
+  if (value.questions !== undefined && questions === undefined) return undefined
+  return {
+    id: approval,
+    kind: value.kind,
+    title: value.title,
+    ...(value.app === undefined ? {} : { app: value.app }),
+    ...(value.object === undefined ? {} : { object: value.object }),
+    ...(value.command === undefined ? {} : { command: value.command }),
+    ...(value.recipients === undefined ? {} : { recipients: value.recipients }),
+    ...(value.fileName === undefined ? {} : { fileName: value.fileName }),
+    ...(value.warning === undefined ? {} : { warning: value.warning }),
+    ...(value.details === undefined ? {} : { details: value.details }),
+    scopes,
+    queue: { index: value.queue.index, total: value.queue.total },
+    ...(options === undefined ? {} : { options }),
+    ...(questions === undefined ? {} : { questions }),
+    ...(value.questionItemId === undefined ? {} : { questionItemId: value.questionItemId }),
+    ...(value.multiSelect === undefined ? {} : { multiSelect: value.multiSelect }),
+    ...(value.allowCustom === undefined ? {} : { allowCustom: value.allowCustom }),
+    ...(value.cropImageUrl === undefined ? {} : { cropImageUrl: value.cropImageUrl }),
+    ...(value.targetCenterRatioX === undefined ? {} : { targetCenterRatioX: value.targetCenterRatioX }),
+    ...(value.approvalId === undefined ? {} : { approvalId: approval }),
+    ...(value.canDecide === undefined ? {} : { canDecide: value.canDecide }),
+    ...(value.viewerName === undefined ? {} : { viewerName: value.viewerName }),
+  }
+}
+
 function parseReview(value: unknown, approval: string): ScreenReviewCard | undefined {
-  if (!isRecord(value) || value.approvalId !== approval || typeof value.question !== 'string'
+  if (!isRecord(value)) return undefined
+  if ('id' in value) return parseReviewItemCard(value, approval)
+  if (value.approvalId !== approval || typeof value.question !== 'string'
     || typeof value.canDecide !== 'boolean' || !optionalText(value.appName) || !optionalText(value.targetLabel)
     || !optionalText(value.viewerName)) return undefined
   const { whatGoesOut, targetCenterRatioX } = value
@@ -814,14 +1028,40 @@ export function parseScreenBarCommand(value: unknown): ScreenBarCommand | undefi
         : { action: 'openConversation', sessionId: value.sessionId }
     case 'newTask':
       return { action: 'newTask' }
-    case 'approve':
-      return typeof value.approvalId === 'string' && value.approvalId.length > 0
-        ? { action: 'approve', approvalId: value.approvalId }
-        : undefined
+    case 'approve': {
+      if (typeof value.approvalId !== 'string' || value.approvalId.length === 0) return undefined
+      if (value.scope === undefined) return { action: 'approve', approvalId: value.approvalId }
+      const scope = parseReviewScope(value.scope)
+      return scope === undefined ? undefined : { action: 'approve', approvalId: value.approvalId, scope }
+    }
     case 'deny':
       return typeof value.approvalId === 'string' && value.approvalId.length > 0
         ? { action: 'deny', approvalId: value.approvalId }
         : undefined
+    case 'answerQuestion': {
+      if (typeof value.questionId !== 'string' || value.questionId.length === 0 || !Array.isArray(value.answers)) {
+        return undefined
+      }
+      const answers: ScreenQuestionItemAnswerWire[] = []
+      for (const item of value.answers) {
+        if (!isRecord(item) || typeof item.id !== 'string' || item.id.length === 0
+          || !isTextList(item.selected) || !optionalText(item.custom)) return undefined
+        answers.push({
+          id: item.id,
+          selected: item.selected,
+          ...(item.custom === undefined ? {} : { custom: item.custom }),
+        })
+      }
+      return { action: 'answerQuestion', questionId: value.questionId, answers }
+    }
+    case 'prepareSpeech':
+      return { action: 'prepareSpeech' }
+    case 'cancelSpeechPreparation':
+      return { action: 'cancelSpeechPreparation' }
+    case 'continueNow':
+      return { action: 'continueNow' }
+    case 'askAgain':
+      return { action: 'askAgain' }
     case 'snapPosition': {
       const position = parseSnapPosition(value.position)
       if (position === undefined) return undefined
@@ -1059,6 +1299,20 @@ function parseVoiceProviderWire(value: unknown): ScreenVoiceProviderWire | undef
   return { id: value.id, name: value.name, location: value.location }
 }
 
+function parseVoiceReadinessEventWire(value: Record<string, unknown>): ScreenVoiceReadinessEventWire | undefined {
+  if (typeof value.phase !== 'string' || !VALID_SPEECH_READINESS_PHASES.has(value.phase)) return undefined
+  if (value.completedBytes !== undefined && !isSafeNonNegativeInt(value.completedBytes)) return undefined
+  if (value.totalBytes !== undefined && !isSafeNonNegativeInt(value.totalBytes)) return undefined
+  if (value.message !== undefined && typeof value.message !== 'string') return undefined
+  return {
+    kind: 'readiness',
+    phase: value.phase as ScreenSpeechReadinessPhase,
+    ...(value.completedBytes === undefined ? {} : { completedBytes: value.completedBytes }),
+    ...(value.totalBytes === undefined ? {} : { totalBytes: value.totalBytes }),
+    ...(value.message === undefined ? {} : { message: value.message }),
+  }
+}
+
 function parseVoiceEventWire(value: unknown): ScreenVoiceEventWire | undefined {
   if (!isRecord(value) || typeof value.kind !== 'string') return undefined
   switch (value.kind) {
@@ -1066,6 +1320,8 @@ function parseVoiceEventWire(value: unknown): ScreenVoiceEventWire | undefined {
       const provider = parseVoiceProviderWire(value.provider)
       return provider === undefined ? undefined : { kind: 'provider', provider }
     }
+    case 'readiness':
+      return parseVoiceReadinessEventWire(value)
     case 'speech-start':
       return { kind: 'speech-start' }
     case 'partial':
@@ -1108,6 +1364,12 @@ export function parseHostToDesktopScreenMessage(value: unknown): HostToDesktopSc
       if (value.shortcutLabel !== undefined && typeof value.shortcutLabel !== 'string') return undefined
       const voiceProvider = value.voiceProvider === undefined ? undefined : parseVoiceProviderWire(value.voiceProvider)
       if (value.voiceProvider !== undefined && voiceProvider === undefined) return undefined
+      const speechReadiness = value.speechReadiness === undefined
+        ? undefined
+        : isRecord(value.speechReadiness) && value.speechReadiness.kind === 'readiness'
+          ? parseVoiceReadinessEventWire(value.speechReadiness)
+          : undefined
+      if (value.speechReadiness !== undefined && speechReadiness === undefined) return undefined
       const live = value.live === undefined ? undefined : parseLiveActivityWire(value.live)
       if (value.live !== undefined && live === undefined) return undefined
       return {
@@ -1121,6 +1383,7 @@ export function parseHostToDesktopScreenMessage(value: unknown): HostToDesktopSc
         ...(value.stopHint === undefined ? {} : { stopHint: value.stopHint }),
         ...(value.shortcutLabel === undefined ? {} : { shortcutLabel: value.shortcutLabel }),
         ...(voiceProvider === undefined ? {} : { voiceProvider }),
+        ...(speechReadiness === undefined ? {} : { speechReadiness }),
         ...(live === undefined ? {} : { live }),
       }
     }

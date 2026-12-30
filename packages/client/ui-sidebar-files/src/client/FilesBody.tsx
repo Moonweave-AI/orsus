@@ -10,18 +10,19 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import type { RemoteFailure } from '@moonweaveai/orsus-api-remotes/client'
+import type { RemoteFailure, WorkspaceLocation } from '@moonweaveai/orsus-api-remotes/client'
 import type {
-  PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore, TranslateNS,
+  InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore, TranslateNS,
 } from '@moonweaveai/orsus-client-ui-slots'
 import {
   EmptyState, ErrorState, IconFolderCloseRegular, IconRefreshOutlineRegular, Tooltip, IconPauseOutlineRegular, IconPlayOutlineRegular,
-  PathLabel, TreeRow, useTreeKeys, Button, SkeletonRows,
+  TreeRow, useTreeKeys, Button, SkeletonRows,
+  folderNameOfTrimmed, formatReadTime,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { fileAddressFor, relativizeToCwd } from '@moonweaveai/orsus-util-workspace-path'
 import type { WorkspaceDirectoryEntry } from '@moonweaveai/orsus-api-workspace-files/types'
 import { FileTile, displaySize } from './FileTile.tsx'
-import { childPath } from './face.ts'
+import { childPath, locationKeyOf } from './face.ts'
 import type { FilesInjected } from './face.ts'
 import type {} from './locales.ts'
 import type { FilesTabState, createFilesStore } from './store.ts'
@@ -32,11 +33,41 @@ export type FilesBodyProps =
   & PropsRuntime<'sidebar.right.pane.tab'>
   & PropsRenderSlots<'sidebar.right.tab.files.actions'>
   & PropsStore<ReturnType<typeof createFilesStore>>
-  & FilesInjected
+  & InjectFace<FilesInjected>
   & PropsLocale<'sidebarFiles'>
 
 /** Natural, case-insensitive name order, so `file2` precedes `file10`. */
 const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+
+/**
+ * Extract the readable folder label from an absolute path across POSIX and Windows.
+ * @param dirPath - absolute directory path.
+ * @returns final folder name, or the root spelling (`/` or `C:\`).
+ */
+export function folderNameOf(dirPath: string): string {
+  return folderNameOfTrimmed(dirPath.trim())
+}
+
+/**
+ * Localized device name for one {@link WorkspaceLocation}.
+ * @param location - target device location; absent means local Host.
+ * @param t - namespace translator.
+ * @returns human-readable device name.
+ */
+export function deviceNameOf(location: WorkspaceLocation | undefined, t: TranslateNS<'sidebarFiles'>): string {
+  if (location === undefined || location.kind === 'host') return t('location.host')
+  if (location.kind === 'ssh') {
+    const host = location.hostLabel?.trim()
+    return host !== undefined && host !== '' ? host : location.profileId
+  }
+  const label = location.label?.trim()
+  return label !== undefined && label !== '' ? label : t('location.environment')
+}
+
+function offlineLine(t: TranslateNS<'sidebarFiles'>, fetchedAt?: number): string {
+  if (fetchedAt === undefined || !Number.isFinite(fetchedAt)) return t('status.offlineNoTime')
+  return t('status.offline', { time: formatReadTime(fetchedAt) })
+}
 
 /**
  * Order one level's entries for display: directories first, then everything
@@ -90,25 +121,24 @@ export function FileRow({ name, kind, active, expanded, size, depth, path, onOpe
 }
 
 /**
- * Say why a directory could not be listed, in terms of the directory.
+ * Say why a directory could not be listed as one plain localized sentence, never exposing raw messages.
  * @param t - namespace-bound translate.
  * @param failure - the settled Remote failure.
- * @returns the line to show under the directory.
+ * @returns the plain-language sentence to show under the directory.
  */
 export function failureLine(t: TranslateNS<'sidebarFiles'>, failure: RemoteFailure): string {
   switch (failure.code) {
     case 'workspace-file/not-found': return t('error.notFound')
     case 'workspace-file/outside-workspace': return t('error.outsideWorkspace')
     case 'workspace-file/not-directory': return t('error.notDirectory')
-    // Carrier and unclassified host failures reach the reader as themselves:
-    // this tree knows nothing useful to add to a transport-level message.
-    default: return t('error.unavailable', { message: failure.message })
+    default: return t('error.unavailable')
   }
 }
 
 /** What every level shares: the tab's tree and the two gestures. */
 interface TreeContext {
   readonly state: FilesTabState
+  readonly pendingRoot: boolean
   readonly onToggle: (parent: string, path: string) => void
   readonly onOpen: (path: string) => void
   readonly onFolder: (parent: string, path: string | null) => void
@@ -165,14 +195,24 @@ function Level({ path, tree, depth = 0 }: { path: string; tree: TreeContext; dep
       ? <li data-files-row="failed" data-files-code={level.failure.code}>
         <ErrorState compact centered title={t('failedTitle')} desc={failureLine(t, level.failure)} retryLabel={t('retry')} onRetry={tree.onReload} />
       </li>
-      : <li className={css.note} data-files-row="failed" data-files-code={level.failure.code}>
-        {failureLine(t, level.failure)}
+      : <li className={css.errorNote} data-files-row="failed" data-files-code={level.failure.code}>
+        <span>{failureLine(t, level.failure)}</span>
+        <Button size="xs" variant="ghost" onClick={() => { tree.onRetryFolder(path) }}>{t('retry')}</Button>
       </li>
   }
   const entries = orderEntries(level.level.entries)
+  const showRefreshing = level.refreshing === true || (depth === 0 && tree.pendingRoot)
+  const showOffline = !showRefreshing && level.level.offline === true
   return (
     <>
-      {level.failure !== undefined && <li className={css.note} data-files-row="failed">{failureLine(t, level.failure)}</li>}
+      {showRefreshing && <li className={css.statusNote} data-files-row="refreshing">{t('status.refreshing')}</li>}
+      {showOffline && <li className={css.statusNote} data-files-row="offline">{offlineLine(t, level.level.fetchedAt)}</li>}
+      {level.failure !== undefined && (
+        <li className={css.errorNote} data-files-row="failed">
+          <span>{failureLine(t, level.failure)}</span>
+          <Button size="xs" variant="ghost" onClick={() => { if (depth === 0) tree.onReload(); else tree.onRetryFolder(path) }}>{t('retry')}</Button>
+        </li>
+      )}
       {entries.length === 0 && (depth === 0
         ? <li data-files-row="empty"><EmptyState compact centered illustration="folder" title={t('empty')} body={t('emptyBody')} /></li>
         : <li className={css.note} data-files-row="empty">{t('empty')}</li>)}
@@ -237,6 +277,12 @@ function FolderView({ tree, folder }: { tree: TreeContext; folder: string }): Re
           <ErrorState compact centered title={t('failedTitle')} desc={failureLine(t, level.failure)} retryLabel={t('retry')}
             onRetry={() => { tree.onRetryFolder(folder) }} />
         </li>}
+        {level?.kind === 'ready' && level.refreshing === true && (
+          <li className={css.statusNote} data-files-row="refreshing">{t('status.refreshing')}</li>
+        )}
+        {level?.kind === 'ready' && level.refreshing !== true && level.level.offline === true && (
+          <li className={css.statusNote} data-files-row="offline">{offlineLine(t, level.level.fetchedAt)}</li>
+        )}
         {level?.kind === 'ready' && entries.length === 0 && <li data-files-row="empty">
           <EmptyState compact centered illustration="folder" title={t('empty')} body={t('emptyBody')} />
         </li>}
@@ -256,25 +302,49 @@ function FolderView({ tree, folder }: { tree: TreeContext; folder: string }): Re
   )
 }
 
+interface SessionSummaryProjectionShape {
+  readonly cwd?: string | undefined
+  readonly projectionValues?: {
+    readonly workingDirectory?: string | null | undefined
+    readonly workspaceLocation?: {
+      readonly location: WorkspaceLocation
+      readonly path: string
+    } | null | undefined
+  } | undefined
+}
+
 /** The file tree's body: the workspace root and whatever the reader has opened under it. */
 export function FilesBody({
-  useTabInfo, sessionId, useSessions, useStore, actions,
-  start, refresh, setAutoRefresh, toggle, load, resolveLocation, t, renderSlot,
+  useTabInfo, sessionId, useSessions, useSessionFolder, useStore, actions,
+  start, refresh, setAutoRefresh, toggle, load, peekKept, resolveLocation, t, renderSlot,
 }: FilesBodyProps): ReactNode {
   const { tab } = useTabInfo()
   const [filter, setFilter] = useState('')
   const query = filter.trim().toLocaleLowerCase()
   useEffect(() => tab.actions.bindCommands({ refresh: () => { refresh(tab.id) } }), [tab.actions, tab.id, refresh])
   const { signal, actions: tabActions } = tab
-  const cwd = useSessions(sessions => sessions.byId[sessionId]?.cwd)
+  const sessionFolder = useSessionFolder(folder => folder)
+  const sessionSummary = useSessions(sessions => sessions.byId[sessionId] as SessionSummaryProjectionShape | undefined)
+  const projectedLocation = sessionSummary?.projectionValues?.workspaceLocation ?? undefined
+  const projectedWorkingDir = sessionSummary?.projectionValues?.workingDirectory ?? undefined
+  const fallbackRoot = projectedLocation?.path ?? projectedWorkingDir ?? sessionSummary?.cwd
+  const effectiveRoot = sessionFolder !== undefined ? sessionFolder.path : fallbackRoot
+  const effectiveLocation = sessionFolder?.location
+    ?? projectedLocation?.location
+    ?? (effectiveRoot === undefined ? undefined : resolveLocation?.(sessionId, effectiveRoot))
+
   const state = useStore(store => store.byTab[tab.id])
   const bodyRef = useRef<HTMLDivElement>(null)
   const onKeyDown = useTreeKeys()
   const scrollTopRef = useRef(0)
-  // Come back where the reader was: loaded levels outlive the body in the
-  // store, so a remounted tree lays out at its full height before this runs
-  // and the stored offset re-lands exactly. A fresh tree stores 0.
-  const seeded = state !== undefined
+
+  const effectiveLocKey = locationKeyOf(effectiveLocation)
+  const rootMatches = state !== undefined
+    && effectiveRoot !== undefined
+    && state.root === effectiveRoot
+    && (state.locationKey ?? 'host') === effectiveLocKey
+
+  const seeded = rootMatches
   useLayoutEffect(() => {
     const body = bodyRef.current
     if (seeded && body !== null) {
@@ -288,65 +358,119 @@ export function FilesBody({
   useEffect(() => () => {
     if (seeded && !signal.aborted) actions.scrolled(tab.id, scrollTopRef.current)
   }, [seeded, signal, tab.id, actions])
-  useEffect(() => {
-    // A bucket gone because the record aborted must not be re-seeded by a
-    // component that has not unmounted yet.
-    if (state !== undefined || cwd === undefined || signal.aborted) return
-    start(tab.id, cwd, signal)
-  }, [state, cwd, tab.id, signal, start])
 
-  if (cwd === undefined) {
+  useLayoutEffect(() => {
+    if (rootMatches || effectiveRoot === undefined || signal.aborted) return
+    start(tab.id, effectiveRoot, signal, effectiveLocation)
+  }, [rootMatches, effectiveRoot, effectiveLocKey, tab.id, signal, start])
+
+  // When a pending selection transitions to ready on the same (location, root), refresh through the bound Session.
+  const prevPhaseRef = useRef(sessionFolder?.phase)
+  useEffect(() => {
+    const wasPending = prevPhaseRef.current === 'pending'
+    prevPhaseRef.current = sessionFolder?.phase
+    if (wasPending && sessionFolder?.phase === 'ready' && rootMatches && !signal.aborted) {
+      refresh(tab.id)
+    }
+  }, [sessionFolder?.phase, rootMatches, signal, refresh, tab.id])
+
+  const deviceLabel = deviceNameOf(effectiveLocation, t)
+
+  if (effectiveRoot === undefined) {
+    if (sessionFolder !== undefined) {
+      const chooseText = `${t('chooseFolder')} · ${deviceLabel}`
+      return (
+        <div className={css.root} data-files-state="choose-folder">
+          <div className={css.header}>
+            <span
+              className={css.headerTitle}
+              title={chooseText}
+              data-files-path
+              data-files-location={effectiveLocation?.kind ?? 'host'}
+            >
+              {chooseText}
+            </span>
+          </div>
+          <div className={css.body}>
+            <EmptyState compact centered illustration="folder" title={t('chooseFolder')} body={t('noWorkspaceBody')} />
+          </div>
+        </div>
+      )
+    }
     return (
       <div data-files-state="no-workspace">
         <EmptyState compact centered illustration="folder" title={t('noWorkspace')} body={t('noWorkspaceBody')} />
       </div>
     )
   }
-  if (state === undefined) return null
+
+  if (signal.aborted && state === undefined) return null
+
+  const keptForNewRoot = !rootMatches ? peekKept?.(effectiveLocation, effectiveRoot) : undefined
+  const activeState: FilesTabState = rootMatches
+    ? state
+    : {
+      root: effectiveRoot,
+      locationKey: effectiveLocKey,
+      levels: keptForNewRoot === undefined
+        ? {}
+        : {
+          [effectiveRoot]: {
+            kind: 'ready',
+            level: keptForNewRoot,
+            ...(keptForNewRoot.offline === true ? {} : { refreshing: true }),
+          },
+        },
+      expanded: [effectiveRoot],
+      scrollTop: 0,
+      autoRefresh: true,
+      folder: null,
+    }
+
   const tree: TreeContext = {
-    state,
-    onToggle: (parent, path) => { toggle(tab.id, parent, path, state.expanded, signal) },
+    state: activeState,
+    pendingRoot: sessionFolder?.phase === 'pending',
+    onToggle: (parent, path) => { toggle(tab.id, parent, path, activeState.expanded, signal) },
     // Every row is under the tree's root, so its address is session-relative.
-    onOpen: (path) => { tabActions.openResource(fileAddressFor(sessionId, state.root, path)) },
+    onOpen: (path) => { tabActions.openResource(fileAddressFor(sessionId, activeState.root, path)) },
     // A folder click shows that folder's contents; the chevron keeps expansion separate.
     onFolder: (parent, path) => {
       actions.folderOpened(tab.id, path)
       if (path === null) return
-      const unloaded = state.levels[path] === undefined
-      if (parent !== path && !state.expanded.includes(path) && unloaded) toggle(tab.id, parent, path, state.expanded, signal)
+      const unloaded = activeState.levels[path] === undefined
+      if (parent !== path && !activeState.expanded.includes(path) && unloaded) toggle(tab.id, parent, path, activeState.expanded, signal)
       else if (unloaded) load(tab.id, path, signal)
     },
     onReload: () => { refresh(tab.id) },
     onRetryFolder: (path) => {
       refresh(tab.id)
-      if (path !== state.root) load(tab.id, path, signal)
+      if (path !== activeState.root) load(tab.id, path, signal)
     },
     t,
   }
   const reload = (): void => {
     refresh(tab.id)
   }
-  const location = resolveLocation?.(sessionId, state.root)
-  const locationBadge = location === undefined || location.kind === 'host'
-    ? undefined
-    : location.kind === 'ssh'
-      ? t('location.ssh', { host: location.hostLabel ?? location.profileId })
-      : location.label !== undefined && location.label !== ''
-        ? t('location.environmentNamed', { name: location.label })
-        : t('location.environment')
+  const folderName = folderNameOf(activeState.root)
+  const headerText = `${folderName} · ${deviceLabel}`
+  const hoverTitle = activeState.root !== folderName ? `${headerText} — ${activeState.root}` : headerText
   return (
-    <div className={css.root} data-files-state="tree" data-files-root={state.root}>
+    <div className={css.root} data-files-state="tree" data-files-root={activeState.root}>
       <div className={css.header}>
-        {locationBadge !== undefined && (
-          <span className={css.locationBadge} data-files-location={location?.kind}>{locationBadge}</span>
-        )}
-        <PathLabel path={state.root} className={css.path} data-files-path />
+        <span
+          className={css.headerTitle}
+          title={hoverTitle}
+          data-files-path
+          data-files-location={effectiveLocation?.kind ?? 'host'}
+        >
+          {headerText}
+        </span>
         <span hidden>
           <Button size="sm" className={css.tool} aria-label={t('autoRefresh')}
-            aria-pressed={state.autoRefresh} data-files-auto-refresh
-            title={t(state.autoRefresh ? 'autoRefresh.disable' : 'autoRefresh.enable')}
-            onClick={() => { setAutoRefresh(tab.id, !state.autoRefresh) }}
-            icon={state.autoRefresh ? <IconPauseOutlineRegular /> : <IconPlayOutlineRegular />} />
+            aria-pressed={activeState.autoRefresh} data-files-auto-refresh
+            title={t(activeState.autoRefresh ? 'autoRefresh.disable' : 'autoRefresh.enable')}
+            onClick={() => { setAutoRefresh(tab.id, !activeState.autoRefresh) }}
+            icon={activeState.autoRefresh ? <IconPauseOutlineRegular /> : <IconPlayOutlineRegular />} />
         </span>
         <Tooltip label={t('reload')} shortcutKeys={tab.refreshShortcut?.keys} side="bottom" delayMs={500}>
           <Button size="sm"
@@ -357,7 +481,7 @@ export function FilesBody({
             onClick={reload} icon={<IconRefreshOutlineRegular />} />
         </Tooltip>
         {renderSlot('sidebar.right.tab.files.actions', {
-          absolutePath: state.root,
+          absolutePath: activeState.root,
         })}
       </div>
       <div className={css.filter}><input type="search" value={filter} placeholder={t('filter')}
@@ -369,9 +493,9 @@ export function FilesBody({
         onKeyDown={onKeyDown}
         onScroll={(event) => { scrollTopRef.current = event.currentTarget.scrollTop }}
       >
-        {state.folder !== null && query === ''
-          ? <FolderView tree={tree} folder={state.folder} />
-          : <ul className={css.level}>{query === '' ? <Level path={state.root} tree={tree} /> : <FilteredFiles tree={tree} query={query} onClear={() => { setFilter('') }} />}</ul>}
+        {activeState.folder !== null && query === ''
+          ? <FolderView tree={tree} folder={activeState.folder} />
+          : <ul className={css.level}>{query === '' ? <Level path={activeState.root} tree={tree} /> : <FilteredFiles tree={tree} query={query} onClear={() => { setFilter('') }} />}</ul>}
       </div>
     </div>
   )

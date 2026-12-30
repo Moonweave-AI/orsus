@@ -4,6 +4,8 @@ import { TopicKey } from '@moonweaveai/orsus-experimental-resident/types'
 import { SessionId } from '@moonweaveai/orsus-session'
 import ApprovalService from '@moonweaveai/orsus-user-approval'
 import type { ApprovalOutcome } from '@moonweaveai/orsus-user-approval/types'
+import UserQuestions from '@moonweaveai/orsus-user-questions'
+import type { AskUserQuestionAnswer } from '@moonweaveai/orsus-user-questions/types'
 import { approval, charterDraft, provisionRequest } from '../../resident/tests/harness.ts'
 import { bootHost, makeDisk } from '../../resident/tests/threads-fixtures.ts'
 import { Config, createHumanInboxPlugin, type HumanInboxService, type HumanInboxItem } from '../src/index.ts'
@@ -218,4 +220,60 @@ it('forwards computerAct payload into persisted approval items while keeping exi
   await ctx.humanInbox.decide(plainItem.id, 'rejected', approval)
   await expect(plainPending).resolves.toBe('rejected')
   agent.session.append('turn/end', { turn: 2, reason: { kind: 'completed' } })
+})
+
+it('settles resident and mirrored inbox items with the real outcome when resolvePending aborts the waterfall', async () => {
+  const { ctx, agent } = await bootApprovalHost()
+  await ctx.plugin(UserQuestions)
+  ctx.provide('organizationPagesSpace', 'org')
+  ctx.provide('spaceRegistry', {
+    listSpaces: () => [],
+    getAccountScope: () => ({ mode: 'unrestricted' }),
+    listMembers: () => [{ principalId: 'alice', role: 'owner', status: 'active' }],
+  } as never)
+  ctx.on('user-questions/request', () => new Promise<AskUserQuestionAnswer>(() => {}))
+
+  // Resident Session settled externally via resolvePending -> inbox item becomes approved, not expired/cancelled.
+  agent.session.append('turn/start', { turn: 1 })
+  const residentPosted = nextApproval(ctx.humanInbox)
+  const residentPending = ctx.approval.request({ agent, toolName: 'send_email' })
+  const residentItem = await residentPosted
+  await vi.waitFor(() => { expect(ctx.approval.listPending(agent.id)).toHaveLength(1) })
+  const [residentSnap] = ctx.approval.listPending(agent.id)
+  expect(ctx.approval.resolvePending(residentSnap!.requestId, 'allowed-once', { source: 'inline' })).toBe(true)
+  await expect(residentPending).resolves.toBe('allowed-once')
+  await vi.waitFor(() => { expect(ctx.humanInbox.get(residentItem.id)?.state).toBe('approved') })
+  agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+
+  // Ordinary mirrored Session approval and question settled externally via resolvePending -> approved / done, not expired.
+  const ordinary = await ctx.agentLoop.create(SessionId('ordinary-resolve-pending'), { provider: 'mock', model: 'mock' })
+  ordinary.session.append('turn/start', { turn: 1 })
+  const mirroredPosted = nextApproval(ctx.humanInbox)
+  const mirroredPending = ctx.approval.request({ agent: ordinary, toolName: 'bash' })
+  const mirroredItem = await mirroredPosted
+  await vi.waitFor(() => { expect(ctx.approval.listPending(ordinary.id)).toHaveLength(1) })
+  const [mirroredSnap] = ctx.approval.listPending(ordinary.id)
+  expect(ctx.approval.resolvePending(mirroredSnap!.requestId, 'allowed-once', { source: 'inline' })).toBe(true)
+  await expect(mirroredPending).resolves.toBe('allowed-once')
+  await vi.waitFor(() => { expect(ctx.humanInbox.get(mirroredItem.id)?.state).toBe('approved') })
+
+  const questionPosted = new Promise<HumanInboxItem>((resolve) => {
+    const stop = ctx.humanInbox.onChange((change) => {
+      if (change.type !== 'posted' || change.item.kind !== 'question') return
+      stop()
+      resolve(change.item)
+    })
+  })
+  const expectedAnswer: AskUserQuestionAnswer = { answers: [{ id: 'q1', selected: ['Yes'] }] }
+  const questionPending = ctx.userQuestions.ask({
+    agent: ordinary,
+    questions: [{ id: 'q1', question: 'Continue?', options: [{ label: 'Yes' }, { label: 'No' }] }],
+  })
+  const questionItem = await questionPosted
+  await vi.waitFor(() => { expect(ctx.userQuestions.listPending(ordinary.id)).toHaveLength(1) })
+  const [questionSnap] = ctx.userQuestions.listPending(ordinary.id)
+  expect(ctx.userQuestions.resolvePending(questionSnap!.requestId, expectedAnswer)).toBe(true)
+  await expect(questionPending).resolves.toEqual(expectedAnswer)
+  await vi.waitFor(() => { expect(ctx.humanInbox.get(questionItem.id)?.state).toBe('done') })
+  ordinary.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
 })

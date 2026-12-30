@@ -312,6 +312,8 @@
 
     - id: locale
       name: '@moonweaveai/orsus-client-locale'
+      config:
+        systemLanguage: !!js process.env.ORSUS_SYSTEM_LANGUAGE
 
     - id: shortcuts
       name: '@moonweaveai/orsus-client-shortcuts'

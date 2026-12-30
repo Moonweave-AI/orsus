@@ -6,6 +6,8 @@
 
 import { execFile } from 'node:child_process'
 import { isIP } from 'node:net'
+import { untilAborted } from '@moonweaveai/orsus-timeout'
+import { asError } from '@moonweaveai/orsus-util-values'
 import { SSH_ALIAS_PATTERN } from './alias.ts'
 import type { SshOverlayCandidate, SshOverlayInfo, SshProfile } from './types.ts'
 
@@ -111,20 +113,25 @@ function shortLabelOf(name: string): string {
   return dot === -1 ? normalized : normalized.slice(0, dot)
 }
 
+/** The object or array a program printed as JSON; `undefined` for other output. */
+function jsonRecordOf(rawJson: string): Record<string, unknown> | undefined {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(rawJson)
+  } catch (_invalidJson) {
+    return undefined
+  }
+  return typeof parsed === 'object' && parsed !== null ? parsed as Record<string, unknown> : undefined
+}
+
 /**
  * Parse the JSON output of `tailscale status --json` into normalized overlay peers.
  * @param rawJson - raw stdout string from `tailscale status --json`.
  * @returns discovered Tailscale peers (excluding self).
  */
 export function parseTailscaleStatusJson(rawJson: string): readonly DiscoveredOverlayPeer[] {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(rawJson)
-  } catch (_invalidJson) {
-    return []
-  }
-  if (typeof parsed !== 'object' || parsed === null) return []
-  const record = parsed as Record<string, unknown>
+  const record = jsonRecordOf(rawJson)
+  if (record === undefined) return []
   const backendState = typeof record['BackendState'] === 'string' ? record['BackendState'] : ''
   const daemonConnected = backendState === 'Running'
   const peerMap = record['Peer']
@@ -163,14 +170,8 @@ export function parseTailscaleStatusJson(rawJson: string): readonly DiscoveredOv
  * @returns discovered NetBird peers.
  */
 export function parseNetbirdStatusJson(rawJson: string): readonly DiscoveredOverlayPeer[] {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(rawJson)
-  } catch (_invalidJson) {
-    return []
-  }
-  if (typeof parsed !== 'object' || parsed === null) return []
-  const record = parsed as Record<string, unknown>
+  const record = jsonRecordOf(rawJson)
+  if (record === undefined) return []
   const management = record['management'] as Record<string, unknown> | undefined
   const daemonConnected = management?.['connected'] === true
   const peersContainer = record['peers'] as Record<string, unknown> | undefined
@@ -252,6 +253,8 @@ export class OverlayPeerDiscovery {
   private cachedPeers: readonly DiscoveredOverlayPeer[] = []
   private cachedAt = 0
   private inFlight: Promise<readonly DiscoveredOverlayPeer[]> | undefined
+  private readonly listeners = new Set<(peers: readonly DiscoveredOverlayPeer[]) => void>()
+  private readonly lifetime = new AbortController()
 
   /**
    * @param options - optional cache TTL, CLI timeout, and test command runner.
@@ -261,6 +264,44 @@ export class OverlayPeerDiscovery {
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
     this.runCommand = options.runCommand ?? defaultRunCommand
     this.now = options.now ?? Date.now
+  }
+
+  /**
+   * Whether the in-memory peer snapshot has never been populated or has exceeded `cacheTtlMs`.
+   * @returns `true` when a background refresh should run.
+   */
+  isStale(): boolean {
+    return this.cachedAt === 0 || this.now() - this.cachedAt >= this.cacheTtlMs
+  }
+
+  /**
+   * Subscribe to changes in the discovered overlay peer snapshot.
+   * @param listener - invoked whenever a refresh observes a changed peer set.
+   * @returns disposer removing `listener`.
+   */
+  onChanged(listener: (peers: readonly DiscoveredOverlayPeer[]) => void): () => void {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
+  }
+
+  /**
+   * Start or join a background single-flight refresh independent of any single caller's `AbortSignal`.
+   * @returns the shared refresh promise.
+   */
+  refreshInBackground(): Promise<readonly DiscoveredOverlayPeer[]> {
+    if (this.lifetime.signal.aborted) return Promise.resolve(this.cachedPeers)
+    this.inFlight ??= this.queryBoth(this.lifetime.signal).finally(() => {
+      this.inFlight = undefined
+    })
+    return this.inFlight
+  }
+
+  /**
+   * Abort any in-flight CLI query and clear change listeners on service teardown.
+   */
+  dispose(): void {
+    this.lifetime.abort()
+    this.listeners.clear()
   }
 
   /**
@@ -274,13 +315,15 @@ export class OverlayPeerDiscovery {
     signal?: AbortSignal,
   ): Promise<readonly DiscoveredOverlayPeer[]> {
     signal?.throwIfAborted()
-    if (options.force !== true && this.cachedAt > 0 && this.now() - this.cachedAt < this.cacheTtlMs) {
+    if (options.force !== true && !this.isStale()) {
       return this.cachedPeers
     }
-    this.inFlight ??= this.queryBoth(signal).finally(() => {
-      this.inFlight = undefined
+    const task = this.refreshInBackground()
+    if (signal === undefined) return task
+    return untilAborted(task, signal, {
+      aborted: reason => asError(reason, 'Overlay peer discovery aborted'),
+      failed: error => asError(error, 'Overlay peer discovery failed'),
     })
-    return this.inFlight
   }
 
   /**
@@ -385,12 +428,25 @@ export class OverlayPeerDiscovery {
       this.runCommand('tailscale', ['status', '--json'], this.timeoutMs, signal),
       this.runCommand('netbird', ['status', '--json'], this.timeoutMs, signal),
     ])
+    if (this.lifetime.signal.aborted) return this.cachedPeers
     const peers: DiscoveredOverlayPeer[] = [
       ...(tailscaleRaw === undefined ? [] : parseTailscaleStatusJson(tailscaleRaw)),
       ...(netbirdRaw === undefined ? [] : parseNetbirdStatusJson(netbirdRaw)),
     ]
-    this.cachedPeers = Object.freeze(peers)
+    const previousKey = JSON.stringify(this.cachedPeers)
+    const nextFrozen = Object.freeze(peers)
+    const nextKey = JSON.stringify(nextFrozen)
+    this.cachedPeers = nextFrozen
     this.cachedAt = this.now()
+    if (nextKey !== previousKey) {
+      for (const listener of [...this.listeners]) {
+        try {
+          listener(this.cachedPeers)
+        } catch (_listenerError: unknown) {
+          // Listener containment: one throwing observer must not break remaining followers.
+        }
+      }
+    }
     return this.cachedPeers
   }
 }

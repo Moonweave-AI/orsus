@@ -621,4 +621,33 @@ describe('first-use Remote', () => {
     await expect(controller.initializeDefault(new AbortController().signal))
       .rejects.toThrow('permission denied')
   })
+
+  it('does not block rename or pinSession while another Workspace create resolution hangs', async () => {
+    const { controller, ctx, root } = await harness()
+    const existing = await controller.create({ path: stageDir(root, 'existing') })
+    const session = ctx.sessions.create(SessionId('pin-while-slow'), { meta: { cwd: existing.workspace.path } })
+
+    const releaseSlow = deferred<undefined>()
+    const originalResolve = ctx.workspaceRegistry.resolveByPath.bind(ctx.workspaceRegistry)
+    const spy = vi.spyOn(ctx.workspaceRegistry, 'resolveByPath').mockImplementationOnce(async (path, location) => {
+      await releaseSlow.promise
+      return await originalResolve(path, location)
+    })
+
+    const slowCreate = controller.create({
+      path: '/mnt/data2/slow-remote',
+      location: { kind: 'ssh', profileId: 'slow-host' },
+    })
+    await expect(controller.rename({ workspaceId: existing.workspace.workspaceId, title: 'fast-rename' }))
+      .resolves.toMatchObject({ workspace: { title: 'fast-rename' } })
+    await expect(controller.pinSession({ sessionId: session.id }))
+      .resolves.toEqual({ pinnedSessionIds: [session.id] })
+
+    releaseSlow.resolve(undefined)
+    await expect(slowCreate).resolves.toMatchObject({
+      created: true,
+      workspace: { path: '/mnt/data2/slow-remote', location: { kind: 'ssh', profileId: 'slow-host' } },
+    })
+    spy.mockRestore()
+  })
 })

@@ -82,6 +82,8 @@ export type ActivationResource =
     readonly structured: StructuredAttachment | undefined
     /** Latest live failure not superseded by a later committed turn ending. */
     failureAt: SessionLogOffset | undefined
+    /** Whether the latest turn ended in an error; input it returned then waits for a new message, not for this epoch. */
+    turnFailed: boolean
     /** Renewed when local settlement must recheck input or owned children. */
     poke: PromiseWithResolvers<void>
   }
@@ -123,6 +125,17 @@ export function requireLocalActivation(activation: Activation): LocalActivation 
 }
 
 /**
+ * Whether an idle child still has input to work on. Input that a failed turn returned does not count: the failure ends the epoch.
+ * @param activation - exact local Agent and epoch.
+ * @returns true while queued input keeps the epoch open.
+ */
+export function hasInputToRun(activation: LocalActivation): boolean {
+  if (activation.failureAt !== undefined || activation.turnFailed) return false
+  const { inbox } = activation.handle.agent
+  return inbox.nextTurn.length > 0 || inbox.nextStep.length > 0
+}
+
+/**
  * Retain local failures whose turn ending could not be committed.
  * @param activation - exact local Agent and epoch receiving the scoped observers.
  * @param wake - notify its settlement watcher when failure changes readiness.
@@ -135,10 +148,11 @@ export function observeLocalFailure(activation: LocalActivation, wake: () => voi
     wake()
   })
   child.ctx.on('session/event', (session, event) => {
-    if (session === child.session && event.type === 'turn/end'
-      && activation.failureAt !== undefined && event.seq >= activation.failureAt) {
-      activation.failureAt = undefined
-    }
+    if (session !== child.session) return
+    if (event.type === 'turn/start') activation.turnFailed = false
+    if (event.type !== 'turn/end') return
+    activation.turnFailed = event.data.reason.kind === 'error'
+    if (activation.failureAt !== undefined && event.seq >= activation.failureAt) activation.failureAt = undefined
   })
 }
 

@@ -452,9 +452,7 @@ async function handleCreateSpace(request: Request, env: AuthBrokerEnv, now: numb
       .run()
     await upsertMember(db, spaceId, caller, 'owner', now)
   } else {
-    const member = await db.prepare('SELECT role FROM hub_space_members WHERE space_id = ? AND user_id = ?')
-      .bind(spaceId, caller.userId)
-      .first<{ role: string }>()
+    const member = await findMemberRole(db, spaceId, caller.userId)
     if (member === null || (member.role !== 'owner' && member.role !== 'admin')) {
       return hubJson({ error: 'Forbidden' }, 403)
     }
@@ -471,9 +469,7 @@ async function handleListSpaceMembers(request: Request, env: AuthBrokerEnv, spac
   const auth = await authenticateCaller(request, env, now)
   if (!auth.ok) return auth.response
   const { db, caller } = auth
-  const membership = await db.prepare('SELECT role FROM hub_space_members WHERE space_id = ? AND user_id = ?')
-    .bind(spaceId, caller.userId)
-    .first<{ role: string }>()
+  const membership = await findMemberRole(db, spaceId, caller.userId)
   if (membership === null) return hubJson({ error: 'Forbidden' }, 403)
   const rows = await queryAll<MemberRow>(
     db.prepare('SELECT * FROM hub_space_members WHERE space_id = ? ORDER BY joined_at ASC').bind(spaceId),
@@ -533,9 +529,7 @@ async function handleSpacesSync(request: Request, env: AuthBrokerEnv, now: numbe
           .run()
         await upsertMember(db, spaceId, caller, 'owner', now)
       } else {
-        const callerMember = await db.prepare('SELECT role FROM hub_space_members WHERE space_id = ? AND user_id = ?')
-          .bind(spaceId, caller.userId)
-          .first<{ role: string }>()
+        const callerMember = await findMemberRole(db, spaceId, caller.userId)
         if (callerMember !== null && (callerMember.role === 'owner' || callerMember.role === 'admin')) {
           await db.prepare('UPDATE hub_spaces SET title = ?, updated_at = ? WHERE id = ?')
             .bind(title, now, spaceId)
@@ -551,9 +545,7 @@ async function handleSpacesSync(request: Request, env: AuthBrokerEnv, now: numbe
     await db.prepare('UPDATE hub_invitations SET status = ?, accepted_by_user_id = ?, accepted_at = ? WHERE token = ?')
       .bind('accepted', caller.userId, now, inv.token)
       .run()
-    const existingMember = await db.prepare('SELECT role FROM hub_space_members WHERE space_id = ? AND user_id = ?')
-      .bind(inv.spaceId, caller.userId)
-      .first<{ role: string }>()
+    const existingMember = await findMemberRole(db, inv.spaceId, caller.userId)
     const role = existingMember !== null ? parseRole(existingMember.role) : inv.role
     await upsertMember(db, inv.spaceId, caller, role, now)
   }
@@ -576,9 +568,7 @@ async function handleCreateInvitation(request: Request, env: AuthBrokerEnv, spac
   if (space === null) {
     return hubJson({ error: 'Space not found' }, 404)
   }
-  const membership = await db.prepare('SELECT role FROM hub_space_members WHERE space_id = ? AND user_id = ?')
-    .bind(spaceId, caller.userId)
-    .first<{ role: string }>()
+  const membership = await findMemberRole(db, spaceId, caller.userId)
   if (membership === null || (membership.role !== 'owner' && membership.role !== 'admin')) {
     return hubJson({ error: 'Forbidden' }, 403)
   }
@@ -653,9 +643,7 @@ async function handleAcceptInvitation(request: Request, env: AuthBrokerEnv, toke
   await db.prepare('UPDATE hub_invitations SET status = ?, accepted_by_user_id = ?, accepted_at = ? WHERE token = ?')
     .bind('accepted', caller.userId, now, token)
     .run()
-  const existingMember = await db.prepare('SELECT role FROM hub_space_members WHERE space_id = ? AND user_id = ?')
-    .bind(row.space_id, caller.userId)
-    .first<{ role: string }>()
+  const existingMember = await findMemberRole(db, row.space_id, caller.userId)
   const role = existingMember !== null ? parseRole(existingMember.role) : parseRole(row.role)
   await upsertMember(db, row.space_id, caller, role, now)
   const accepted = {
@@ -693,9 +681,7 @@ async function handleRevokeInvitation(
   const auth = await authenticateCaller(request, env, now)
   if (!auth.ok) return auth.response
   const { db, caller } = auth
-  const membership = await db.prepare('SELECT role FROM hub_space_members WHERE space_id = ? AND user_id = ?')
-    .bind(spaceId, caller.userId)
-    .first<{ role: string }>()
+  const membership = await findMemberRole(db, spaceId, caller.userId)
   if (membership === null || (membership.role !== 'owner' && membership.role !== 'admin')) {
     return hubJson({ error: 'Forbidden' }, 403)
   }
@@ -717,9 +703,7 @@ async function handleRevokeInvitationByToken(request: Request, env: AuthBrokerEn
     .bind(token)
     .first<{ token: string; space_id: string }>()
   if (existing === null) return hubJson({ error: 'Invitation not found' }, 404)
-  const membership = await db.prepare('SELECT role FROM hub_space_members WHERE space_id = ? AND user_id = ?')
-    .bind(existing.space_id, caller.userId)
-    .first<{ role: string }>()
+  const membership = await findMemberRole(db, existing.space_id, caller.userId)
   if (membership === null || (membership.role !== 'owner' && membership.role !== 'admin')) {
     return hubJson({ error: 'Forbidden' }, 403)
   }
@@ -739,9 +723,7 @@ async function handleUpdateMemberRole(
   const auth = await authenticateCaller(request, env, now)
   if (!auth.ok) return auth.response
   const { db, caller } = auth
-  const callerMember = await db.prepare('SELECT role FROM hub_space_members WHERE space_id = ? AND user_id = ?')
-    .bind(spaceId, caller.userId)
-    .first<{ role: string }>()
+  const callerMember = await findMemberRole(db, spaceId, caller.userId)
   if (callerMember === null || (callerMember.role !== 'owner' && callerMember.role !== 'admin')) {
     return hubJson({ error: 'Forbidden' }, 403)
   }
@@ -785,15 +767,11 @@ async function handleDeleteMember(
   if (targetUserId === caller.userId) {
     return hubJson({ error: 'Cannot remove yourself from a Space' }, 400)
   }
-  const callerMember = await db.prepare('SELECT role FROM hub_space_members WHERE space_id = ? AND user_id = ?')
-    .bind(spaceId, caller.userId)
-    .first<{ role: string }>()
+  const callerMember = await findMemberRole(db, spaceId, caller.userId)
   if (callerMember === null || (callerMember.role !== 'owner' && callerMember.role !== 'admin')) {
     return hubJson({ error: 'Forbidden' }, 403)
   }
-  const target = await db.prepare('SELECT role FROM hub_space_members WHERE space_id = ? AND user_id = ?')
-    .bind(spaceId, targetUserId)
-    .first<{ role: string }>()
+  const target = await findMemberRole(db, spaceId, targetUserId)
   if (target === null) return hubJson({ error: 'Member not found' }, 404)
   if (callerMember.role !== 'owner' && target.role === 'owner') {
     return hubJson({ error: 'Only Space owners can remove an owner' }, 403)
@@ -802,6 +780,19 @@ async function handleDeleteMember(
     .bind(spaceId, targetUserId)
     .run()
   return hubJson({ ok: true, spaceId, userId: targetUserId })
+}
+
+/**
+ * Look up the stored role of one user in one Space.
+ * @param db - Coordination Hub database.
+ * @param spaceId - Space to look in.
+ * @param userId - user whose membership is read.
+ * @returns the member row holding the role, or null when the user is not a member.
+ */
+function findMemberRole(db: AuthBrokerDatabase, spaceId: string, userId: string): Promise<{ role: string } | null> {
+  return db.prepare('SELECT role FROM hub_space_members WHERE space_id = ? AND user_id = ?')
+    .bind(spaceId, userId)
+    .first<{ role: string }>()
 }
 
 async function upsertMember(

@@ -28,6 +28,8 @@ flowchart LR
   svc_screenSession["ctx.screenSession<br/>Interactive screen sharing session service"]
   pkg_experimental_environment_ssh["experimental-environment-ssh"]
   svc_sshProfiles["ctx.sshProfiles<br/>Saved SSH environment profiles"]
+  pkg_client_locale["client-locale"]
+  svc_interfaceLanguage["ctx.interfaceLanguage<br/>Interface language of Host sentences"]
   pkg_experimental_workspace_comms["experimental-workspace-comms"]
   svc_swarmHistory["ctx.swarmHistory<br/>Swarm timeline and backfill service"]
   pkg_feed_collector["feed-collector"]
@@ -37,7 +39,7 @@ flowchart LR
   pkg_client_ui_feed["client-ui-feed"]
   pkg_experimental_api_messages["experimental-api-messages"]
   svc_messageController["ctx.messageController<br/>Local message management Remote"]
-  pkg_experimental_client_ui_messages["experimental-client-ui-messages"]
+  pkg_experimental_client_ui_customize["experimental-client-ui-customize"]
   svc_wechatFeedOnboarding["ctx.wechatFeedOnboarding<br/>Local WeChat article source setup"]
   pkg_experimental_messages["experimental-messages"]
   svc_wechatMessageFeedProvider["ctx.wechatMessageFeedProvider<br/>Delivered WeChat article reader"]
@@ -542,6 +544,7 @@ flowchart LR
   pkg_channels --> svc_channels
   pkg_client_connection --> svc_connection
   pkg_client_file_upload --> svc_fileUploads
+  pkg_client_locale --> svc_interfaceLanguage
   pkg_client_modules --> svc_clientModules
   pkg_client_product_analytics --> svc_productAnalytics
   pkg_client_ui_environment_view --> svc_environmentTakeover
@@ -859,7 +862,7 @@ flowchart LR
   svc_mcpResources --> pkg_mcp_resources
   svc_memory --> pkg_experimental_tool_memory
   svc_memoryExtractionEvidence --> pkg_experimental_resident
-  svc_messageController --> pkg_experimental_client_ui_messages
+  svc_messageController --> pkg_experimental_client_ui_customize
   svc_nativeProjectRuns --> pkg_api_space_controller
   svc_nativeReviews --> pkg_api_space_controller
   svc_officeToPdf --> pkg_client_ui_sidebar_documentpreview
@@ -1013,10 +1016,11 @@ flowchart LR
 | `ctx.hostScreen` | `service` | [`experimental-computer-use-host-screen`](../packages/experimental/computer-use-host-screen) | - | - | - | Exposes permission-gated access to the owner host desktop display and input. |
 | `ctx.screenSession` | `service` | [`experimental-screen-session`](../packages/experimental/screen-session) | - | - | - | Coordinates live screen-bar takeover, pause, voice, and review sessions. |
 | `ctx.sshProfiles` | `service` | [`experimental-environment-ssh`](../packages/experimental/environment-ssh) | - | - | - | Persists and validates SSH host profiles for remote execution environments. |
+| `ctx.interfaceLanguage` | `service` | [`client-locale`](../packages/client/locale) | - | - | - | Tells the Host which language the interface uses when it writes a sentence for the person. |
 | `ctx.swarmHistory` | `service` | [`experimental-workspace-comms`](../packages/experimental/workspace-comms) | - | - | - | Records and queries collaborative wave and swarm message history. |
 | `ctx.desktopFeedProvider` | `seam` | [`feed-collector`](../packages/workspace/feed-collector) | `desktop-host` | [`feed-collector`](../packages/workspace/feed-collector) | - | The Desktop Host app supplies the IPC provider; the collector checks source and account scope for reads, search and details. |
 | `ctx.feedController` | `service` | [`feed-collector`](../packages/workspace/feed-collector) | - | [`client-ui-feed`](../packages/client/ui-feed) | - | Owns source selection, native authorization, scheduled collection and account-scoped retained search and item reads. |
-| `ctx.messageController` | `service` | [`experimental-api-messages`](../packages/experimental/api-messages) | - | [`experimental-client-ui-messages`](../packages/experimental/client-ui-messages) | - | Delegates source authorization, capture control and history import, export and deletion to the optional message runtime. |
+| `ctx.messageController` | `service` | [`experimental-api-messages`](../packages/experimental/api-messages) | - | [`experimental-client-ui-customize`](../packages/experimental/client-ui-customize) | - | Delegates source authorization, capture control and history import, export and deletion to the optional message runtime. |
 | `ctx.wechatFeedOnboarding` | `seam` | [`feed-collector`](../packages/workspace/feed-collector) | [`experimental-messages`](../packages/experimental/messages) | [`feed-collector`](../packages/workspace/feed-collector) | - | Discovers local accounts and saves a source with existing native grants; connection requires a matching reader account. |
 | `ctx.wechatMessageFeedProvider` | `seam` | [`feed-collector`](../packages/workspace/feed-collector) | [`experimental-messages`](../packages/experimental/messages) | [`feed-collector`](../packages/workspace/feed-collector) | - | Reads delivered article cards from one authorized local source, including exact publisher selection within that source. |
 | `ctx.cotTranslation` | `service` | [`experimental-client-ui-cot-translation`](../packages/experimental/client-ui-cot-translation) | - | - | - | Serves reasoning translations, reuses saved results, and joins ordinary Session activation for uncached inactive Sessions. |

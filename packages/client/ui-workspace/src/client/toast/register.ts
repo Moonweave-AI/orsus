@@ -86,6 +86,16 @@ export function registerToasts(
       }),
     }, ToastEntry<PropsRuntime<'workspace.toast', 'createFailed'>>)
     yield ctx.slots.register({
+      name: 'workspace.toast', key: 'locationFailed', locale: 'workspace',
+      inject: (): ToastDisplayInjected<'locationFailed'> => ({
+        display: (notice, t) => ({
+          text: t('toast.locationFailed', { device: notice.device, path: notice.path, reason: notice.reason }),
+          tone: 'warning',
+          holdMs: 6000,
+        }),
+      }),
+    }, ToastEntry<PropsRuntime<'workspace.toast', 'locationFailed'>>)
+    yield ctx.slots.register({
       name: 'workspace.toast', key: 'forkRequiresOpen', locale: 'workspace',
       inject: (): ToastDisplayInjected<'forkRequiresOpen'> => ({
         display: (notice, t, dismiss) => ({

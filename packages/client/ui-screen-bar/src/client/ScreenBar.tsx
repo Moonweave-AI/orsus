@@ -27,7 +27,9 @@ import type {
   ScreenBarOperation,
   ScreenBarPermissionKind,
   ScreenBarPermissionsReport,
+  ScreenBarQuestionItemAnswer,
   ScreenBarReviewCardData,
+  ScreenBarReviewScope,
   ScreenBarSnapPosition,
   ScreenBarSpeechProviderMeta,
   ScreenBarState,
@@ -64,13 +66,27 @@ export type ProgressStep = { readonly id: number; readonly at: number } & (
   | { readonly takeover: 'mouse' | 'keyboard' | 'manual'; readonly seconds: number }
 )
 
-/** Detail and single action of a named reason why computer use did not do what was asked. */
+/** Detail and single action of a named reason why computer use or voice did not do what was asked. */
 export interface ScreenBarCommandNotice {
   /** The reason passes by itself. */
   readonly waiting: boolean
   /** Technical text, hidden until the person asks for it. */
   readonly detail?: { readonly label: string; readonly text: string } | undefined
   readonly action?: { readonly label: string; readonly run: () => void } | undefined
+}
+
+/** One selectable audio input device shown in the inline microphone chooser. */
+export interface ScreenBarAudioDeviceChoice {
+  readonly deviceId: string
+  readonly label: string
+}
+
+/** Single-sentence + single-button microphone status notice shown beneath the pill when voice cannot start. */
+export interface ScreenBarMicNoticeView {
+  readonly reason: string
+  readonly message: string
+  readonly waiting: boolean
+  readonly action?: { readonly label: string; readonly run: () => void }
 }
 
 /** Props accepted by {@link ScreenBar}. */
@@ -85,6 +101,22 @@ export interface ScreenBarProps {
   readonly commandError?: string | undefined
   /** What goes with {@link commandError} when it is a named reason. */
   readonly commandNotice?: ScreenBarCommandNotice | undefined
+  /** Optional single-sentence + single-button microphone fix notice. */
+  readonly micNotice?: ScreenBarMicNoticeView | undefined
+  /** Optional localized spoken-pause status (`Paused: heard “停”`). */
+  readonly stopWordNotice?: string | undefined
+  /** True when the inline microphone device chooser is open. */
+  readonly devicePickerOpen?: boolean | undefined
+  /** Available audio input devices when the chooser is open. */
+  readonly audioDevices?: readonly ScreenBarAudioDeviceChoice[] | undefined
+  /** Currently selected audio input device id (`undefined` = system default). */
+  readonly selectedAudioDeviceId?: string | undefined
+  /** Select a microphone device from the chooser (`undefined` = system default). */
+  readonly onSelectAudioDevice?: ((deviceId: string | undefined) => void) | undefined
+  /** Dismiss the inline microphone device chooser. */
+  readonly onCloseDevicePicker?: (() => void) | undefined
+  /** Refresh the audio device list inside the chooser. */
+  readonly onRefreshAudioDevices?: (() => void) | undefined
   /** An instruction that did not reach the agent; it returns to the text field once the bar shows one. */
   readonly undelivered?: string | undefined
   /** The text field took {@link undelivered} back. */
@@ -129,6 +161,8 @@ export interface ScreenBarProps {
   readonly onToggleInputMode: (next: ScreenBarInputMode) => void
   /** Pin (`true` = `"Stay paused"`) or unpin/resume (`false` = `"Resume"`) a paused session. */
   readonly onPin: (pinned: boolean) => void
+  /** Tells `TypingHold` when the person starts or finishes typing in the bar, so agent input can wait. */
+  readonly onTypingActivity?: ((phase: 'typing' | 'done' | 'keep-paused') => void) | undefined
   /** Stop the active session. */
   readonly onStop: () => void
   /** Close/dismiss the bar from `ready` or `finished`. */
@@ -149,12 +183,16 @@ export interface ScreenBarProps {
   readonly onDragMoveScreen?: (screenX: number, grabOffsetX: number) => void
   /** Optional native top-rail drag release callback in screen coordinates (Electron bar window). */
   readonly onDragEndScreen?: (screenX: number, grabOffsetX: number) => void
-  /** Approve a pending sensitive-step review (`⌘↵`). */
-  readonly onApprove: (approvalId: string) => void
+  /** Approve a pending sensitive-step review (`⌘↵`) with optional grant scope. */
+  readonly onApprove: (approvalId: string, scope?: ScreenBarReviewScope) => void
   /** Deny a pending sensitive-step review (`D`). */
   readonly onDeny: (approvalId: string) => void
+  /** Answer a pending user question in the review card. */
+  readonly onAnswerQuestion?: (questionId: string, answers: readonly ScreenBarQuestionItemAnswer[]) => void
   /** Hand control back to the person paused from a review card (`"I'll do it"`). */
   readonly onIllDoIt: (approvalId: string) => void
+  /** Invoked when the person clicks the microphone button (retries or diagnoses even if `inputMode` is already `'voice'`). */
+  readonly onMicClick?: (() => void) | undefined
   /** Open OS System Settings for one permission kind. */
   readonly onOpenPermissionSettings: (kind: ScreenBarPermissionKind) => void
   /** Trigger native OS prompt for Accessibility or Microphone. */
@@ -291,6 +329,14 @@ export function ScreenBar({
   permissionsReport,
   commandError,
   commandNotice,
+  micNotice,
+  stopWordNotice,
+  devicePickerOpen = false,
+  audioDevices = [],
+  selectedAudioDeviceId,
+  onSelectAudioDevice,
+  onCloseDevicePicker,
+  onRefreshAudioDevices,
   undelivered = '',
   onUndeliveredRestored,
   reducedMotion,
@@ -299,6 +345,7 @@ export function ScreenBar({
   onDismissTeaching,
   onToggleInputMode,
   onPin,
+  onTypingActivity,
   onStop,
   onClose,
   onCollapseOrb,
@@ -310,7 +357,9 @@ export function ScreenBar({
   onDragEndScreen,
   onApprove,
   onDeny,
+  onAnswerQuestion,
   onIllDoIt,
+  onMicClick,
   onOpenPermissionSettings,
   onPromptPermission,
   onRefreshPermissions,
@@ -373,6 +422,8 @@ export function ScreenBar({
     state.kind === 'finished'
     || asking
     || detailsOpen
+    || devicePickerOpen
+    || micNotice !== undefined
     || draft.trim().length > 0
     || inputFocused
     || dragging
@@ -446,7 +497,7 @@ export function ScreenBar({
     const observer = new ResizeObserver(emitHeight)
     observer.observe(host)
     return () => { observer.disconnect() }
-  }, [commandError, onSheetHeightChange, onboardingVisible, orbMode, state])
+  }, [commandError, devicePickerOpen, micNotice, onSheetHeightChange, onboardingVisible, orbMode, state, stopWordNotice])
 
   // Cleanup double-Esc hint timer on unmount.
   useEffect(() => () => {
@@ -461,6 +512,11 @@ export function ScreenBar({
       if (event.key !== 'Escape' || event.defaultPrevented) return
       // A held key repeats; the stop chord takes two presses.
       if (event.repeat) return
+      if (devicePickerOpen) {
+        event.preventDefault()
+        onCloseDevicePicker?.()
+        return
+      }
       // Safety invariant: Esc NEVER approves, denies, or cancels a pending review.
       if (state.kind === 'review') {
         event.preventDefault()
@@ -500,7 +556,15 @@ export function ScreenBar({
     if (onboardingVisible) return
     const trimmed = raw.trim()
     if (trimmed.length === 0) return
+    if (state.kind === 'review' && state.review?.kind === 'question' && state.review.allowCustom !== false && onAnswerQuestion !== undefined) {
+      const questionStepId = state.review.questions?.[0]?.id ?? state.review.questionItemId ?? 'q1'
+      setDraft('')
+      onTypingActivity?.('done')
+      onAnswerQuestion(state.review.id || state.approval, [{ id: questionStepId, selected: [], custom: trimmed }])
+      return
+    }
     setDraft('')
+    onTypingActivity?.('done')
     onSubmit(trimmed)
   }
 
@@ -575,6 +639,7 @@ export function ScreenBar({
       event.preventDefault()
       event.stopPropagation()
       setDraft('')
+      if (!inputFocused) onTypingActivity?.('done')
     }
   }
 
@@ -688,11 +753,19 @@ export function ScreenBar({
       className={css.iconButton}
       aria-pressed={voice.listening}
       aria-label={micLabel}
-      title={micLabel}
+      title={micNotice?.message ?? micLabel}
       data-screen-bar-mic="true"
-      onClick={() => { onToggleInputMode(voice.listening ? 'text' : 'voice') }}
+      data-mic-blocked={micNotice !== undefined && !voice.listening ? 'true' : undefined}
+      onClick={() => {
+        if (onMicClick !== undefined) {
+          onMicClick()
+          return
+        }
+        onToggleInputMode(voice.listening ? 'text' : 'voice')
+      }}
     >
-      {voice.listening
+      {/* The icon shows the state: coloured while it listens, crossed out while something keeps it off. */}
+      {micNotice !== undefined && !voice.listening
         ? <MicOff size={16} aria-hidden="true" />
         : <Mic size={16} aria-hidden="true" />}
     </button>
@@ -716,13 +789,20 @@ export function ScreenBar({
       {icon}
     </button>
   )
-  const stopControl = barButton(t('bar.stop'), onStop, <Square size={12} fill="currentColor" aria-hidden="true" />)
-  const returnControl = barButton(t('bar.showInOrsus'), onOpenConversation, <ExternalLink size={15} aria-hidden="true" />)
+  const stopControl = barButton(t('bar.stop'), onStop, <Square size={14} fill="currentColor" aria-hidden="true" />)
+  const returnControl = barButton(t('bar.showInOrsus'), onOpenConversation, <ExternalLink size={16} aria-hidden="true" />)
   const closeControl = barButton(t('bar.close'), onClose, <X size={16} aria-hidden="true" />)
-  const pauseControl = barButton(t('bar.pause'), () => { onPin(true) }, <Hand size={15} aria-hidden="true" />)
+  const pauseControl = barButton(
+    t('bar.pause'),
+    () => {
+      onTypingActivity?.('keep-paused')
+      onPin(true)
+    },
+    <Hand size={16} aria-hidden="true" />,
+  )
   /** The Host pauses only a working session, so the button states why it is unavailable elsewhere. */
   const unavailablePause = (reason: string) => barButton(
-    t('bar.pause'), undefined, <Hand size={15} aria-hidden="true" />, { disabled: true, reason },
+    t('bar.pause'), undefined, <Hand size={16} aria-hidden="true" />, { disabled: true, reason },
   )
   const sendControl = (value: string) => barButton(
     t('bar.send'),
@@ -742,10 +822,20 @@ export function ScreenBar({
       placeholder={placeholder}
       aria-label={t('bar.inputLabel')}
       title={placeholder}
-      onChange={(event) => { setDraft(event.target.value) }}
+      onChange={(event) => {
+        const nextVal = event.target.value
+        setDraft(nextVal)
+        if (nextVal.length > 0) onTypingActivity?.('typing')
+      }}
       onKeyDown={handleInputKeyDown}
-      onFocus={() => { setInputFocused(true) }}
-      onBlur={() => { setInputFocused(false) }}
+      onFocus={() => {
+        setInputFocused(true)
+        onTypingActivity?.('typing')
+      }}
+      onBlur={() => {
+        setInputFocused(false)
+        if (draft.trim().length === 0) onTypingActivity?.('done')
+      }}
     />
   )
 
@@ -759,6 +849,8 @@ export function ScreenBar({
       <ChevronDown size={14} aria-hidden="true" />
     </button>
   )
+  /** Title line with the quiet status line under it, so neither shortens the other. */
+  const titled = (field: ReactElement, status: ReactElement): ReactElement => <div className={css.titled}>{field}{status}</div>
   const detailsControl = (summary?: string, progress?: string) => statusControl(
     detailsOpen ? t('bar.detailsHide') : t('bar.detailsShow'),
     detailsOpen,
@@ -798,6 +890,7 @@ export function ScreenBar({
             type="button"
             className={css.dockTile}
             data-screen-bar-orb="true"
+            data-orb-listening={voice.listening ? 'true' : undefined}
             data-dock-status={dock.badge ?? state.kind}
             aria-label={dockLabel}
             title={dockLabel}
@@ -813,7 +906,9 @@ export function ScreenBar({
                 {dock.badge === 'failed' && <CircleAlert size={12} strokeWidth={2.5} />}
               </span>
             )}
-            {state.kind === 'working' && <span className={css.dockDot} aria-hidden="true" />}
+            {(state.kind === 'working' || voice.listening) && (
+              <span className={css.dockDot} data-listening={voice.listening ? 'true' : undefined} aria-hidden="true" />
+            )}
           </button>
           {stoppable && (
             <button type="button" className={css.dockStop} data-screen-bar-orb-stop="true" aria-label={t('bar.stop')}
@@ -959,10 +1054,9 @@ export function ScreenBar({
       pillContent = (
         <>
           {gripControl}
-          {instructionField(draft, activity)}
+          {titled(instructionField(draft, activity), detailsControl(step, step ?? activity))}
           {waveform}
           {cloudSpeechBadge}
-          {detailsControl(step, step ?? activity)}
           {stopControl}
           {micToggleControl}
           {draft.trim().length > 0 ? sendControl(draft) : pauseControl}
@@ -977,17 +1071,20 @@ export function ScreenBar({
     case 'paused': {
       pillTone = 'paused'
       const countdownLabel = t('bar.pausedCountdown', { seconds: pauseRemainingSec })
+      if (voice.interimText.length > 0) heard = { speaker: 'user', text: voice.interimText }
       pillContent = (
         <>
           {gripControl}
-          {instructionField(draft, t('bar.paused'))}
+          {titled(
+            instructionField(effectiveInputValue, t('bar.paused')),
+            detailsControl(state.pinned ? t('bar.pausedByYou') : countdownLabel),
+          )}
           {waveform}
           {cloudSpeechBadge}
-          {detailsControl()}
           {stopControl}
           {micToggleControl}
-          {draft.trim().length > 0 ? sendControl(draft)
-            : barButton(t('bar.resume'), () => { onPin(false) }, <Play size={12} fill="currentColor" aria-hidden="true" />)}
+          {effectiveInputValue.trim().length > 0 ? sendControl(effectiveInputValue)
+            : barButton(t('bar.resume'), () => { onPin(false) }, <Play size={14} fill="currentColor" aria-hidden="true" />)}
           {returnControl}
         </>
       )
@@ -999,19 +1096,25 @@ export function ScreenBar({
             </span>
             {!state.pinned && (
               <span
-                className={isReduced ? css.countdownText : css.meter}
+                className={css.meter}
                 role="progressbar"
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={Math.round(pauseProgress * 100)}
                 aria-valuetext={countdownLabel}
                 data-countdown-ring="true"
-              >
-                {isReduced ? countdownLabel : null}
-              </span>
+              />
             )}
             {!state.pinned && (
-              <button type="button" className={css.actionButton} data-variant="ghost" onClick={() => { onPin(true) }}>
+              <button
+                type="button"
+                className={css.actionButton}
+                data-variant="secondary"
+                onClick={() => {
+                  onTypingActivity?.('keep-paused')
+                  onPin(true)
+                }}
+              >
                 {t('bar.stayPaused')}
               </button>
             )}
@@ -1024,42 +1127,52 @@ export function ScreenBar({
 
     case 'review': {
       pillTone = 'review'
-      const fallbackReview: ScreenBarReviewCardData = state.review?.approvalId === state.approval ? state.review : {
-        approvalId: state.approval,
-        question: t('bar.reviewBarTitle'),
-        whatGoesOut: { summary: t('bar.reviewBarTitle') },
-        canDecide: false,
-      }
+      const reviewMatches = state.review !== undefined
+        && (state.review.id === state.approval || state.review.approvalId === state.approval)
+      const fallbackReview: ScreenBarReviewCardData = reviewMatches
+        ? state.review
+        : {
+          id: state.approval,
+          kind: 'approval',
+          title: t('bar.reviewBarTitle'),
+          scopes: ['once'],
+          queue: { index: 1, total: 1 },
+          canDecide: false,
+        }
+      const reviewTitle = fallbackReview.title || fallbackReview.question || t('bar.reviewBarTitle')
       const reviewOpen = hiddenReview !== state.approval
+      if (voice.interimText.length > 0) heard = { speaker: 'user', text: voice.interimText }
       pillContent = (
         <>
           {gripControl}
-          {instructionField(draft, fallbackReview.whatGoesOut.fileName ?? t('bar.reviewBarTitle'))}
-          {waveform}
-          {cloudSpeechBadge}
-          {statusControl(
+          {titled(instructionField(effectiveInputValue, t('bar.reviewBarTitle')), statusControl(
             reviewOpen ? t('bar.reviewHide') : t('bar.reviewShow'),
             reviewOpen,
             () => { setHiddenReview(reviewOpen ? state.approval : undefined) },
             t('bar.reviewPending'),
-            fallbackReview.question,
-          )}
+            reviewTitle,
+          ))}
+          {waveform}
+          {cloudSpeechBadge}
           {stopControl}
           {micToggleControl}
-          {draft.trim().length > 0 ? sendControl(draft) : unavailablePause(t('bar.pauseUnavailableReview'))}
+          {effectiveInputValue.trim().length > 0 ? sendControl(effectiveInputValue) : unavailablePause(t('bar.pauseUnavailableReview'))}
           {returnControl}
         </>
       )
       sheetContent = (
         <ReviewCard
           collapsed={!reviewOpen}
-          pendingDetails={state.review?.approvalId !== state.approval}
+          pendingDetails={!reviewMatches}
           approvalId={state.approval}
           review={fallbackReview}
           agentName={agentName}
+          customDraft={draft}
+          onConsumeCustomDraft={() => { setDraft('') }}
           t={t}
           onApprove={onApprove}
           onDeny={onDeny}
+          {...(onAnswerQuestion === undefined ? {} : { onAnswerQuestion })}
           onIllDoIt={onIllDoIt}
           onDetails={onOpenConversation}
         />
@@ -1068,17 +1181,14 @@ export function ScreenBar({
     }
 
     case 'finished': {
-      const outcomeHeadline = state.summary !== undefined && state.summary.length > 0
-        ? state.summary
-        : state.outcome === 'done'
-          ? t('bar.finishedDone')
-          : state.outcome === 'stopped'
-            ? t('bar.finishedStopped')
-            : t('bar.finishedFailed')
+      const outcomeLabel = state.outcome === 'done'
+        ? t('bar.finishedDone')
+        : state.outcome === 'stopped' ? t('bar.finishedStopped') : t('bar.finishedFailed')
+      const outcomeHeadline = state.summary !== undefined && state.summary.length > 0 ? state.summary : outcomeLabel
       pillContent = (
         <>
           {gripControl}
-          {instructionField(effectiveInputValue, outcomeHeadline)}
+          {instructionField(effectiveInputValue, outcomeLabel)}
           {waveform}
           {cloudSpeechBadge}
           {micToggleControl}
@@ -1185,13 +1295,80 @@ export function ScreenBar({
           {!onboardingVisible && activeEscHint && (
             <div className={css.feedback} role="status" aria-live="assertive">{t('bar.escOnceHint')}</div>
           )}
+          {!onboardingVisible && !activeEscHint && stopWordNotice !== undefined && (
+            <div className={css.feedback} role="status" aria-live="polite" data-stop-word-notice="true">
+              {stopWordNotice}
+            </div>
+          )}
           {!onboardingVisible && !activeEscHint && heard !== undefined && (
             <div className={css.feedback} role="status" aria-live="polite">
               <span className={css.speakerTag}>{heard.speaker === 'user' ? t('bar.speakerYou') : agentName}</span>
               <span>{heard.text}</span>
             </div>
           )}
-          {!onboardingVisible && voice.errorMessage !== undefined && (
+          {!onboardingVisible && micNotice !== undefined && (
+            <div
+              role={micNotice.waiting ? 'status' : 'alert'}
+              className={css.micNotice}
+              data-screen-bar-mic-notice={micNotice.reason}
+            >
+              <span className={css.micNoticeText}>{micNotice.message}</span>
+              {micNotice.action !== undefined && (
+                <button
+                  type="button"
+                  className={css.noticeAction}
+                  onClick={micNotice.action.run}
+                >
+                  {micNotice.action.label}
+                </button>
+              )}
+            </div>
+          )}
+          {!onboardingVisible && devicePickerOpen && (
+            <div
+              className={css.devicePicker}
+              role="radiogroup"
+              aria-label={t('bar.mic.devicePickerLabel')}
+              data-screen-bar-device-picker="true"
+            >
+              <div className={css.devicePickerHeader}>
+                <span>{t('bar.mic.devicePickerLabel')}</span>
+                {onRefreshAudioDevices !== undefined && (
+                  <button type="button" className={css.reviewInlineToggle} onClick={onRefreshAudioDevices}>
+                    {t('bar.mic.deviceRefresh')}
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={selectedAudioDeviceId === undefined}
+                className={css.devicePickerItem}
+                onClick={() => { onSelectAudioDevice?.(undefined) }}
+              >
+                <span>{t('bar.mic.deviceDefault')}</span>
+                {selectedAudioDeviceId === undefined && <Check size={14} aria-hidden="true" />}
+              </button>
+              {audioDevices.length === 0 ? (
+                <span className={css.devicePickerEmpty}>{t('bar.mic.deviceNone')}</span>
+              ) : (
+                audioDevices.map(device => (
+                  <button
+                    key={device.deviceId}
+                    type="button"
+                    role="radio"
+                    aria-checked={selectedAudioDeviceId === device.deviceId}
+                    className={css.devicePickerItem}
+                    onClick={() => { onSelectAudioDevice?.(device.deviceId) }}
+                  >
+                    <span>{device.label}</span>
+                    {selectedAudioDeviceId === device.deviceId && <Check size={14} aria-hidden="true" />}
+                  </button>
+                ))
+              )}
+            </div>
+          )}
+          {!onboardingVisible && micNotice === undefined && voice.errorMessage !== undefined && (
             <div className={css.voiceError} role="alert">{t('bar.voiceError', { message: voice.errorMessage })}</div>
           )}
           {onboardingVisible ? (

@@ -5,7 +5,7 @@
  */
 
 import { createHash } from 'node:crypto'
-import { isAbsolute, join, parse, resolve } from 'node:path'
+import { posix, win32 } from 'node:path'
 import { volumeMountPathProblem } from '@moonweaveai/orsus-experimental-environment'
 import { EXEC_STDIO_GUEST_SOCKET_DIRECTORY } from '@moonweaveai/orsus-remote-helper'
 import z from '@moonweaveai/schemastery'
@@ -159,6 +159,12 @@ export interface Config {
   workspaceVolume: boolean
   /** In-container mount path of the default workspace volume. */
   workspaceVolumePath: string
+  /**
+   * Mount named volumes of the environment at the computer images' `/home/agent` and `/cache`, so programs keep their
+   * settings and downloads over the read-only root. A specification volume for one of these paths replaces it.
+   * @default true
+   */
+  agentVolumes: boolean
   /** In-image helper path. */
   helperPath: string
   /** In-image helper SHA-256 file path. */
@@ -285,6 +291,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   workspacePath: z.string().default('/workspace'),
   workspaceVolume: z.boolean().default(true),
   workspaceVolumePath: z.string().default('/workspace'),
+  agentVolumes: z.boolean().default(true),
   helperPath: z.string().default('/opt/orsus/helper'),
   helperIntegrityPath: z.string().default('/opt/orsus/helper.sha256'),
   bridgeRuntime: z.string().default('node'),
@@ -339,6 +346,7 @@ export const CONFIG_KEYS: readonly string[] = [
   'workspacePath',
   'workspaceVolume',
   'workspaceVolumePath',
+  'agentVolumes',
   'helperPath',
   'helperIntegrityPath',
   'bridgeRuntime',
@@ -500,10 +508,10 @@ function resolveDefaultSizePreset(value: ContainerSizePresetId): ContainerSizePr
 }
 
 /** Root of a Host path: `socketRoot` must be absolute for the Host's own path syntax and never a filesystem root. */
-function hostAbsolutePath(field: string, value: string): string {
-  if (!isAbsolute(value) || value.includes('\0')) fail(`\`${field}\` must be an absolute path`)
-  const normalized = resolve(value)
-  if (normalized === parse(normalized).root) fail(`\`${field}\` must not be a filesystem root`)
+function hostAbsolutePath(hostPath: typeof posix, field: string, value: string): string {
+  if (!hostPath.isAbsolute(value) || value.includes('\0')) fail(`\`${field}\` must be an absolute path`)
+  const normalized = hostPath.resolve(value)
+  if (normalized === hostPath.parse(normalized).root) fail(`\`${field}\` must not be a filesystem root`)
   return normalized
 }
 
@@ -566,17 +574,20 @@ export function resolveDockerSpec(config: Config, host: HostFacts): DockerSpec {
   const gpuCapabilities = resolveGpuCapabilities(config.gpuCapabilities)
   const tmpfs = config.tmpfs.map(path => inImagePath('tmpfs', path))
   if (new Set(tmpfs).size !== tmpfs.length) fail('`tmpfs` repeats a path')
+  const hostPath = host.platform === 'win32' ? win32 : posix
   const socketRoot = hostAbsolutePath(
+    hostPath,
     'socketRoot',
-    config.socketRoot !== '' ? config.socketRoot : join(host.homeDir, '.orsus', 'environment-sockets'),
+    config.socketRoot !== '' ? config.socketRoot : hostPath.join(host.homeDir, '.orsus', 'environment-sockets'),
   )
   const dataStreams = config.dataStreams !== '' ? config.dataStreams : host.platform === 'linux' ? 'sockets' : 'admin-only'
   if (dataStreams === 'sockets' && host.platform === 'win32') fail('`dataStreams: sockets` needs a POSIX Host; use `admin-only` on Windows')
   const lengthProblem = dataStreams === 'sockets' ? socketRootLengthProblem(socketRoot, host.platform) : undefined
   if (lengthProblem !== undefined) fail(`\`socketRoot\`: ${lengthProblem}`)
   const computerDirectory = hostAbsolutePath(
+    hostPath,
     'computerDirectory',
-    config.computerDirectory !== '' ? config.computerDirectory : join(host.homeDir, '.orsus', 'computer'),
+    config.computerDirectory !== '' ? config.computerDirectory : hostPath.join(host.homeDir, '.orsus', 'computer'),
   )
   const resolvedSocket = resolveSocketPath(config.socketPath, host)
   const probeOrder = resolveProbeOrder(config.probeOrder)
@@ -601,11 +612,11 @@ export function resolveDockerSpec(config: Config, host: HostFacts): DockerSpec {
     dataStreams,
     dataStreamsAuto: config.dataStreams === '',
     computer: {
-      imagePinFile: config.computerImagePin === '' ? '' : hostAbsolutePath('computerImagePin', config.computerImagePin),
-      cacheDirectory: join(computerDirectory, 'images'),
+      imagePinFile: config.computerImagePin === '' ? '' : hostAbsolutePath(hostPath, 'computerImagePin', config.computerImagePin),
+      cacheDirectory: hostPath.join(computerDirectory, 'images'),
       downloadAttempts: integer('imageDownloadAttempts', config.imageDownloadAttempts, 1, 100),
-      markerFile: join(computerDirectory, 'engine-state'),
-      linuxSocket: join(computerDirectory, 'engine.sock'),
+      markerFile: hostPath.join(computerDirectory, 'engine-state'),
+      linuxSocket: hostPath.join(computerDirectory, 'engine.sock'),
       startTimeoutMs: integer('engineStartTimeoutMs', config.engineStartTimeoutMs, 1, MAX_TIMER_MS),
     },
     socketRoot,
@@ -619,6 +630,7 @@ export function resolveDockerSpec(config: Config, host: HostFacts): DockerSpec {
     workspacePath: inImagePath('workspacePath', config.workspacePath),
     workspaceVolume: config.workspaceVolume,
     workspaceVolumePath: inImagePath('workspaceVolumePath', config.workspaceVolumePath),
+    agentVolumes: config.agentVolumes,
     helperPath: imageFilePath('helperPath', config.helperPath),
     helperIntegrityPath: imageFilePath('helperIntegrityPath', config.helperIntegrityPath),
     bridgeRuntime: config.bridgeRuntime === '' ? '' : bridgeRuntimeOf(config.bridgeRuntime),

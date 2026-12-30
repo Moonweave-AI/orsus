@@ -29,6 +29,7 @@ import { EmptyState, IconMaximizeOutlineRegular, IconMinimizeOutlineRegular, isC
 import type {
   HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore,
 } from '@moonweaveai/orsus-client-ui-slots'
+import { holdBeside } from '../hold-beside.ts'
 import type {} from '../contract/slots.ts'
 import type { DockIntents, DockMode, FloatRect, TabId, TabRecord, TabRenderer } from '@moonweaveai/orsus-client-ui-dockkit'
 import { canSplit, dockPaneIds, DockLayout, findPaneContentTab, getPane } from '@moonweaveai/orsus-client-ui-dockkit'
@@ -379,17 +380,6 @@ function SidebarPanel(panel: PanelProps & { width: number }): ReactNode {
       </div>
     </div>
   )
-}
-
-/** Count the panels standing beside the page on the body itself; several seats can stay mounted. */
-function holdBeside(body: HTMLElement): () => void {
-  const change = (by: number): void => {
-    const count = Number(body.getAttribute('data-sidebar-right-beside') ?? 0) + by
-    if (count > 0) body.setAttribute('data-sidebar-right-beside', String(count))
-    else body.removeAttribute('data-sidebar-right-beside')
-  }
-  change(1)
-  return () => { change(-1) }
 }
 
 /**

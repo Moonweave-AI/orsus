@@ -572,6 +572,7 @@ async function main(): Promise<void> {
     ? new ScreenWindowProtection({
       windows: () => BrowserWindow.getAllWindows(),
       mainWindow: () => mainWindow,
+      keep: window => screenShell?.isOverlayWindow(window) === true,
     })
     : undefined
   if (windowProtection !== undefined) {
@@ -699,6 +700,7 @@ async function main(): Promise<void> {
       hostInspectPort, {
         ...hostEnvironment,
         ORSUS_CLIENT_VERSION: desktopClientVersion(),
+        ORSUS_SYSTEM_LANGUAGE: locale.id,
         ORSUS_DESKTOP_AUTH_RETURN_TEMPLATE: authReturnTemplate,
         ORSUS_SEARXNG_BASE_URL: searxngOrigin,
       }, onFailure,
@@ -833,6 +835,7 @@ async function main(): Promise<void> {
     }
   }, (state) => {
     if (state.phase === 'error') {
+      screenShell?.hostLost()
       // A Host that ends during use is replaced; a first start that fails is shown to the person at once.
       if (backendReady || restartingHost) void hostRestarts.failed(state.failure)
       else reportFatal(state.failure, 'host')
@@ -1265,10 +1268,6 @@ async function main(): Promise<void> {
     const source = typeof detail?.source === 'string' ? detail.source : undefined
     const sessionId = typeof detail?.sessionId === 'string' ? detail.sessionId : undefined
     const open = (): void => {
-      if (source === 'sidebar' && screenShell !== undefined && (screenShell.isActive || screenShell.inspect().bar.visible)) {
-        screenShell.closeFromEntry()
-        return
-      }
       screenShell?.openFromEntry({
         ...(source === undefined ? {} : { source }),
         ...(sessionId === undefined ? {} : { sessionId }),
@@ -1458,10 +1457,17 @@ async function main(): Promise<void> {
     if (!isQuitting()) void mandatoryPolicy?.check('foreground-or-resume').catch((error: unknown) => { console.error(error) })
     if (!isQuitting()) void updateSchedule.check().catch((error: unknown) => { console.error(error) })
   }
+  const reconcileScreenOnPower = (): void => {
+    if (!isQuitting()) screenShell?.powerResumed()
+  }
   powerMonitor.on('resume', automaticCheck)
+  powerMonitor.on('resume', reconcileScreenOnPower)
+  powerMonitor.on('unlock-screen', reconcileScreenOnPower)
   app.on('will-quit', () => {
     updateSchedule.dispose()
     powerMonitor.off('resume', automaticCheck)
+    powerMonitor.off('resume', reconcileScreenOnPower)
+    powerMonitor.off('unlock-screen', reconcileScreenOnPower)
     updates.dispose()
   })
 
@@ -1696,7 +1702,10 @@ async function main(): Promise<void> {
     shortcuts.attach(window)
     window.webContents.on('did-create-window', (child) => { shortcuts.attachToolWindow(child) })
     window.on('focus', automaticCheck)
-    window.on('focus', () => { void screenShell?.recheckPermissionsOnFocus() })
+    window.on('focus', () => {
+      if (enteredWorkspace) screenShell?.primaryWindowShown()
+      void screenShell?.recheckPermissionsOnFocus()
+    })
     // Closing hides on macOS and Windows: the page and the Host keep running, and the next show resumes the same document.
     // Linux ships without a tray or dock reopen affordance, so closing the window quits the application.
     window.on('close', (event) => {
@@ -1711,6 +1720,9 @@ async function main(): Promise<void> {
     })
     window.on('show', () => {
       ensureAppPresence()
+      if (enteredWorkspace) screenShell?.primaryWindowShown()
+    })
+    window.on('restore', () => {
       if (enteredWorkspace) screenShell?.primaryWindowShown()
     })
     // A running full-screen session must not lose its bar when the Orsus window closes, hides, or minimizes.

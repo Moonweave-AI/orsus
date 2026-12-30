@@ -511,9 +511,12 @@ normalizeSpaceId(rawSpaceId: string | undefined): string | undefined
 
 /**
  * Resolve the default active Space identifier from `ctx.spaceRegistry`.
+ * When an authenticated peer principal, explicit preferred principal, or signed-in account is known,
+ * prefers an active Space where that principal is an active member before falling back to the first active Space.
+ * @param preferredPrincipalId - optional principal id whose active Space membership takes priority.
  * @returns active non-archived Space identifier, or undefined when no Spaces exist.
  */
-defaultSpaceId(): string | undefined
+defaultSpaceId(preferredPrincipalId?: string): string | undefined
 
 /**
  * Resolve the full {@link ExecutionEnvelope} for a tool call, agent prompt, or session.

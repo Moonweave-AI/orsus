@@ -13,6 +13,7 @@
  */
 
 import { Buffer } from 'node:buffer'
+import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
 import { DisplayId, type PersonInput } from '@moonweaveai/orsus-experimental-screen-session/types'
 import sharp from 'sharp'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -2162,5 +2163,305 @@ describe('Windows states that are not a missing permission', () => {
     })
     expect(state.sendInputBatches).toHaveLength(0)
     expect(state.postMessageCalls).toHaveLength(0)
+  })
+})
+
+describe('Windows engine repairs: false-takeover filter, early-ending watchWindow, bar focus restore, chunked typing', () => {
+  it('ignores Orsus bar activity and tiny pointer noise while staying fail-safe on non-Orsus activity or read errors', async () => {
+    const barHwnd = 0x1002n
+    const appHwnd = 0x2001n
+    const mock = createMockWin32Backend({
+      cursor: { x: 25, y: 15 },
+      foregroundHwnd: barHwnd,
+      screenWindows: [
+        screenWindow(barHwnd, 5001, { bounds: { x: 10, y: 10, width: 100, height: 30 } }),
+        screenWindow(appHwnd, 9001, { bounds: { x: 0, y: 0, width: 150, height: 120 } }),
+      ],
+      windowTokens: new Map([
+        [hwndKey(barHwnd), { pid: 5001, elevated: false, integrityLevel: WIN32_INTEGRITY_LEVELS.MEDIUM }],
+        [hwndKey(appHwnd), { pid: 9001, elevated: false, integrityLevel: WIN32_INTEGRITY_LEVELS.MEDIUM }],
+      ]),
+    })
+    const driver = createWindowsHostScreenDriver(
+      resolveConfig({ orsusProcessPids: [5000, 5001], pointerNoisePx: 2 }),
+      { backend: mock.backend },
+    )
+    onTestFinished(() => driver.dispose())
+    await driver.listDisplays()
+
+    const received: PersonInput[] = []
+    const unsub = driver.subscribePersonInput((ev) => { received.push(ev) })
+    onTestFinished(unsub)
+
+    // 1. Activity tick while cursor and foreground are on Orsus's bar -> ignored.
+    mock.emitHookEvent({ kind: 'keyboard', message: WIN32_MESSAGES.WM_KEYDOWN, vkCode: 0, flags: 0, dwExtraInfo: 0n })
+    await new Promise(resolve => setImmediate(resolve))
+    expect(received).toEqual([])
+
+    // 2. Activity tick with mouseButtonDown over a no-activate Orsus bar while foreground is still appHwnd -> ignored.
+    mock.state.foregroundHwnd = appHwnd
+    mock.emitHookEvent({
+      kind: 'keyboard',
+      message: WIN32_MESSAGES.WM_KEYDOWN,
+      vkCode: 0,
+      flags: 0,
+      dwExtraInfo: 0n,
+      mouseButtonDown: true,
+    })
+    await new Promise(resolve => setImmediate(resolve))
+    expect(received).toEqual([])
+
+    // 3. Sub-threshold pointer jitter (<= 2 px logical) -> ignored; drift beyond 2 px -> emitted.
+    mock.emitHookEvent({ kind: 'mouse', message: WIN32_MESSAGES.WM_MOUSEMOVE, x: 30, y: 30, flags: 0, dwExtraInfo: 0n })
+    expect(received).toHaveLength(1) // initial anchor (20, 20)
+    mock.emitHookEvent({ kind: 'mouse', message: WIN32_MESSAGES.WM_MOUSEMOVE, x: 31, y: 31, flags: 0, dwExtraInfo: 0n })
+    expect(received).toHaveLength(1) // hypot(0.67, 0.67) <= 2 -> ignored without moving anchor
+    mock.emitHookEvent({ kind: 'mouse', message: WIN32_MESSAGES.WM_MOUSEMOVE, x: 45, y: 30, flags: 0, dwExtraInfo: 0n })
+    expect(received).toHaveLength(2) // hypot(10, 0) > 2 -> emitted
+
+    // 4. Activity tick over non-Orsus window -> emitted as takeover activity.
+    mock.state.cursor = { x: 80, y: 80 }
+    mock.state.foregroundHwnd = appHwnd
+    mock.emitHookEvent({ kind: 'keyboard', message: WIN32_MESSAGES.WM_KEYDOWN, vkCode: 0, flags: 0, dwExtraInfo: 0n })
+    await new Promise(resolve => setImmediate(resolve))
+    expect(received).toHaveLength(3)
+    expect(received[2]).toEqual({ kind: 'key', key: 'Activity', pressed: true })
+
+    // 5. Read failure while cursor is over Orsus bar -> fail-safe (still emits takeover activity).
+    mock.state.cursor = { x: 25, y: 15 }
+    mock.state.foregroundHwnd = barHwnd
+    mock.backend.listWindows = async () => { throw new Error('EnumWindows failed') }
+    mock.emitHookEvent({ kind: 'keyboard', message: WIN32_MESSAGES.WM_KEYDOWN, vkCode: 0, flags: 0, dwExtraInfo: 0n })
+    await new Promise(resolve => setImmediate(resolve))
+    expect(received).toHaveLength(4)
+  })
+
+  it('ends Windows post-input observation early on settled change, crops region BitBlt, and ignores z-order and Orsus windows', async () => {
+    const appHwnd = 0x2001n
+    const bgHwnd = 0x2002n
+    const barHwnd = 0x1002n
+    const monitor: WindowsMonitorInfo = {
+      id: DisplayId('win-obs-1'),
+      hmonitor: 0x10001n,
+      name: 'DISPLAY1',
+      pixelBounds: { x: 0, y: 0, width: 200, height: 150 },
+      dpiX: 96,
+      dpiY: 96,
+      primary: true,
+    }
+    const clock = createFakeClock(new Date(1_700_000_000_000))
+    let shade = 10
+    const capturedRegions: Array<{ x: number; y: number; width: number; height: number } | undefined> = []
+    const sleepCalls: number[] = []
+
+    const mock = createMockWin32Backend({
+      monitors: [monitor],
+      foregroundHwnd: appHwnd,
+      screenWindows: [
+        screenWindow(barHwnd, 5001, { bounds: { x: 0, y: 0, width: 80, height: 24 } }),
+        screenWindow(appHwnd, 9001, { bounds: { x: 20, y: 30, width: 60, height: 40 } }),
+        screenWindow(bgHwnd, 9002, { bounds: { x: 100, y: 30, width: 60, height: 40 } }),
+      ],
+      windowTokens: new Map([
+        [hwndKey(barHwnd), { pid: 5001, elevated: false, integrityLevel: WIN32_INTEGRITY_LEVELS.MEDIUM }],
+        [hwndKey(appHwnd), { pid: 9001, elevated: false, integrityLevel: WIN32_INTEGRITY_LEVELS.MEDIUM }],
+        [hwndKey(bgHwnd), { pid: 9002, elevated: false, integrityLevel: WIN32_INTEGRITY_LEVELS.MEDIUM }],
+      ]),
+      pointElements: [{
+        rect: { x: 20, y: 30, width: 60, height: 40 },
+        element: { hwnd: appHwnd, pid: 9001, isPassword: false, supportsInvokePattern: true },
+      }, {
+        rect: { x: 100, y: 30, width: 60, height: 40 },
+        element: { hwnd: bgHwnd, pid: 9002, isPassword: false },
+      }],
+    })
+    mock.backend.captureMonitorFrame = async (_hmonitor, signal, region) => {
+      signal?.throwIfAborted()
+      capturedRegions.push(region === undefined ? undefined : { ...region })
+      const w = region?.width ?? monitor.pixelBounds.width
+      const h = region?.height ?? monitor.pixelBounds.height
+      return createSolidBgraFrame(w, h, { r: shade, g: 20, b: 30 })
+    }
+
+    const driver = createWindowsHostScreenDriver(
+      resolveConfig({
+        orsusProcessPids: [5000, 5001],
+        windowChangeWaitMs: 400,
+        windowChangeCheckpointsMs: [40, 80, 160],
+      }),
+      {
+        backend: mock.backend,
+        clock,
+        sleep: async (ms, signal) => {
+          signal?.throwIfAborted()
+          sleepCalls.push(ms)
+          await clock.advance(ms)
+        },
+      },
+    )
+    onTestFinished(() => driver.dispose())
+
+    // 1. Change at 40 ms and stable at 80 ms -> exits at 80 ms with region-only captures.
+    mock.backend.uiaInvokeAtPoint = async () => {
+      clock.setTimeout(() => { shade = 99 }, 20)
+      return true
+    }
+    sleepCalls.length = 0
+    capturedRegions.length = 0
+    const settled80 = await driver.dispatchInput(monitor.id, { kind: 'click', x: 35, y: 45 })
+    expect(settled80.note).toBeUndefined()
+    expect(sleepCalls).toEqual([40, 40])
+    expect(driver.lastObserveMs).toBe(80)
+    expect(capturedRegions.every(r => r?.x === 20 && r.y === 30 && r.width === 60 && r.height === 40)).toBe(true)
+
+    // 2. Change at 160 ms and stable at 400 ms -> exits at 400 ms without NO_CHANGE_NOTE.
+    mock.backend.uiaInvokeAtPoint = async () => {
+      clock.setTimeout(() => { shade = 180 }, 120)
+      return true
+    }
+    sleepCalls.length = 0
+    const settled400 = await driver.dispatchInput(monitor.id, { kind: 'click', x: 35, y: 45 })
+    expect(settled400.note).toBeUndefined()
+    expect(sleepCalls).toEqual([40, 40, 80, 240])
+    expect(driver.lastObserveMs).toBe(400)
+
+    // 3. Unchanged window (plus Orsus bar moving during wait) -> totals 400 ms and attaches NO_CHANGE_NOTE.
+    mock.backend.uiaInvokeAtPoint = async () => {
+      clock.setTimeout(() => {
+        mock.state.screenWindows = [
+          screenWindow(barHwnd, 5001, { bounds: { x: 40, y: 5, width: 90, height: 28 } }),
+          screenWindow(appHwnd, 9001, { bounds: { x: 20, y: 30, width: 60, height: 40 } }),
+          screenWindow(bgHwnd, 9002, { bounds: { x: 100, y: 30, width: 60, height: 40 } }),
+        ]
+      }, 20)
+      return true
+    }
+    sleepCalls.length = 0
+    const unchanged = await driver.dispatchInput(monitor.id, { kind: 'click', x: 35, y: 45 })
+    expect(unchanged.note).toBe('The window shows no change after this action.')
+    expect(sleepCalls.reduce((a, b) => a + b, 0)).toBe(400)
+
+    // 4. Background Tier-3 window raised by takeFront with no visual change -> NO_CHANGE_NOTE (raising is not a change).
+    mock.state.classNames.set(hwndKey(bgHwnd), 'Chrome_RenderWidgetHostHWND')
+    mock.state.pointHwnd = bgHwnd
+    mock.backend.setForegroundWindow = async (hwnd) => {
+      mock.state.foregroundHwnd = hwnd
+      // Simulate EnumWindows returning raised bgHwnd ahead of appHwnd in z-order.
+      mock.state.screenWindows = [
+        screenWindow(barHwnd, 5001, { bounds: { x: 40, y: 5, width: 90, height: 28 } }),
+        screenWindow(bgHwnd, 9002, { bounds: { x: 100, y: 30, width: 60, height: 40 } }),
+        screenWindow(appHwnd, 9001, { bounds: { x: 20, y: 30, width: 60, height: 40 } }),
+      ]
+    }
+    sleepCalls.length = 0
+    const raisedNoEffect = await driver.dispatchInput(monitor.id, { kind: 'click', x: 120, y: 45, preferredTier: 3 })
+    expect(raisedNoEffect.note).toBe('The window shows no change after this action.')
+
+    // 5. Hover -> zero observation sleeps.
+    sleepCalls.length = 0
+    await driver.dispatchInput(monitor.id, { kind: 'hover', x: 35, y: 45 })
+    expect(sleepCalls).toEqual([])
+
+    // 6. Abort mid-wait throws immediately.
+    const abortMidWait = new AbortController()
+    mock.backend.uiaInvokeAtPoint = async () => {
+      clock.setTimeout(() => { abortMidWait.abort(new Error('Steered mid-observe')) }, 50)
+      return true
+    }
+    await expect(driver.dispatchInput(monitor.id, { kind: 'click', x: 35, y: 45 }, abortMidWait.signal))
+      .rejects.toThrow('Steered mid-observe')
+  })
+
+  it('restores the remembered target HWND when focus is on Orsus bar, rejects closed/changed targets, and avoids duplicate pre-inspected UIA lookup', async () => {
+    const barHwnd = 0x1002n
+    const appHwnd = 0x2001n
+    let inspectAtPointCalls = 0
+    const mock = createMockWin32Backend({
+      foregroundHwnd: appHwnd,
+      screenWindows: [
+        screenWindow(barHwnd, 5001, { bounds: { x: 400, y: 0, width: 100, height: 30 } }),
+        screenWindow(appHwnd, 9001, { bounds: { x: 0, y: 0, width: 150, height: 120 } }),
+      ],
+      windowTokens: new Map([
+        [hwndKey(barHwnd), { pid: 5001, elevated: false, integrityLevel: WIN32_INTEGRITY_LEVELS.MEDIUM }],
+        [hwndKey(appHwnd), { pid: 9001, elevated: false, integrityLevel: WIN32_INTEGRITY_LEVELS.MEDIUM }],
+      ]),
+      pointElements: [{
+        rect: { x: 0, y: 0, width: 150, height: 120 },
+        element: { hwnd: appHwnd, pid: 9001, isPassword: false, supportsInvokePattern: true },
+      }],
+    })
+    const origInspectAtPoint = mock.backend.inspectElementAtPoint.bind(mock.backend)
+    mock.backend.inspectElementAtPoint = async (x, y, signal) => {
+      inspectAtPointCalls += 1
+      return await origInspectAtPoint(x, y, signal)
+    }
+
+    const driver = createWindowsHostScreenDriver(
+      resolveConfig({ orsusProcessPids: [5000, 5001], windowChangeWaitMs: 0 }),
+      { backend: mock.backend, sleep: async () => {} },
+    )
+    onTestFinished(() => driver.dispose())
+
+    // Pre-inspected click calls inspectElementAtPoint only once across inspectTarget + dispatchInput({ preInspected: true }).
+    await driver.inspectTarget(20, 20)
+    expect(inspectAtPointCalls).toBe(1)
+    await driver.dispatchInput(undefined, { kind: 'click', x: 20, y: 20 }, undefined, { preInspected: true })
+    expect(inspectAtPointCalls).toBe(1)
+
+    // Focus shifts to Orsus bar during approval -> typeText restores appHwnd and dispatches.
+    mock.state.foregroundHwnd = barHwnd
+    const typed = await driver.dispatchInput(undefined, { kind: 'typeText', text: 'ok' })
+    expect(typed.dispatched).toBe(true)
+    expect(mock.state.foregroundRequests).toContain(appHwnd)
+    expect(mock.state.foregroundHwnd).toBe(appHwnd)
+
+    // Target window closes (or PID changes) while Orsus bar holds focus -> throws WINDOW_CHANGED with zero new inputs.
+    mock.state.foregroundHwnd = barHwnd
+    mock.state.windowTokens.set(hwndKey(appHwnd), { pid: 9999, elevated: false, integrityLevel: WIN32_INTEGRITY_LEVELS.MEDIUM })
+    const postsBefore = mock.state.postMessageCalls.length
+    await expect(driver.dispatchInput(undefined, { kind: 'pressKey', key: 'Return' }))
+      .rejects.toMatchObject({ code: 'WINDOW_CHANGED' })
+    expect(mock.state.postMessageCalls).toHaveLength(postsBefore)
+  })
+
+  it('sends Windows Tier-3 typeText in cancellable chunks preserving UTF-16 surrogate pairs without sleeping per character', async () => {
+    const appHwnd = 0x2001n
+    const sleepCalls: number[] = []
+    const mock = createMockWin32Backend({
+      foregroundHwnd: appHwnd,
+      postMessageReturns: false,
+      focusedElement: { hwnd: appHwnd, pid: 9001, isPassword: false },
+    })
+    const driver = createWindowsHostScreenDriver(
+      resolveConfig({ textChunkSize: 4, textEventIntervalMs: 5, windowChangeWaitMs: 0 }),
+      {
+        backend: mock.backend,
+        sleep: async (ms, signal) => {
+          signal?.throwIfAborted()
+          sleepCalls.push(ms)
+        },
+      },
+    )
+    onTestFinished(() => driver.dispose())
+
+    // 'abc😀de' is 7 UTF-16 units ('a','b','c', high-surrogate, low-surrogate, 'd','e').
+    // With textChunkSize=4, chunk 1 must back off to 'abc' (3 units) so '😀' stays intact in chunk 2 ('😀de', 4 units).
+    mock.state.sendInputBatches.length = 0
+    await driver.dispatchInput(undefined, { kind: 'typeText', text: 'abc😀de', preferredTier: 3 })
+    expect(mock.state.sendInputBatches).toHaveLength(2)
+    expect(mock.state.sendInputBatches[0]).toHaveLength(6) // 3 code units * (down + up)
+    expect(mock.state.sendInputBatches[1]).toHaveLength(8) // 4 code units * (down + up)
+    expect(sleepCalls).toEqual([5]) // 1 sleep between 2 chunks, NOT 6 sleeps for 7 code units!
+
+    // Cancelling between chunks stops immediately without sending remaining chunks.
+    const abort = new AbortController()
+    mock.state.sendInputBatches.length = 0
+    mock.state.onSendInputs = (_records, batchIdx) => {
+      if (batchIdx === 0) abort.abort(new Error('Cancel after chunk 1'))
+    }
+    await expect(driver.dispatchInput(undefined, { kind: 'typeText', text: 'abcdefghijkl', preferredTier: 3 }, abort.signal))
+      .rejects.toThrow('Cancel after chunk 1')
+    expect(mock.state.sendInputBatches).toHaveLength(1)
   })
 })

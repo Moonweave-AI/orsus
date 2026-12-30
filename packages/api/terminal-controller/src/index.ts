@@ -358,13 +358,40 @@ export class TerminalController extends TypertRemoteService {
   }
 
   private remoteLocationOf(agent: Agent): WorkspaceLocation | undefined {
+    const workingDirectory = this.ctx.get('workingDirectory')
+    const sessionLocation = typeof workingDirectory?.location === 'function'
+      ? workingDirectory.location(agent.session)
+      : undefined
+    if (sessionLocation !== undefined && sessionLocation.kind !== 'host') {
+      return sessionLocation
+    }
+    const projections = this.ctx.get('sessionProjections' as string) as {
+      readonly stateOf?: (s: Agent['session'], key: string) => {
+        readonly location?: WorkspaceLocation | null
+        readonly current?: {
+          readonly environmentId?: string
+          readonly provider?: string
+          readonly isolation?: string
+          readonly owner?: { readonly kind?: string; readonly id?: string }
+        } | null
+      } | null | undefined
+    } | undefined
+    const projectedLocation = projections?.stateOf?.(agent.session, 'workspaceLocation')?.location
+    if (projectedLocation !== undefined && projectedLocation !== null && projectedLocation.kind !== 'host') {
+      return projectedLocation
+    }
     const registry = this.ctx.get('workspaceRegistry' as string) as {
+      readonly locationOfSession?: (id: SessionId, headerCwd?: string) => WorkspaceLocation | undefined
       readonly list?: () => readonly {
         readonly path: string
         readonly sessionIds: readonly SessionId[]
         readonly location?: WorkspaceLocation | undefined
       }[]
     } | undefined
+    const fromSessionRecord = registry?.locationOfSession?.(agent.id, agent.session.header.cwd)
+    if (fromSessionRecord !== undefined && fromSessionRecord.kind !== 'host') {
+      return fromSessionRecord
+    }
     const workspaces = registry?.list?.() ?? []
     const bySession = workspaces.find(workspace => workspace.sessionIds.includes(agent.id))
     if (bySession?.location !== undefined && bySession.location.kind !== 'host') {
@@ -372,23 +399,35 @@ export class TerminalController extends TypertRemoteService {
     }
     const bindings = this.ctx.get('environmentBindings' as string) as {
       readonly current?: (a: Agent) => {
-        readonly data: { readonly environmentId: string; readonly provider: string; readonly isolation: string }
+        readonly data: {
+          readonly environmentId: string
+          readonly provider: string
+          readonly isolation: string
+          readonly owner?: { readonly kind?: string; readonly id?: string }
+        }
       } | undefined
     } | undefined
     const current = bindings?.current?.(agent)
     if (current !== undefined && current.data.isolation !== 'same-world') {
+      if (current.data.provider === 'ssh' && current.data.owner?.kind === 'ssh-profile' && typeof current.data.owner.id === 'string') {
+        return { kind: 'ssh', profileId: current.data.owner.id }
+      }
       return { kind: 'environment', environmentId: current.data.environmentId }
     }
-    const projections = this.ctx.get('sessionProjections' as string) as {
-      readonly stateOf?: (s: Agent['session'], key: string) => {
-        readonly current?: { readonly environmentId?: string; readonly isolation?: string } | null
-      } | undefined
-    } | undefined
     const projected = projections?.stateOf?.(agent.session, 'environmentBinding')?.current
     if (projected?.environmentId !== undefined && projected.isolation !== 'same-world') {
+      if (projected.provider === 'ssh' && projected.owner?.kind === 'ssh-profile' && typeof projected.owner.id === 'string') {
+        return { kind: 'ssh', profileId: projected.owner.id }
+      }
       return { kind: 'environment', environmentId: projected.environmentId }
     }
     return undefined
+  }
+
+  private sameRemoteDevice(left: WorkspaceLocation, right: WorkspaceLocation): boolean {
+    if (left.kind === 'ssh' && right.kind === 'ssh') return left.profileId === right.profileId
+    if (left.kind === 'environment' && right.kind === 'environment') return left.environmentId === right.environmentId
+    return false
   }
 
   private async spawn(agent: Agent, owner: OwnedSession, request: TerminalCreateRequest, signal: AbortSignal): Promise<BrowserTerminal> {
@@ -402,7 +441,8 @@ export class TerminalController extends TypertRemoteService {
         : undefined
     const presets = agent.ctx.get('agentPresets')
     const hasIsolatedPresetSubprocess = presets?.serviceFor(agent, 'subprocess') !== undefined
-    const effectiveLocation = explicitLocation ?? (hasIsolatedPresetSubprocess ? undefined : this.remoteLocationOf(agent))
+    const sessionRemoteLocation = this.remoteLocationOf(agent)
+    const effectiveLocation = explicitLocation ?? (hasIsolatedPresetSubprocess ? undefined : sessionRemoteLocation)
     if (effectiveLocation !== undefined) {
       const resolver = this.ctx.get('workspaceLocationResolver')
       if (resolver === undefined) {
@@ -414,7 +454,15 @@ export class TerminalController extends TypertRemoteService {
         throw new Error('Target environment does not expose a subprocess runtime for terminals')
       }
       subprocess = resolved.subprocess
-      cwd = resolved.defaultRootPath
+      const usesSessionCwd = explicitLocation === undefined
+        || (sessionRemoteLocation !== undefined && this.sameRemoteDevice(explicitLocation, sessionRemoteLocation))
+      const workingDirectory = presets?.serviceFor(agent, 'workingDirectory')
+        ?? agent.ctx.get('workingDirectory')
+        ?? this.ctx.get('workingDirectory')
+      const sessionCwd = usesSessionCwd
+        ? (workingDirectory?.get(agent.session) ?? agent.session.header.cwd)
+        : undefined
+      cwd = sessionCwd !== undefined && sessionCwd.startsWith('/') ? sessionCwd : resolved.defaultRootPath
       releaseLocation = resolved.release
     } else {
       const execution = this.execution(agent)

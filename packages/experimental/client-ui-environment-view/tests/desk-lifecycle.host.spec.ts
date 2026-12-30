@@ -1175,4 +1175,75 @@ describe('DK-2 / DK-3 / CU-11 host desk lifecycle and settings coordinators', ()
     coordinator.dispose()
     await bareCtx.fiber.dispose()
   })
+
+  it('answers listDesks from memory while runtime, egress, and host-screen probes hang, and notifies followers on completion', async () => {
+    const h = createHostHarness()
+    Object.assign(h.ctx.environmentBindings, { current: () => ({ data: { isolation: 'same-world' } }) })
+    const hangingRuntime = Promise.withResolvers<unknown>()
+    const hangingNetwork = Promise.withResolvers<{ route: 'direct' | 'vpn'; vpnConsent: boolean }>()
+    const hangingPerms = Promise.withResolvers<{ screenRecording: boolean }>()
+
+    const getStatus = vi.fn(() => hangingRuntime.promise)
+    Object.assign((h.ctx as { get(name: string): object }).get('containerRuntime'), { getStatus })
+    const baseGet = h.ctx.get.bind(h.ctx)
+    vi.spyOn(h.ctx, 'get').mockImplementation((name: string): unknown => {
+      if (name === 'egress') {
+        return {
+          networkStatus: vi.fn(() => hangingNetwork.promise),
+          setVpnConsent: vi.fn(async () => undefined),
+        }
+      }
+      return baseGet(name)
+    })
+    h.ctx.provide('hostScreen' as never, {
+      checkPermissions: vi.fn(() => hangingPerms.promise),
+      listDisplays: vi.fn(async () => [{ id: 'main', primary: true, bounds: { width: 1280, height: 800 } }]),
+      cropLatestFrame: vi.fn(),
+    } as never)
+
+    const onStateChanged = vi.fn()
+    const coordinator = new DeskCoordinator(h.ctx, Config({ allowHostDesktop: true }), systemClock, onStateChanged)
+    const signal = new AbortController().signal
+
+    let ticks = 0
+    let settled = false
+    const ticker = (async () => {
+      while (!settled && ticks < 20) {
+        ticks += 1
+        await Promise.resolve()
+      }
+    })()
+    const first = await coordinator.listDesks(h.agent, signal)
+    settled = true
+    await ticker
+
+    expect(ticks).toBeLessThanOrEqual(6)
+    expect(getStatus).toHaveBeenCalledOnce()
+    expect(first.containerRuntime.available).toBe(false)
+    expect(first.containerRuntime.refreshing).toBe(true)
+    expect(first.desks.find(item => item.id === 'mine')?.status).toBe('unavailable')
+    expect(onStateChanged).not.toHaveBeenCalled()
+
+    hangingRuntime.resolve({
+      localContainer: { available: true, runtime: 'OrbStack', message: 'OrbStack is running.' },
+      canProvisionLocalContainer: true,
+      hasAlternativeIsolatedProvider: true,
+      otherProviders: ['ssh'],
+      defaultSizePreset: 'medium',
+    })
+    hangingNetwork.resolve({ route: 'vpn', vpnConsent: true })
+    hangingPerms.resolve({ screenRecording: true })
+
+    await vi.waitFor(() => {
+      expect(onStateChanged).toHaveBeenCalled()
+    })
+    const second = await coordinator.listDesks(h.agent, signal)
+    expect(second.containerRuntime.available).toBe(true)
+    expect(second.containerRuntime.refreshing).toBeUndefined()
+    expect(second.containerRuntime.network).toEqual({ route: 'vpn', vpnConsent: true })
+    expect(second.desks.find(item => item.id === 'mine')?.status).toBe('running')
+
+    coordinator.dispose()
+    await h.ctx.fiber.dispose()
+  })
 })

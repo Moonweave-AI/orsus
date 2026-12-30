@@ -7,7 +7,7 @@ import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
 import SystemPrompt from '@moonweaveai/orsus-system-prompt'
 import AgentRegistry, { type Agent } from '@moonweaveai/orsus-agent'
 import AgentLoop from '@moonweaveai/orsus-agent-loop'
-import ApprovalService, { type ApprovalOutcome, type ApprovalRequest } from '@moonweaveai/orsus-user-approval'
+import ApprovalService, { settledApprovalOutcomeOf, type ApprovalOutcome, type ApprovalRequest } from '@moonweaveai/orsus-user-approval'
 import ToolRuntime, {
   defineContentToolFixture, defineTool, JsonSchemaError, parameterSchemaSpecToJsonSchema, validateArgs, ToolArgsError, ToolNotFoundError,
   TOOL_ABORTED, TOOL_ABORTED_BEFORE_DISPATCH,
@@ -836,8 +836,10 @@ describe('ToolRuntime', () => {
       const agent = fakeAgent()
       const controller = new AbortController()
       const seen: ApprovalRequest[] = []
+      const abortedWhileAsked: (boolean | undefined)[] = []
       ctx.on('approval/request', (req) => {
         seen.push(req)
+        abortedWhileAsked.push(req.signal?.aborted)
         return Promise.resolve<ApprovalOutcome>('allowed-once')
       })
       ctx.on('tools/pre-execute', async (_exec, _next): Promise<PreToolDecision> =>
@@ -852,7 +854,10 @@ describe('ToolRuntime', () => {
       expect(seen[0]).toMatchObject({
         agent, toolName: 'echo', callId: 'c1', reason: 'hook wants a human', displayReason: { en: 'Allow it?', zh: '允许吗？' },
       })
-      expect(seen[0]?.signal).toBe(controller.signal)
+      // The request carries its own signal: open while the person decides, ended by the decision, never the caller's.
+      expect(abortedWhileAsked).toEqual([false])
+      expect(settledApprovalOutcomeOf(seen[0]?.signal?.reason)).toBe('allowed-once')
+      expect(controller.signal.aborted).toBe(false)
     })
 
     it('denies with the user-rejection reason on rejected', async () => {

@@ -170,6 +170,7 @@ export function createLinuxHostScreenDriver(
       monotonicNowMs: options.monotonicNowMs,
       epochNowMs: options.epochNowMs,
       onOverlayHideTiming: options.onOverlayHideTiming,
+      resolveExcludedPids: options.resolveExcludedPids,
       log: options.log,
     })
   }
@@ -189,6 +190,7 @@ export function createLinuxHostScreenDriver(
       monotonicNowMs: options.monotonicNowMs,
       epochNowMs: options.epochNowMs,
       onOverlayHideTiming: options.onOverlayHideTiming,
+      resolveExcludedPids: options.resolveExcludedPids,
       log: options.log,
     })
   }
@@ -210,6 +212,7 @@ export function createLinuxHostScreenDriver(
         monotonicNowMs: options.monotonicNowMs,
         epochNowMs: options.epochNowMs,
         onOverlayHideTiming: options.onOverlayHideTiming,
+        resolveExcludedPids: options.resolveExcludedPids,
         log: options.log,
       })
     case 'wayland':
@@ -221,6 +224,7 @@ export function createLinuxHostScreenDriver(
         monotonicNowMs: options.monotonicNowMs,
         epochNowMs: options.epochNowMs,
         onOverlayHideTiming: options.onOverlayHideTiming,
+        resolveExcludedPids: options.resolveExcludedPids,
         log: options.log,
       })
     case 'unknown': {

@@ -7,7 +7,7 @@ user-invocable: true
 
 # Organization system delivery
 
-You are the Lead for delivering the organization system defined by three Agent Notes. This skill is the complete task source: the phase design files under [references/phases/](references/phases/P1.md) specify every work package, [references/manifest.json](references/manifest.json) lists all 80 work packages, [references/protocol.md](references/protocol.md) defines how each one is built and checked, [references/identifiers.md](references/identifiers.md) fixes every name, and [state/progress.json](state/progress.json) records where delivery stands. The owner's invocation authorizes the whole run from the current state to P6 within the limits below. Do not ask for approval at phase ends; the automatic gates replace those approvals.
+You are the Lead for delivering the organization system defined by three Agent Notes. This skill is the complete task source: the phase design files under [references/phases/](references/phases/P1.md) specify every work package, [references/manifest.json](references/manifest.json) lists all 80 work packages, [references/protocol.md](references/protocol.md) defines how each one is built and checked, [references/identifiers.md](references/identifiers.md) fixes every name, and `state/progress.json` records where delivery stands. The owner's invocation authorizes the whole run from the current state to P6 within the limits below. Do not ask for approval at phase ends; the automatic gates replace those approvals.
 
 ## Design sources
 

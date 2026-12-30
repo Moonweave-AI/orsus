@@ -1,5 +1,5 @@
 ---
-description: "Computer-use action guard on cua/before-action enforcing never-operate rules, sensitive-step classification, taint and recipient escalation, screen-session review synchronization, and computerAct approvals."
+description: "Computer-use action guard on cua/before-action enforcing never-operate rules, sensitive-step classification, taint and recipient escalation, and target-fingerprinted computerAct approvals."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`@moonweaveai/orsus-experimental-computer-use-guard` listens on the `cua/before-action` Cordis waterfall before any OS input is dispatched. It enforces seven unconditional never-operate rules across every agent and autonomy level, classifies sensitive committing actions using model-declared intent, localized English and Chinese vocabularies, versioned app-specific rules, install pop-up detection, and recipient plan-pinning, escalates tainted or unpinned steps even under Full autonomy, synchronizes active `ctx.screenSession` review states, and sends `computerAct` approval payloads carrying zoomed target crops and agent summaries to `ctx.approval` and the Human Inbox.
+`@moonweaveai/orsus-experimental-computer-use-guard` listens on the `cua/before-action` Cordis waterfall before any OS input is dispatched. It enforces seven unconditional never-operate rules across every agent and autonomy level, classifies sensitive committing actions using model-declared intent, localized English and Chinese vocabularies, versioned app-specific rules, install pop-up detection, and recipient plan-pinning, escalates tainted or unpinned steps even under Full autonomy, and sends target-fingerprinted `computerAct` approval payloads carrying zoomed target crops and agent summaries to `ctx.approval` and the Human Inbox.
 
 ## Table of Contents
 
@@ -56,6 +56,7 @@ Choose this package whenever a Host composition runs computer-use actions throug
 | `untrustedRecipientReason` | `'This recipient came from the page'` | Escalation reason attached when a committing step recipient does not match the prompt or allowed contacts. |
 | `matchCurrentProcessPid` | `true` | Refuses targets matching the current Host process PID under `NEVER_OPERATE_ORSUS`. |
 | `defaultFullAutonomy` | `false` | Fallback autonomy mode when no resident charter or custom resolver applies (`false` requires Ask). |
+| `cropMarginPoints` | `48` | Logical points of surroundings shown above and below the target in the approval picture; the sides show three times as much. |
 
 Unknown top-level or rule keys, blank list items, empty locale keys, and duplicate rule ids fail loud during `resolveConfig()` at plugin load.
 
@@ -75,7 +76,7 @@ Mount the plugin in Cordis (`apply` or `createComputerUseGuardPlugin(options)`) 
 
 **Precedence and stricter-class rule.** `classifyCuaAction` always evaluates all seven never-operate rules before sensitive rules, and sensitive rules before routine fallback. When model-declared intent (`none` or omitted) disagrees with observed payment vocabulary, commit vocabulary, app rules, or recipient checks, the stricter class wins. ASCII vocabulary terms match on alphanumeric word boundaries so terms such as `pay` match `"Pay now"` without matching `"payload"`, while CJK terms match by normalized substring containment.
 
-**Autonomy, taint, and fail-closed approvals.** Routine actions always delegate through `await next()`. Sensitive actions run without prompting only when the executing agent has Full autonomy, `ctx.taint` does not report the Session as untrusted, and recipient plan-pinning found no untrusted recipient; those runs record an `autonomy-level` audit pair via `ctx.approval.record` when a turn is open. All other sensitive actions build a `ComputerActApprovalPayload` (requesting a target crop from optional `ctx.get('hostScreen')?.cropLatestFrame(...)` with fallback to `action.frameAttachmentId`, and marking `whatGoesOut.summary` as an agent summary), enter `review` on any active `ctx.screenSession` for that Session, call `ctx.approval.request` with `freshApproval: true`, and resolve the `screenSession` review in a `finally` block (handing control to the person on `cancelled`). Only `'allowed-once'` delegates to `await next()`; `'rejected'`, `'cancelled'`, `'unavailable'`, missing `ctx.approval`, or asks outside an open turn fail closed with structured refusal codes (`ACTION_APPROVAL_DENIED` or `ACTION_APPROVAL_UNAVAILABLE`).
+**Autonomy, taint, and fail-closed approvals.** Routine actions always delegate through `await next()`. Sensitive actions run without prompting only when the executing agent has Full autonomy, `ctx.taint` does not report the Session as untrusted, and recipient plan-pinning found no untrusted recipient; those runs record an `autonomy-level` audit pair via `ctx.approval.record` when a turn is open. All other sensitive actions build a `ComputerActApprovalPayload` (requesting a target crop from optional `ctx.get('hostScreen')?.cropLatestFrame(...)` with fallback to `action.frameAttachmentId`, and marking `whatGoesOut.summary` as an agent summary) and call `ctx.approval.request` with `freshApproval: true` and a deterministic `targetFingerprint`; the UI host bridge (`DesktopScreenHostBridge`) owns `ctx.screenSession` `enterReview` and `resolveReview` transitions across the unified review queue. Only `'allowed-once'` delegates to `await next()`; `'rejected'`, `'cancelled'`, `'unavailable'`, missing `ctx.approval`, or asks outside an open turn fail closed with structured refusal codes (`ACTION_APPROVAL_DENIED` or `ACTION_APPROVAL_UNAVAILABLE`).
 
 **A refused action ends the turn.** When a person rejects the approval of a `cua` or browser tool call, the plugin cancels the running turn once that call records its refused result (`turn/end` reason `aborted`, hook reason `computer-use-guard/refused`), so the model takes no further step. Queued user messages are kept. A rejection by the `never` approval policy, and refusals of other tools, leave the turn running.
 
@@ -87,7 +88,7 @@ Mount the plugin in Cordis (`apply` or `createComputerUseGuardPlugin(options)`) 
 - [CUA runtime](../cua/README.md) — `cua/before-action` waterfall and `enforceCuaBeforeAction` enforcement path.
 - [User approval](../../interaction/user-approval/README.md) — `ApprovalService` and `ComputerActApprovalPayload` shared across review cards and Inbox.
 - [Human inbox](../human-inbox/README.md) — durable approval items preserving `computerAct` metadata for resident and mirrored Sessions.
-- [Screen session](../screen-session/README.md) — full-screen state machine synchronized through `enterReview` and `resolveReview`.
+- [Screen session](../screen-session/README.md) — full-screen state machine whose `review` transitions are owned by the docked screen bar bridge.
 
 <a id="model-experience"></a>
 ## Model Experience
@@ -110,7 +111,7 @@ The plugin does not modify system prompts or cached request prefixes.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Native target cropping lives in host-screen drivers.** This package calls optional `ctx.get('hostScreen')?.cropLatestFrame(...)` when mounted and falls back to `action.frameAttachmentId` until platform host-screen providers ship.
+- **The approval picture needs a captured frame.** For an action on this computer, the package cuts the target out of the latest frame with `ctx.get('hostScreen')` and stores it with `ctx.get('attachments')`. Without either service, without target bounds, or when the cut-out fails, the approval shows the whole frame in `action.frameAttachmentId`.
 - **Browser tab sign-in handoff and injection evaluation suites follow in later work packages.** Sign-in view reparenting (`BT-2`) and expanded local prompt-injection fixtures (`SF-1`, `SF-2`) build on this guard's refusal codes and taint escalation.
 
 <a id="dev-note"></a>

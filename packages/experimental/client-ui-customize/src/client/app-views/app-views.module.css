@@ -47,7 +47,7 @@
   font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13);
 }
 .itemRowClickable { cursor: pointer; }
-.itemRowClickable:focus-visible { outline: 2px solid var(--dsw-focus-ring); outline-offset: -2px; }
+.itemRowClickable:focus-visible { outline: 2px solid var(--dsw-focus-ring-color); outline-offset: -2px; }
 @media (hover: hover) {
   .itemRow:hover { background: var(--dsw-state-hover); }
 }

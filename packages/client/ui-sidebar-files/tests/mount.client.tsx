@@ -10,12 +10,13 @@ import { render } from '@testing-library/react'
 import type { RenderResult } from '@testing-library/react'
 import { onTestFinished, vi } from 'vitest'
 import type { Mock } from 'vitest'
+import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { SessionListState } from '@moonweaveai/orsus-api-session-controller/client'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { SidebarRightTabActions } from '@moonweaveai/orsus-client-ui-sidebar-right/client'
 import { filesFace } from '../src/client/face.ts'
-import type { FilesInjected } from '../src/client/face.ts'
+import type { FilesInjected, ListPendingLocationDirectory, SidebarSessionFolder } from '../src/client/face.ts'
 import { FilesBody } from '../src/client/FilesBody.tsx'
 import type { FilesBodyProps } from '../src/client/FilesBody.tsx'
 import { zh } from '../src/client/locales.ts'
@@ -54,15 +55,40 @@ export interface Mounted {
   readonly face: FilesInjected
   readonly controller: AbortController
   readonly tabActions: MockedTabActions
+  readonly folderStore: ObservableSnapshot<SidebarSessionFolder | undefined> & {
+    set(next: SidebarSessionFolder | undefined): void
+  }
+  readonly sessionsStore: ObservableSnapshot<SessionListState> & {
+    set(next: SessionListState): void
+  }
   /** Render a fresh body over the same store and face, as a tab switch remounts it. */
   readonly remount: () => RenderResult
 }
 
 /** One store instance, one face, one owner share. */
-function harness(cwd: string | null, refreshShortcut?: ReturnType<FilesBodyProps['useTabInfo']>['tab']['refreshShortcut']) {
+function harness(
+  cwd: string | null,
+  refreshShortcut?: ReturnType<FilesBodyProps['useTabInfo']>['tab']['refreshShortcut'],
+  options?: {
+    readonly initialFolder?: SidebarSessionFolder | undefined
+    readonly pendingList?: ListPendingLocationDirectory | undefined
+    readonly dict?: Record<string, string>
+  },
+) {
   const instance = createFilesStore().create()
   const script = scriptedList()
-  const face = filesFace(script.list, script.watch)(SESSION, instance.actions)
+  const folderStore = createSnapshotStore<SidebarSessionFolder | undefined>(options?.initialFolder)
+  const sessionsStore = createSnapshotStore<SessionListState>(
+    { byId: cwd === null ? {} : { [SESSION]: { cwd } } } as object as SessionListState,
+  )
+  const face = filesFace(
+    script.list,
+    script.watch,
+    undefined,
+    () => folderStore,
+    options?.pendingList,
+  )(SESSION, instance.actions)
+  const { hooks: _hooks, ...faceActions } = face
   const controller = new AbortController()
   onTestFinished(async () => {
     controller.abort()
@@ -74,7 +100,8 @@ function harness(cwd: string | null, refreshShortcut?: ReturnType<FilesBodyProps
     openTab: vi.fn<SidebarRightTabActions['openTab']>(),
     close: vi.fn<SidebarRightTabActions['close']>(),
   }
-  const sessions = { byId: cwd === null ? {} : { [SESSION]: { cwd } } } as object as SessionListState
+  const useSessions = hookOf(sessionsStore)
+  const useSessionFolder = hookOf(folderStore)
   const shared = {
     // A page tab's address is the shell's to mint; the body never reads it.
     useTabInfo: () => ({
@@ -89,22 +116,32 @@ function harness(cwd: string | null, refreshShortcut?: ReturnType<FilesBodyProps
     }),
     renderSlot: () => null,
     sessionId: SESSION,
-    useSessions: <S,>(sel: (s: SessionListState) => S) => sel(sessions),
+    useSessions,
+    useSessionFolder,
     useStore: hookOf(instance),
     actions: instance.actions,
-    ...face,
-    t: makeTranslate(zh),
+    ...faceActions,
+    t: makeTranslate(options?.dict ?? zh),
   }
-  return { instance, script, face, controller, tabActions, shared }
+  return { instance, script, face, controller, tabActions, folderStore, sessionsStore, shared }
 }
 
 /**
  * Mount the body.
  * @param cwd - the session's working directory as `useSessions` reports it; `null` for a session without one.
  * @param refreshShortcut - effective binding advertised by the tab owner.
+ * @param options - optional reactive `sessionFolder`, pending reader, and dictionary override.
  */
-export function mountBody(cwd: string | null = ROOT, refreshShortcut?: ReturnType<FilesBodyProps['useTabInfo']>['tab']['refreshShortcut']): Mounted {
-  const { shared, ...hands } = harness(cwd, refreshShortcut)
+export function mountBody(
+  cwd: string | null = ROOT,
+  refreshShortcut?: ReturnType<FilesBodyProps['useTabInfo']>['tab']['refreshShortcut'],
+  options?: {
+    readonly initialFolder?: SidebarSessionFolder | undefined
+    readonly pendingList?: ListPendingLocationDirectory | undefined
+    readonly dict?: Record<string, string>
+  },
+): Mounted {
+  const { shared, ...hands } = harness(cwd, refreshShortcut, options)
   const view = render(<FilesBody {...shared as object as FilesBodyProps} />)
   return { ...hands, view, remount: () => render(<FilesBody {...shared as object as FilesBodyProps} />) }
 }

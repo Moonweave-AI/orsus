@@ -375,6 +375,34 @@ export interface SshSessionUnbindResult {
   readonly status: 'applied' | 'queued' | 'already-unbound'
 }
 
+/** Category of change reported by `sshProfiles` when profiles, config hosts, health, or overlay peers update. */
+export type SshProfilesChangeKind =
+  | 'upserted'
+  | 'deleted'
+  | 'removed'
+  | 'restored'
+  | 'renamed'
+  | 'imported'
+  | 'health'
+  | 'overlay'
+  | 'config-hosts'
+  | 'connection'
+
+/** Change notification emitted when SSH profile or discovery state updates in memory. */
+export interface SshProfilesChangeEvent {
+  /** What changed in `sshProfiles`. */
+  readonly kind: SshProfilesChangeKind
+  /** Affected durable profile id when specific to one profile. */
+  readonly profileId?: string | undefined
+  /** Affected SSH host alias when specific to one host. */
+  readonly alias?: string | undefined
+}
+
+/** Stream frame emitted by `sshProfiles.follow`. */
+export type SshProfilesFollowFrame =
+  | { readonly kind: 'ready' }
+  | { readonly kind: 'changed'; readonly change: SshProfilesChangeEvent }
+
 declare module '@moonweaveai/orsus-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /** The requested SSH profile id or alias does not exist. */

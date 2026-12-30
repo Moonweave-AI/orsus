@@ -108,14 +108,12 @@ it.each(['mac-arm64', 'mac-x64', 'win-x64', 'win-arm64', 'linux-x64', 'linux-arm
   if (darwin) {
     expect(state.prepareEngine).toHaveBeenCalledWith(runtime, join(state.root, 'downloads'), 'com.example.messages-test', undefined, target.endsWith('-arm64') ? 'arm64' : 'x64')
   } else expect(state.prepareEngine).not.toHaveBeenCalled()
-  if (!darwin) {
-    expect(state.commandLink).not.toHaveBeenCalled()
-    expect(state.prepareMessages).not.toHaveBeenCalled()
-  } else {
-    const arch = target === 'mac-arm64' ? 'arm64' : 'x64'
-    expect(state.commandLink).toHaveBeenCalledWith(join(runtime, 'cli'), arch, '12.0')
-    expect(state.prepareMessages).toHaveBeenCalledWith(runtime, join(state.root, 'messages-cargo'), arch, 'com.example.messages-test', undefined)
-  }
+  const arch = target.endsWith('-arm64') ? 'arm64' : 'x64'
+  if (darwin) expect(state.commandLink).toHaveBeenCalledWith(join(runtime, 'cli'), arch, '12.0')
+  else expect(state.commandLink).not.toHaveBeenCalled()
+  // Every desktop platform carries the message runtime; an unsigned build passes no signing environment.
+  const platform = windows ? 'win32' : darwin ? 'darwin' : 'linux'
+  expect(state.prepareMessages).toHaveBeenCalledExactlyOnceWith(runtime, join(state.root, 'messages-cargo'), arch, 'com.example.messages-test', undefined, platform)
 })
 
 it.each([

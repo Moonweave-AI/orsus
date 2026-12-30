@@ -1,8 +1,8 @@
 /**
- * Keeps Orsus's windows out of agent screen captures on Windows transiently during capture,
- * where only the process that owns a window may set its capture protection. Protection is
- * automatically released right after each capture hold expires so the user can always
- * screenshot the Screen Bar and workspace window with Snipping Tool.
+ * Keeps Orsus's windows out of agent screen captures on Windows: per-display overlay windows stay
+ * excluded from capture permanently so borders never leak or flicker, while the Screen Bar and
+ * primary workspace window are protected during transient capture holds and released afterwards
+ * so the person can screenshot them with Snipping Tool.
  */
 
 /** The window operations protection needs. */
@@ -12,30 +12,32 @@ export interface ProtectableWindow {
   on(event: 'show' | 'restore', listener: () => void): unknown
 }
 
-/** Transient hold duration in milliseconds covering one frame capture before releasing protection. */
-const DEFAULT_HOLD_MS = 300
+/** Transient hold duration in milliseconds covering one frame capture before releasing non-overlay protection. */
+export const DEFAULT_SCREEN_PROTECTION_HOLD_MS = 2_000
 
 /** Options for {@link ScreenWindowProtection}. */
 export interface ScreenWindowProtectionOptions {
   /** Every window this process has open. */
   readonly windows: () => readonly ProtectableWindow[]
   /** The primary workspace window, which is only protected during transient capture holds. */
-  readonly mainWindow: () => ProtectableWindow | undefined
-  /** Milliseconds protection lasts after the latest capture request. */
+  readonly mainWindow?: () => ProtectableWindow | undefined
+  /** Predicate identifying windows (such as per-display overlays) whose capture protection must never be released. */
+  readonly keep?: (window: ProtectableWindow) => boolean
+  /** Milliseconds transient protection lasts after the latest capture request; defaults to {@link DEFAULT_SCREEN_PROTECTION_HOLD_MS}. */
   readonly holdMs?: number
 }
 
-/** Transient capture protection of this process's windows during an active agent frame capture. */
+/** Transient and permanent capture protection of this process's windows on Windows. */
 export class ScreenWindowProtection {
   private timer: ReturnType<typeof setTimeout> | undefined
   private readonly holdMs: number
 
-  /** @param options - Window accessors and how long one capture hold lasts. */
+  /** @param options - Window accessors, permanent-keep predicate, and capture hold duration. */
   constructor(private readonly options: ScreenWindowProtectionOptions) {
-    this.holdMs = options.holdMs ?? DEFAULT_HOLD_MS
+    this.holdMs = options.holdMs ?? DEFAULT_SCREEN_PROTECTION_HOLD_MS
   }
 
-  /** Protect all open windows (including `mainWindow`) transiently for one capture frame, then release. */
+  /** Protect all open windows transiently for at least one capture duration, then release non-kept windows. */
   request(): void {
     this.hold()
     for (const window of this.options.windows()) {
@@ -44,7 +46,7 @@ export class ScreenWindowProtection {
   }
 
   /**
-   * Follow the screen session; protection is only applied during transient capture holds, never latched permanently.
+   * Reconcile capture protection across all open windows, keeping permanent overlay protection and active holds.
    * @param _active - Whether a screen session is active.
    */
   setActive(_active: boolean): void {
@@ -55,7 +57,7 @@ export class ScreenWindowProtection {
 
   /**
    * Windows drops the protection of some windows when they are hidden and shown again, so it is
-   * re-applied on return only while a capture hold or active HUD protection is in effect.
+   * re-applied on return whenever a capture hold or permanent overlay protection applies.
    * @param window - A window this process just created.
    */
   windowCreated(window: ProtectableWindow): void {
@@ -67,30 +69,36 @@ export class ScreenWindowProtection {
     again()
   }
 
-  /** Stop any pending hold timer and clear capture protection on all windows. */
+  /** Stop any pending hold timer and clear capture protection on non-kept windows. */
   dispose(): void {
     const hadHold = this.timer !== undefined
     clearTimeout(this.timer)
     this.timer = undefined
     if (hadHold) {
       for (const window of this.options.windows()) {
-        this.apply(window, false)
+        if (!this.wantedFor(window)) this.apply(window, false)
       }
     }
   }
 
-  private wantedFor(_window: ProtectableWindow): boolean {
-    return this.timer !== undefined
+  private isKept(window: ProtectableWindow): boolean {
+    return this.options.keep?.(window) === true
+  }
+
+  private wantedFor(window: ProtectableWindow): boolean {
+    return this.timer !== undefined || this.isKept(window)
   }
 
   private hold(): void {
     clearTimeout(this.timer)
-    this.timer = setTimeout(() => {
+    const timer = setTimeout(() => {
       this.timer = undefined
       for (const window of this.options.windows()) {
-        if (!this.wantedFor(window)) this.apply(window, false)
+        this.apply(window, this.isKept(window))
       }
     }, this.holdMs)
+    timer.unref()
+    this.timer = timer
   }
 
   private apply(window: ProtectableWindow, enabled: boolean): void {

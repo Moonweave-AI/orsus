@@ -20,7 +20,7 @@
  * @module @moonweaveai/orsus-tool-pwsh
  */
 
-import { isAbsolute, posix, resolve as resolvePath } from 'node:path'
+import { resolve as resolvePath } from 'node:path'
 import type { SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
 import type {} from '@moonweaveai/orsus-working-directory'
 import type { Context } from '@moonweaveai/cordis'
@@ -36,7 +36,7 @@ import type { SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/orsus-san
 import { ESCALATION_TARGETS, SandboxReadDenyUnenforceableError, approveEscalation, sandboxPermissionsDescription, validateEscalationArgs } from '@moonweaveai/orsus-sandbox'
 import type { SandboxPolicyService } from '@moonweaveai/orsus-sandbox-policy'
 import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellRunResult } from '@moonweaveai/orsus-shell'
-import { parseExitStatus, shellPresentationMeta } from '@moonweaveai/orsus-shell'
+import { parseExitStatus, resolveSessionWorkdir, shellPresentationMeta } from '@moonweaveai/orsus-shell'
 import { processJob, processOutcome, processSources, ringDelta } from './background.ts'
 import { renderPwshJobRead, renderPwshPromoted, renderPwshResult } from './render.ts'
 import type { RenderablePwshResult } from './render.ts'
@@ -153,25 +153,6 @@ function pwshDescription(windowsSandbox: boolean): string {
     + 'work and PowerShell\'s own pipelines are unaffected. That EPERM is the documented boundary: '
     + 'do not retry the command another way — escalate the exact command once or restructure it to '
     + 'avoid capturing output.'
-}
-
-/** Resolve a relative per-call override against the Session's current directory. */
-function resolveWorkdir(
-  modelWorkdir: string | undefined,
-  sessionCwd: string | undefined,
-  targetPlatform: NodeJS.Platform = process.platform,
-): string | undefined {
-  if (modelWorkdir === undefined) return sessionCwd
-  if (targetPlatform !== 'win32') {
-    if (sessionCwd !== undefined && !posix.isAbsolute(modelWorkdir)) {
-      return posix.resolve(sessionCwd, modelWorkdir)
-    }
-    return modelWorkdir
-  }
-  if (sessionCwd !== undefined && !isAbsolute(modelWorkdir)) {
-    return resolvePath(sessionCwd, modelWorkdir)
-  }
-  return modelWorkdir
 }
 
 /** Execute a command via `/bin/bash -c` when a Windows Host targets a POSIX container or SSH environment without a bash shell service. */
@@ -599,7 +580,7 @@ export function apply(ctx: Context, config: Config = {}): void {
         const targetPlatform: NodeJS.Platform = subprocess === undefined
           ? process.platform
           : (await subprocess.terminalEnvironment()).platform === 'windows' ? 'win32' : 'linux'
-        const workdir = resolveWorkdir(args.workdir, cwd, targetPlatform)
+        const workdir = resolveSessionWorkdir(args.workdir, cwd, resolvePath, targetPlatform)
         const orsusEnv = ctx.shellEnv.collect(exec)
         // When running on a Windows Host against a non-Windows target (Linux container or SSH)
         // whose `ctx.shell` is still a Windows PowerShell executor, dispatch through `/bin/bash`.

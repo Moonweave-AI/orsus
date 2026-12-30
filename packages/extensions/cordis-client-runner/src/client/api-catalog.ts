@@ -382,15 +382,15 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the selected directory, or null when cancelled.',
       },
       {
-        signature: 'listDirectory(path?: string, signal?: AbortSignal): Promise<DirectoryListing>',
-        description: 'List one Host directory level.',
-        parameters: [{ name: 'path', description: 'directory path; absent selects the Host home.' }, { name: 'signal', description: 'cancellation for a superseded scan.' }],
+        signature: 'listDirectory( path?: string, signal?: AbortSignal, location?: WorkspaceLocation, options?: { readonly fresh?: boolean }, ): Promise<DirectoryListing>',
+        description: 'List one directory level on the Host or a remote target.',
+        parameters: [{ name: 'path', description: 'directory path; absent selects the target\'s home directory.' }, { name: 'signal', description: 'cancellation for a superseded scan.' }, { name: 'location', description: 'optional remote execution location (SSH host or Agent Computer).' }, { name: 'options', description: 'optional refresh directive (`fresh: true` bypasses kept-listing staleness).' }],
         returns: 'directory entries and breadcrumb ancestry.',
       },
       {
-        signature: 'createDirectory(path: string, name: string): Promise<string>',
+        signature: 'createDirectory(path: string, name: string, location?: WorkspaceLocation): Promise<string>',
         description: 'Create a child directory.',
-        parameters: [{ name: 'path', description: 'existing parent directory.' }, { name: 'name', description: 'child directory name.' }],
+        parameters: [{ name: 'path', description: 'existing parent directory.' }, { name: 'name', description: 'child directory name.' }, { name: 'location', description: 'optional remote execution location (SSH host or Agent Computer).' }],
         returns: 'created absolute path.',
       },
     ],
@@ -401,9 +401,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Workspace Controller\'s Client service face.',
     methods: [
       {
-        signature: 'create(input: { path: string }): Promise<WorkspaceView>',
+        signature: 'create(input: { path: string; location?: WorkspaceLocation }): Promise<WorkspaceView>',
         description: 'Register an existing path as a Workspace.',
-        parameters: [{ name: 'input', description: 'Host create payload.' }],
+        parameters: [{ name: 'input', description: 'Host create payload, optionally targeting an SSH host or Agent Computer.' }],
         returns: 'the created or idempotently resolved Workspace.',
       },
       {
@@ -1182,7 +1182,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WorkspaceView',
-    declaration: 'export interface WorkspaceView {\n    readonly workspaceId: WorkspaceId;\n    readonly path: string;\n    readonly title: string;\n    readonly sessionIds: readonly SessionId[];\n    readonly createdAt: string;\n    readonly updatedAt: string;\n}',
+    declaration: 'export interface WorkspaceView {\n    readonly workspaceId: WorkspaceId;\n    readonly path: string;\n    readonly location?: WorkspaceLocation;\n    readonly title: string;\n    readonly sessionIds: readonly SessionId[];\n    readonly createdAt: string;\n    readonly updatedAt: string;\n}',
   },
 ]
 

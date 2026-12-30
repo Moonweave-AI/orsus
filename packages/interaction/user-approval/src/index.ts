@@ -20,6 +20,7 @@ import { scopeTarget } from '@moonweaveai/orsus-scope'
 import { endsSessionGrants, type Session, type SessionId } from '@moonweaveai/orsus-session'
 import { SessionSeq } from '@moonweaveai/orsus-session'
 import type {} from '@moonweaveai/orsus-system-prompt'
+import { hasAncestor } from '@moonweaveai/orsus-util-values'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -48,13 +49,13 @@ declare module '@moonweaveai/orsus-session/types' {
 import { APPROVAL_DECISION_SCOPES, ApprovalRequestId, isHighRiskApproval } from './types.ts'
 import type {
   ApprovalDecisionOrigin, ApprovalDecisionReply, ApprovalDecisionScope, ApprovalOutcome, ApprovalRequestEvent,
-  PendingApprovalSnapshot,
+  ApprovalSettledSignalReason, PendingApprovalSnapshot,
 } from './types.ts'
 
-export { ApprovalRequestId, APPROVAL_DECISION_SCOPES, APPROVAL_DECISION_SOURCES } from './types.ts'
+export { ApprovalRequestId, APPROVAL_DECISION_SCOPES, APPROVAL_DECISION_SOURCES, settledApprovalOutcomeOf } from './types.ts'
 export type {
   ApprovalDetails, ApprovalDecisionOrigin, ApprovalDecisionReply, ApprovalDecisionScope, ApprovalDecisionSource, ApprovalOutcome,
-  ApprovalRiskLevel, ApprovalRiskTier, ComputerActApprovalPayload, PendingApprovalSnapshot,
+  ApprovalRiskLevel, ApprovalRiskTier, ApprovalSettledSignalReason, ComputerActApprovalPayload, PendingApprovalSnapshot,
 } from './types.ts'
 
 /** Every {@link ApprovalOutcome}, for runtime normalization of answerer returns. */
@@ -370,7 +371,7 @@ export class ApprovalService extends Service {
       if (sessionId !== undefined
         && entry.sessionId !== sessionId
         && entry.rootSessionId !== sessionId
-        && !this.isDescendantOf(entry.sessionId, sessionId)) {
+        && !hasAncestor(entry.sessionId, sessionId, id => this.parentSessionOf(id))) {
         continue
       }
       out.push({
@@ -431,7 +432,7 @@ export class ApprovalService extends Service {
     for (const entry of [...this.pending.values()]) {
       if (entry.sessionId !== sessionId
         && entry.rootSessionId !== sessionId
-        && !this.isDescendantOf(entry.sessionId, sessionId)) {
+        && !hasAncestor(entry.sessionId, sessionId, id => this.parentSessionOf(id))) {
         continue
       }
       count += 1
@@ -679,20 +680,10 @@ export class ApprovalService extends Service {
     return resolved
   }
 
-  /** Whether `candidateId` has `ancestorId` in its `header.parentSession` chain. */
-  private isDescendantOf(candidateId: SessionId, ancestorId: SessionId): boolean {
-    const sessions = this.ctx.get('sessions')
-    const agents = this.ctx.get('agents')
-    const visited = new Set<SessionId>([candidateId])
-    let current: Session | undefined = sessions?.get(candidateId) ?? agents?.get(candidateId)?.session
-    while (current !== undefined) {
-      const parentId = current.header.parentSession
-      if (parentId === undefined || visited.has(parentId)) return false
-      if (parentId === ancestorId) return true
-      visited.add(parentId)
-      current = sessions?.get(parentId) ?? agents?.get(parentId)?.session
-    }
-    return false
+  /** The Session that `id` was started from, read from the live Session or its Agent. */
+  private parentSessionOf(id: SessionId): SessionId | undefined {
+    const session = this.ctx.get('sessions')?.get(id) ?? this.ctx.get('agents')?.get(id)?.session
+    return session?.header.parentSession
   }
 
   /**
@@ -724,15 +715,16 @@ export class ApprovalService extends Service {
     if (oneTime) this.oneTimeRequests.add(req)
     const rootSessionId = this.resolveRootSessionId(session)
     const targetAgent = this.resolveRootAgent(req.agent)
-    const routedAbort = targetAgent === req.agent ? undefined : new AbortController()
-    const onCallerAbortForRouted = (): void => { routedAbort?.abort(signal?.reason) }
-    if (routedAbort !== undefined && signal !== undefined) {
-      signal.addEventListener('abort', onCallerAbortForRouted, { once: true })
+    const dispatchAbort = new AbortController()
+    const onCallerAbortForDispatch = (): void => { dispatchAbort.abort(signal?.reason) }
+    if (signal !== undefined) {
+      signal.addEventListener('abort', onCallerAbortForDispatch, { once: true })
     }
     const dispatchReq: ApprovalRequestEvent = {
       ...effectiveReq,
       requestId: id,
-      ...routedAbort === undefined ? {} : { agent: targetAgent, sourceSessionId: session.id, signal: routedAbort.signal },
+      signal: dispatchAbort.signal,
+      ...(targetAgent === req.agent ? {} : { agent: targetAgent, sourceSessionId: session.id }),
     }
     this.dispatchParents.set(dispatchReq, req)
     if (oneTime) this.oneTimeRequests.add(dispatchReq)
@@ -745,17 +737,26 @@ export class ApprovalService extends Service {
         if (settled) return
         settled = true
         this.pending.delete(id)
-        // An answerer that replies with a standing grant to a high-risk request has not approved this call.
-        if (isHighRiskApproval(req) && outcome === 'allowed-once' && isStanding(normalizeScope(scope) ?? normalizeScope(origin?.scope))) {
-          resolve('unavailable')
-          return
-        }
-        if (origin !== undefined && !this.origins.has(req)) this.origins.set(req, origin)
         const effectiveScope = normalizeScope(scope) ?? normalizeScope(origin?.scope)
-        if (effectiveScope !== undefined && !this.decisionScopes.has(req)) {
-          this.decisionScopes.set(req, effectiveScope)
+        // An answerer that replies with a standing grant to a high-risk request has not approved this call.
+        const rejectedStandingOnHighRisk = isHighRiskApproval(req) && outcome === 'allowed-once' && isStanding(effectiveScope)
+        const finalOutcome: ApprovalOutcome = rejectedStandingOnHighRisk ? 'unavailable' : outcome
+        if (!rejectedStandingOnHighRisk) {
+          if (origin !== undefined && !this.origins.has(req)) this.origins.set(req, origin)
+          if (effectiveScope !== undefined && !this.decisionScopes.has(req)) {
+            this.decisionScopes.set(req, effectiveScope)
+          }
         }
-        resolve(outcome)
+        const settledReason: ApprovalSettledSignalReason = {
+          kind: 'approval-settled',
+          requestId: id,
+          outcome: finalOutcome,
+        }
+        if (!dispatchAbort.signal.aborted) dispatchAbort.abort(settledReason)
+        for (const abort of replayAborts) {
+          if (!abort.signal.aborted) abort.abort(settledReason)
+        }
+        resolve(finalOutcome)
       }
     })
 
@@ -803,9 +804,11 @@ export class ApprovalService extends Service {
     } finally {
       this.pending.delete(id)
       signal?.removeEventListener('abort', onAbort)
-      signal?.removeEventListener('abort', onCallerAbortForRouted)
-      routedAbort?.abort()
-      for (const abort of replayAborts) abort.abort()
+      signal?.removeEventListener('abort', onCallerAbortForDispatch)
+      if (!dispatchAbort.signal.aborted) dispatchAbort.abort()
+      for (const abort of replayAborts) {
+        if (!abort.signal.aborted) abort.abort()
+      }
       replayAborts.clear()
     }
   }

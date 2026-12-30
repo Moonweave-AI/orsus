@@ -87,6 +87,58 @@
   gap: 6px;
 }
 
+.deviceFoldersRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.deviceFoldersLabel {
+  flex: none;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
+}
+
+.deviceFolderChip {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  max-width: 180px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--dsw-radius-6);
+  background: var(--dsw-control-fill);
+  color: var(--dsw-text-2);
+  font-size: var(--dsw-font-size-12);
+  font-weight: 500;
+  line-height: var(--dsw-leading-12);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .deviceFolderChip:hover:enabled {
+    background: var(--dsw-state-hover);
+    color: var(--dsw-text-1);
+  }
+}
+
+.deviceFolderChip:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline-offset: -2px;
+}
+
+.deviceFolderChipActive {
+  background: var(--dsw-state-selected);
+  color: var(--dsw-text-1);
+}
+
 .parentButton {
   display: inline-flex;
   align-items: center;
@@ -428,6 +480,21 @@
 
 .status {
   color: var(--dsw-text-2);
+}
+
+.quietStatus {
+  padding: 4px 8px;
+  padding-right: 120px;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
+}
+
+.errorRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .error {

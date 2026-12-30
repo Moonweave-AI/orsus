@@ -6,6 +6,7 @@
  * @module @moonweaveai/orsus-client-ui-screen-bar/client/speculative-voice
  */
 
+import { DEFAULT_STOP_WORDS, matchStopUtterance } from '../stop-words.ts'
 import type {
   ResolvedScreenBarConfig,
   ScreenBarInputMode,
@@ -51,19 +52,21 @@ export interface SpeculativeVoiceCallbacks {
   readonly onSubmit: (text: string) => void
   /** Called when `final` confirms an already-started speculative utterance without duplicate submit. */
   readonly onSpeculativeCommit?: (text: string) => void
-  /** Called when speaking while `working`, or when `final` materially diverges from a speculative start. */
+  /** Called when speaking while `working`, `paused`, or `review`, or when `final` materially diverges from a speculative start. */
   readonly onSteer: (text: string) => void
+  /** Called immediately on a partial or final whole-utterance stop phrase (`停`, `stop`, `wait`, `pause`, `hold on`, etc.). */
+  readonly onStopWord?: (phrase: string) => void
   /** Called whenever the snapshot updates. */
   readonly onChange?: (snapshot: SpeculativeVoiceSnapshot) => void
 }
 
 /** Parameters constructing {@link SpeculativeVoiceController}. */
 export interface SpeculativeVoiceOptions {
-  /** Validated bar configuration supplying `speculativeStableMs`, `speculativeMinChars`, `speculativeEnergyCeiling`, `pushToTalkHoldMs`. */
+  /** Validated bar configuration: the timing and size limits of a speculative task, and optional `stopWords`. */
   readonly config: Pick<
     ResolvedScreenBarConfig,
     'speculativeStableMs' | 'speculativeMinChars' | 'speculativeEnergyCeiling' | 'pushToTalkHoldMs'
-  >
+  > & { readonly stopWords?: readonly string[] }
   /** Callbacks wiring controller decisions to bar UI and preload commands. */
   readonly callbacks: SpeculativeVoiceCallbacks
   /** Initial input mode (default `'voice'`). */
@@ -109,6 +112,7 @@ export class SpeculativeVoiceController {
   private pttPressedAt: number | undefined
   private pttPriorMode: ScreenBarInputMode | undefined
   private pushToTalkActive = false
+  private stopTriggeredForUtterance = false
   private errorMessage: string | undefined
   private snapshotCache: SpeculativeVoiceSnapshot
 
@@ -139,9 +143,10 @@ export class SpeculativeVoiceController {
     this.barStateKind = kind
     if (kind !== 'ready' && kind !== 'teaching') {
       this.clearStableTimer()
-      if (kind !== 'working') {
-        this.speculativeText = undefined
+      this.speculativeText = undefined
+      if (kind === 'idle') {
         this.interimText = ''
+        this.stopTriggeredForUtterance = false
       }
       this.publish()
     }
@@ -237,9 +242,16 @@ export class SpeculativeVoiceController {
         this.errorMessage = undefined
         this.publish()
         return
+      case 'readiness':
+        if (event.phase === 'ready') {
+          this.errorMessage = undefined
+          this.publish()
+        }
+        return
       case 'speech-start':
         this.speaking = true
         this.speechSettled = false
+        this.stopTriggeredForUtterance = false
         this.errorMessage = undefined
         if (this.speculativeText !== undefined && (this.barStateKind === 'ready' || this.barStateKind === 'teaching')) {
           this.cancelSpeculativeIfActive()
@@ -274,6 +286,7 @@ export class SpeculativeVoiceController {
     this.speechSettled = false
     this.speculativeText = undefined
     this.stableCandidate = ''
+    this.stopTriggeredForUtterance = false
     this.errorMessage = undefined
     this.pushToTalkActive = false
     this.pttPressedAt = undefined
@@ -292,8 +305,24 @@ export class SpeculativeVoiceController {
     this.errorMessage = undefined
     this.interimText = text
 
-    if (this.barStateKind === 'working') {
-      // Mid-run steering shows live interim transcript while awaiting final utterance.
+    const stopWords = this.config.stopWords ?? DEFAULT_STOP_WORDS
+    const matchedStop = matchStopUtterance(text, stopWords)
+    if (matchedStop !== undefined
+      && !this.stopTriggeredForUtterance
+      && (this.barStateKind === 'working' || this.barStateKind === 'paused')) {
+      this.stopTriggeredForUtterance = true
+      this.clearStableTimer()
+      this.publish()
+      this.callbacks.onStopWord?.(matchedStop)
+      return
+    }
+
+    if (matchedStop !== undefined
+      || this.barStateKind === 'working'
+      || this.barStateKind === 'paused'
+      || this.barStateKind === 'review'
+      || this.barStateKind === 'finished') {
+      // Live interim transcript displays in the bar while awaiting the final utterance.
       this.clearStableTimer()
       this.publish()
       return
@@ -328,6 +357,8 @@ export class SpeculativeVoiceController {
     this.clearStableTimer()
     this.speaking = false
     this.speechSettled = true
+    const alreadyStopped = this.stopTriggeredForUtterance
+    this.stopTriggeredForUtterance = false
     const text = normalizeUtterance(rawText)
     const activeSpeculative = this.speculativeText
     this.speculativeText = undefined
@@ -342,8 +373,25 @@ export class SpeculativeVoiceController {
       return
     }
 
-    if (this.barStateKind === 'working') {
+    const stopWords = this.config.stopWords ?? DEFAULT_STOP_WORDS
+    const matchedStop = matchStopUtterance(text, stopWords)
+    if (matchedStop !== undefined) {
+      if (!alreadyStopped && (this.barStateKind === 'working' || this.barStateKind === 'paused')) {
+        this.callbacks.onStopWord?.(matchedStop)
+      }
+      // A stop phrase is never a task, also when nothing runs.
+      this.publish()
+      return
+    }
+
+    if (this.barStateKind === 'working' || this.barStateKind === 'paused' || this.barStateKind === 'review') {
+      // Voice steers the bound conversation and never approves or declines a pending review.
       this.callbacks.onSteer(text)
+      return
+    }
+
+    if (this.barStateKind === 'finished') {
+      this.callbacks.onSubmit(text)
       return
     }
 

@@ -20,6 +20,7 @@ import {
   type HostScreenTargetInspection,
   type ReleasedHeldInputs,
 } from '../../types.ts'
+import { addExcludedPidsFromEnvironment } from '../excluded-pids.ts'
 import { describeLinuxSessionNotice, type LinuxDegradedNotice } from './session-type.ts'
 import {
   encodeAndCacheCapturedFrame,
@@ -45,12 +46,17 @@ export interface LinuxDriverTuningOptions {
   readonly epochNowMs?: (() => number) | undefined
   /** Optional callback receiving hide-to-restore timing diagnostics after every capture with an overlay controller. */
   readonly onOverlayHideTiming?: ((timing: OverlayHideTiming) => void) | undefined
+  /** Optional dynamic provider returning current Orsus process tree PIDs. */
+  readonly resolveExcludedPids?: (() => readonly number[]) | undefined
   /** Optional diagnostic log sink (never receives captured frame bytes). */
   readonly log?: ((message: string) => void) | undefined
 }
 
 /** Base of the Linux host-screen drivers; each display protocol supplies sessions and input delivery. */
-export abstract class LinuxScreenDriverBase<Protocol extends 'x11' | 'wayland' = 'x11' | 'wayland'> {
+export abstract class LinuxScreenDriverBase<
+  Protocol extends 'x11' | 'wayland' = 'x11' | 'wayland',
+  Target extends Parameters<typeof normalizeTargetInspection>[0] = Parameters<typeof normalizeTargetInspection>[0],
+> {
   /** Operating system served by this driver. */
   readonly platform = 'linux' as const
   /** Display protocol served by this driver. */
@@ -71,6 +77,7 @@ export abstract class LinuxScreenDriverBase<Protocol extends 'x11' | 'wayland' =
   private readonly monotonicNowMs: () => number
   private readonly epochNowMs: () => number
   private readonly onOverlayHideTiming: ((timing: OverlayHideTiming) => void) | undefined
+  private readonly resolveExcludedPids: (() => readonly number[]) | undefined
   private reconfigurationCount = 0
   private unsubDisplaySource: (() => void) | undefined
   private _lastOverlayHideTiming: OverlayHideTiming | undefined
@@ -84,6 +91,7 @@ export abstract class LinuxScreenDriverBase<Protocol extends 'x11' | 'wayland' =
     this.monotonicNowMs = options.monotonicNowMs ?? (() => performance.now())
     this.epochNowMs = options.epochNowMs ?? (() => Date.now())
     this.onOverlayHideTiming = options.onOverlayHideTiming
+    this.resolveExcludedPids = options.resolveExcludedPids
     this.log = options.log
     this.frameCache = new HostScreenFrameCache(
       config.maxCachedFrames,
@@ -102,7 +110,7 @@ export abstract class LinuxScreenDriverBase<Protocol extends 'x11' | 'wayland' =
       y: number,
       display: DisplayInfo,
       signal?: AbortSignal,
-    ): Promise<Parameters<typeof normalizeTargetInspection>[0]>
+    ): Promise<Target>
   }
 
   /**
@@ -152,7 +160,28 @@ export abstract class LinuxScreenDriverBase<Protocol extends 'x11' | 'wayland' =
     const display = await this.resolveDisplayAsync(displayId, combined)
     const raw = await this.backend.inspectTargetAt(x, y, display, combined)
     combined.throwIfAborted()
-    return normalizeTargetInspection(raw, display.id)
+    return this.describeInspectedTarget(raw, display.id)
+  }
+
+  /**
+   * Turn the backend result of {@link inspectTarget} into the reported inspection.
+   * @param raw - target found by the backend.
+   * @param displayId - display that was inspected.
+   * @returns the inspection given to the caller.
+   */
+  protected describeInspectedTarget(raw: Target, displayId: DisplayId): HostScreenTargetInspection {
+    return normalizeTargetInspection(raw, displayId)
+  }
+
+  protected isOrsusPid(pid: number | undefined): boolean {
+    if (pid === undefined) return false
+    const pids = new Set<number>([
+      process.pid,
+      ...(this.config.orsusProcessPids ?? []),
+      ...(this.resolveExcludedPids?.() ?? []),
+    ])
+    addExcludedPidsFromEnvironment(pids)
+    return pids.has(pid)
   }
 
   protected requireActiveSignal(signal?: AbortSignal): AbortSignal {

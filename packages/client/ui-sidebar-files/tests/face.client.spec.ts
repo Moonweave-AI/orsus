@@ -292,7 +292,7 @@ describe('createList', () => {
       .mockResolvedValue({ ok: true, value: listing })
     const signal = new AbortController().signal
     const result = await createList({ workspaceFiles: { list } })(SESSION, `${ROOT}/src`, signal)
-    expect(list).toHaveBeenCalledWith(SESSION, `${ROOT}/src`, signal)
+    expect(list).toHaveBeenCalledWith(SESSION, `${ROOT}/src`, undefined, signal)
     expect(result).toEqual({ ok: true, value: { entries: listing.entries, truncated: true } })
   })
 

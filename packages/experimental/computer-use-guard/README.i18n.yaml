@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/computer-use-guard/README.md
 /:
-  en: ad158465992b3cad
-  zh: c6ce070a7e5d341c
+  en: a7c97b6318d44dbf
+  zh: 71f9fe30ce0699b0
 /moonweaveai-orsus-experimental-computer-use-guard:
   en: 31aff2a561264dfb
   zh: 711b8302fbf57fca
 /moonweaveai-orsus-experimental-computer-use-guard/summary:
-  en: 0daf34ea347107ef
-  zh: d9f972ad33b3a3b8
+  en: 9ec08594e6fc2b43
+  zh: 2d0bbc1f5f425fb8
 /moonweaveai-orsus-experimental-computer-use-guard/table-of-contents:
   en: d152484eb41ac6b4
   zh: 9f0336825ccdaacd
@@ -21,17 +21,17 @@
   en: 6989c32db66d615a
   zh: 4825236e15e5b8ed
 /moonweaveai-orsus-experimental-computer-use-guard/use-this-package/minimal-configuration:
-  en: 1af8a7013663122d
-  zh: 303592dcab8811e1
+  en: 6998f7f2c6a933a4
+  zh: 84b6b760f48284fc
 /moonweaveai-orsus-experimental-computer-use-guard/use-this-package/using-the-plugin-and-exports:
   en: f37adf4cb12b6da0
   zh: ed48aaa79dba6880
 /moonweaveai-orsus-experimental-computer-use-guard/understand-the-implementation:
-  en: b38aa5d1a02b1629
-  zh: 1528874d6b6c3a3f
+  en: 71fa9dd060b5be58
+  zh: fbdb2a8e774e2e5a
 /moonweaveai-orsus-experimental-computer-use-guard/further-exploration:
-  en: b89d5563d3b430ca
-  zh: 842b51edc2a654ad
+  en: b591dc47085a6199
+  zh: 2d05674436bcdc67
 /moonweaveai-orsus-experimental-computer-use-guard/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -48,8 +48,8 @@
   en: 17075a901466f132
   zh: dcd61504ef700b72
 /moonweaveai-orsus-experimental-computer-use-guard/known-limitations-and-deferred-work:
-  en: 81afc3806b0fd861
-  zh: 8d186b9e756944ea
+  en: c9eeb34a4f06427a
+  zh: 0e67d969f943fa71
 /moonweaveai-orsus-experimental-computer-use-guard/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: e88aeb617ffb74ea

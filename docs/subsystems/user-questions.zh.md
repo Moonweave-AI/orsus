@@ -126,6 +126,10 @@ interface AskUserQuestionRequestEvent {
   questions: AskUserQuestionItem[]
   /** Agent identity projected to the corresponding Client Context in transit. */
   agent?: Agent
+  /** Service-issued identifier for this pending question ask. */
+  requestId?: string
+  /** Originating child Session id when routed up the `parentSession` chain to a root Agent. */
+  sourceSessionId?: SessionId
   /** Cancellation lifetime of the pending request. */
   signal?: AbortSignal
   /**
@@ -234,6 +238,22 @@ Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnp
 
 ```ts cordis-catalog
 /**
+ * List active in-flight `ask()` requests in ask order, optionally filtered to one Agent/Session and its descendants.
+ * @param target - Optional root Agent or Session id whose pending questions (including child agents) to return.
+ * @returns Detached snapshots of matching live in-flight question asks.
+ */
+listPending(target?: Agent | SessionId): PendingUserQuestionRequestSnapshot[]
+
+/**
+ * Settle one in-flight `ask()` request by id with single-consumption semantics, aborting other active answerers.
+ * @param requestId - Identifier of the pending question ask from {@link listPending} or `user-questions/request`.
+ * @param answer - Complete structured answer batch naming each question of the ask once.
+ * @returns `true` when a matching in-flight request was settled; `false` when unknown or already settled.
+ * @throws {UserQuestionError} `BAD_ANSWER` when `answer` does not name each question of the pending ask once.
+ */
+resolvePending(requestId: string, answer: AskUserQuestionAnswer): boolean
+
+/**
  * Answer a continued question. The reply is steered into the agent as a
  * user message whose source names the call; that message is also the
  * record that closes the question in the projection.
@@ -288,7 +308,7 @@ async askTimed( request: AskUserQuestionRequest & { agent: Agent }, callId: Tool
 async ask(request: AskUserQuestionRequest): Promise<AskUserQuestionAnswer>
 ```
 
-Types: [Agent](core.zh.md) · [ToolCallId](core.zh.md)
+Types: [Agent](core.zh.md) · [SessionId](core.zh.md) · [ToolCallId](core.zh.md)
 
 Source: [`packages/interaction/user-questions/src/index.ts`](../../packages/interaction/user-questions/src/index.ts)
 

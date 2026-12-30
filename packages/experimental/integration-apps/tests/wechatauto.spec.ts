@@ -10,6 +10,7 @@ import { createChatApps } from '../src/apps/chat-services.ts'
 import { WechatSendLimit } from '../src/apps/send-limit.ts'
 import type { WechatautoClient, WechatautoEventEntry } from '../src/apps/wechatauto-bridge.ts'
 import { WECHATAUTO_WORKER_PY } from '../src/apps/wechatauto-worker-source.ts'
+import { findPythonProgram } from './python-program.ts'
 import { appContext, run } from './support/app-server.ts'
 
 function createMockWechatauto() {
@@ -419,7 +420,7 @@ cases = {
 }
 print(json.dumps(cases, ensure_ascii=False))
 `
-    const out = execFileSync('python', ['-c', pyCheck], { input: WECHATAUTO_WORKER_PY, encoding: 'utf8' })
+    const out = execFileSync(findPythonProgram(), ['-c', pyCheck], { input: WECHATAUTO_WORKER_PY, encoding: 'utf8' })
     const decoded = JSON.parse(out) as Record<string, [string, string, Record<string, unknown>]>
     expect(decoded['image']?.[0]).toBe('image')
     expect(decoded['image']?.[1]).toContain('800x600')

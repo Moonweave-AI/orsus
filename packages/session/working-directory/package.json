@@ -51,6 +51,7 @@
     "@moonweaveai/orsus-tools": "workspace:*"
   },
   "dependencies": {
+    "@moonweaveai/orsus-util-workspace-path": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "zod": "^4.6.7"
   }

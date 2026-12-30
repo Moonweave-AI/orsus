@@ -1,5 +1,6 @@
 /** Session commands whose activation policy is explicit at each Remote method. */
 
+import { posix } from 'node:path'
 import { modelAvailable } from './catalog.ts'
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
@@ -26,6 +27,7 @@ import type { SessionEvent, SessionHeader, SessionId, UserMessage } from '@moonw
 import { SessionQueryError, type SessionObservation } from '@moonweaveai/orsus-session-query'
 import { SessionTitleInvalidError } from '@moonweaveai/orsus-session-title'
 import { assertNever } from '@moonweaveai/orsus-util-values'
+import { sameLocationDevice } from '@moonweaveai/orsus-util-workspace-path'
 import { RemoteError, remoteErrorOf, type RemoteCallAdmission, type RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
 import {
   assertCallerMayCreateInSpace,
@@ -33,7 +35,7 @@ import {
   resolveCallerDefaultSpaceId,
   resolveSpaceCaller,
 } from './space-rights.ts'
-import type { Workspace } from '@moonweaveai/orsus-workspace'
+import { fullyQualifiedWorkspacePath, type Workspace, type WorkspaceLocation } from '@moonweaveai/orsus-workspace'
 import {
   ApiSessionAgentController,
   ApiSessionCwdConflict,
@@ -47,6 +49,7 @@ import {
   type ApiSessionCreated,
 } from './agent.ts'
 import { underArchivedSession } from './archived-session-gate.ts'
+import { boundEnvironmentOf } from './open-issue.ts'
 import type {
   SessionAttachmentRequest,
   SessionAttachmentValue,
@@ -165,6 +168,13 @@ export class SessionCommandController {
     if (request.workspaceId !== undefined && request.cwd !== undefined) {
       throw new RemoteError('gateway/bad-request', 'session.create accepts workspaceId or cwd, not both', {})
     }
+    if (request.cwd !== undefined && !fullyQualifiedWorkspacePath(request.cwd)) {
+      throw new RemoteError(
+        'gateway/bad-request',
+        `session.create cwd must be a fully qualified Host path: "${request.cwd}"`,
+        {},
+      )
+    }
     let workspace: Workspace | undefined
     if (request.workspaceId !== undefined) {
       workspace = this.ctx.workspaceRegistry.get(request.workspaceId)
@@ -202,7 +212,7 @@ export class SessionCommandController {
       created = await this.agents.createSession({
         ...(request.sessionId === undefined ? {} : { sessionId: request.sessionId }),
         cwd,
-        ...(isRemoteWorkspace ? { skipLocalCwdEnsure: true } : {}),
+        ...(isRemoteWorkspace ? { location: workspaceLocation } : {}),
         ...(project === undefined ? {} : { verifyProject }),
         ...(request.agentPreset === undefined ? {} : { agentPreset: request.agentPreset }),
         reusable: sessionId => !this.ctx.workspaceRegistry.archivedSessionIds.includes(sessionId)
@@ -210,9 +220,6 @@ export class SessionCommandController {
       })
     } catch (error) {
       this.rejectCreation(error)
-    }
-    if (isRemoteWorkspace && workspace !== undefined) {
-      await bindRemoteWorkspaceEnvironment(this.ctx, created.agent, workspace)
     }
     const sessionId = created.agent.id
     if (project !== undefined) {
@@ -312,7 +319,13 @@ export class SessionCommandController {
     const agent = await this.resolveAgent(request.sessionId)
     const budget = await this.compactionOf(agent)?.budget(agent, this.agents.selectionFor(agent).current)
     const prompt = agent.ctx.get('systemPrompt')
-    const assembly = await prompt?.assemble(assembleContextFor(agent))
+    let assembly: Awaited<ReturnType<NonNullable<typeof prompt>['assemble']>> | undefined
+    try {
+      assembly = await prompt?.assemble(assembleContextFor(agent))
+    } catch (_promptUnavailable: unknown) {
+      // An offline remote world cannot assemble its runtime context yet; compaction thresholds still answer.
+      assembly = undefined
+    }
     const characters = (assembly?.sections ?? [])
       .filter(section => section.name.startsWith('mcp:'))
       .reduce((total, section) => total + section.text.length, 0)
@@ -366,27 +379,52 @@ export class SessionCommandController {
   }
 
   /**
-   * Record another working directory for a Session whose folder is gone. The person picked the folder for this
-   * conversation, so exactly that folder also becomes writable; a folder the policy refuses (the home folder, a
-   * protected place) is not granted and the permission settings keep deciding there.
+   * Record another working directory and execution location for a Session. When the target location is the Host,
+   * the directory is validated on the Host and also added to the Session's writable folders unless policy refuses it;
+   * non-Host locations commit via `relocate` without touching Host filesystem or Host sandbox permissions.
    * @param sessionId - ordinary Session identity.
-   * @param folder - absolute path of an existing directory.
+   * @param target - absolute folder path on the Host, or `{ folder, location }` targeting any execution location.
    * @param signal - cancellation before the durable change.
    */
-  async changeFolder(sessionId: SessionId, folder: string, signal: AbortSignal): Promise<void> {
+  async changeFolder(
+    sessionId: SessionId,
+    target: string | { readonly folder: string; readonly location?: WorkspaceLocation | undefined },
+    signal: AbortSignal,
+  ): Promise<void> {
+    const folder = typeof target === 'string' ? target : target.folder
+    const location: WorkspaceLocation = (typeof target === 'string' ? undefined : target.location) ?? { kind: 'host' }
     const agent = await this.resolveAgent(sessionId)
     this.assertUnarchived(agent)
     this.assertOrdinaryUse(agent.id)
-    const directories = this.ctx.get('agentPresets')?.serviceFor(agent, 'workingDirectory')
-      ?? agent.ctx.get('workingDirectory') ?? this.ctx.get('workingDirectory')
+    const rootDirectories = this.ctx.get('workingDirectory')
+    const directories = rootDirectories
+      ?? this.ctx.get('agentPresets')?.serviceFor(agent, 'workingDirectory')
+      ?? agent.ctx.get('workingDirectory')
     if (directories === undefined) {
       throw new RemoteError('session/agent-busy', 'This conversation cannot change its folder.', { reason: 'no-working-directory' })
     }
-    await directories.set(agent, folder, signal)
-    const policy = this.ctx.get('agentPresets')?.serviceFor(agent, 'sandboxPolicy') ?? agent.ctx.get('sandboxPolicy')
+    if (location.kind !== 'host') {
+      directories.relocate(agent, { location, path: folder })
+      return
+    }
+    let committedFolder: string
+    try {
+      if (directories.location(agent.session).kind === 'host') {
+        committedFolder = await directories.set(agent, folder, signal)
+      } else {
+        committedFolder = await directories.hostFolder(folder, signal)
+        directories.relocate(agent, { location: { kind: 'host' }, path: committedFolder })
+      }
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'WORKING_DIRECTORY_NOT_ON_HOST') {
+        throw new RemoteError('gateway/bad-request', error.message, {}, { cause: error })
+      }
+      throw error
+    }
+    const policy = this.ctx.get('agentPresets')?.serviceFor(agent, 'sandboxPolicy') ?? this.ctx.get('sandboxPolicy')
     if (policy === undefined) return
     try {
-      await policy.allowWritableFolder(agent.session, folder)
+      await policy.allowWritableFolder(agent.session, committedFolder)
     } catch (error) {
       if (!(error instanceof WritableFolderError)) throw error
     }
@@ -496,6 +534,13 @@ export class SessionCommandController {
     }
     const childId = brandString<SessionId>(`session-${randomUUID()}`)
     const composition = await this.agents.composeAgent(this.agents.presetForObservation(source))
+    const forkLocationCarry = resolveForkLocationCarry(this.ctx, source, seed, workspace)
+    const childSetup: typeof composition.setup = forkLocationCarry === undefined
+      ? composition.setup
+      : async (agentCtx, childAgent) => {
+        childAgent.session.append('working-directory/change', forkLocationCarry)
+        return await composition.setup(agentCtx, childAgent)
+      }
     try {
       const { provider, model } = this.ctx.agentDefaultModel.currentSelection()
       await this.ctx.agents.create({
@@ -511,7 +556,7 @@ export class SessionCommandController {
             : { agentPreset: composition.agentPreset }),
         },
         agentOptions: { provider, model },
-        setup: composition.setup,
+        setup: childSetup,
       })
     } catch (error) {
       throw new RemoteError(
@@ -607,7 +652,7 @@ export class SessionCommandController {
   }
 
   /**
-   * Read one durable image after proving the Session log references it.
+   * Read one durable image after proving that the Session log or an open approval of the Session references it.
    * @param request - Session and attachment identities used for authorization.
    * @returns the durable attachment reference and base64-encoded bytes.
    */
@@ -626,7 +671,10 @@ export class SessionCommandController {
       )
     }
     const ref = referencedImage(source.events, String(request.attachmentId))
-    if (ref === undefined) {
+    // The person deciding may see the picture of an open approval, which is not part of the log.
+    const inApproval = ref === undefined && this.ctx.get('approval')?.listPending(request.sessionId)
+      .some(pending => pending.computerAct?.cropAttachmentId === String(request.attachmentId)) === true
+    if (ref === undefined && !inApproval) {
       throw new RemoteError(
         'session/attachment-invalid',
         'Image is not referenced by this session.',
@@ -634,7 +682,9 @@ export class SessionCommandController {
       )
     }
     try {
-      const stored = await this.ctx.attachments.readImage(ref)
+      const stored = ref === undefined
+        ? await this.ctx.attachments.findImage(request.attachmentId)
+        : await this.ctx.attachments.readImage(ref)
       return {
         attachment: stored.ref,
         data: Buffer.from(stored.data).toString('base64'),
@@ -928,86 +978,92 @@ function referencedImage(
   return undefined
 }
 
-interface EnvironmentBindingsLike {
-  current?(agent: Agent): unknown
-  bindSsh?(
-    agent: Agent,
-    alias: string,
-    options?: {
-      readonly source?: 'command' | 'default'
-      readonly owner?: { readonly kind: 'ssh-profile'; readonly id: string }
-      readonly workspacePath?: string
-    },
-  ): Promise<unknown>
-  bind?(
-    agent: Agent,
-    section: { readonly mode: 'own'; readonly request?: { readonly provider?: string; readonly image?: string } },
-    options: {
-      readonly source: 'command' | 'default'
-      readonly owner?: { readonly kind: string; readonly id: string }
-      readonly environmentId?: string
-      readonly workspacePath?: string
-    },
-  ): Promise<unknown>
-  rebind?(
-    agent: Agent,
-    section: { readonly mode: 'own'; readonly request?: { readonly provider?: string; readonly image?: string } },
-    options: {
-      readonly source: 'command' | 'default'
-      readonly owner?: { readonly kind: string; readonly id: string }
-      readonly environmentId?: string
-      readonly workspacePath?: string
-    },
-    reason: 'command',
-  ): Promise<unknown>
+function normalizeRemotePosix(value: string): string {
+  const normalized = posix.normalize(value)
+  return normalized.length > 1 && normalized.endsWith('/') ? normalized.slice(0, -1) : normalized
 }
 
-interface EnvironmentsLookupLike {
-  get?(id: string): {
-    readonly provider: string
-    readonly image: string
-    readonly owner: { readonly kind: string; readonly id: string }
-  } | undefined
+function inferLegacyRemoteFromEvents(
+  events: readonly SessionEvent[],
+  expectedCwd: string | undefined,
+): WorkspaceLocation | undefined {
+  if (expectedCwd === undefined) return undefined
+  const normalizedCwd = normalizeRemotePosix(expectedCwd)
+  for (let index = events.length - 1; index >= 0; index--) {
+    const event = events[index]
+    if (event === undefined) continue
+    const candidate = boundEnvironmentOf(event.type, event.data)
+    if (candidate === undefined) continue
+    const bound = candidate as {
+      readonly environmentId?: unknown
+      readonly provider?: unknown
+      readonly isolation?: unknown
+      readonly image?: unknown
+      readonly workspacePath?: unknown
+      readonly owner?: { readonly kind?: unknown; readonly id?: unknown }
+    }
+    if (bound.isolation === 'same-world') continue
+    if (typeof bound.workspacePath !== 'string' || normalizeRemotePosix(bound.workspacePath) !== normalizedCwd) continue
+    if (bound.provider === 'ssh') {
+      const aliasMatch = typeof bound.image === 'string' ? /^ssh\/([^@]+)/u.exec(bound.image) : null
+      const profileId = bound.owner?.kind === 'ssh-profile' && typeof bound.owner.id === 'string'
+        ? bound.owner.id
+        : aliasMatch?.[1]
+      if (profileId !== undefined && profileId.length > 0) {
+        return {
+          kind: 'ssh',
+          profileId,
+          ...(aliasMatch?.[1] === undefined ? {} : { hostLabel: aliasMatch[1] }),
+        }
+      }
+    }
+    if (typeof bound.environmentId === 'string' && bound.environmentId.length > 0) {
+      return { kind: 'environment', environmentId: bound.environmentId }
+    }
+  }
+  return undefined
 }
 
-interface SshProfilesLookupLike {
-  getProfile?(idOrAlias: string): { readonly alias: string } | undefined
-}
-
-async function bindRemoteWorkspaceEnvironment(
+function resolveForkLocationCarry(
   ctx: Context,
-  agent: Agent,
-  workspace: Workspace,
-): Promise<void> {
-  const location = workspace.location
-  if (location.kind === 'host') return
-  const bindings = ctx.get('environmentBindings' as string) as EnvironmentBindingsLike | undefined
-  if (bindings === undefined) return
-  if (location.kind === 'ssh') {
-    if (typeof bindings.bindSsh !== 'function') return
-    const sshProfiles = ctx.get('sshProfiles' as string) as SshProfilesLookupLike | undefined
-    const alias = sshProfiles?.getProfile?.(location.profileId)?.alias ?? location.profileId
-    await bindings.bindSsh(agent, alias, {
-      source: 'command',
-      owner: { kind: 'ssh-profile', id: location.profileId },
-      workspacePath: workspace.path,
-    })
-    return
+  source: SessionObservation,
+  seed: readonly SessionEvent[],
+  workspace: Workspace | undefined,
+): { readonly cwd: string; readonly location: WorkspaceLocation } | undefined {
+  let parentPath: string | undefined
+  let parentLocation: WorkspaceLocation | undefined
+  for (let index = source.events.length - 1; index >= 0; index--) {
+    const event = source.events[index]
+    if (event?.type === 'working-directory/change') {
+      parentPath = event.data.cwd
+      parentLocation = event.data.location ?? { kind: 'host' }
+      break
+    }
   }
-  const environments = ctx.get('environments' as string) as EnvironmentsLookupLike | undefined
-  const record = environments?.get?.(location.environmentId)
-  const section = record === undefined
-    ? { mode: 'own' as const }
-    : { mode: 'own' as const, request: { provider: record.provider, image: record.image } }
-  const options = {
-    source: 'command' as const,
-    environmentId: location.environmentId,
-    workspacePath: workspace.path,
-    ...(record === undefined ? {} : { owner: record.owner }),
+  if (parentLocation === undefined) {
+    const currentCwd = source.projections?.values.workingDirectory ?? source.header.cwd
+    const nonHostWorkspaceLocation = workspace?.location !== undefined && workspace.location.kind !== 'host'
+      ? workspace.location
+      : ctx.workspaceRegistry.locationOfSession(source.header.id, source.header.cwd)
+    const inferredLocation = nonHostWorkspaceLocation ?? inferLegacyRemoteFromEvents(source.events, currentCwd)
+    if (inferredLocation !== undefined && currentCwd !== undefined) {
+      parentLocation = inferredLocation
+      parentPath = currentCwd
+    }
   }
-  if (bindings.current?.(agent) !== undefined && typeof bindings.rebind === 'function') {
-    await bindings.rebind(agent, section, options, 'command')
-  } else if (typeof bindings.bind === 'function') {
-    await bindings.bind(agent, section, options)
+  if (parentLocation === undefined || parentPath === undefined) return undefined
+
+  let seedPath = source.header.cwd
+  let seedLocation: WorkspaceLocation = { kind: 'host' }
+  for (let index = seed.length - 1; index >= 0; index--) {
+    const event = seed[index]
+    if (event?.type === 'working-directory/change') {
+      seedPath = event.data.cwd
+      seedLocation = event.data.location ?? { kind: 'host' }
+      break
+    }
   }
+  if (parentLocation.kind === 'host' && seedLocation.kind === 'host') return undefined
+  if (sameLocationDevice(seedLocation, parentLocation) && seedPath === parentPath) return undefined
+  return { cwd: parentPath, location: parentLocation }
 }

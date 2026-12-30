@@ -78,6 +78,10 @@ interface MountOptions {
   readonly jobs?: unknown
   /** The workspace store; absent unless a composition loads it. */
   readonly workspaceStore?: unknown
+  /** Optional directory picker service for ProjectSeat folder selection. */
+  readonly directoryBrowserPicker?: unknown
+  /** Optional uiWorkspace location methods. */
+  readonly uiWorkspaceExtra?: Record<string, unknown>
   /** Session list rows by id. */
   readonly sessions?: Record<string, { readonly cwd?: string }>
   readonly spaceScope?: {
@@ -107,7 +111,7 @@ function mountPlugin(mountedSession: SessionId | undefined, options: MountOption
     ),
   }
   const deleteSession = vi.fn(async () => undefined)
-  const uiWorkspace = { openSession: vi.fn(), deleteSession, spaceScope }
+  const uiWorkspace = { openSession: vi.fn(), deleteSession, spaceScope, ...options.uiWorkspaceExtra }
   const layout = {
     selectPanel: vi.fn(),
     panelInfo: createSnapshotStore({ activePanelId: options.activePanelId ?? null }),
@@ -155,7 +159,13 @@ function mountPlugin(mountedSession: SessionId | undefined, options: MountOption
       agentNames: { observe: () => createSnapshotStore<string | undefined>(undefined) },
       changesViews: { provide: (show: NonNullable<typeof showChanges>) => { showChanges = show; return () => undefined } },
     },
-    get: (name: string) => name === 'jobs' ? options.jobs : name === 'workspaceStore' ? options.workspaceStore : undefined,
+    get: (name: string) => name === 'jobs'
+      ? options.jobs
+      : name === 'workspaceStore'
+        ? options.workspaceStore
+        : name === 'directoryBrowserPicker'
+          ? options.directoryBrowserPicker
+          : undefined,
     effect: (fn: () => unknown) => {
       const dispose = fn()
       if (typeof dispose === 'function') disposers.push(dispose as () => void)
@@ -531,16 +541,58 @@ describe('session-workbench registrations', () => {
     expect(bare.injected.hooks.jobs.getSnapshot()).toEqual({ rows: {}, observed: {} })
   })
 
-  it('opens the files tool from the composer and the editor from a document preview', () => {
-    const { seat, openTab, sidebarRight } = mountPlugin('s1' as SessionId, { sessions: { s1: { cwd: 'C:\\work\\web\\' }, bare: {} } })
-    ;(seat('conversation.composer.project') as ProjectSeatInjected).openFiles()
+  it('opens the files tool from the composer, commits folder choices through uiWorkspace.selectLocation, and opens the editor from a document preview', async () => {
+    const selectLocation = vi.fn(async () => undefined)
+    const locationStore = createSnapshotStore({
+      location: { kind: 'ssh' as const, profileId: 'gpu-1', hostLabel: 'gpu-box' },
+      path: '/mnt/data2/app',
+      phase: 'ready' as const,
+      started: false,
+    })
+    const pick = vi.fn(async () => ({
+      path: '/mnt/data2/next',
+      location: { kind: 'ssh' as const, profileId: 'gpu-1', hostLabel: 'gpu-box' },
+    }))
+    const { seat, openTab, sidebarRight } = mountPlugin('s1' as SessionId, {
+      sessions: { s1: { cwd: 'C:\\work\\web\\' }, bare: {} },
+      directoryBrowserPicker: { pick },
+      uiWorkspaceExtra: {
+        selectLocation,
+        locationOf: (id: SessionId) => id === ('s1' as SessionId) ? locationStore : createSnapshotStore(undefined),
+        foldersOf: () => [{ location: { kind: 'ssh' as const, profileId: 'gpu-1', hostLabel: 'gpu-box' }, path: '/mnt/data2/app' }],
+      },
+    })
+    const projectSeat = seat('conversation.composer.project', 's1') as ProjectSeatInjected
+    projectSeat.openFiles()
     expect(openTab).toHaveBeenCalledWith('files')
+    expect(projectSeat.hooks.sessionFolder?.getSnapshot()?.path).toBe('/mnt/data2/app')
+    // React renders without end when a snapshot is a new object on every read.
+    expect(projectSeat.hooks.workspaceCopy.getSnapshot()).toBe(projectSeat.hooks.workspaceCopy.getSnapshot())
+    await projectSeat.selectFolder!('s1' as SessionId, { kind: 'ssh', profileId: 'gpu-1', hostLabel: 'gpu-box' }, '/mnt/data2/other')
+    expect(selectLocation).toHaveBeenCalledWith({
+      location: { kind: 'ssh', profileId: 'gpu-1', hostLabel: 'gpu-box' },
+      path: '/mnt/data2/other',
+      sessionId: 's1',
+    })
+    await projectSeat.pickFolder!('s1' as SessionId, {
+      location: { kind: 'ssh', profileId: 'gpu-1', hostLabel: 'gpu-box' },
+      path: '/mnt/data2/app',
+    })
+    expect(pick).toHaveBeenCalledWith({
+      initialLocation: { kind: 'ssh', profileId: 'gpu-1', hostLabel: 'gpu-box' },
+      initialPath: '/mnt/data2/app',
+    })
+    expect(selectLocation).toHaveBeenLastCalledWith({
+      location: { kind: 'ssh', profileId: 'gpu-1', hostLabel: 'gpu-box' },
+      path: '/mnt/data2/next',
+      sessionId: 's1',
+    })
     const edit = seat('workbench-edit') as EditDocumentActionInjected
     const opened = (sessionId: string, path: string): unknown => {
       edit.openInFilesEditor(sessionId as SessionId, path)
       return sidebarRight.openTabIn.mock.calls.at(-1)![2]
     }
-    expect(opened('s1', 'C:/work/web/src/a.ts')).toEqual({ params: { path: 'src/a.ts' } })
+    expect(opened('s1', '/mnt/data2/app/src/a.ts')).toEqual({ params: { path: 'src/a.ts' } })
     expect(opened('s1', 'C:/elsewhere/a.ts')).toEqual({ params: { path: 'C:/elsewhere/a.ts' } })
     expect(opened('bare', '/abs/a.ts')).toEqual({ params: { path: '/abs/a.ts' } })
   })

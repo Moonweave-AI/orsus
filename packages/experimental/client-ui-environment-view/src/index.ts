@@ -5,11 +5,12 @@
  * @module @moonweaveai/orsus-experimental-client-ui-environment-view
  */
 
+import { homedir } from 'node:os'
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import { brandString } from '@moonweaveai/orsus-brand'
 import type { WorldOpener } from '@moonweaveai/orsus-experimental-browser-use-env'
-import { EnvironmentError, type EnvironmentBinding, type EnvironmentSnapshotId } from '@moonweaveai/orsus-experimental-environment'
+import type { EnvironmentBinding, EnvironmentError, EnvironmentSnapshotId } from '@moonweaveai/orsus-experimental-environment'
 import { sshAliasOfImage } from '@moonweaveai/orsus-experimental-environment-ssh'
 import { Remote, RemoteError, remoteErrorOf, TypertRemoteService, type PeerId, type RemoteStream } from '@moonweaveai/orsus-typert-protocol'
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
@@ -33,7 +34,8 @@ import { EnvironmentTakeover, takeoverView, type TakeoverRecord } from './takeov
 import type {
   CompileRoutineResult, ComputerUseCheckStep, ComputerUseSettingsPatch, ComputerUseSettingsSnapshot, ContainerActionKind,
   ContainerRuntimeReadiness, ContainerSnapshotSummary, CuaTelemetrySummary, DeskLifecycleRequest, DeskListSnapshot,
-  DeskSignInState, DeskThumbnailBatch, DockBoundsRect, EnvironmentControlPlane, EnvironmentViewStatus,
+  DeskSignInState, DeskThumbnailBatch, DockBoundsRect, EnvironmentControlPlane, EnvironmentStateChangeFrame,
+  EnvironmentStateChangeScope, EnvironmentViewStatus,
   ExecutionTargetSummary, OpenFullScreenResult, TakeoverId, TakeoverView, ViewFrame, ViewId,
   ViewInput, ViewSurface, VirtualCursorActionStatus, VirtualCursorBounds, VirtualCursorState,
 } from './types.ts'
@@ -177,6 +179,43 @@ interface CuaSkillStoreLike {
   compileRoutine(agent: Agent, name: string | null, signal: AbortSignal): Promise<Omit<CompileRoutineResult, 'telemetry'>>
 }
 
+type TargetWorkspaceLocation =
+  | { readonly kind: 'host' }
+  | { readonly kind: 'ssh'; readonly profileId: string; readonly hostLabel?: string | undefined }
+  | { readonly kind: 'environment'; readonly environmentId: string; readonly label?: string | undefined }
+
+interface WorkingDirectoryServiceLike {
+  readonly defaultDirectory?: string | undefined
+  get?(session: Agent['session']): string
+  location?(session: Agent['session']): TargetWorkspaceLocation | undefined
+  relocate?(
+    agent: Agent,
+    target: { readonly location: TargetWorkspaceLocation; readonly path: string },
+    signal?: AbortSignal,
+  ): unknown
+}
+
+function isWorkingDirectoryServiceLike(value: unknown): value is WorkingDirectoryServiceLike {
+  return typeof value === 'object' && value !== null
+}
+
+interface WorkspaceRegistryEntryLike {
+  readonly id: string
+  readonly path: string
+  readonly location: TargetWorkspaceLocation
+  readonly updatedAt?: string | undefined
+  readonly sessionIds?: readonly string[] | undefined
+}
+
+interface WorkspaceRegistryLike {
+  list(): readonly WorkspaceRegistryEntryLike[]
+}
+
+interface RuntimeProbeSummary {
+  readonly isolatedAvailable: boolean
+  readonly providers: readonly { readonly kind: string; readonly available: boolean }[]
+}
+
 function cursorStatusOf(method: string | undefined): VirtualCursorActionStatus {
   switch (method) {
     case 'click': return 'clicking'
@@ -217,9 +256,14 @@ function readCuaTelemetry(ctx: Context): CuaTelemetrySummary | undefined {
   }
 }
 
+/** Recognizes an {@link EnvironmentError} by its name, because the environment package is a peer this module may only import as a type. */
+function isEnvironmentError(error: unknown): error is EnvironmentError {
+  return error instanceof Error && error.name === 'EnvironmentError'
+}
+
 /** Maps an {@link EnvironmentViewError} or {@link EnvironmentError} to the Remote error the Client reads; any other failure propagates. */
 function remoteOf(error: unknown): unknown {
-  if (error instanceof EnvironmentError) {
+  if (isEnvironmentError(error)) {
     const details = { reasonCode: error.code, reason: error.message }
     switch (error.code) {
       case 'ENVIRONMENT_PROVIDER_UNAVAILABLE':
@@ -278,6 +322,12 @@ export default class EnvironmentViewController extends TypertRemoteService {
   private readonly hostBindings = new WeakMap<Agent, Promise<void>>()
   private readonly browsing = new Map<TakeoverId, () => void>()
   private readonly pointerReleases = new WeakMap<TakeoverRecord, () => Promise<void>>()
+  private readonly lifetime = new AbortController()
+  private readonly stateChangeListeners = new Set<(scopes: readonly EnvironmentStateChangeScope[]) => void>()
+  private lastRuntimeReport: RuntimeProbeSummary | undefined
+  private lastRuntimeFailed = false
+  private runtimeFetchedAt = 0
+  private runtimeRefreshInFlight: Promise<void> | undefined
   private viewers = 0
 
   /**
@@ -291,7 +341,9 @@ export default class EnvironmentViewController extends TypertRemoteService {
     this.takeover = new EnvironmentTakeover(ctx, config, this.clock, async (takeover) => {
       await this.pointerReleases.get(takeover)?.()
     }, takeover => this.browsing.get(takeover.id)?.())
-    this.desks = new DeskCoordinator(ctx, config, this.clock)
+    this.desks = new DeskCoordinator(ctx, config, this.clock, () => {
+      this.notifyStateChanged(['desks'])
+    })
     ctx.effect(() => ctx.sessionProjections.register(computerUseProjection), 'environmentView.computer-use.projection')
     ctx.effect(() => ctx.sessionProjections.register(workDeviceProjection), 'environmentView.work-device.projection')
     ctx.effect(() => ctx.sessionProjections.register(computerSignInProjection), 'environmentView.computer-sign-in.projection')
@@ -318,9 +370,31 @@ export default class EnvironmentViewController extends TypertRemoteService {
       for (const reconnect of this.hostBrowserViews) reconnect()
     })
     registerSiteGate(ctx, () => this.computerUseSettings.sitePolicy())
+    const rootBus = ctx.root as Context & {
+      on(name: string, listener: (payload: unknown) => void): () => void
+    }
+    const offLifecycle = ctx.on('environment/lifecycle', () => {
+      this.notifyStateChanged(['controlPlane', 'desks'])
+    })
+    const offEnvBound = ctx.on('environment/bound', () => {
+      this.notifyStateChanged(['controlPlane', 'desks'])
+    })
+    const offEnvChanged = ctx.on('environment/changed', () => {
+      this.notifyStateChanged(['controlPlane', 'desks'])
+    })
+    const offSshProfiles = rootBus.on('ssh-profiles/changed', () => {
+      this.notifyStateChanged(['controlPlane', 'desks'])
+    })
     ctx.effect(() => () => {
+      this.lifetime.abort()
+      offLifecycle()
+      offEnvBound()
+      offEnvChanged()
+      offSshProfiles()
+      this.stateChangeListeners.clear()
       this.desks.dispose()
     }, 'environmentView.desks')
+    this.refreshRuntimeAvailabilityInBackground()
     this.vnc = options.vnc ?? answeringVncOpener([
       portVncOpener(async (environmentId, port, signal) => ctx.environments.openPort(environmentId, port, signal), config.vncPort),
       relayVncOpener(options.worlds ?? leasedDesktopWorld(ctx), {
@@ -653,11 +727,16 @@ export default class EnvironmentViewController extends TypertRemoteService {
     void agent
     try {
       const readiness = await readContainerRuntimeReadiness(this.ctx, signal, true)
+      this.desks.recordRuntimeReadiness(readiness)
       const service = this.ctx.environments
       // The device strip and control plane keep separate snapshots during automatic engine startup.
       const cached = service.peekRuntimeAvailability?.()
       if (cached?.isolatedAvailable !== readiness.available && typeof service.probeRuntimeAvailability === 'function') {
-        await service.probeRuntimeAvailability(signal)
+        const report = await service.probeRuntimeAvailability(signal)
+        this.lastRuntimeReport = report
+        this.lastRuntimeFailed = false
+        this.runtimeFetchedAt = this.clock.now().getTime()
+        this.notifyStateChanged(['controlPlane'])
       }
       return readiness
     } catch (error) {
@@ -731,24 +810,83 @@ export default class EnvironmentViewController extends TypertRemoteService {
   }
 
   /**
-   * Read the unified Environment Control Plane: selectable Host/Container/SSH targets, lifecycle health,
-   * snapshots, Docker reachability, pause state, and CUA L0/L1/L2 telemetry.
-   * @param agent - Session owner supplied by the Gateway.
-   * @param signal - cancels the read.
-   * @returns registered target states and cached telemetry; does not sample container resource usage.
+   * Subscribe to Host-side changes behind {@link controlPlane} and {@link listDesks}.
+   * @param listener - callback receiving the invalidated state scopes.
+   * @returns disposer removing `listener`.
    */
-  @Remote
-  async controlPlane(agent: Agent, signal: AbortSignal): Promise<EnvironmentControlPlane> {
+  onStateChanged(listener: (scopes: readonly EnvironmentStateChangeScope[]) => void): () => void {
+    this.stateChangeListeners.add(listener)
+    return () => { this.stateChangeListeners.delete(listener) }
+  }
+
+  private notifyStateChanged(scopes: readonly EnvironmentStateChangeScope[]): void {
+    if (this.lifetime.signal.aborted) return
+    for (const listener of [...this.stateChangeListeners]) {
+      try {
+        listener(scopes)
+      } catch (error: unknown) {
+        this.ctx.logger.warn('environment-view: state-change listener failed', error)
+      }
+    }
+  }
+
+  /**
+   * Stream invalidations whenever background runtime/overlay/desk probes, SSH profile changes,
+   * or environment lifecycle transitions update {@link controlPlane} or {@link listDesks}.
+   * @param agent - Session owner supplied by the Gateway.
+   * @param signal - cancels the stream.
+   * @returns `ready` once subscribed, followed by `changed` frames naming the updated scopes.
+   */
+  @Remote({ mode: 'stream' })
+  async *followState(agent: Agent, signal: AbortSignal): AsyncIterable<EnvironmentStateChangeFrame> {
+    void agent
     signal.throwIfAborted()
-    const binding = this.ctx.environmentBindings.current(agent)
-    const activeEnvId = binding?.data.environmentId
-    const envService = this.ctx.environments
-    const records = typeof envService.list === 'function' ? envService.list() : []
-    const providers = typeof envService.listProviders === 'function' ? envService.listProviders() : []
-    const degradedNoDocker = binding?.data.degradedReason === 'container-runtime-unavailable'
-    const hasContainerProvider = providers.some(kind => kind === 'docker' || kind === 'apple-container')
-    const hasContainerRecord = records.some(rec => rec.provider === 'docker' || rec.provider === 'apple-container')
-    let dockerRunning = !degradedNoDocker && (hasContainerProvider || hasContainerRecord || binding?.data.isolation === 'container')
+    const pendingScopes = new Set<EnvironmentStateChangeScope>()
+    let wake: (() => void) | undefined
+    const unsubscribe = this.onStateChanged((scopes) => {
+      for (const scope of scopes) pendingScopes.add(scope)
+      wake?.()
+    })
+    const onAbort = (): void => {
+      wake?.()
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+    try {
+      yield { kind: 'ready' }
+      while (!signal.aborted) {
+        if (pendingScopes.size > 0) {
+          const scopes = [...pendingScopes]
+          pendingScopes.clear()
+          yield { kind: 'changed', scopes }
+          continue
+        }
+        await new Promise<void>((resolve) => { wake = resolve })
+        wake = undefined
+      }
+    } finally {
+      signal.removeEventListener('abort', onAbort)
+      unsubscribe()
+    }
+  }
+
+  private isDockerRunningInReport(report: RuntimeProbeSummary): boolean {
+    return report.isolatedAvailable || report.providers.some(candidate =>
+      candidate.available && (candidate.kind === 'docker' || candidate.kind === 'apple-container'))
+  }
+
+  private refreshRuntimeAvailabilityInBackground(): void {
+    if (this.lifetime.signal.aborted || this.runtimeRefreshInFlight !== undefined) return
+    const envService = this.ctx.get('environments')
+    if (envService === undefined) return
+    if (typeof envService.peekRuntimeAvailability === 'function') {
+      const peeked = envService.peekRuntimeAvailability()
+      if (peeked !== undefined) {
+        this.lastRuntimeReport = peeked
+        this.lastRuntimeFailed = false
+        this.runtimeFetchedAt = this.clock.now().getTime()
+        return
+      }
+    }
     const cachedProbe = typeof envService.cachedRuntimeAvailability === 'function'
       ? envService.cachedRuntimeAvailability.bind(envService)
       : undefined
@@ -756,15 +894,96 @@ export default class EnvironmentViewController extends TypertRemoteService {
       ? envService.probeRuntimeAvailability.bind(envService)
       : undefined
     const probeAvailability = cachedProbe ?? liveProbe
-    if (probeAvailability !== undefined) {
-      try {
-        const probe = await probeAvailability(signal)
-        // A reachable engine may lack the default image while a resident's own image is running.
-        dockerRunning = probe.isolatedAvailable || probe.providers.some(candidate =>
-          candidate.available && (candidate.kind === 'docker' || candidate.kind === 'apple-container'))
-      } catch (_probeErr) {
-        dockerRunning = false
+    if (probeAvailability === undefined) return
+    const task = probeAvailability(this.lifetime.signal).then(
+      (report) => {
+        if (this.lifetime.signal.aborted) return
+        const prevAvailable = this.lastRuntimeReport === undefined ? undefined : this.isDockerRunningInReport(this.lastRuntimeReport)
+        const nextAvailable = this.isDockerRunningInReport(report)
+        this.lastRuntimeReport = report
+        this.lastRuntimeFailed = false
+        this.runtimeFetchedAt = this.clock.now().getTime()
+        if (prevAvailable !== nextAvailable) {
+          this.notifyStateChanged(['controlPlane'])
+        }
+      },
+      () => {
+        if (this.lifetime.signal.aborted) return
+        const wasFailed = this.lastRuntimeFailed
+        this.lastRuntimeReport = undefined
+        this.lastRuntimeFailed = true
+        this.runtimeFetchedAt = this.clock.now().getTime()
+        if (!wasFailed) {
+          this.notifyStateChanged(['controlPlane'])
+        }
+      },
+    ).finally(() => {
+      if (this.runtimeRefreshInFlight === task) {
+        this.runtimeRefreshInFlight = undefined
       }
+    })
+    this.runtimeRefreshInFlight = task
+  }
+
+  private async readSshProfiles(signal: AbortSignal): Promise<readonly Record<string, unknown>[]> {
+    const rawSshProfiles: unknown = this.ctx.get('sshProfiles' as string)
+    if (typeof rawSshProfiles !== 'object' || rawSshProfiles === null
+      || !('listProfiles' in rawSshProfiles) || typeof rawSshProfiles.listProfiles !== 'function') {
+      return []
+    }
+    try {
+      return await (rawSshProfiles.listProfiles as (sig?: AbortSignal) => Promise<readonly Record<string, unknown>[]>)(signal)
+    } catch (error: unknown) {
+      this.ctx.logger.warn('environment-view: the saved SSH profiles could not be listed', error)
+      return []
+    }
+  }
+
+  /**
+   * Read the unified Environment Control Plane: selectable Host/Container/SSH targets, lifecycle health,
+   * snapshots, Docker reachability, pause state, and CUA L0/L1/L2 telemetry.
+   * Answers immediately from last known runtime and SSH profile state, refreshing stale probes behind the call.
+   * @param agent - Session owner supplied by the Gateway.
+   * @param signal - cancels the read.
+   * @returns registered target states and cached telemetry; does not probe or sample container resource usage inline.
+   */
+  @Remote
+  async controlPlane(agent: Agent, signal: AbortSignal): Promise<EnvironmentControlPlane> {
+    signal.throwIfAborted()
+    const envService = this.ctx.environments
+    const now = this.clock.now().getTime()
+    if (this.runtimeFetchedAt === 0 || now - this.runtimeFetchedAt >= this.config.hostDesktopCuaGraceMs) {
+      this.refreshRuntimeAvailabilityInBackground()
+    }
+    const [listedProfiles, configHosts] = await Promise.all([
+      this.readSshProfiles(signal),
+      this.sshConfigHosts(signal),
+    ])
+    signal.throwIfAborted()
+
+    const binding = this.ctx.environmentBindings.current(agent)
+    const activeEnvId = binding?.data.environmentId
+    const records = typeof envService.list === 'function' ? envService.list() : []
+    const providers = typeof envService.listProviders === 'function' ? envService.listProviders() : []
+    const degradedNoDocker = binding?.data.degradedReason === 'container-runtime-unavailable'
+    const hasContainerProvider = providers.some(kind => kind === 'docker' || kind === 'apple-container')
+    const hasContainerRecord = records.some(rec => rec.provider === 'docker' || rec.provider === 'apple-container')
+    const hasRunningContainerRecord = records.some(rec =>
+      rec.state === 'running' && (rec.provider === 'docker' || rec.provider === 'apple-container'))
+    const peekedReport = typeof envService.peekRuntimeAvailability === 'function'
+      ? envService.peekRuntimeAvailability()
+      : undefined
+    const effectiveReport = peekedReport ?? this.lastRuntimeReport
+    let dockerRunning: boolean
+    if (effectiveReport !== undefined) {
+      // A reachable engine may lack the default image while a resident's own image is running.
+      dockerRunning = this.isDockerRunningInReport(effectiveReport)
+    } else if (this.lastRuntimeFailed) {
+      dockerRunning = false
+    } else if (this.runtimeRefreshInFlight !== undefined) {
+      dockerRunning = !degradedNoDocker && (hasRunningContainerRecord || binding?.data.isolation === 'container')
+    } else {
+      dockerRunning = !degradedNoDocker && (hasContainerProvider || hasContainerRecord || binding?.data.isolation === 'container')
     }
 
     const targets: ExecutionTargetSummary[] = []
@@ -816,19 +1035,10 @@ export default class EnvironmentViewController extends TypertRemoteService {
 
     // Saved profiles, then hosts of the OpenSSH config file, then hosts only a live environment record names.
     const profilesByAlias = new Map<string, Record<string, unknown>>()
-    const rawSshProfiles: unknown = this.ctx.get('sshProfiles' as string)
-    if (typeof rawSshProfiles === 'object' && rawSshProfiles !== null
-      && 'listProfiles' in rawSshProfiles && typeof rawSshProfiles.listProfiles === 'function') {
-      try {
-        const profiles = await (rawSshProfiles.listProfiles as (sig?: AbortSignal) => Promise<readonly Record<string, unknown>[]>)(signal)
-        for (const profile of profiles) {
-          if (typeof profile.alias === 'string') profilesByAlias.set(profile.alias, profile)
-        }
-      } catch (error: unknown) {
-        this.ctx.logger.warn('environment-view: the saved SSH profiles could not be listed', error)
-      }
+    for (const profile of listedProfiles) {
+      if (typeof profile.alias === 'string') profilesByAlias.set(profile.alias, profile)
     }
-    const aliases = new Set([...profilesByAlias.keys(), ...await this.sshConfigHosts(signal)])
+    const aliases = new Set([...profilesByAlias.keys(), ...configHosts])
     for (const [alias, hostRecords] of sshRecords) {
       const profiles = this.ctx.get('sshProfiles')
       // A record left running by a removed host does not bring the host back.
@@ -920,101 +1130,320 @@ export default class EnvironmentViewController extends TypertRemoteService {
     }
   }
 
-  /** Bind the Session to an SSH host by name, which opens a connection when none is live. */
+  /** Bind the Session to an SSH host by name at `workspacePath`, opening a connection in one step when none is live. */
   private async connectSsh(
     agent: Agent,
     alias: string,
+    workspacePath: string | undefined,
     options: { readonly source: 'command'; readonly residentId: EnvironmentBinding['residentId'] | undefined },
     signal: AbortSignal,
   ): Promise<void> {
     const bindings = this.ctx.environmentBindings
+    const bindOptions = workspacePath === undefined || workspacePath === ''
+      ? options
+      : { ...options, workspacePath }
     const profiles = this.ctx.get('sshProfiles')
     if (profiles === undefined) {
-      await bindings.bindSsh(agent, alias, options)
+      await bindings.bindSsh(agent, alias, bindOptions)
       return
     }
-    try {
+    const bindViaProfiles = async (): Promise<void> => {
+      const withPath = profiles as typeof profiles & {
+        bindSessionToSshAtPath?(
+          targetAgent: Agent,
+          idOrAlias: string,
+          path: string | undefined,
+          sig?: AbortSignal,
+        ): Promise<unknown>
+      }
+      if (typeof withPath.bindSessionToSshAtPath === 'function') {
+        await withPath.bindSessionToSshAtPath(agent, alias, workspacePath, signal)
+        return
+      }
       await profiles.bindSessionToSsh(agent, alias, signal)
+    }
+    try {
+      await bindViaProfiles()
     } catch (error) {
       if (remoteErrorOf(error)?.code !== 'ssh-profiles/not-found') throw error
       if ((await this.sshConfigHosts(signal)).includes(alias)) {
         await profiles.importSshConfig({ alias }, signal)
-        await profiles.bindSessionToSsh(agent, alias, signal)
+        await bindViaProfiles()
       } else {
         // A host of the deployment configuration has no saved profile.
-        await bindings.bindSsh(agent, alias, options)
+        await bindings.bindSsh(agent, alias, bindOptions)
       }
     }
   }
 
-  /**
-   * Switch the Session's active execution target when the binding service supports dynamic rebinding.
-   * @param agent - Session owner supplied by the Gateway.
-   * @param targetId - target identifier from {@link controlPlane}.
-   * @param signal - cancels the switch.
-   * @returns refreshed control-plane snapshot.
-   */
-  @Remote
-  async switchTarget(agent: Agent, targetId: string, signal: AbortSignal): Promise<EnvironmentControlPlane> {
+  private workingDirectoryService(): WorkingDirectoryServiceLike | undefined {
+    const raw: unknown = this.ctx.get('workingDirectory')
+    return isWorkingDirectoryServiceLike(raw) ? raw : undefined
+  }
+
+  private workspaceRegistryService(): WorkspaceRegistryLike | undefined {
+    const raw: unknown = this.ctx.get('workspaceRegistry')
+    if (typeof raw !== 'object' || raw === null) return undefined
+    const rec = raw as Record<string, unknown>
+    return typeof rec.list === 'function' ? raw as WorkspaceRegistryLike : undefined
+  }
+
+  private isSessionStarted(agent: Agent): boolean {
+    if (agent.status === 'running') return true
+    const projections = this.ctx.sessionProjections as {
+      stateOf(session: Agent['session'], name: string): unknown
+    }
+    const listMeta = projections.stateOf(agent.session, 'sessionListMetadata')
+    if (typeof listMeta === 'object' && listMeta !== null && 'blank' in listMeta && listMeta.blank === false) {
+      return true
+    }
+    const session = agent.session as {
+      snapshotEvents?(): readonly { readonly event?: { readonly type?: string } }[]
+    }
+    if (typeof session.snapshotEvents === 'function') {
+      return session.snapshotEvents().some((entry) => {
+        const type = entry.event?.type
+        return type === 'turn/start' || type === 'agent/inbox/spliced' || type === 'user/message'
+      })
+    }
+    return false
+  }
+
+  private mruWorkspacePath(predicate: (entry: WorkspaceRegistryEntryLike) => boolean): string | undefined {
+    const registry = this.workspaceRegistryService()
+    if (registry === undefined) return undefined
+    const matching = registry.list().filter(entry => entry.path.trim() !== '' && predicate(entry))
+    if (matching.length === 0) return undefined
+    const sorted = [...matching].sort((left, right) =>
+      (right.updatedAt ?? '').localeCompare(left.updatedAt ?? ''))
+    return sorted[0]?.path
+  }
+
+  private defaultHostDirectory(agent: Agent): string {
+    const mru = this.mruWorkspacePath(entry => entry.location.kind === 'host')
+    if (mru !== undefined) return mru
+    const workingDir = this.workingDirectoryService()
+    if (typeof workingDir?.defaultDirectory === 'string' && workingDir.defaultDirectory !== '') {
+      return workingDir.defaultDirectory
+    }
+    const currentLocation = workingDir?.location?.(agent.session)
+    if (currentLocation === undefined || currentLocation.kind === 'host') {
+      const headerCwd = (agent.session as { readonly header?: { readonly cwd?: string } } | undefined)?.header?.cwd
+      if (typeof headerCwd === 'string' && headerCwd !== '') return headerCwd
+    }
+    return homedir()
+  }
+
+  private async relocateSession(
+    agent: Agent,
+    location: TargetWorkspaceLocation,
+    path: string,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const workingDir = this.workingDirectoryService()
+    if (typeof workingDir?.relocate === 'function') {
+      await Promise.resolve(workingDir.relocate(agent, { location, path }, signal))
+      return
+    }
+    const session = agent.session as { append?(type: string, data: unknown): unknown } | undefined
+    if (typeof session?.append === 'function') {
+      session.append('working-directory/change', { cwd: path, location })
+    }
+  }
+
+  private runBackgroundBind(operation: () => Promise<unknown>): void {
+    void operation()
+      .then(() => {
+        this.notifyStateChanged(['controlPlane', 'desks'])
+      })
+      .catch((error: unknown) => {
+        if (!this.lifetime.signal.aborted) {
+          this.ctx.logger.warn('environment-view: background target bind failed', error)
+          this.notifyStateChanged(['controlPlane', 'desks'])
+        }
+      })
+  }
+
+  private async applyTargetSelection(
+    agent: Agent,
+    targetId: string,
+    explicitPath: string | undefined,
+    signal: AbortSignal,
+  ): Promise<EnvironmentControlPlane> {
     signal.throwIfAborted()
+    if (this.isSessionStarted(agent)) {
+      throw new RemoteError(
+        'environmentView/in-use',
+        'A started conversation keeps its device. Start a new conversation on the selected device.',
+        {},
+      )
+    }
     const bindings = this.ctx.environmentBindings
     const current = bindings.current(agent)
     const options = { source: 'command' as const, residentId: current?.residentId }
-    try {
-      if (targetId === 'host') {
-        if (typeof bindings.rebind === 'function') {
-          await bindings.rebind(agent, { mode: 'host' }, options, 'command')
-        }
-      } else if (targetId.startsWith('ssh:')) {
-        await this.connectSsh(agent, targetId.slice(4), options, signal)
-      } else if (targetId === 'container:auto') {
-        if (typeof bindings.rebind === 'function') {
-          const mode = current?.residentId !== undefined ? 'own' as const : 'project' as const
-          await bindings.rebind(
-            agent,
-            { mode, request: { provider: 'docker', profile: 'session', desktopProfile: 'gui' } },
-            options,
-            'command',
-          )
-        }
-      } else if (targetId === 'container:own' || targetId === 'container:new') {
-        if (typeof bindings.rebind === 'function') {
-          await bindings.rebind(
-            agent,
-            { mode: 'own', request: { provider: 'docker', profile: 'isolated', desktopProfile: 'gui' } },
-            options,
-            'command',
-          )
-        }
-      } else {
-        const existing = typeof this.ctx.environments.list === 'function'
-          ? this.ctx.environments.list().find(record => record.id === targetId)
-          : undefined
-        // A list read before the host reconnected still names one of its records.
-        const alias = existing === undefined ? undefined : sshAliasOfImage(existing.image)
-        if (alias !== undefined) {
-          await this.connectSsh(agent, alias, options, signal)
-        } else if (existing === undefined || existing.state === 'destroyed') {
-          throw new RemoteError('environmentView/invalid-input', 'The selected environment is no longer available. Refresh the device list and select another target.', {})
-        } else if (existing.provider === 'host' && typeof bindings.rebind === 'function') {
-          await bindings.rebind(agent, { mode: 'host' }, options, 'command')
-        } else if (typeof bindings.rebind === 'function') {
-          await bindings.rebind(
-            agent,
-            { mode: 'own', request: { provider: existing.provider, image: existing.image } },
-            { ...options, owner: existing.owner, environmentId: existing.id },
-            'command',
-          )
-        }
+    const trimmedExplicit = explicitPath?.trim()
+    const givenPath = trimmedExplicit !== undefined && trimmedExplicit !== '' ? trimmedExplicit : undefined
+
+    const selectHost = async (): Promise<EnvironmentControlPlane> => {
+      const path = givenPath ?? this.defaultHostDirectory(agent)
+      const location: TargetWorkspaceLocation = { kind: 'host' }
+      await this.relocateSession(agent, location, path, signal)
+      if (typeof bindings.rebind === 'function') {
+        this.runBackgroundBind(() =>
+          bindings.rebind(agent, { mode: 'host' }, { ...options, workspacePath: path }, 'command'))
       }
       return await this.controlPlane(agent, signal)
+    }
+
+    const selectSsh = async (alias: string): Promise<EnvironmentControlPlane> => {
+      const profiles = this.ctx.get('sshProfiles') as {
+        getProfile?(idOrAlias: string): {
+          readonly id: string
+          readonly alias: string
+          readonly label?: string | undefined
+          readonly remoteWorkdir?: string | undefined
+        } | undefined
+        listProfiles?(sig?: AbortSignal): Promise<readonly Record<string, unknown>[]>
+      } | undefined
+      let profile = typeof profiles?.getProfile === 'function' ? profiles.getProfile(alias) : undefined
+      if (profile === undefined && typeof profiles?.listProfiles === 'function') {
+        const listed = await profiles.listProfiles(signal).catch(() => [])
+        const matched = listed.find(item => item.alias === alias || item.id === alias)
+        if (matched !== undefined && typeof matched.id === 'string' && typeof matched.alias === 'string') {
+          profile = {
+            id: matched.id,
+            alias: matched.alias,
+            ...(typeof matched.label === 'string' ? { label: matched.label } : {}),
+            ...(typeof matched.remoteWorkdir === 'string' ? { remoteWorkdir: matched.remoteWorkdir } : {}),
+          }
+        }
+      }
+      const profileId = profile?.id ?? alias
+      const hostLabel = profile?.label ?? alias
+      const location: TargetWorkspaceLocation & { readonly kind: 'ssh' } = {
+        kind: 'ssh',
+        profileId,
+        hostLabel,
+      }
+      const mruPath = this.mruWorkspacePath(entry =>
+        entry.location.kind === 'ssh'
+        && (entry.location.profileId === profileId || entry.location.profileId === alias))
+      const recordPath = typeof this.ctx.environments.list === 'function'
+        ? this.ctx.environments.list().find(record =>
+          record.state !== 'destroyed'
+          && sshAliasOfImage(record.image) === alias
+          && typeof record.workspacePath === 'string'
+          && record.workspacePath.trim() !== '')?.workspacePath
+        : undefined
+      const path = givenPath
+        ?? mruPath
+        ?? (profile?.remoteWorkdir !== undefined && profile.remoteWorkdir !== '' ? profile.remoteWorkdir : undefined)
+        ?? recordPath
+      if (path === undefined) {
+        const plane = await this.controlPlane(agent, signal)
+        return {
+          ...plane,
+          chooseFolder: true,
+          chooseFolderLocation: location,
+        }
+      }
+      await this.relocateSession(agent, location, path, signal)
+      this.runBackgroundBind(() => this.connectSsh(agent, alias, path, options, this.lifetime.signal))
+      return await this.controlPlane(agent, signal)
+    }
+
+    if (targetId === 'host') {
+      return await selectHost()
+    }
+    if (targetId.startsWith('ssh:')) {
+      return await selectSsh(targetId.slice(4))
+    }
+    if (targetId === 'container:auto' || targetId === 'container:own' || targetId === 'container:new') {
+      const path = givenPath ?? this.mruWorkspacePath(entry => entry.location.kind === 'environment') ?? '/workspace'
+      const records = typeof this.ctx.environments.list === 'function' ? this.ctx.environments.list() : []
+      const existingContainer = records.find(rec =>
+        rec.state !== 'destroyed'
+        && (rec.provider === 'docker' || rec.provider === 'apple-container')
+        && (current?.residentId === undefined || (rec.owner.kind === 'resident' && rec.owner.id === current.residentId)))
+      if (existingContainer !== undefined) {
+        await this.relocateSession(agent, { kind: 'environment', environmentId: existingContainer.id }, path, signal)
+      }
+      if (typeof bindings.rebind === 'function') {
+        const section = targetId === 'container:auto'
+          ? {
+            mode: current?.residentId !== undefined ? ('own' as const) : ('project' as const),
+            request: { provider: 'docker', profile: 'session' as const, desktopProfile: 'gui' as const },
+          }
+          : {
+            mode: 'own' as const,
+            request: { provider: 'docker', profile: 'isolated' as const, desktopProfile: 'gui' as const },
+          }
+        this.runBackgroundBind(async () => {
+          await bindings.rebind(agent, section, { ...options, workspacePath: path }, 'command')
+          // The binding may have created or picked another computer than the one shown at once.
+          const after = bindings.current(agent)
+          if (after !== undefined && after.data.isolation !== 'same-world' && after.data.environmentId !== existingContainer?.id) {
+            await this.relocateSession(agent, { kind: 'environment', environmentId: after.data.environmentId }, path)
+          }
+        })
+      }
+      return await this.controlPlane(agent, signal)
+    }
+
+    const existing = typeof this.ctx.environments.list === 'function'
+      ? this.ctx.environments.list().find(record => record.id === targetId)
+      : undefined
+    const alias = existing === undefined ? undefined : sshAliasOfImage(existing.image)
+    if (alias !== undefined) {
+      return await selectSsh(alias)
+    }
+    if (existing === undefined || existing.state === 'destroyed') {
+      throw new RemoteError(
+        'environmentView/invalid-input',
+        'The selected environment is no longer available. Refresh the device list and select another target.',
+        {},
+      )
+    }
+    if (existing.provider === 'host') {
+      return await selectHost()
+    }
+    const location: TargetWorkspaceLocation = { kind: 'environment', environmentId: existing.id }
+    const path = givenPath
+      ?? this.mruWorkspacePath(entry => entry.location.kind === 'environment' && entry.location.environmentId === existing.id)
+      ?? (existing.workspacePath || '/workspace')
+    await this.relocateSession(agent, location, path, signal)
+    if (typeof bindings.rebind === 'function') {
+      this.runBackgroundBind(() =>
+        bindings.rebind(
+          agent,
+          { mode: 'own', request: { provider: existing.provider, image: existing.image } },
+          { ...options, workspacePath: path, owner: existing.owner, environmentId: existing.id },
+          'command',
+        ))
+    }
+    return await this.controlPlane(agent, signal)
+  }
+
+  /**
+   * Switch the Session's active execution target, relocating device and folder together at once
+   * and completing the environment connection in the background.
+   * @param agent - Session owner supplied by the Gateway.
+   * @param targetId - target identifier from {@link controlPlane}.
+   * @param signal - cancels the switch.
+   * @returns refreshed control-plane snapshot (with `chooseFolder: true` when an SSH host has no known folder yet).
+   */
+  @Remote
+  async switchTarget(agent: Agent, targetId: string, signal: AbortSignal): Promise<EnvironmentControlPlane> {
+    try {
+      return await this.applyTargetSelection(agent, targetId, undefined, signal)
     } catch (error) {
       throw remoteOf(error)
     }
   }
 
   /**
-   * Bind the Session to an execution target at a specific workspace directory inside that target.
+   * Bind the Session to an execution target at a specific workspace directory inside that target,
+   * relocating device and folder together at once and connecting in the background.
    * @param agent - Session owner supplied by the Gateway.
    * @param targetId - target identifier from {@link controlPlane} (`'host'`, `'ssh:<alias>'`, `'container:*'`, or environment id).
    * @param workspacePath - absolute workspace directory path inside the target environment.
@@ -1028,71 +1457,8 @@ export default class EnvironmentViewController extends TypertRemoteService {
     workspacePath: string,
     signal: AbortSignal,
   ): Promise<EnvironmentControlPlane> {
-    signal.throwIfAborted()
-    const bindings = this.ctx.environmentBindings
-    const current = bindings.current(agent)
-    const normalizedPath = workspacePath.trim()
-    const options = { source: 'command' as const, residentId: current?.residentId }
-    const workspaceOptions = normalizedPath === '' ? options : { ...options, workspacePath: normalizedPath }
-    const bindSshDirectory = async (alias: string): Promise<void> => {
-      const currentAlias = current?.data.provider === 'ssh' ? sshAliasOfImage(current.data.image) : undefined
-      const profiles = this.ctx.get('sshProfiles')
-      if (profiles !== undefined && currentAlias !== alias) {
-        await this.connectSsh(agent, alias, options, signal)
-        if (normalizedPath !== '') {
-          await bindings.bindSsh(agent, alias, workspaceOptions)
-        }
-        return
-      }
-      await bindings.bindSsh(agent, alias, workspaceOptions)
-    }
     try {
-      if (targetId === 'host') {
-        if (typeof bindings.rebind === 'function') {
-          await bindings.rebind(agent, { mode: 'host' }, options, 'command')
-        }
-      } else if (targetId.startsWith('ssh:')) {
-        await bindSshDirectory(targetId.slice(4))
-      } else if (targetId === 'container:auto') {
-        if (typeof bindings.rebind === 'function') {
-          const mode = current?.residentId !== undefined ? 'own' as const : 'project' as const
-          await bindings.rebind(
-            agent,
-            { mode, request: { provider: 'docker', profile: 'session', desktopProfile: 'gui' } },
-            workspaceOptions,
-            'command',
-          )
-        }
-      } else if (targetId === 'container:own' || targetId === 'container:new') {
-        if (typeof bindings.rebind === 'function') {
-          await bindings.rebind(
-            agent,
-            { mode: 'own', request: { provider: 'docker', profile: 'isolated', desktopProfile: 'gui' } },
-            workspaceOptions,
-            'command',
-          )
-        }
-      } else {
-        const existing = typeof this.ctx.environments.list === 'function'
-          ? this.ctx.environments.list().find(record => record.id === targetId)
-          : undefined
-        const alias = existing === undefined ? undefined : sshAliasOfImage(existing.image)
-        if (alias !== undefined) {
-          await bindSshDirectory(alias)
-        } else if (existing === undefined || existing.state === 'destroyed') {
-          throw new RemoteError('environmentView/invalid-input', 'The selected environment is no longer available. Refresh the device list and select another target.', {})
-        } else if (existing.provider === 'host' && typeof bindings.rebind === 'function') {
-          await bindings.rebind(agent, { mode: 'host' }, options, 'command')
-        } else if (typeof bindings.rebind === 'function') {
-          await bindings.rebind(
-            agent,
-            { mode: 'own', request: { provider: existing.provider, image: existing.image } },
-            { ...workspaceOptions, owner: existing.owner, environmentId: existing.id },
-            'command',
-          )
-        }
-      }
-      return await this.controlPlane(agent, signal)
+      return await this.applyTargetSelection(agent, targetId, workspacePath, signal)
     } catch (error) {
       throw remoteOf(error)
     }

@@ -105,7 +105,7 @@ describe('A02 copyAgent lifecycle', () => {
 
 describe('A02 member privilege, owner protection, and retired pause guards', () => {
   it('blocks agents from changing human member Space roles through updateMember and keeps the last Space owner', async () => {
-    const { act, human, agent, owner, member, space, registry } = await fixture()
+    const { act, human, agent, owner, admin, member, space, registry } = await fixture()
     await expect(act('updateMember', { id: member, patch: { role: 'admin' } }, agent('full')))
       .resolves.toMatchObject({ status: 'forbidden', reason: { key: 'settings.agent-change' } })
 
@@ -113,6 +113,8 @@ describe('A02 member privilege, owner protection, and retired pause guards', () 
     await expect(act('updateMember', { id: owner, patch: { role: 'viewer' } }, human(owner)))
       .resolves.toMatchObject({ status: 'invalid', reason: { key: 'error.space.forbidden' } })
     await expect(act('removeMember', { id: owner }, human(owner)))
+      .resolves.toMatchObject({ status: 'invalid', reason: { key: 'person.cannot-remove-self' } })
+    await expect(act('removeMember', { id: owner }, human(admin)))
       .resolves.toMatchObject({ status: 'invalid', reason: { key: 'error.space.forbidden' } })
     expect(registry.listMembers(space.id).some(row => row.principalId === owner && row.role === 'owner')).toBe(true)
   })

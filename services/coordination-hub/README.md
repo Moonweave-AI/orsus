@@ -1,13 +1,16 @@
 # Orsus Coordination Hub
 
+English | [中文](README.zh.md)
+
 Standalone self-hostable Coordination Hub for Orsus accounts, cross-device Space rosters, and invitations. It runs on Node 22.19+ / 24+ using only built-in `node:http` and `node:sqlite` (`DatabaseSync`) with zero external runtime dependencies.
 
 ## Quick start (Node)
 
+After copying the example file, edit `.env` and set a strong `TICKET_KEY`.
+
 ```bash
 cd services/coordination-hub
 cp .env.example .env
-# Edit .env and set a strong TICKET_KEY
 TICKET_KEY=change-me node src/server.mjs
 ```
 

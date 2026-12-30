@@ -1,16 +1,15 @@
 /**
  * `cua/before-action` waterfall listener enforcing never-operate refusals, Full-vs-Ask
  * autonomy gating, taint and untrusted-recipient escalation, `ComputerActApprovalPayload`
- * construction with optional `hostScreen` target crops, and `screenSession` review sync.
+ * construction with optional `hostScreen` target crops, and target-fingerprinted approval asks.
  * @module @moonweaveai/orsus-experimental-computer-use-guard/guard
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import type { CuaBeforeAction, CuaBeforeActionResult } from '@moonweaveai/orsus-cua'
-import type {} from '@moonweaveai/orsus-experimental-screen-session'
 import type {} from '@moonweaveai/orsus-experimental-taint'
 import type { SessionId } from '@moonweaveai/orsus-session'
-import { ApprovalRequestId, hasOpenTurn } from '@moonweaveai/orsus-user-approval'
+import { ApprovalRequestId, computeTargetFingerprint, hasOpenTurn } from '@moonweaveai/orsus-user-approval'
 import type { ApprovalOutcome, ComputerActApprovalPayload } from '@moonweaveai/orsus-user-approval/types'
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import { assertNever } from '@moonweaveai/orsus-util-values'
@@ -18,9 +17,10 @@ import { classifyCuaAction } from './classifier.ts'
 import type { ResolvedGuardConfig } from './config.ts'
 import type {
   GuardActionInput,
+  CropPictureStore,
   GuardAppIdentity,
   GuardClassification,
-  HostScreenCropRequest,
+  HostScreenCropRegion,
   HostScreenCropService,
   SensitiveTrigger,
 } from './types.ts'
@@ -44,6 +44,13 @@ function isHostScreenCropService(value: unknown): value is HostScreenCropService
     && typeof value.cropLatestFrame === 'function'
 }
 
+function isCropPictureStore(value: unknown): value is CropPictureStore {
+  return typeof value === 'object'
+    && value !== null
+    && 'saveImage' in value
+    && typeof value.saveImage === 'function'
+}
+
 function isSessionTainted(ctx: Context, action: CuaBeforeAction): boolean {
   const taint = ctx.get('taint')
   if (taint === undefined) return false
@@ -55,31 +62,40 @@ function isSessionTainted(ctx: Context, action: CuaBeforeAction): boolean {
   }
 }
 
-async function resolveCropAttachmentId(ctx: Context, action: CuaBeforeAction): Promise<string | undefined> {
-  const rawHostScreen: unknown = ctx.get('hostScreen' as string)
-  if (isHostScreenCropService(rawHostScreen) && rawHostScreen.cropLatestFrame !== undefined) {
+/** The target with its surroundings; the wider sides match the wide picture area of the approval card. */
+function cropRegionAround(
+  bounds: NonNullable<CuaBeforeAction['target']['bounds']>,
+  margin: number,
+): HostScreenCropRegion {
+  const x = Math.max(0, bounds.x - margin * 3)
+  const y = Math.max(0, bounds.y - margin)
+  return {
+    x,
+    y,
+    width: bounds.x + bounds.width + margin * 3 - x,
+    height: bounds.y + bounds.height + margin - y,
+    coordinateSpace: 'display-points',
+  }
+}
+
+/**
+ * Store the picture shown in the approval: the target cut out of the latest frame, or the whole frame when no cut-out
+ * is possible. Only actions on this computer name a display, so a virtual computer's action never shows this screen.
+ */
+async function resolveCropAttachmentId(ctx: Context, action: CuaBeforeAction, margin: number): Promise<string | undefined> {
+  const hostScreen: unknown = ctx.get('hostScreen' as string)
+  const pictures: unknown = ctx.get('attachments' as string)
+  const { app, bounds } = action.target
+  if (app.displayId !== undefined && bounds !== undefined && isHostScreenCropService(hostScreen) && isCropPictureStore(pictures)) {
     try {
-      let cropped: string | { readonly attachmentId?: string } | undefined
-      if (rawHostScreen.cropLatestFrame.length >= 2 && action.target.bounds !== undefined) {
-        const cropFn: (...args: readonly unknown[]) => Promise<string | { readonly attachmentId?: string } | undefined> =
-          rawHostScreen.cropLatestFrame as (...args: readonly unknown[]) => Promise<string | { readonly attachmentId?: string } | undefined>
-        const key = action.target.app.displayId ?? action.agent.session.id
-        cropped = await cropFn.call(rawHostScreen, key, action.target.bounds, { signal: action.signal })
-      } else {
-        const request: HostScreenCropRequest = {
-          sessionId: action.agent.session.id,
-          ...(action.target.bounds === undefined ? {} : { bounds: action.target.bounds }),
-          ...(action.frameAttachmentId === undefined ? {} : { frameAttachmentId: action.frameAttachmentId }),
-          ...(action.target.app.displayId === undefined ? {} : { displayId: action.target.app.displayId }),
-        }
-        cropped = await rawHostScreen.cropLatestFrame(request)
-      }
-      if (typeof cropped === 'string' && cropped.trim().length > 0) return cropped
-      if (typeof cropped === 'object' && typeof cropped.attachmentId === 'string' && cropped.attachmentId.trim().length > 0) {
-        return cropped.attachmentId
-      }
+      const picture = await hostScreen.cropLatestFrame(
+        app.displayId,
+        cropRegionAround(bounds, margin),
+        { format: 'jpeg', signal: action.signal },
+      )
+      return (await pictures.saveImage({ data: picture.bytes, mediaType: picture.mimeType })).attachmentId
     } catch (error: unknown) {
-      ctx.logger.warn(`computer-use-guard: hostScreen.cropLatestFrame failed: ${String(error)}`)
+      ctx.logger.warn(`computer-use-guard: the approval shows the whole frame because its cut-out failed: ${String(error)}`)
     }
   }
   return action.frameAttachmentId !== undefined && action.frameAttachmentId.trim().length > 0
@@ -247,7 +263,7 @@ export function registerComputerUseGuard(
         // Mandatory human confirmation applies in every autonomy mode (ask, auto, and full).
         const tainted = isSessionTainted(ctx, action)
         const untrustedRecipient = classification.recipientFromUntrustedPage === true
-        const cropAttachmentId = await resolveCropAttachmentId(ctx, action)
+        const cropAttachmentId = await resolveCropAttachmentId(ctx, action, config.cropMarginPoints)
         const computerAct = buildComputerActPayload(action, input, classification, cropAttachmentId)
         const { reason, riskReason } = buildApprovalReasons(classification, computerAct, tainted, config)
 
@@ -268,22 +284,15 @@ export function registerComputerUseGuard(
         }
 
         const requestId = ApprovalRequestId(randomUUID())
-        const screenSession = ctx.get('screenSession')
-        const activeScreen = screenSession?.list().find(
-          snapshot => snapshot.spec.session === action.agent.session.id
-            && (snapshot.state.kind === 'working' || snapshot.state.kind === 'paused'),
-        )
-        let enteredReview = false
-        if (screenSession !== undefined && activeScreen !== undefined) {
-          try {
-            screenSession.enterReview(activeScreen.id, requestId)
-            enteredReview = true
-          } catch (error: unknown) {
-            ctx.logger.warn(
-              `computer-use-guard: failed to enter review on screen session '${activeScreen.id}': ${String(error)}`,
-            )
-          }
-        }
+        const targetFingerprint = computeTargetFingerprint('cua', {
+          app: computerAct.app,
+          role: action.target.role ?? null,
+          title: action.target.title ?? null,
+          action: action.action,
+          bounds: action.target.bounds ?? null,
+          recipients: computerAct.whatGoesOut.recipients ?? null,
+          fileName: computerAct.whatGoesOut.fileName ?? null,
+        })
 
         let outcome: ApprovalOutcome = 'unavailable'
         try {
@@ -301,29 +310,12 @@ export function registerComputerUseGuard(
             matchedRule: matchedRuleOf(classification.triggers),
             ...(action.residentId === undefined ? {} : { agentId: action.residentId }),
             computerAct,
+            targetFingerprint,
             signal: action.signal,
           })
         } catch (error: unknown) {
           ctx.logger.warn(`computer-use-guard: approval request failed: ${String(error)}`)
           outcome = 'unavailable'
-        } finally {
-          if (enteredReview && screenSession !== undefined && activeScreen !== undefined) {
-            const current = screenSession.get(activeScreen.id)
-            if (current?.state.kind === 'review' && current.state.approval === requestId) {
-              try {
-                screenSession.resolveReview(
-                  activeScreen.id,
-                  requestId,
-                  outcome,
-                  outcome === 'cancelled' ? { handControlToPerson: true } : undefined,
-                )
-              } catch (error: unknown) {
-                ctx.logger.warn(
-                  `computer-use-guard: failed to resolve review on screen session '${activeScreen.id}': ${String(error)}`,
-                )
-              }
-            }
-          }
         }
 
         switch (outcome) {

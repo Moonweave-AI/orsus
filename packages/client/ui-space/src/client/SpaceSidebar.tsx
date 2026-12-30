@@ -73,7 +73,7 @@ export function SpaceSwitcher({ wide, useSpace, actions, t, navigate }: Switcher
     setJoinBusy(true)
     setJoinError(null)
     try {
-      const response = await fetch('/api/space-peer.join', {
+      const response = await fetch('api/space-peer.join', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ token }),

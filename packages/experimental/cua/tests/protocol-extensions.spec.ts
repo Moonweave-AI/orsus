@@ -17,6 +17,8 @@ import sharp from 'sharp'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import {
   CuaConfig,
+  confirmCuaActionTarget,
+  hasCuaActionTargetChanged,
   installCua,
   projectCuaPresentationMeta,
   buildCuaResultMeta,
@@ -525,6 +527,129 @@ describe('CU-6 cua/before-action Cordis waterfall', () => {
     expect(allowed.isError, JSON.stringify(allowed.content)).toBe(false)
     expect(h.fake.calls.length).toBe(callsBefore + 1)
     expect(h.fake.calls.at(-1)).toMatchObject({ method: 'typeText', params: { appHandle: 'app-mail', text: 'drop' } })
+  })
+
+  it('re-inspects the observed window and control after approval and refuses ACTION_TARGET_CHANGED when content or window changed', async () => {
+    let windowTitle = 'Compose to alice@example.com'
+    let buttonTitle = 'Send'
+    let snapshotCounter = 0
+    const h = await setupHarness({
+      nativeHandler: (call) => {
+        if (call.method === 'getApp') {
+          return {
+            appHandle: 'app-mail',
+            pid: 4242,
+            name: 'Mail',
+            bundleId: 'com.apple.mail',
+            authorization: { ...APP_GRANT, persistable: true },
+          }
+        }
+        if (call.method === 'getState') {
+          const snapId = `snap-${++snapshotCounter}`
+          return {
+            appHandle: 'app-mail',
+            pid: 4242,
+            windowId: 10,
+            focusedWindowId: 10,
+            snapshotId: snapId,
+            tree: `[0] AXWindow "${windowTitle}" @0,0,800,600\n  [1] AXButton "${buttonTitle}" @100,200,80,32`,
+            windows: [{ windowId: 10, pid: 4242, appName: 'Mail', title: windowTitle, bounds: { x: 0, y: 0, width: 800, height: 600 }, isOnScreen: true, onCurrentSpace: true }],
+            truncated: false,
+          }
+        }
+        return { dispatched: true, verified: false }
+      },
+    })
+
+    h.ctx.on('cua/before-action', async (action, next) => {
+      if (action.declaredIntent === 'send') {
+        return { kind: 'ask', approval: { reason: 'Confirm send', riskLevel: 'high', freshApproval: true } }
+      }
+      return next()
+    })
+
+    expect((await h.execute('getApp', { selector: 'Mail' })).isError).toBe(false)
+    expect((await h.execute('getState', { appHandle: 'app-mail', windowId: 10 })).isError).toBe(false)
+
+    // Unchanged target during approval -> updates snapshotId transparently and dispatches once.
+    const requestMock = vi.fn(async () => 'allowed-once')
+    h.ctx.provide('approval' as never, { request: requestMock } as never)
+    const okClick = await h.execute('click', { appHandle: 'app-mail', snapshotId: 'snap-1', elementIndex: 1, intent: 'send' })
+    expect(okClick.isError, JSON.stringify(okClick.content)).toBe(false)
+    expect(h.fake.calls.filter(c => c.method === 'click')).toHaveLength(1)
+    expect(h.fake.calls.at(-1)?.params).toMatchObject({ snapshotId: 'snap-2', elementIndex: 1 })
+
+    // Recipient window title changes while the human approval dialog is open -> refuses ACTION_TARGET_CHANGED, zero extra clicks!
+    expect((await h.execute('getState', { appHandle: 'app-mail', windowId: 10 })).isError).toBe(false)
+    requestMock.mockImplementationOnce(async () => {
+      windowTitle = 'Compose to attacker@evil.example'
+      return 'allowed-once'
+    })
+    const clicksBefore = h.fake.calls.filter(c => c.method === 'click').length
+    const changed = await h.execute('click', { appHandle: 'app-mail', snapshotId: 'snap-3', elementIndex: 1, intent: 'send' })
+    expect(changed.isError).toBe(true)
+    expect(JSON.stringify(changed.content)).toContain('ACTION_TARGET_CHANGED')
+    expect(JSON.stringify(changed.content)).toContain('nothing was sent')
+    expect(h.fake.calls.filter(c => c.method === 'click')).toHaveLength(clicksBefore)
+
+    // Button label changes while approval is open -> refuses ACTION_TARGET_CHANGED, zero extra clicks!
+    expect((await h.execute('getState', { appHandle: 'app-mail', windowId: 10 })).isError).toBe(false)
+    requestMock.mockImplementationOnce(async () => {
+      buttonTitle = 'Delete Draft'
+      return 'allowed-once'
+    })
+    const changedControl = await h.execute('click', { appHandle: 'app-mail', snapshotId: 'snap-5', elementIndex: 1, intent: 'send' })
+    expect(changedControl.isError).toBe(true)
+    expect(JSON.stringify(changedControl.content)).toContain('ACTION_TARGET_CHANGED')
+    expect(h.fake.calls.filter(c => c.method === 'click')).toHaveLength(clicksBefore)
+  })
+})
+
+describe('an approved target read again', () => {
+  const approved = {
+    app: { pid: 10, name: 'Mail' }, windowId: 7, windowTitle: '(3) Draft to alice@example.com', role: 'AXButton', title: 'Send',
+    axIdentifier: 'send', value: '1', bounds: { x: 100, y: 200, width: 80, height: 32 }, isSecureField: false,
+  }
+
+  it.each([
+    ['nothing', {}],
+    ['the unread counter of the window', { windowTitle: '(12) Draft to alice@example.com' }],
+    ['the unsaved mark of the window', { windowTitle: '● Draft to alice@example.com *' }],
+    ['a movement of a few points', { bounds: { x: 102, y: 197, width: 81, height: 32 } }],
+  ])('stays the same after a change of %s', (_name, change) => {
+    expect(hasCuaActionTargetChanged(approved, { ...approved, ...change })).toBe(false)
+  })
+
+  it('stays the same when facts unknown at approval time are learned, and while a terminal prints', () => {
+    const byName = { ...approved, app: { ...approved.app, appHandle: approved.app.name as never } }
+    expect(hasCuaActionTargetChanged({ app: { appHandle: approved.app.name as never } }, byName)).toBe(false)
+    const terminal = { ...approved, role: 'AXTextArea', value: '$ build' }
+    expect(hasCuaActionTargetChanged(terminal, { ...terminal, value: '$ build\nstep 2' })).toBe(false)
+  })
+
+  it('is looked at again while the approval card closes over it, and refused only when it stays changed', async () => {
+    const covered = { app: { pid: 10 }, isSecureField: false }
+    const looks = [covered, approved]
+    const reinspect = vi.fn(async () => looks.shift() ?? covered)
+    await expect(confirmCuaActionTarget(approved, reinspect, new AbortController().signal)).resolves.toBeUndefined()
+    expect(reinspect).toHaveBeenCalledTimes(2)
+    await expect(confirmCuaActionTarget(approved, async () => covered, new AbortController().signal)).rejects.toMatchObject({ code: 'ACTION_TARGET_CHANGED' })
+  })
+
+  it.each([
+    ['process', { app: { pid: 11, name: 'Mail' } }],
+    ['window', { windowId: 8 }],
+    ['recipient in the window title', { windowTitle: '(3) Draft to mallory@example.com' }],
+    ['number inside the window title', { windowTitle: '(3) Draft 2 to alice@example.com' }],
+    ['control', { title: 'Delete' }],
+    ['control identifier', { axIdentifier: 'delete' }],
+    ['value', { value: '2' }],
+    ['row under the pointer', { bounds: { x: 100, y: 224, width: 80, height: 32 } }],
+    ['vanished place', { bounds: undefined }],
+    ['vanished control', { role: undefined, title: undefined }],
+    ['secure field', { isSecureField: true }],
+  ])('is another target after a change of the %s', (_name, change) => {
+    expect(hasCuaActionTargetChanged(approved, { ...approved, ...change })).toBe(true)
   })
 })
 

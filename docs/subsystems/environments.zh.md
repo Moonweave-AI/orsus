@@ -366,6 +366,22 @@ Service that binds Agents to environments; mounted by the `environment-binding` 
 current(agent: Agent): EnvironmentBinding | undefined
 
 /**
+ * Associate a resident identity with an Agent's live binding without replacing its environment.
+ * @param agent - the Agent whose live binding is updated.
+ * @param residentId - resident identity to record on the binding.
+ */
+attachResident(agent: Agent, residentId: string): void
+
+/**
+ * Whether the Session log already records an explicit person-chosen device (`source: 'command'` or non-Host
+ * `working-directory/change` outside the resident's own charter container) that resident charter attach must yield to.
+ * @param agent - Agent being attached to a resident charter.
+ * @param residentId - resident identity attaching its charter.
+ * @returns `true` when the Session log records an explicit user device choice.
+ */
+hasLoggedUserChoice(agent: Agent, residentId: string): boolean
+
+/**
  * Read the filesystem an Agent's file tools use, which for an isolated binding is the environment's own.
  * @param agent - the Agent to inspect.
  * @returns the filesystem, or undefined when the Agent has no preset-mounted filesystem.
@@ -1303,22 +1319,51 @@ Typed Remote control of the environment view; it also owns the EnvironmentTakeov
 @Remote resetFirstUseSheet(agent: Agent, signal: AbortSignal): void
 
 /**
+ * Subscribe to Host-side changes behind {@link controlPlane} and {@link listDesks}.
+ * @param listener - callback receiving the invalidated state scopes.
+ * @returns disposer removing `listener`.
+ */
+onStateChanged(listener: (scopes: readonly EnvironmentStateChangeScope[]) => void): () => void
+
+/**
+ * Stream invalidations whenever background runtime/overlay/desk probes, SSH profile changes,
+ * or environment lifecycle transitions update {@link controlPlane} or {@link listDesks}.
+ * @param agent - Session owner supplied by the Gateway.
+ * @param signal - cancels the stream.
+ * @returns `ready` once subscribed, followed by `changed` frames naming the updated scopes.
+ */
+@Remote({ mode: 'stream' }) async *followState(agent: Agent, signal: AbortSignal): AsyncIterable<EnvironmentStateChangeFrame>
+
+/**
  * Read the unified Environment Control Plane: selectable Host/Container/SSH targets, lifecycle health,
  * snapshots, Docker reachability, pause state, and CUA L0/L1/L2 telemetry.
+ * Answers immediately from last known runtime and SSH profile state, refreshing stale probes behind the call.
  * @param agent - Session owner supplied by the Gateway.
  * @param signal - cancels the read.
- * @returns registered target states and cached telemetry; does not sample container resource usage.
+ * @returns registered target states and cached telemetry; does not probe or sample container resource usage inline.
  */
 @Remote async controlPlane(agent: Agent, signal: AbortSignal): Promise<EnvironmentControlPlane>
 
 /**
- * Switch the Session's active execution target when the binding service supports dynamic rebinding.
+ * Switch the Session's active execution target, relocating device and folder together at once
+ * and completing the environment connection in the background.
  * @param agent - Session owner supplied by the Gateway.
  * @param targetId - target identifier from {@link controlPlane}.
  * @param signal - cancels the switch.
- * @returns refreshed control-plane snapshot.
+ * @returns refreshed control-plane snapshot (with `chooseFolder: true` when an SSH host has no known folder yet).
  */
 @Remote async switchTarget(agent: Agent, targetId: string, signal: AbortSignal): Promise<EnvironmentControlPlane>
+
+/**
+ * Bind the Session to an execution target at a specific workspace directory inside that target,
+ * relocating device and folder together at once and connecting in the background.
+ * @param agent - Session owner supplied by the Gateway.
+ * @param targetId - target identifier from {@link controlPlane} (`'host'`, `'ssh:<alias>'`, `'container:*'`, or environment id).
+ * @param workspacePath - absolute workspace directory path inside the target environment.
+ * @param signal - cancels the binding switch.
+ * @returns refreshed control-plane snapshot.
+ */
+@Remote async selectTargetDirectory( agent: Agent, targetId: string, workspacePath: string, signal: AbortSignal, ): Promise<EnvironmentControlPlane>
 
 /**
  * Run a container lifecycle control (`start`, `stop`, `snapshot`, `restore`, or `reset`) on the bound environment.

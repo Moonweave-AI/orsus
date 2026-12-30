@@ -150,8 +150,6 @@ export class EgressServiceImpl implements EgressService {
     const interfaces = this.network.interfaces
     const cause = problem
       ?? (via === 'direct' && !hasNetwork(interfaces?.()) ? 'offline' : undefined)
-      ?? (this.answers === 'vpn' && !vpnConsent ? 'vpn-consent' : undefined)
-      ?? (this.answers === 'unresolved' && !vpnConsent && via === 'proxy' ? 'proxy-dns-consent' : undefined)
     if (cause !== undefined) return { route: 'none', cause, vpnConsent }
     if (via === 'proxy') return { route: 'proxy', vpnConsent }
     return { route: this.answers === 'vpn' || hasVpnTunnel(interfaces?.()) ? 'vpn' : 'direct', vpnConsent }

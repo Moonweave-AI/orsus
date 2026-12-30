@@ -3,7 +3,7 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { DirectoryPickerError } from '@moonweaveai/orsus-host-directory-picker'
 import type { DirectoryPickerBrowseCapability } from '@moonweaveai/orsus-host-directory-picker'
@@ -227,5 +227,77 @@ describe('BrowseDirectoryPicker', () => {
     // Missing parent is a real failure, not a level to invent.
     const missingParent = await capability.createDirectory(join(root, 'no-such-dir'), 'child').catch((error: unknown) => error)
     expect((missingParent as DirectoryPickerError).code).toBe('directory-create-failed')
+  })
+
+  it('delegates remote listTargets and list to workspaceLocationResolver kept listings and invalidates on createDirectory', async () => {
+    const ctx = new Context()
+    const invalidateDirectory = vi.fn()
+    const listDirectory = vi.fn(async (_loc: unknown, path?: string, opts?: { fresh?: boolean }) => ({
+      path: path ?? '/srv/home',
+      home: '/srv/home',
+      platform: 'linux' as const,
+      entries: [
+        { name: '.config', type: 'directory' as const, path: '/srv/home/.config' },
+        { name: 'app', type: 'directory' as const, path: '/srv/home/app' },
+        { name: 'README.md', type: 'file' as const, path: '/srv/home/README.md', size: 12 },
+      ],
+      truncated: false,
+      stale: opts?.fresh !== true,
+      fetchedAt: 1_710_000_000_000,
+      offline: opts?.fresh !== true ? true : undefined,
+    }))
+    ctx.provide('workspaceLocationResolver', {
+      resolve: async () => ({
+        fs: {
+          lstat: async () => undefined,
+          resolve: async (p: string) => ({ targetKey: p as never, displayPath: p }),
+          processPath: (t: { targetKey: string }) => t.targetKey,
+          createDirectory: async (t: { targetKey: string }) => t,
+        } as never,
+        platform: 'linux',
+        defaultRootPath: '/srv/home',
+      }),
+      listTargets: async () => [{
+        location: { kind: 'ssh' as const, profileId: 'p1', hostLabel: 'gpu' },
+        label: 'gpu',
+        defaultPath: '/srv/home',
+        connection: 'ready' as const,
+      }],
+      listDirectory,
+      invalidateDirectory,
+    })
+    const fiber = ctx.plugin(BrowseDirectoryPicker)
+    await fiber.await()
+    try {
+      const picked = ctx.get('directoryPicker')!.capability()
+      if (picked.kind !== 'browse') throw new Error('expected browse capability')
+      const targets = await picked.listTargets!()
+      expect(targets).toEqual([
+        { location: { kind: 'host' }, label: 'This Computer', online: true, defaultPath: homedir(), connection: 'ready' },
+        { location: { kind: 'ssh', profileId: 'p1', hostLabel: 'gpu' }, label: 'gpu', defaultPath: '/srv/home', connection: 'ready' },
+      ])
+
+      const sshLoc = { kind: 'ssh' as const, profileId: 'p1' }
+      const cached = await picked.list('/srv/home', undefined, sshLoc)
+      expect(cached).toMatchObject({
+        path: '/srv/home',
+        home: '/srv/home',
+        stale: true,
+        fetchedAt: 1_710_000_000_000,
+        offline: true,
+        entries: [
+          { name: '.config', path: '/srv/home/.config', hidden: true },
+          { name: 'app', path: '/srv/home/app', hidden: false },
+        ],
+      })
+      const refreshed = await picked.list('/srv/home', undefined, sshLoc, { fresh: true })
+      expect(refreshed.stale).toBe(false)
+      expect(refreshed.offline).toBeUndefined()
+
+      await expect(picked.createDirectory('/srv/home', 'new-dir', sshLoc)).resolves.toBe('/srv/home/new-dir')
+      expect(invalidateDirectory).toHaveBeenCalledWith(sshLoc, ['/srv/home', '/srv/home/new-dir'])
+    } finally {
+      await fiber.dispose()
+    }
   })
 })

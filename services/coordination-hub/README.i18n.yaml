@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write services/coordination-hub/README.md
+/orsus-coordination-hub:
+  en: 50cd1bc8f1788a65
+  zh: fd766d8833688ea9
+/orsus-coordination-hub/quick-start-node:
+  en: b3f436142fa5d650
+  zh: e0531f1e48bd33d8
+/orsus-coordination-hub/quick-start-docker-compose:
+  en: 46951a0483417118
+  zh: 3b21b4989c0e7719
+/orsus-coordination-hub/connect-orsus-to-your-server:
+  en: ea7dfb196e912f16
+  zh: d6a3247ea76512fe
+/orsus-coordination-hub/tests:
+  en: 8b1a2bca483ccee0
+  zh: 543f240f218f382e

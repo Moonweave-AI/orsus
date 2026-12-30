@@ -531,7 +531,7 @@ describe('agent/pre-step', () => {
     expect(JSON.stringify(adapter.requests[0]?.messages)).not.toContain('secret')
   })
 
-  it('a throwing pre-step listener reports the driver error and retains adjacent work', async () => {
+  it('a throwing pre-step listener reports the driver error and keeps its input for the next turn', async () => {
     const adapter = new MockAdapter([textResponse('after')])
     const ctx = await harness(adapter)
     const agent = await ctx.agentLoop.create(SessionId('a1'), { provider: 'mock', model: 'mock' })
@@ -566,8 +566,17 @@ describe('agent/pre-step', () => {
     }])
     expect(statuses).toEqual(['running', 'idle'])
     expect(adapter.requests).toHaveLength(0)
+    expect(agent.inbox.nextStep.map(message => message.content[0]))
+      .toEqual([{ type: 'text', text: 'first' }])
     expect(agent.inbox.nextTurn.map(message => message.content[0]))
       .toEqual([{ type: 'text', text: 'second' }])
+
+    const again = waitForIdle(ctx, agent)
+    send(agent, 'third')
+    await again
+    const sent = JSON.stringify(adapter.requests[0]?.messages)
+    expect(sent.indexOf('first')).toBeGreaterThan(-1)
+    expect(sent.indexOf('second')).toBeGreaterThan(sent.indexOf('first'))
   })
 })
 

@@ -543,7 +543,12 @@ describe('environment binding', () => {
       resumed.events.push({ type: 'environment/bound', data: previous })
       bindings.decline(resumed.agent)
       expect(resumed.events[1]).toEqual({ type: 'environment/changed', data: { reason: 'charter', previous } })
-      expect(loggedBinding(ctx.sessionProjections, resumed.agent.session)).toEqual({ current: null, failed: false })
+      expect(loggedBinding(ctx.sessionProjections, resumed.agent.session)).toEqual({
+        current: null,
+        lastRemote: previous,
+        failed: false,
+        connection: 'ready',
+      })
       bindings.decline(resumed.agent)
       expect(resumed.events).toHaveLength(2)
     })
@@ -699,6 +704,164 @@ describe('environment binding', () => {
 
       expect(decision).toEqual({ kind: 'allow' })
       expect(bindings.current(agent)?.data.isolation).toBe('same-world')
+    })
+  })
+
+  describe('remote SSH binding persistence, failure reporting, and retry', () => {
+    it('rebinds a resumed SSH Session at its working folder with default mode host, including after a legacy Host overwrite', async () => {
+      const bindings = await mount({ mode: 'host' })
+      const sshProvider = createFakeProvider({
+        kind: 'ssh',
+        isolation: 'remote',
+        connect: () => Promise.resolve({
+          kind: 'remote-helper',
+          transport: 'ssh-stdio',
+          connection: createFakeHelperConnection(),
+          close: () => Promise.resolve(),
+        }),
+      })
+      ctx.environments.registerProvider(sshProvider.provider)
+
+      const first = fakeAgent('ssh-1')
+      Object.defineProperty(first.agent.session.header, 'cwd', { value: '/mnt/data2/webapp', configurable: true })
+      await bindings.bindSsh(first.agent, 'gpu-1', { source: 'command', workspacePath: '/mnt/data2/webapp' })
+      const sshBound = bindings.current(first.agent)!.data
+      expect(sshBound).toMatchObject({
+        provider: 'ssh',
+        isolation: 'remote',
+        workspacePath: '/mnt/data2/webapp',
+      })
+
+      // Simulate legacy log where a restart previously overwrote `current` with a same-world Host bind.
+      const hostOverwrite: EnvironmentBoundData = {
+        ...sshBound,
+        environmentId: 'env-host' as never,
+        provider: 'host',
+        isolation: 'same-world',
+        mode: 'host',
+        source: 'default',
+        owner: { kind: 'project', id: '@host' },
+      }
+      ctx.emit('agent/disposed', { agent: first.agent })
+      await Promise.resolve()
+
+      const resumed = fakeAgent('ssh-1')
+      Object.defineProperty(resumed.agent.session.header, 'cwd', { value: '/mnt/data2/webapp', configurable: true })
+      resumed.events.push({ type: 'environment/bound', data: sshBound })
+      resumed.events.push({ type: 'environment/bound', data: hostOverwrite })
+
+      await created(resumed.agent)
+      await ctx.waterfall(
+        'agent/pre-step',
+        { agent: resumed.agent, messages: [], turn: 1, step: 1, signal: new AbortController().signal },
+        () => Promise.resolve({ kind: 'enter', messages: [] }),
+      )
+
+      const current = bindings.current(resumed.agent)
+      expect(current?.data).toMatchObject({
+        provider: 'ssh',
+        isolation: 'remote',
+        workspacePath: '/mnt/data2/webapp',
+      })
+      // No new same-world Host bind was appended on resume.
+      expect(resumed.events.slice(2).some(
+        e => e.type === 'environment/bound' && (e.data as EnvironmentBoundData).isolation === 'same-world',
+      )).toBe(false)
+    })
+
+    it('fails with a typed localized error naming device and folder when SSH is unreachable, refuses tools, and recovers on retry', async () => {
+      await mount({ mode: 'host' })
+      let reachable = false
+      const sshProvider = createFakeProvider({
+        kind: 'ssh',
+        isolation: 'remote',
+        connect: () => reachable
+          ? Promise.resolve({
+            kind: 'remote-helper',
+            transport: 'ssh-stdio',
+            connection: createFakeHelperConnection(),
+            close: () => Promise.resolve(),
+          })
+          : Promise.reject(new Error('Connection timed out')),
+      })
+      ctx.environments.registerProvider(sshProvider.provider)
+      ctx.provide('interfaceLanguage' as never, { current: () => 'zh' } as never)
+
+      const remotePath = '/mnt/data2/webapp'
+      const { agent, events } = fakeAgent('ssh-offline')
+      Object.defineProperty(agent.session.header, 'cwd', { value: remotePath, configurable: true })
+      events.push({
+        type: 'environment/bound',
+        data: {
+          environmentId: 'env-prev-ssh' as never,
+          provider: 'ssh',
+          isolation: 'remote',
+          image: `ssh/gpu-1@sha256:${'0'.repeat(64)}`,
+          os: 'linux',
+          workspacePath: remotePath,
+          display: 'unavailable',
+          egress: { posture: 'disabled', allow: 0, deny: 0 },
+          mode: 'own',
+          source: 'command',
+          owner: { kind: 'ssh-profile', id: 'gpu-1' },
+        },
+      })
+
+      // agent/created returns immediately without throwing while connecting in the background.
+      await created(agent)
+
+      let stepErr: unknown
+      try {
+        await ctx.waterfall(
+          'agent/pre-step',
+          { agent, messages: [], turn: 1, step: 1, signal: new AbortController().signal },
+          () => Promise.resolve({ kind: 'enter', messages: [] }),
+        )
+      } catch (error) {
+        stepErr = error
+      }
+      expect(stepErr).toMatchObject({
+        name: 'EnvironmentError',
+        deviceLabel: 'SSH gpu-1',
+        workspacePath: remotePath,
+        retryable: true,
+        actions: ['retry', 'choose-folder'],
+      })
+      const [sentence, folder, reason] = (stepErr as Error).message.split('\n')
+      expect(sentence).toBe('连接不上 SSH gpu-1，暂时无法使用文件夹 webapp。请在设备恢复后继续，或选择其他文件夹。')
+      expect(folder).toBe(remotePath)
+      expect(reason).toContain('Connection timed out')
+      expect(loggedFolded(agent.session)).toMatchObject({
+        current: null,
+        failed: true,
+        connection: 'failed',
+      })
+
+      // Tool execution is also refused while unbound.
+      await expect(ctx.waterfall(
+        'tools/pre-execute',
+        { callId: 'c-1', name: 'bash', args: {}, agent, signal: new AbortController().signal } as never,
+        async () => ({ kind: 'allow' as const }),
+      )).rejects.toMatchObject({
+        deviceLabel: 'SSH gpu-1',
+        workspacePath: remotePath,
+      })
+
+      // Once reachable, retrying the turn succeeds without recreating the Session.
+      reachable = true
+      await expect(ctx.waterfall(
+        'agent/pre-step',
+        { agent, messages: [], turn: 2, step: 1, signal: new AbortController().signal },
+        () => Promise.resolve({ kind: 'enter', messages: [] }),
+      )).resolves.toEqual({ kind: 'enter', messages: [] })
+      expect(ctx.environmentBindings.current(agent)?.data).toMatchObject({
+        provider: 'ssh',
+        workspacePath: remotePath,
+      })
+      expect(loggedFolded(agent.session)).toMatchObject({
+        failed: false,
+        connection: 'ready',
+      })
     })
   })
 })

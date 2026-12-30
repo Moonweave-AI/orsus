@@ -3,7 +3,7 @@ import { posix } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Context, Service } from '@moonweaveai/cordis'
 import schema from '@moonweaveai/schemastery'
-import { FileSystem, FsError } from '@moonweaveai/orsus-fs'
+import { FileSystem, FsError, FsTargetKey } from '@moonweaveai/orsus-fs'
 import type { FsDirEntry, FsEditOutcome, FsEditRequest, FsErrorCode, FsInfo, FsPathInfo, FsTarget, FsVersion, FsWriteIntent, FsWriteOutcome } from '@moonweaveai/orsus-fs'
 import type { SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/orsus-sandbox'
 import type {} from '@moonweaveai/orsus-sandbox-policy'
@@ -31,6 +31,21 @@ import { z } from 'zod'
 export interface Config extends RemoteHelperProviderConfig {
   /** Logical connection name registered in `ctx.remoteHelper` or provided as a Cordis service (defaults to `'ssh'`). */
   connection?: string
+  /** Initial milliseconds between shared per-target remote watch polls while visible; `0` disables polling watches. */
+  watchPollMs?: number
+  /** Maximum milliseconds between shared per-target remote watch polls after unchanged backoff. */
+  watchMaxPollMs?: number
+}
+
+interface SharedTargetPoller {
+  readonly target: FsTarget
+  readonly listeners: Set<(error?: Error) => void>
+  timer: ReturnType<typeof setTimeout> | undefined
+  delayMs: number
+  inFlight: boolean
+  stopped: boolean
+  kind: 'unknown' | 'file' | 'directory' | 'absent'
+  lastFingerprint: string
 }
 
 const errorCodes: Record<FsErrorCode, true> = {
@@ -52,13 +67,34 @@ function remotePolicy(policy: SandboxExecutionPolicy): SandboxExecutionPolicy {
 export class RemoteHelperFileSystem extends FileSystem {
   static inject = ['sandboxPolicy']
   /* jscpd:ignore-start -- each Cordis provider class declares its own Config, constructor, and Service.init. */
-  static Config: schema<Config> = remoteHelperProviderConfigSchema
+  static Config: schema<Config> = schema.intersect([
+    remoteHelperProviderConfigSchema,
+    schema.object({
+      watchPollMs: schema.natural().default(5000),
+      watchMaxPollMs: schema.natural().min(100).default(30_000),
+    }),
+  ])
 
   private readonly binding: RemoteHelperProviderBinding
+  private readonly watchPollMs: number
+  private readonly watchMaxPollMs: number
+  private readonly pollers = new Map<string, SharedTargetPoller>()
+  private disposed = false
 
   constructor(ctx: Context, config?: Config) {
     super(ctx)
     this.binding = new RemoteHelperProviderBinding(config)
+    this.watchPollMs = config?.watchPollMs ?? 5000
+    this.watchMaxPollMs = Math.max(this.watchPollMs, config?.watchMaxPollMs ?? 30_000)
+    ctx.effect(() => () => {
+      this.disposed = true
+      for (const poller of this.pollers.values()) {
+        poller.stopped = true
+        if (poller.timer !== undefined) clearTimeout(poller.timer)
+        poller.listeners.clear()
+      }
+      this.pollers.clear()
+    }, 'fs-remote-helper.watch-pollers')
   }
 
   /** Wait for the configured remote-helper connection to become ready before publishing `ctx.fs`. */
@@ -127,13 +163,27 @@ export class RemoteHelperFileSystem extends FileSystem {
   }
 
   /**
-   * Lightweight polling watcher fallback for remote-helper filesystems where native `fs.watch`
-   * is not exposed over RPC. Polls `stat` (and child names for directories) on a short interval
-   * and invokes `onChange()` whenever the observed fingerprint changes.
+   * List a remote POSIX directory path in one single `fs.list` RPC round trip, returning
+   * child names, kinds, resolved targets, byte sizes, and version/mtime tokens together.
+   * @param directoryPath - absolute POSIX path on the remote host.
+   * @param signal - optional cancellation signal.
+   * @returns direct child entries sorted by name.
+   */
+  async listDirectoryPath(directoryPath: string, signal?: AbortSignal): Promise<FsDirEntry[]> {
+    const normalized = posix.normalize(directoryPath)
+    const target: FsTarget = { targetKey: FsTargetKey(normalized), displayPath: normalized }
+    return await this.listDir(target, signal)
+  }
+
+  /**
+   * Shared per-target polling watcher with exponential backoff while visible.
+   * At most one poll loop runs per `target.targetKey`; directory polls issue a single `fs.list`
+   * round trip rather than separate `stat` + `listDir` calls, and polling stops immediately once
+   * the last follower detaches or aborts. Setting `watchPollMs: 0` disables polling.
    * @param target - resolved remote file or directory target.
    * @param onChange - callback invoked on change or fatal poll error.
-   * @param signal - optional cancellation signal stopping the watcher.
-   * @returns async disposer that stops polling.
+   * @param signal - optional cancellation signal stopping this watcher registration.
+   * @returns async disposer that unregisters this follower and stops the shared poller when empty.
    */
   override async watch(
     target: FsTarget,
@@ -141,49 +191,139 @@ export class RemoteHelperFileSystem extends FileSystem {
     signal?: AbortSignal,
   ): Promise<() => Promise<void>> {
     signal?.throwIfAborted()
-    const snapshot = async (): Promise<string> => {
-      const info = await this.stat(target, signal)
-      if (info === undefined) return 'absent'
-      if (info.type === 'directory') {
-        const entries = await this.listDir(target, signal)
-        return `dir:${info.version}:${entries.map(entry => `${entry.name}:${entry.type}:${entry.size ?? ''}`).join('\0')}`
-      }
-      return `file:${info.version}:${info.size}`
+    if (this.watchPollMs <= 0) {
+      throw new FsError('Filesystem watching is not supported by this provider.', 'FS_IO_ERROR')
     }
-    let last = await snapshot()
-    let stopped = false
-    let inFlight = false
-    const timer = setInterval(() => {
-      if (stopped || inFlight || signal?.aborted === true) return
-      inFlight = true
-      void snapshot().then(
-        (current) => {
-          inFlight = false
-          if (stopped) return
-          if (current !== last) {
-            last = current
-            onChange()
-          }
-        },
-        (error: unknown) => {
-          inFlight = false
-          if (stopped || signal?.aborted === true) return
-          onChange(error instanceof Error ? error : new Error(String(error)))
-        },
-      )
-    }, 1500)
-    timer.unref?.()
-    const stop = async (): Promise<void> => {
-      if (stopped) return
-      stopped = true
-      clearInterval(timer)
+    if (this.disposed) {
+      throw new FsError('Filesystem provider is disposed.', 'FS_IO_ERROR')
+    }
+    const key = String(target.targetKey)
+    let poller = this.pollers.get(key)
+    if (poller === undefined) {
+      const initial = await this.sampleWatchTarget(target, 'unknown', signal)
+      signal?.throwIfAborted()
+      poller = this.pollers.get(key)
+      if (poller === undefined) {
+        poller = {
+          target,
+          listeners: new Set(),
+          timer: undefined,
+          delayMs: this.watchPollMs,
+          inFlight: false,
+          stopped: false,
+          kind: initial.kind,
+          lastFingerprint: initial.fingerprint,
+        }
+        this.pollers.set(key, poller)
+      }
+    }
+    const activePoller = poller
+    activePoller.listeners.add(onChange)
+    if (activePoller.timer === undefined && !activePoller.inFlight) {
+      this.scheduleNextPoll(key, activePoller)
+    }
+    let detached = false
+    const stop = (): Promise<void> => {
+      if (detached) return Promise.resolve()
+      detached = true
       signal?.removeEventListener('abort', onAbort)
+      activePoller.listeners.delete(onChange)
+      if (activePoller.listeners.size === 0) {
+        activePoller.stopped = true
+        if (activePoller.timer !== undefined) {
+          clearTimeout(activePoller.timer)
+          activePoller.timer = undefined
+        }
+        if (this.pollers.get(key) === activePoller) {
+          this.pollers.delete(key)
+        }
+      }
+      return Promise.resolve()
     }
     const onAbort = (): void => {
       void stop()
     }
     signal?.addEventListener('abort', onAbort, { once: true })
     return stop
+  }
+
+  private async sampleWatchTarget(
+    target: FsTarget,
+    knownKind: SharedTargetPoller['kind'],
+    signal?: AbortSignal,
+  ): Promise<{ readonly kind: SharedTargetPoller['kind']; readonly fingerprint: string }> {
+    if (knownKind === 'directory') {
+      try {
+        const entries = await this.listDir(target, signal)
+        return {
+          kind: 'directory',
+          fingerprint: `dir:${entries.map(entry => `${entry.name}:${entry.type}:${entry.version ?? ''}:${entry.size ?? ''}`).join('\0')}`,
+        }
+      } catch (error: unknown) {
+        if (error instanceof FsError && (error.code === 'FS_NOT_FOUND' || error.code === 'FS_NOT_DIRECTORY')) {
+          if (error.code === 'FS_NOT_FOUND') return { kind: 'absent', fingerprint: 'absent' }
+          return this.sampleWatchTarget(target, 'file', signal)
+        }
+        throw error
+      }
+    }
+    if (knownKind === 'file') {
+      const info = await this.stat(target, signal)
+      if (info === undefined) return { kind: 'absent', fingerprint: 'absent' }
+      if (info.type === 'directory') return this.sampleWatchTarget(target, 'directory', signal)
+      return { kind: 'file', fingerprint: `file:${info.version}:${info.size ?? ''}` }
+    }
+    const info = await this.stat(target, signal)
+    if (info === undefined) return { kind: 'absent', fingerprint: 'absent' }
+    if (info.type === 'directory') {
+      return this.sampleWatchTarget(target, 'directory', signal)
+    }
+    return { kind: 'file', fingerprint: `file:${info.version}:${info.size ?? ''}` }
+  }
+
+  private scheduleNextPoll(key: string, poller: SharedTargetPoller): void {
+    if (this.disposed || poller.stopped || poller.listeners.size === 0) return
+    poller.timer = setTimeout(() => {
+      poller.timer = undefined
+      if (this.disposed || poller.stopped || poller.listeners.size === 0 || poller.inFlight) return
+      poller.inFlight = true
+      void this.sampleWatchTarget(poller.target, poller.kind).then(
+        (next) => {
+          poller.inFlight = false
+          if (this.disposed || poller.stopped || poller.listeners.size === 0) return
+          poller.kind = next.kind
+          if (next.fingerprint !== poller.lastFingerprint) {
+            poller.lastFingerprint = next.fingerprint
+            poller.delayMs = this.watchPollMs
+            for (const listener of [...poller.listeners]) {
+              try {
+                listener()
+              } catch (listenerError: unknown) {
+                this.ctx.logger.warn('fs-remote-helper: watch listener threw', listenerError)
+              }
+            }
+          } else {
+            poller.delayMs = Math.min(this.watchMaxPollMs, poller.delayMs * 2)
+          }
+          this.scheduleNextPoll(key, poller)
+        },
+        (error: unknown) => {
+          poller.inFlight = false
+          if (this.disposed || poller.stopped || poller.listeners.size === 0) return
+          const normalized = error instanceof Error ? error : new Error(String(error))
+          for (const listener of [...poller.listeners]) {
+            try {
+              listener(normalized)
+            } catch (listenerError: unknown) {
+              this.ctx.logger.warn('fs-remote-helper: watch error listener threw', listenerError)
+            }
+          }
+          poller.delayMs = Math.min(this.watchMaxPollMs, poller.delayMs * 2)
+          this.scheduleNextPoll(key, poller)
+        },
+      )
+    }, poller.delayMs)
+    poller.timer.unref()
   }
 
   override async writeText(

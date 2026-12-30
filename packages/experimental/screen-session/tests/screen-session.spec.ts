@@ -90,7 +90,7 @@ describe('screen-session configuration', () => {
         balanced: { interStepDelayMs: 250, verifyCadence: 'commit-and-every-third' },
         fast: { interStepDelayMs: 0, verifyCadence: 'change-or-commit' },
       },
-      takeover: { thresholdPx: 40, resumeAfterMs: 2500 },
+      takeover: { thresholdPx: 40, resumeAfterMs: 2500, afterReviewGraceMs: 1500, travelResetMs: 500 },
       stopChordMs: 1000,
       teachMarkLifetimeMs: 20_000,
       preferences: { scopeId: 'default', maxFacts: 32, includeProfileSummary: true },
@@ -787,5 +787,46 @@ describe('ctx.screenSession service', () => {
     expect(ctx.screenSession.displayProvider()?.name).toBe('fake-display')
     expect(() => ctx.screenSession.get(ScreenSessionId('nonexistent'))).not.toThrow()
     expect(ctx.screenSession.get(ScreenSessionId('nonexistent'))).toBeUndefined()
+  })
+
+  it('ignores pointer moves within afterReviewGraceMs, still pauses on clicks/keys, decays pointer travel after 500ms stillness, and accepts review->review transitions', async () => {
+    const spec = ctx.screenSession.resolve({})
+    const handle = await ctx.screenSession.open(spec, HUMAN_ACTOR)
+    ctx.screenSession.startWorking(handle.id, { label: 'Sending message' })
+
+    // review -> review transition with a new queued approval id.
+    const approvalA = ApprovalRequestId('appr-q-1')
+    const approvalB = ApprovalRequestId('appr-q-2')
+    ctx.screenSession.enterReview(handle.id, approvalA)
+    expect(ctx.screenSession.get(handle.id)?.state).toEqual({ kind: 'review', approval: approvalA })
+    ctx.screenSession.enterReview(handle.id, approvalB)
+    expect(ctx.screenSession.get(handle.id)?.state).toEqual({ kind: 'review', approval: approvalB })
+
+    // Resolving review starts the 1500ms pointer-move grace window.
+    ctx.screenSession.resolveReview(handle.id, approvalB, 'allowed-once')
+    expect(ctx.screenSession.get(handle.id)?.state.kind).toBe('working')
+
+    // 100px of pointer movement within 1500ms stays working.
+    await clock.advance(400)
+    ctx.screenSession.personInput(handle.id, { kind: 'pointer-move', dx: 60, dy: 80 })
+    expect(ctx.screenSession.get(handle.id)?.state.kind).toBe('working')
+
+    // A mouse click inside the grace window still pauses immediately.
+    ctx.screenSession.personInput(handle.id, { kind: 'pointer-button', button: 'left', pressed: true })
+    expect(ctx.screenSession.get(handle.id)?.state).toMatchObject({ kind: 'paused', by: 'mouse', pinned: false })
+    await clock.advance(2500)
+    expect(ctx.screenSession.get(handle.id)?.state.kind).toBe('working')
+
+    // Sub-threshold movement (30px) decays after 500ms without movement instead of accumulating forever.
+    ctx.screenSession.personInput(handle.id, { kind: 'pointer-move', dx: 30, dy: 0 })
+    expect(ctx.screenSession.get(handle.id)?.state.kind).toBe('working')
+    await clock.advance(500)
+    ctx.screenSession.personInput(handle.id, { kind: 'pointer-move', dx: 30, dy: 0 })
+    expect(ctx.screenSession.get(handle.id)?.state.kind).toBe('working')
+
+    // Moving another 15px immediately (< 500ms) crosses 40px and pauses.
+    await clock.advance(100)
+    ctx.screenSession.personInput(handle.id, { kind: 'pointer-move', dx: 15, dy: 0 })
+    expect(ctx.screenSession.get(handle.id)?.state.kind).toBe('paused')
   })
 })

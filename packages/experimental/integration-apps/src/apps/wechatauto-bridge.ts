@@ -8,15 +8,26 @@
  * @module @moonweaveai/orsus-experimental-integration-apps/wechatauto-bridge
  */
 
-import { spawn, type ChildProcessByStdio } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
-import type { Readable, Writable } from 'node:stream'
+import { spawn } from 'node:child_process'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { IntegrationError } from '@moonweaveai/orsus-experimental-integrations/errors'
+import {
+  AutomationWorkerSupervisor,
+  findBundledPythonPackagesDir,
+  hasWechatautoPackage,
+  resolveBundledPythonPath,
+  type AutomationAttachment,
+  type AutomationChatRow,
+  type AutomationPollResult,
+  type AutomationRichMessageFields,
+  type AutomationSupervisorOptions,
+  type AutomationWorkerConfig,
+} from './automation-worker.ts'
 import { WECHATAUTO_WORKER_PY } from './wechatauto-worker-source.ts'
+
+export { findBundledPythonPackagesDir, resolveBundledPythonPath }
 
 /** Pinned PyPI version of `wechatauto-replica` embedded in Orsus. */
 export const WECHATAUTO_REPLICA_VERSION = '1.3.0.14'
@@ -48,15 +59,7 @@ export interface WechatautoStatus {
 }
 
 /** One conversation entry returned by `chats.list`. */
-export interface WechatautoChatRow {
-  readonly id: string
-  readonly name: string
-  readonly kind: string
-  readonly unread: number
-  readonly preview: string
-  readonly lastSender: string
-  readonly at: string
-}
+export type WechatautoChatRow = AutomationChatRow
 
 /** One group entry returned by `groups.list`. */
 export interface WechatautoGroupRow {
@@ -90,21 +93,10 @@ export interface WechatautoGroupMember {
 }
 
 /** Structured attachment metadata extracted from a WeChat message. */
-export interface WechatautoAttachment {
-  readonly kind: string
-  readonly name: string | null
-  readonly path?: string | null | undefined
-  readonly url?: string | null | undefined
-  readonly bytes?: number | undefined
-  readonly width?: number | undefined
-  readonly height?: number | undefined
-  readonly durationSec?: number | undefined
-  readonly md5?: string | undefined
-  readonly state: string
-}
+export type WechatautoAttachment = AutomationAttachment
 
 /** Normalized WeChat 4.x message row returned by `messages.list` and push events. */
-export interface WechatautoMessageRow {
+export interface WechatautoMessageRow extends AutomationRichMessageFields {
   readonly id: string
   readonly localId: number
   readonly shard: string
@@ -121,16 +113,6 @@ export interface WechatautoMessageRow {
   readonly sortSeq: number
   readonly originalText?: string | undefined
   readonly attachments?: readonly WechatautoAttachment[] | undefined
-  readonly filePath?: string | undefined
-  readonly fileName?: string | undefined
-  readonly fileSize?: number | undefined
-  readonly url?: string | undefined
-  readonly title?: string | undefined
-  readonly description?: string | undefined
-  readonly card?: Readonly<Record<string, JsonValue>> | undefined
-  readonly location?: Readonly<Record<string, JsonValue>> | undefined
-  readonly quotedMessage?: Readonly<Record<string, JsonValue>> | undefined
-  readonly forwardedMessages?: readonly Readonly<Record<string, JsonValue>>[] | undefined
 }
 
 /** Input parameters for downloading/decrypting a media attachment via `MediaDownloader`. */
@@ -208,15 +190,7 @@ export interface WechatautoEventEntry {
 }
 
 /** Incremental poll snapshot returned by `events.poll`. */
-export interface WechatautoPollResult {
-  readonly seq: number
-  readonly events: readonly WechatautoEventEntry[]
-  readonly directory: {
-    readonly digest: string
-    readonly groupCount: number
-    readonly friendCount: number
-  }
-}
+export type WechatautoPollResult = AutomationPollResult<WechatautoEventEntry>
 
 /** Client contract used by Orsus's WeChat app definition to talk to `wechatauto-replica`. */
 export interface WechatautoClient {
@@ -318,111 +292,7 @@ export interface WechatautoClient {
 }
 
 /** Configuration options for {@link WechatautoSupervisor}. */
-export interface WechatautoSupervisorOptions {
-  /** Override Python 3 executable path (defaults to Orsus's bundled Python 3.12). */
-  readonly pythonPath?: string | undefined
-  /** Override `wechatauto-replica` site-packages directory. */
-  readonly packagesDir?: string | undefined
-  /** Persistent state directory for worker script, watermarks, recall mirror, and decrypted media. */
-  readonly stateDir?: string | undefined
-  /** Callback invoked when background warmup discovers local WeChat accounts. */
-  readonly onStateChange?: (() => void) | undefined
-  /** Default JSON-RPC request timeout in milliseconds. */
-  readonly requestTimeoutMs?: number | undefined
-  /** Override environment variables for path resolution (tests). */
-  readonly env?: NodeJS.ProcessEnv | undefined
-  /** Override platform check (tests). */
-  readonly platform?: NodeJS.Platform | undefined
-}
-
-interface PendingRpc {
-  readonly resolve: (value: unknown) => void
-  readonly reject: (error: Error) => void
-  readonly timer: ReturnType<typeof setTimeout>
-  readonly cleanupAbort: () => void
-}
-
-type WorkerChild = ChildProcessByStdio<Writable, Readable, Readable>
-
-const DEFAULT_REQUEST_TIMEOUT_MS = 120_000
-const WORKER_READY_TIMEOUT_MS = 25_000
-const MAX_STDERR_LINES = 40
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function hasWechatautoPackage(dir: string): boolean {
-  return existsSync(join(dir, 'wechatauto', '__init__.py'))
-}
-
-/**
- * Resolve the bundled Windows Python 3.12 executable path used by Orsus's local Python workers.
- * @param options - explicit override, environment map, and optional env variable name.
- * @returns resolved Python executable path or `'python'` fallback on `PATH`.
- */
-export function resolveBundledPythonPath(options: {
-  readonly pythonPath?: string | undefined
-  readonly env?: NodeJS.ProcessEnv | undefined
-  readonly envVar?: string | undefined
-} = {}): string {
-  const env = options.env ?? process.env
-  const candidates: string[] = []
-  if (options.pythonPath) candidates.push(options.pythonPath)
-  const envVar = options.envVar ?? 'ORSUS_WECHATAUTO_PYTHON'
-  if (env[envVar]?.trim()) candidates.push(env[envVar].trim())
-  if (envVar !== 'ORSUS_WECHATAUTO_PYTHON' && env['ORSUS_WECHATAUTO_PYTHON']?.trim()) {
-    candidates.push(env['ORSUS_WECHATAUTO_PYTHON'].trim())
-  }
-  const execDir = dirname(process.execPath)
-  // Desktop Host runs under `<runtime>/primary-runtime/dependencies/node/bin/node.exe`.
-  candidates.push(join(execDir, '..', '..', 'python', 'python.exe'))
-  // Packaged Electron app resources layout.
-  candidates.push(join(execDir, 'resources', 'runtime', 'primary-runtime', 'dependencies', 'python', 'python.exe'))
-  candidates.push(join(execDir, 'runtime', 'primary-runtime', 'dependencies', 'python', 'python.exe'))
-  // Development workspace staged Desktop runtime.
-  candidates.push(join(process.cwd(), 'apps', 'desktop', '.desktop-build', 'targets', 'win-x64', 'runtime', 'primary-runtime', 'dependencies', 'python', 'python.exe'))
-  for (const candidate of candidates) {
-    if (existsSync(candidate)) return resolve(candidate)
-  }
-  return 'python'
-}
-
-/**
- * Locate an existing bundled or user-cached site-packages directory containing Orsus's Windows Python dependencies.
- * @param options - explicit override, environment map, fallback state directory, env variable name, and validator.
- * @returns resolved packages directory path when found, or `undefined`.
- */
-export function findBundledPythonPackagesDir(options: {
-  readonly packagesDir?: string | undefined
-  readonly stateDir?: string | undefined
-  readonly env?: NodeJS.ProcessEnv | undefined
-  readonly envVar?: string | undefined
-  readonly validate?: ((dir: string) => boolean) | undefined
-} = {}): string | undefined {
-  const env = options.env ?? process.env
-  const validate = options.validate ?? hasWechatautoPackage
-  const candidates: string[] = []
-  if (options.packagesDir) candidates.push(options.packagesDir)
-  const envVar = options.envVar ?? 'ORSUS_WECHATAUTO_PACKAGES'
-  if (env[envVar]?.trim()) candidates.push(env[envVar].trim())
-  if (envVar !== 'ORSUS_WECHATAUTO_PACKAGES' && env['ORSUS_WECHATAUTO_PACKAGES']?.trim()) {
-    candidates.push(env['ORSUS_WECHATAUTO_PACKAGES'].trim())
-  }
-  const execDir = dirname(process.execPath)
-  // Desktop Host under `<runtime>/primary-runtime/dependencies/node/bin/node.exe`.
-  candidates.push(join(execDir, '..', '..', '..', '..', 'wechatauto', 'packages'))
-  // Packaged Electron app resources layout.
-  candidates.push(join(execDir, 'resources', 'runtime', 'wechatauto', 'packages'))
-  candidates.push(join(execDir, 'runtime', 'wechatauto', 'packages'))
-  // Development workspace staged Desktop runtime.
-  candidates.push(join(process.cwd(), 'apps', 'desktop', '.desktop-build', 'targets', 'win-x64', 'runtime', 'wechatauto', 'packages'))
-  if (options.stateDir) candidates.push(join(options.stateDir, 'packages'))
-  for (const candidate of candidates) {
-    if (validate(candidate)) return resolve(candidate)
-  }
-  return undefined
-}
+export type WechatautoSupervisorOptions = AutomationSupervisorOptions
 
 function mapWorkerError(message: string): IntegrationError {
   const lower = message.toLowerCase()
@@ -465,74 +335,63 @@ function mapWorkerError(message: string): IntegrationError {
   })
 }
 
+const WECHATAUTO_WORKER_CONFIG: AutomationWorkerConfig = {
+  workerName: 'wechatauto',
+  displayName: 'WeChat',
+  defaultStateSubpath: ['wechatauto'],
+  pythonEnvVar: 'ORSUS_WECHATAUTO_PYTHON',
+  packagesEnvVar: 'ORSUS_WECHATAUTO_PACKAGES',
+  validatePackagesDir: hasWechatautoPackage,
+  scriptPrefix: 'wechatauto_worker',
+  workerSource: WECHATAUTO_WORKER_PY,
+  pushEventMethods: ['event.message', 'event.recalled'],
+  unsupportedPlatformError: {
+    message: 'WeChat automatic integration via wechatauto-replica requires WeChat for Windows (4.1.12+).',
+    local: {
+      en: 'WeChat automatic integration via wechatauto-replica currently requires Windows with WeChat 4.1.12+.',
+      zh: '基于 wechatauto-replica 的本机微信全自动接入目前仅支持 Windows 端微信（4.1.12+）。',
+    },
+  },
+  readyTimeoutLocal: {
+    en: 'WeChat background worker timed out while starting.',
+    zh: '微信后台工作进程启动超时，请稍后重试。',
+  },
+  formatRequestTimeoutLocal: method => ({
+    en: `WeChat operation '${method}' timed out. Verify WeChat is responsive and retry.`,
+    zh: `微信操作（${method}）超时，请确认微信客户端正常运行后重试。`,
+  }),
+  mapWorkerError,
+}
+
 /**
  * Supervises a dedicated Python 3 `wechatauto-replica` worker process for Orsus's WeChat integration.
  */
-export class WechatautoSupervisor implements WechatautoClient {
-  private readonly env: NodeJS.ProcessEnv
-  private readonly platform: NodeJS.Platform
-  private readonly requestTimeoutMs: number
-  private readonly stateDir: string
-  private readonly onStateChange: (() => void) | undefined
-  private readonly pending = new Map<number, PendingRpc>()
-  private readonly observers = new Set<{ readonly account: string | undefined; readonly notify: () => void }>()
-  private child: WorkerChild | undefined
-  private starting: Promise<WorkerChild> | undefined
+export class WechatautoSupervisor
+  extends AutomationWorkerSupervisor<
+    WechatautoStatus,
+    WechatautoGroupRow,
+    WechatautoContactRow,
+    WechatautoMessageRow,
+    WechatautoEventEntry
+  >
+  implements WechatautoClient
+{
   private installingPackages: Promise<string> | undefined
-  private nextId = 1
-  private stdoutBuffer = ''
-  private stderrLines: string[] = []
-  private accounts: readonly string[] = []
-  private reconnectTimer: ReturnType<typeof setTimeout> | undefined
-  private disposed = false
 
   /**
    * Create a `wechatauto-replica` supervisor.
    * @param options - optional overrides for Python, packages directory, state directory, and timeouts.
    */
-  constructor(private readonly options: WechatautoSupervisorOptions = {}) {
-    this.env = options.env ?? process.env
-    this.platform = options.platform ?? process.platform
-    this.requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS
-    this.onStateChange = options.onStateChange
-    const home = this.env['ORSUS_HOME']?.trim() || this.env['DSH_HOME']?.trim() || join(homedir(), '.orsus')
-    this.stateDir = resolve(options.stateDir ?? join(home, 'wechatauto'))
+  constructor(options: WechatautoSupervisorOptions = {}) {
+    super(options, WECHATAUTO_WORKER_CONFIG)
   }
 
-  private assertWindows(): void {
-    if (this.platform !== 'win32') {
-      throw new IntegrationError(
-        'WeChat automatic integration via wechatauto-replica requires WeChat for Windows (4.1.12+).',
-        'INTEGRATION_NOT_ALLOWED',
-        {
-          local: {
-            en: 'WeChat automatic integration via wechatauto-replica currently requires Windows with WeChat 4.1.12+.',
-            zh: '基于 wechatauto-replica 的本机微信全自动接入目前仅支持 Windows 端微信（4.1.12+）。',
-          },
-        },
-      )
-    }
-  }
-
-  private resolvePython(): string {
-    return resolveBundledPythonPath({
-      pythonPath: this.options.pythonPath,
-      env: this.env,
-      envVar: 'ORSUS_WECHATAUTO_PYTHON',
-    })
-  }
-
-  private findExistingPackagesDir(): string | undefined {
-    return findBundledPythonPackagesDir({
-      packagesDir: this.options.packagesDir,
-      stateDir: this.stateDir,
-      env: this.env,
-      envVar: 'ORSUS_WECHATAUTO_PACKAGES',
-      validate: hasWechatautoPackage,
-    })
-  }
-
-  private async ensurePackagesDir(python: string): Promise<string> {
+  /**
+   * Locate or install `wechatauto-replica` into `stateDir/packages` on first launch.
+   * @param python - resolved Python 3 executable path.
+   * @returns directory containing installed Python packages.
+   */
+  protected override async resolvePackagesDir(python: string): Promise<string> {
     const found = this.findExistingPackagesDir()
     if (found !== undefined) return found
     if (this.installingPackages !== undefined) return this.installingPackages
@@ -607,326 +466,23 @@ export class WechatautoSupervisor implements WechatautoClient {
     return this.installingPackages
   }
 
-  private materializeWorkerScript(): string {
-    mkdirSync(this.stateDir, { recursive: true })
-    const hash = createHash('sha256').update(WECHATAUTO_WORKER_PY).digest('hex').slice(0, 12)
-    const scriptPath = join(this.stateDir, `wechatauto_worker_${hash}.py`)
-    if (!existsSync(scriptPath)) {
-      writeFileSync(scriptPath, WECHATAUTO_WORKER_PY, 'utf8')
-    }
-    return scriptPath
-  }
-
-  private async ensureWorker(): Promise<WorkerChild> {
-    this.assertWindows()
-    if (this.disposed) {
-      throw new IntegrationError('WeChat worker supervisor has been disposed.', 'INTEGRATION_FAILED')
-    }
-    if (this.child !== undefined && this.child.exitCode === null && !this.child.killed) {
-      return this.child
-    }
-    if (this.starting !== undefined) return this.starting
-    this.starting = this.spawnWorker().finally(() => {
-      this.starting = undefined
-    })
-    return this.starting
-  }
-
-  private async spawnWorker(): Promise<WorkerChild> {
-    const python = this.resolvePython()
-    const packagesDir = await this.ensurePackagesDir(python)
-    const scriptPath = this.materializeWorkerScript()
-    this.stderrLines = []
-    this.stdoutBuffer = ''
-
-    return new Promise<WorkerChild>((resolveWorker, rejectWorker) => {
-      let settled = false
-      const child = spawn(
-        python,
-        ['-B', '-u', scriptPath, '--packages', packagesDir, '--state-dir', this.stateDir],
-        {
-          cwd: this.stateDir,
-          stdio: ['pipe', 'pipe', 'pipe'],
-          windowsHide: true,
-          env: {
-            ...this.env,
-            ORSUS_WECHATAUTO_PACKAGES: packagesDir,
-            PYTHONUTF8: '1',
-            PYTHONIOENCODING: 'utf-8',
-          },
-        },
-      )
-
-      const readyTimer = setTimeout(() => {
-        if (settled) return
-        settled = true
-        try { child.kill() } catch (_err) { /* Process may have already exited. */ }
-        rejectWorker(new IntegrationError(
-          `wechatauto worker did not become ready within ${WORKER_READY_TIMEOUT_MS}ms. ${this.stderrLines.join(' | ')}`,
-          'INTEGRATION_FAILED',
-          {
-            problem: 'unreachable',
-            local: {
-              en: 'WeChat background worker timed out while starting.',
-              zh: '微信后台工作进程启动超时，请稍后重试。',
-            },
-          },
-        ))
-      }, WORKER_READY_TIMEOUT_MS)
-
-      const handleLine = (rawLine: string): void => {
-        const line = rawLine.trim()
-        if (line === '') return
-        let parsed: unknown
-        try {
-          parsed = JSON.parse(line)
-        } catch (_err) {
-          // Ignore unexpected non-JSON noise if any leaks before fd redirection.
-          return
-        }
-        if (!isRecord(parsed)) return
-
-        const method = typeof parsed['method'] === 'string' ? parsed['method'] : undefined
-        if (method === 'worker.ready') {
-          if (!settled) {
-            settled = true
-            clearTimeout(readyTimer)
-            this.child = child
-            resolveWorker(child)
-          }
-          return
-        }
-        if (method === 'event.message' || method === 'event.recalled') {
-          this.notifyObservers()
-          return
-        }
-
-        const idRaw = parsed['id']
-        if (typeof idRaw !== 'number') return
-        const entry = this.pending.get(idRaw)
-        if (entry === undefined) return
-        this.pending.delete(idRaw)
-        clearTimeout(entry.timer)
-        entry.cleanupAbort()
-
-        if (isRecord(parsed['error'])) {
-          const msg = typeof parsed['error']['message'] === 'string' ? parsed['error']['message'] : 'wechatauto worker error'
-          entry.reject(mapWorkerError(msg))
-          return
-        }
-        entry.resolve(parsed['result'])
-      }
-
-      child.stdout.setEncoding('utf8')
-      child.stdout.on('data', (chunk: string) => {
-        this.stdoutBuffer += chunk
-        let idx = this.stdoutBuffer.indexOf('\n')
-        while (idx >= 0) {
-          const line = this.stdoutBuffer.slice(0, idx)
-          this.stdoutBuffer = this.stdoutBuffer.slice(idx + 1)
-          handleLine(line)
-          idx = this.stdoutBuffer.indexOf('\n')
-        }
-      })
-
-      child.stderr.setEncoding('utf8')
-      child.stderr.on('data', (chunk: string) => {
-        for (const line of chunk.split(/\r?\n/u)) {
-          const trimmed = line.trim()
-          if (trimmed === '') continue
-          this.stderrLines.push(trimmed)
-          if (this.stderrLines.length > MAX_STDERR_LINES) {
-            this.stderrLines.shift()
-          }
-        }
-      })
-
-      child.on('error', (error: Error) => {
-        clearTimeout(readyTimer)
-        if (this.child === child) this.child = undefined
-        const wrapped = new IntegrationError(`Failed to spawn wechatauto worker: ${error.message}`, 'INTEGRATION_FAILED', {
-          problem: 'unreachable',
-          cause: error,
-        })
-        if (!settled) {
-          settled = true
-          rejectWorker(wrapped)
-        }
-        this.rejectAllPending(wrapped)
-      })
-
-      child.on('exit', (code, signal) => {
-        clearTimeout(readyTimer)
-        if (this.child === child) this.child = undefined
-        const detail = this.stderrLines.slice(-8).join(' | ')
-        const exitError = new IntegrationError(
-          `wechatauto worker exited (code=${String(code)}, signal=${String(signal)})${detail ? `: ${detail}` : ''}`,
-          'INTEGRATION_FAILED',
-          { problem: 'unreachable' },
-        )
-        if (!settled) {
-          settled = true
-          rejectWorker(exitError)
-        }
-        this.rejectAllPending(exitError)
-        if (!this.disposed && this.observers.size > 0) {
-          this.scheduleObserverReconnect()
-        }
-      })
-    })
-  }
-
-  private rejectAllPending(error: Error): void {
-    for (const [id, entry] of this.pending) {
-      this.pending.delete(id)
-      clearTimeout(entry.timer)
-      entry.cleanupAbort()
-      entry.reject(error)
-    }
-  }
-
-  private notifyObservers(): void {
-    for (const observer of this.observers) {
-      try {
-        observer.notify()
-      } catch (_err) {
-        // An observer callback failure must not disrupt other observers.
-      }
-    }
-  }
-
-  private scheduleObserverReconnect(): void {
-    if (this.reconnectTimer !== undefined || this.disposed) return
-    this.reconnectTimer = setTimeout(() => {
-      this.reconnectTimer = undefined
-      if (this.disposed || this.observers.size === 0) return
-      void this.ensureWorker().then(() => this.discover()).catch(() => {
-        if (!this.disposed && this.observers.size > 0) this.scheduleObserverReconnect()
-      })
-    }, 5_000)
-    this.reconnectTimer.unref()
-  }
-
-  private async rpc<T>(method: string, params: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
-    signal?.throwIfAborted()
-    const child = await this.ensureWorker()
-    signal?.throwIfAborted()
-
-    const reqId = this.nextId++
-    return new Promise<T>((resolveReq, rejectReq) => {
-      const cleanupAbort = (): void => {
-        if (signal !== undefined) signal.removeEventListener('abort', onAbort)
-      }
-      const onAbort = (): void => {
-        const entry = this.pending.get(reqId)
-        if (entry === undefined) return
-        this.pending.delete(reqId)
-        clearTimeout(entry.timer)
-        cleanupAbort()
-        rejectReq(new IntegrationError('WeChat operation aborted.', 'INTEGRATION_FAILED', { problem: 'unreachable' }))
-      }
-      if (signal !== undefined) {
-        signal.addEventListener('abort', onAbort, { once: true })
-      }
-      const timer = setTimeout(() => {
-        const entry = this.pending.get(reqId)
-        if (entry === undefined) return
-        this.pending.delete(reqId)
-        cleanupAbort()
-        rejectReq(new IntegrationError(
-          `WeChat operation '${method}' timed out after ${this.requestTimeoutMs}ms.`,
-          'INTEGRATION_FAILED',
-          {
-            problem: 'unreachable',
-            local: {
-              en: `WeChat operation '${method}' timed out. Verify WeChat is responsive and retry.`,
-              zh: `微信操作（${method}）超时，请确认微信客户端正常运行后重试。`,
-            },
-          },
-        ))
-      }, this.requestTimeoutMs)
-
-      this.pending.set(reqId, {
-        resolve: (value) => { resolveReq(value as T) },
-        reject: rejectReq,
-        timer,
-        cleanupAbort,
-      })
-
-      const payload = JSON.stringify({ jsonrpc: '2.0', id: reqId, method, params }) + '\n'
-      child.stdin.write(payload, 'utf8', (writeErr) => {
-        if (!writeErr) return
-        const entry = this.pending.get(reqId)
-        if (entry === undefined) return
-        this.pending.delete(reqId)
-        clearTimeout(entry.timer)
-        cleanupAbort()
-        rejectReq(new IntegrationError(`Failed to send request to wechatauto worker: ${writeErr.message}`, 'INTEGRATION_FAILED', {
-          problem: 'unreachable',
-          cause: writeErr,
-        }))
-      })
-    })
+  /** @inheritdoc */
+  protected override onObserverReconnect(): Promise<unknown> {
+    return this.discover()
   }
 
   /** @inheritdoc */
-  async discover(account?: string, signal?: AbortSignal): Promise<WechatautoDiscoverResult> {
+  protected override onObserveAdded(account: string | undefined): Promise<unknown> {
+    return this.status(account)
+  }
+
+  /** @inheritdoc */
+  override async discover(account?: string, signal?: AbortSignal): Promise<WechatautoDiscoverResult> {
     const result = await this.rpc<WechatautoDiscoverResult>('discover', {
       ...(account ? { account } : {}),
     }, signal)
-    const next = [...new Set([
-      ...(result.activeAccount ? [result.activeAccount] : []),
-      ...result.accounts,
-    ])]
-    const changed = next.length !== this.accounts.length || next.some((item, idx) => item !== this.accounts[idx])
-    this.accounts = next
-    if (changed) this.onStateChange?.()
+    this.updateDiscoveredAccounts(result.activeAccount, result.accounts)
     return result
-  }
-
-  /** @inheritdoc */
-  async status(account?: string, signal?: AbortSignal): Promise<WechatautoStatus> {
-    return this.rpc<WechatautoStatus>('status', {
-      ...(account ? { account } : {}),
-    }, signal)
-  }
-
-  /** @inheritdoc */
-  async listChats(
-    options: { readonly account?: string | undefined; readonly limit?: number | undefined } = {},
-    signal?: AbortSignal,
-  ): Promise<readonly WechatautoChatRow[]> {
-    const res = await this.rpc<{ readonly items: readonly WechatautoChatRow[] }>('chats.list', {
-      ...(options.account ? { account: options.account } : {}),
-      ...(options.limit === undefined ? {} : { limit: options.limit }),
-    }, signal)
-    return res.items
-  }
-
-  /** @inheritdoc */
-  async listGroups(
-    options: { readonly account?: string | undefined; readonly search?: string | undefined; readonly limit?: number | undefined } = {},
-    signal?: AbortSignal,
-  ): Promise<readonly WechatautoGroupRow[]> {
-    const res = await this.rpc<{ readonly items: readonly WechatautoGroupRow[] }>('groups.list', {
-      ...(options.account ? { account: options.account } : {}),
-      ...(options.search ? { search: options.search } : {}),
-      ...(options.limit === undefined ? {} : { limit: options.limit }),
-    }, signal)
-    return res.items
-  }
-
-  /** @inheritdoc */
-  async listContacts(
-    options: { readonly account?: string | undefined; readonly search?: string | undefined; readonly limit?: number | undefined } = {},
-    signal?: AbortSignal,
-  ): Promise<readonly WechatautoContactRow[]> {
-    const res = await this.rpc<{ readonly items: readonly WechatautoContactRow[] }>('contacts.list', {
-      ...(options.account ? { account: options.account } : {}),
-      ...(options.search ? { search: options.search } : {}),
-      ...(options.limit === undefined ? {} : { limit: options.limit }),
-    }, signal)
-    return res.items
   }
 
   /** @inheritdoc */
@@ -935,26 +491,7 @@ export class WechatautoSupervisor implements WechatautoClient {
     options: { readonly account?: string | undefined; readonly limit?: number | undefined } = {},
     signal?: AbortSignal,
   ): Promise<readonly WechatautoGroupMember[]> {
-    const res = await this.rpc<{ readonly items: readonly WechatautoGroupMember[] }>('groups.read', {
-      chat,
-      ...(options.account ? { account: options.account } : {}),
-      ...(options.limit === undefined ? {} : { limit: options.limit }),
-    }, signal)
-    return res.items
-  }
-
-  /** @inheritdoc */
-  async listMessages(
-    chat: string,
-    options: { readonly account?: string | undefined; readonly limit?: number | undefined; readonly offset?: number | undefined } = {},
-    signal?: AbortSignal,
-  ): Promise<{ readonly chat: string; readonly items: readonly WechatautoMessageRow[] }> {
-    return this.rpc<{ readonly chat: string; readonly items: readonly WechatautoMessageRow[] }>('messages.list', {
-      chat,
-      ...(options.account ? { account: options.account } : {}),
-      ...(options.limit === undefined ? {} : { limit: options.limit }),
-      ...(options.offset === undefined ? {} : { offset: options.offset }),
-    }, signal)
+    return this.rpcChatItems<WechatautoGroupMember>('groups.read', chat, options, signal)
   }
 
   /** @inheritdoc */
@@ -1104,72 +641,5 @@ export class WechatautoSupervisor implements WechatautoClient {
       ...(input.account ? { account: input.account } : {}),
       ...(input.allowEmpty ? { allowEmpty: true } : {}),
     }, signal)
-  }
-
-  /** @inheritdoc */
-  async pollEvents(
-    options: { readonly account?: string | undefined; readonly sinceSeq?: number | undefined } = {},
-    signal?: AbortSignal,
-  ): Promise<WechatautoPollResult> {
-    return this.rpc<WechatautoPollResult>('events.poll', {
-      ...(options.account ? { account: options.account } : {}),
-      ...(options.sinceSeq === undefined ? {} : { sinceSeq: options.sinceSeq }),
-    }, signal)
-  }
-
-  /** @inheritdoc */
-  observe(account: string | undefined, onChanged: () => void): () => void {
-    const entry = { account, notify: onChanged }
-    this.observers.add(entry)
-    // Ensure the worker and its WAL Listener are running so push events arrive immediately.
-    if (!this.disposed && this.platform === 'win32' && this.findExistingPackagesDir() !== undefined) {
-      void this.status(account).catch(() => undefined)
-    }
-    return () => {
-      this.observers.delete(entry)
-    }
-  }
-
-  /** @inheritdoc */
-  discoveredAccounts(): readonly string[] {
-    return this.accounts
-  }
-
-  /** @inheritdoc */
-  async warmup(): Promise<void> {
-    if (this.disposed || this.platform !== 'win32') return
-    if (this.findExistingPackagesDir() === undefined) return
-    try {
-      await this.discover(undefined, AbortSignal.timeout(20_000))
-    } catch (_err) {
-      // Warmup is best-effort; explicit connect/status calls report actionable errors.
-    }
-  }
-
-  /** @inheritdoc */
-  dispose(): void {
-    this.disposed = true
-    if (this.reconnectTimer !== undefined) {
-      clearTimeout(this.reconnectTimer)
-      this.reconnectTimer = undefined
-    }
-    this.observers.clear()
-    this.rejectAllPending(new IntegrationError('WeChat worker supervisor disposed.', 'INTEGRATION_FAILED'))
-    const child = this.child
-    this.child = undefined
-    if (child !== undefined && child.exitCode === null) {
-      try {
-        child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 0, method: 'shutdown', params: {} }) + '\n')
-        child.stdin.end()
-      } catch (_err) {
-        // Pipe may already be closed.
-      }
-      const killTimer = setTimeout(() => {
-        if (child.exitCode === null) {
-          try { child.kill() } catch (_err) { /* Process may have exited. */ }
-        }
-      }, 1_500)
-      killTimer.unref()
-    }
   }
 }

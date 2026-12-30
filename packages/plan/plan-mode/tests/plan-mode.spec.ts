@@ -1086,9 +1086,21 @@ describe('exit_plan_mode', () => {
     expect(foldPlanMode(agent.session.snapshotEvents())).toBe(true)
   })
 
-  it('forwards the execution abort signal to the review question', async () => {
-    const { ctx, agent, asked } = await setupWithReview({ selected: ['Approve'] })
+  it('withdraws the waiting review question when the execution is aborted', async () => {
+    const { ctx, agent } = await setupWithReview()
     const controller = new AbortController()
+    const reason = new Error('turn stopped')
+    let received: unknown
+    registerQuestionAnswerer(ctx, {
+      ask: request => new Promise((_resolve, reject) => {
+        const { signal } = request
+        signal?.addEventListener('abort', () => {
+          received = signal.reason
+          reject(new UserQuestionError('ask_user_question was aborted before the user answered', 'ASK_ABORTED'))
+        }, { once: true })
+        controller.abort(reason)
+      }),
+    })
     const result = await ctx.tools.execute({
       callId: ToolCallId(`call-exit-${++callCounter}`),
       name: EXIT_PLAN_MODE,
@@ -1096,8 +1108,9 @@ describe('exit_plan_mode', () => {
       agent,
       signal: controller.signal,
     })
-    expect(result.isError).toBe(false)
-    expect(asked[0]?.signal).toBe(controller.signal)
+    expect(received).toBe(reason)
+    expect(result.isError).toBe(true)
+    expect(foldPlanMode(agent.session.snapshotEvents())).toBe(true)
   })
 
   it('fails the call when the plugin is disposed while the review awaits (no phantom exit)', async () => {

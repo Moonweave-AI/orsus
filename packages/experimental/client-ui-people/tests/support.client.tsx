@@ -66,7 +66,7 @@ export function controller(overrides: Partial<Record<keyof OrgController, unknow
     purge: vi.fn(async () => applied), setAutonomy: vi.fn(async () => applied), setAccess: vi.fn(async () => applied), updateAgent: vi.fn(async () => applied), renameAgent: vi.fn(async () => applied), saveAgentProfile: vi.fn(async () => applied), setAgentEnvironment: vi.fn(async () => applied),
     revokeAllowance: vi.fn(async () => applied), createRole: vi.fn(async () => applied), updateRole: vi.fn(async () => applied), deleteRole: vi.fn(async () => applied),
     createTeam: vi.fn(async () => applied), renameTeam: vi.fn(async () => applied), setTeamOwner: vi.fn(async () => applied), deleteTeam: vi.fn(async () => applied),
-    invite: vi.fn(async () => ({ ok: true, value: { id: 'x', tempPassword: 'pw-1' } })), activity: vi.fn(async () => read), reload: vi.fn(), onPersonAction: vi.fn(() => () => {}),
+    invite: vi.fn(async () => ({ ok: true, value: { id: 'x', inviteToken: 'tok-1' } })), setMemberRole: vi.fn(async () => applied), removeMember: vi.fn(async () => applied), activity: vi.fn(async () => read), reload: vi.fn(), onPersonAction: vi.fn(() => () => {}),
     ...overrides,
   }
   return fake as never as OrgController & typeof fake

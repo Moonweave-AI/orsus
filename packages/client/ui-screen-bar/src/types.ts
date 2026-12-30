@@ -7,6 +7,65 @@
 
 import type { ComputerActApprovalPayload } from '@moonweaveai/orsus-user-approval/types'
 
+/** Scope choice offered when approving a review card in the docked bar. */
+export type ScreenBarReviewScope = 'once' | 'session' | 'always'
+
+/** Placement of an option inside a question review card. */
+export type ScreenBarReviewOptionPlacement = 'row' | 'primary' | 'decline' | 'more'
+
+/** Selectable option rendered on a question review card. */
+export interface ScreenBarReviewOption {
+  /** Value submitted in `selected` when chosen. */
+  readonly value: string
+  /** Localized label shown on the card. */
+  readonly label: string
+  /** Optional localized one-line description under the label. */
+  readonly description?: string
+  /** Optional footer or overflow placement for permission-style questions. */
+  readonly placement?: ScreenBarReviewOptionPlacement
+}
+
+/** One question step when a `user-questions/request` batch contains multiple questions. */
+export interface ScreenBarReviewQuestionStep {
+  readonly id: string
+  readonly title: string
+  readonly details?: string
+  readonly multiSelect?: boolean
+  readonly allowCustom?: boolean
+  readonly options: readonly ScreenBarReviewOption[]
+}
+
+/** Queue position (`1`-based `index` of `total`) of the active review card. */
+export interface ScreenBarReviewQueuePosition {
+  readonly index: number
+  readonly total: number
+}
+
+/** One question answer submitted from a bar review card. */
+export interface ScreenBarQuestionItemAnswer {
+  readonly id: string
+  readonly selected: readonly string[]
+  readonly custom?: string
+}
+
+/** Readiness phase of the configured streaming speech-to-text provider. */
+export type ScreenBarSpeechReadinessPhase =
+  | 'unavailable'
+  | 'unprepared'
+  | 'preparing'
+  | 'standby'
+  | 'ready'
+  | 'failed'
+
+/** Streaming speech-to-text readiness event pushed from Host to the bar renderer. */
+export interface ScreenBarVoiceReadinessEvent {
+  readonly kind: 'readiness'
+  readonly phase: ScreenBarSpeechReadinessPhase
+  readonly completedBytes?: number
+  readonly totalBytes?: number
+  readonly message?: string
+}
+
 /** Supported mono PCM-16 input sample rates in Hz for real-time streaming recognition. */
 export type SpeechSampleRate = 16000 | 24000 | 48000
 
@@ -101,31 +160,57 @@ export interface ScreenBarLiveActivity {
   readonly picture?: { readonly id: string; readonly url: string }
 }
 
-/** Review evidence presented in the attached review card beneath the floating pill. */
+/** Localized approval or question review card presented beneath the docked bar. */
 export interface ScreenBarReviewCardData {
-  /** Approval request identifier shared with the Human Inbox. */
-  readonly approvalId: string
-  /** One-line confirmation question (for example `"Send to Yuki, cc Sam?"`). */
-  readonly question: string
-  /** Optional target application name (for example `"Mail"`). */
-  readonly appName?: string
-  /** Optional accessible label of the targeted button or control. */
-  readonly targetLabel?: string
-  /** Optional data URL or attachment URL for the zoomed crop around the target. */
+  /** Pending approval or question request identifier. */
+  readonly id: string
+  /** Whether this card decides a tool/screen approval or answers a user question. */
+  readonly kind: 'approval' | 'question'
+  /** Localized primary title of the action or question. */
+  readonly title: string
+  /** Optional target application or delegated sub-agent name. */
+  readonly app?: string
+  /** Optional target control label, path, or URL. */
+  readonly object?: string
+  /** Optional shell command preview for command approvals. */
+  readonly command?: string
+  /** Optional external recipients for outbound actions. */
+  readonly recipients?: readonly string[]
+  /** Optional outbound attachment file name. */
+  readonly fileName?: string
+  /** Optional plain-language untrusted-source warning. */
+  readonly warning?: string
+  /** Optional supporting detail or plan markdown shown in the card scroll area or disclosure. */
+  readonly details?: string
+  /** Allowed grant scopes for approval cards (`['once']` for high-risk or fresh-only approvals). */
+  readonly scopes: readonly ScreenBarReviewScope[]
+  /** `1`-based queue position among open approvals and questions for the bound conversation. */
+  readonly queue: ScreenBarReviewQueuePosition
+  /** Optional selectable choices for question cards. */
+  readonly options?: readonly ScreenBarReviewOption[]
+  /** Optional full step list for multi-question asks. */
+  readonly questions?: readonly ScreenBarReviewQuestionStep[]
+  /** Question item id for single-question asks. */
+  readonly questionItemId?: string
+  /** Whether multiple options can be selected on a single-question ask. */
+  readonly multiSelect?: boolean
+  /** Whether free-text replies from the bar input can answer this question. */
+  readonly allowCustom?: boolean
+  /** Optional `data:image/` URL for the zoomed crop around a screen target. */
   readonly cropImageUrl?: string
-  /** Agent-supplied summary of external effects (`"What goes out"`). */
-  readonly whatGoesOut: ComputerActApprovalPayload['whatGoesOut']
-  /** True when the current human actor may decide this approval; false shows the locked notice. */
-  readonly canDecide: boolean
-  /** Optional display name of the non-approving viewer shown in the locked notice. */
-  readonly viewerName?: string
-  /** Optional normalized horizontal target center `[0, 1]` used to dodge the review bar away from the marked control. */
+  /** Optional normalized horizontal target center `[0, 1]` used to dodge the marked control. */
   readonly targetCenterRatioX?: number
-  /** Optional K02 target digest pinned when this review opened. */
+  /** Optional non-approving viewer name when a card is read-only (`canDecide: false`). */
+  readonly viewerName?: string
+  /** Optional legacy compatibility fields accepted from older test fixtures. */
+  readonly approvalId?: string
+  readonly question?: string
+  readonly appName?: string
+  readonly targetLabel?: string
+  readonly whatGoesOut?: ComputerActApprovalPayload['whatGoesOut']
+  readonly canDecide?: boolean
   readonly targetDigest?: string
-  /** Optional K02 policy revision pinned when this review opened. */
   readonly policyRevision?: number
-  /** Optional K02 resource version pinned when this review opened. */
   readonly resourceVersion?: number
 }
 
@@ -297,9 +382,10 @@ export interface ScreenBarSpeechStreamSpec {
   readonly provider: { readonly info: ScreenBarSpeechProviderMeta }
 }
 
-/** Live voice recognition event delivered from Host `ctx.speechToText.openStream` to the bar. */
+/** Live voice recognition, readiness, or provider event delivered from Host to the bar. */
 export type ScreenBarVoiceEvent =
   | { readonly kind: 'provider'; readonly provider: ScreenBarSpeechProviderMeta }
+  | ScreenBarVoiceReadinessEvent
   | { readonly kind: 'speech-start' }
   | { readonly kind: 'partial'; readonly text: string }
   | { readonly kind: 'speech-end' }
@@ -362,6 +448,7 @@ export interface ScreenBarStateSnapshot {
   readonly agentId?: string
   readonly shortcutLabel?: string
   readonly voiceProvider?: ScreenBarSpeechProviderMeta
+  readonly speechReadiness?: ScreenBarVoiceReadinessEvent
   /** Latest task, thought, and operation of the bound work Session. */
   readonly live?: ScreenBarLiveActivity
 }
@@ -396,8 +483,13 @@ export interface ScreenBarPreloadBridge {
       show(): Promise<void>
       openConversation(sessionId?: string): Promise<void>
       newTask(): Promise<void>
-      approve(approvalId: string): Promise<void>
+      approve(approvalId: string, scope?: ScreenBarReviewScope): Promise<void>
       deny(approvalId: string): Promise<void>
+      answerQuestion?(questionId: string, answers: readonly ScreenBarQuestionItemAnswer[]): Promise<void>
+      prepareSpeech?(): Promise<void>
+      cancelSpeechPreparation?(): Promise<void>
+      continueNow?(): Promise<void>
+      askAgain?(): Promise<void>
       snapPosition(position: ScreenBarSnapPosition): Promise<void>
       dragMove?(screenX: number, grabOffsetX: number): void
       dragEnd?(screenX: number, grabOffsetX: number): Promise<ScreenBarSnapPosition>
@@ -450,6 +542,8 @@ export interface ResolvedScreenBarConfig {
   readonly screenReadyWaitMs: number
   /** How long the agent for this computer may take to get ready. */
   readonly agentReadyWaitMs: number
+  /** Whole-utterance stop phrases that immediately pause input from a partial or final voice transcript. */
+  readonly stopWords: readonly string[]
   /** Optional streaming speech-to-text provider identifier passed to `ctx.speechToText.resolveStream`. */
   readonly speechProviderId?: string
 }

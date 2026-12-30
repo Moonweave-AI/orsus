@@ -9,7 +9,7 @@ description: 为浏览器客户端提供已认证的来源管理和授权范围�
 
 ## 概述
 
-此可选宿主插件通过已认证的 Typert Gateway 暴露消息运行时管理。它依赖消息运行时，不注册模型工具。[浏览器插件](../client-ui-messages/README.zh.md) 提供对应设置控件。
+此可选宿主插件通过已认证的 Typert Gateway 暴露消息运行时管理。它依赖消息运行时，不注册模型工具。[浏览器插件](../client-ui-customize/README.zh.md) 提供对应设置控件。
 
 ## 目录
 

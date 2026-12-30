@@ -307,6 +307,19 @@ Dynamic SSH profile registry and Typert `@Remote` controller exposed on `ctx.ssh
 
 ```ts cordis-catalog
 /**
+ * Subscribe to in-memory SSH profile, config-host, health, connection, and overlay discovery changes.
+ * @param listener - callback invoked after each state change.
+ * @returns disposer removing `listener`.
+ */
+onChanged(listener: (event: SshProfilesChangeEvent) => void): () => void
+
+/**
+ * Notify followers that an SSH alias's live connection state or setup progress changed.
+ * @param alias - SSH alias whose link state changed.
+ */
+notifyConnectionChanged(alias: string): void
+
+/**
  * Ensure the durable profile store is hydrated and synced into {@link SshEnvironmentProvider}.
  * @returns resolution once stored profiles are loaded and registered.
  */
@@ -327,11 +340,28 @@ getProfile(idOrAlias: string): SshProfile | undefined
 
 /**
  * List all saved SSH profiles with credential-presence and live connection-state metadata.
+ * Answers immediately from the last known overlay peer state and refreshes overlay discovery
+ * in the background when stale, notifying followers when discovered peers change.
  * Never returns raw secret values.
  * @param signal - optional cancellation signal.
  * @returns sorted sanitized profile views.
  */
 @Remote async listProfiles(signal?: AbortSignal): Promise<readonly SshProfileView[]>
+
+/**
+ * Stream SSH profile, config-host, health, connection, and background overlay discovery updates.
+ * @param signal - cancels the subscription.
+ * @returns `ready` once subscribed, followed by `changed` frames whenever state updates.
+ */
+@Remote({ mode: 'stream' }) async *follow(signal: AbortSignal): AsyncIterable<SshProfilesFollowFrame>
+
+/**
+ * Discover online Tailscale and NetBird overlay peers not yet saved as SSH profiles or listed in `~/.ssh/config`.
+ * @param options - set `force: true` to refresh cached overlay daemon queries.
+ * @param signal - optional cancellation signal.
+ * @returns deduplicated list of connectable overlay peer candidates.
+ */
+@Remote async listOverlayCandidates( options?: { readonly force?: boolean }, signal?: AbortSignal, ): Promise<readonly SshOverlayCandidate[]>
 
 /**
  * Cancel a connection to a saved host that is still being opened, including a transfer of Node.js.
@@ -462,6 +492,16 @@ isShelllessHost(alias: string): boolean
 @Remote async bindSessionToSsh( agent: Agent, profileIdOrAlias: string, signal?: AbortSignal, ): Promise<SshSessionBindingResult>
 
 /**
+ * Bind an active Session's Agent to an SSH profile together with its chosen remote `workspacePath` in a single step.
+ * @param agent - target Session's Agent.
+ * @param profileIdOrAlias - durable profile id or alias to bind.
+ * @param workspacePath - optional absolute remote directory path inside the SSH host.
+ * @param signal - optional cancellation signal.
+ * @returns binding outcome (`'applied'` immediately when idle, or `'queued'` for the next turn boundary).
+ */
+async bindSessionToSshAtPath( agent: Agent, profileIdOrAlias: string, workspacePath: string | undefined, signal?: AbortSignal, ): Promise<SshSessionBindingResult>
+
+/**
  * Unbind an active Session from its SSH environment and return execution to the Host world.
  * @param agent - target Session's Agent resolved by Typert Gateway (enforces `session` access control).
  * @param signal - optional cancellation signal.
@@ -495,4 +535,26 @@ Emitted whenever an SshConnection changes lifecycle state.
 ```
 
 Source: [`packages/ssh/ssh/src/index.ts`](../../packages/ssh/ssh/src/index.ts)
+
+<a id="ssh-profiles-events"></a>
+
+### `ssh-profiles/*` events
+
+<a id="ssh-profileschanged--emit"></a>
+
+#### `ssh-profiles/changed` — emit
+
+Emitted whenever saved SSH profiles, parsed config hosts, overlay peer metadata, connection states, or health probe results change in memory.
+
+```ts cordis-catalog
+/**
+ * Emitted whenever saved SSH profiles, parsed config hosts, overlay peer metadata,
+ * connection states, or health probe results change in memory.
+ * @param event - structured description of the SSH profile or discovery change.
+ * @mode emit
+ */
+'ssh-profiles/changed'(event: SshProfilesChangeEvent): void
+```
+
+Source: [`packages/experimental/environment-ssh/src/profiles-service.ts`](../../packages/experimental/environment-ssh/src/profiles-service.ts)
 <!-- END GENERATED cordis-surface -->

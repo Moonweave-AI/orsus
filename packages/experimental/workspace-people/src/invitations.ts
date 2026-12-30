@@ -73,31 +73,36 @@ export async function reconcileSpaceIdentities(
     }
   }
 
-  const legacyInvitationIdsToDrain: string[] = []
-  for (const [id, row] of scopedTable(domain.table('invitation'), spaceId).entries()) {
+  const newlyJoinedAccountIds = accountMembers
+    .map(entry => entry.member.principalId)
+    .filter(accountId => revOf(domain, spaceId, PERSON_KIND, accountId) === 0)
+  const invitationEntries = [...scopedTable(domain.table('invitation'), spaceId).entries()]
+  const orphanedOpenInvites = invitationEntries.filter(
+    ([, row]) => row.email.trim() === '' && !activeMemberIds.has(row.principalId),
+  )
+  // An account invited by its own address redeemed that invitation, never the roles prepared for an open link.
+  const invitedByAddress = new Set(invitationEntries.map(([, row]) => accountByEmail.get(row.email.trim().toLowerCase())))
+  const openLinkAccountIds = newlyJoinedAccountIds.filter(accountId => !invitedByAddress.has(accountId))
+  const unclaimedOpenAccountId = openLinkAccountIds.length === 1 && orphanedOpenInvites.length === 1
+    ? openLinkAccountIds[0]
+    : undefined
+
+  for (const [id, row] of invitationEntries) {
     const normalizedEmail = row.email.trim().toLowerCase()
-    const matchedAccountId = accountByEmail.get(normalizedEmail)
+    const matchedAccountId = normalizedEmail === '' ? undefined : accountByEmail.get(normalizedEmail)
     if (matchedAccountId !== undefined && id !== matchedAccountId) {
       staleTargets.set(id, matchedAccountId)
     } else if (!activeMemberIds.has(row.principalId)) {
-      if (!staleTargets.has(id)) staleTargets.set(id, matchedAccountId ?? null)
-    } else if (ctx.spaceRegistry.getPendingInvitation(spaceId, row.principalId) !== undefined) {
-      // SpaceRegistry is the single authoritative ledger for pending invitations; drain duplicate legacy rows.
-      legacyInvitationIdsToDrain.push(id)
+      if (!staleTargets.has(id)) {
+        staleTargets.set(id, matchedAccountId ?? (normalizedEmail === '' ? (unclaimedOpenAccountId ?? null) : null))
+      }
     }
   }
 
-  if (legacyInvitationIdsToDrain.length > 0) {
-    await domain.transaction((tx) => {
-      const invitations = scopedTxTable(tx.table('invitation'), spaceId)
-      for (const id of legacyInvitationIdsToDrain) invitations.delete(id)
-    })
-  }
-
-  if (staleTargets.size === 0) return
+  if (staleTargets.size === 0 && newlyJoinedAccountIds.length === 0) return
 
   const patches: EntityPatch[] = []
-  const touchedAccounts = new Set<string>()
+  const touchedAccounts = new Set<string>(newlyJoinedAccountIds)
   const droppedIds: string[] = []
 
   for (const [staleId, targetId] of staleTargets.entries()) {
@@ -116,6 +121,7 @@ export async function reconcileSpaceIdentities(
     }
     const priorRev = revOf(domain, spaceId, PERSON_KIND, staleId)
     let hadRow = false
+    const didHaveRow = (): boolean => hadRow
     await domain.transaction((tx) => {
       const profiles = scopedTxTable(tx.table('profile'), spaceId)
       const invitations = scopedTxTable(tx.table('invitation'), spaceId)
@@ -153,7 +159,7 @@ export async function reconcileSpaceIdentities(
         revs.delete(`${PERSON_KIND}:${staleId}`)
       }
     })
-    if (hadRow) {
+    if (didHaveRow()) {
       droppedIds.push(staleId)
       patches.push(dropPatch(PERSON_KIND, staleId, priorRev + 2))
     }

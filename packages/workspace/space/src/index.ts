@@ -3421,6 +3421,58 @@ export default class SpaceRegistry extends Service {
   }
 
   /**
+   * Give the account the membership an invitation holds, then delete the invitation credential and its placeholder identity.
+   * The caller holds the `account-space` lock and has checked that the placeholder membership is active.
+   * @param principalId - account principal that receives the membership.
+   * @param credentialKey - key of the invitation credential.
+   * @param credential - invitation credential being used.
+   * @param placeholderMember - membership of the invited placeholder.
+   * @returns the role stored for the account: the higher of its active role and the invited role.
+   */
+  private async moveInvitationToAccountLocked(
+    principalId: string,
+    credentialKey: string,
+    credential: CredentialRecord,
+    placeholderMember: MemberRecord,
+  ): Promise<MemberRecord['role']> {
+    const { spaceId } = credential
+    const placeholderKey = `${spaceId}\0${credential.principalId}`
+    const roleRank: Readonly<Record<MemberRecord['role'], number>> = { guest: 0, member: 1, admin: 2, owner: 3 }
+    const accountMemberKey = `${spaceId}\0${principalId}`
+    const existingAccountMember = this.requireMembers().get(accountMemberKey)
+    const effectiveRole = existingAccountMember?.status === 'active'
+      && roleRank[existingAccountMember.role] > roleRank[credential.role]
+      ? existingAccountMember.role
+      : credential.role
+    const at = new Date().toISOString()
+    await this.ready(this.domain).transaction((tx) => {
+      tx.table('members').put(accountMemberKey, {
+        spaceId,
+        principalId,
+        role: effectiveRole,
+        status: 'active',
+        responsibility: existingAccountMember?.responsibility || placeholderMember.responsibility || '',
+        roleDescription: existingAccountMember?.roleDescription || placeholderMember.roleDescription || '',
+        collaboratorIds: existingAccountMember?.collaboratorIds.length
+          ? existingAccountMember.collaboratorIds
+          : placeholderMember.collaboratorIds,
+        addedAt: existingAccountMember?.addedAt || placeholderMember.addedAt || at,
+        addedBy: existingAccountMember?.addedBy ?? placeholderMember.addedBy ?? null,
+        removedAt: null,
+      })
+      if (credential.principalId !== principalId) {
+        tx.table('members').delete(placeholderKey)
+        tx.table('principals').delete(credential.principalId)
+      }
+      // Invalidate the one-time invite token immediately so zero duplicate pending rows remain.
+      tx.table('credentials').delete(credentialKey)
+    })
+    await this.absorbSyntheticPrincipalsLocked(spaceId, principalId, [credential.principalId])
+    this.changed(spaceId, 'member')
+    return effectiveRole
+  }
+
+  /**
    * Claim all pending email invitations matching `identity.email` across active Spaces so a newly signed-in
    * or registered account immediately becomes an active member with its assigned role.
    * @param identity - verified account identity.
@@ -3451,7 +3503,6 @@ export default class SpaceRegistry extends Service {
     }
     const claimed: { readonly spaceId: string; readonly principalId: string; readonly role: MemberRecord['role'] }[] = []
     if (matchableAddresses.size === 0) return claimed
-    const roleRank: Readonly<Record<MemberRecord['role'], number>> = { guest: 0, member: 1, admin: 2, owner: 3 }
     const matching = [...this.requireCredentials().entries()].filter(([, credential]) => {
       if (credential.email === undefined) return false
       const credEmail = credential.email.trim().toLowerCase()
@@ -3465,37 +3516,7 @@ export default class SpaceRegistry extends Service {
       const placeholderKey = `${spaceId}\0${credential.principalId}`
       const placeholderMember = this.requireMembers().get(placeholderKey)
       if (placeholderMember?.status !== 'active') continue
-      const accountMemberKey = `${spaceId}\0${principalId}`
-      const existingAccountMember = this.requireMembers().get(accountMemberKey)
-      const effectiveRole = existingAccountMember?.status === 'active'
-        && roleRank[existingAccountMember.role] > roleRank[credential.role]
-        ? existingAccountMember.role
-        : credential.role
-      const at = new Date().toISOString()
-      await this.ready(this.domain).transaction((tx) => {
-        tx.table('members').put(accountMemberKey, {
-          spaceId,
-          principalId,
-          role: effectiveRole,
-          status: 'active',
-          responsibility: existingAccountMember?.responsibility || placeholderMember.responsibility || '',
-          roleDescription: existingAccountMember?.roleDescription || placeholderMember.roleDescription || '',
-          collaboratorIds: existingAccountMember?.collaboratorIds.length
-            ? existingAccountMember.collaboratorIds
-            : placeholderMember.collaboratorIds,
-          addedAt: existingAccountMember?.addedAt || placeholderMember.addedAt || at,
-          addedBy: existingAccountMember?.addedBy ?? placeholderMember.addedBy ?? null,
-          removedAt: null,
-        })
-        if (credential.principalId !== principalId) {
-          tx.table('members').delete(placeholderKey)
-          tx.table('principals').delete(credential.principalId)
-        }
-        // Invalidate the one-time invite token immediately so zero duplicate pending rows remain.
-        tx.table('credentials').delete(credentialKey)
-      })
-      await this.absorbSyntheticPrincipalsLocked(spaceId, principalId, [credential.principalId])
-      this.changed(spaceId, 'member')
+      const effectiveRole = await this.moveInvitationToAccountLocked(principalId, credentialKey, credential, placeholderMember)
       claimed.push({ spaceId, principalId, role: effectiveRole })
     }
     return claimed
@@ -3763,7 +3784,7 @@ export default class SpaceRegistry extends Service {
     const spaceTaskMetas = [...this.requireTaskMeta().entries()].filter(([pageId]) => spacePageIds.has(pageId))
     const otherSpaceMembers = [...this.requireMembers().entries()].filter(([, member]) => member.spaceId !== spaceId)
     const referencedElsewhere = new Set(otherSpaceMembers.map(([, member]) => member.principalId))
-    let mutated = false
+    let mutated = false as boolean
 
     await this.ready(this.domain).transaction((tx) => {
       if (space !== undefined && space.createdBy !== null && syntheticIds.has(space.createdBy)) {
@@ -4347,38 +4368,7 @@ export default class SpaceRegistry extends Service {
       }
       const principalId = accountOwnerPrincipalId(identity.userId)
       await this.upsertAccountPrincipal(principalId, identity)
-      const roleRank: Readonly<Record<MemberRecord['role'], number>> = { guest: 0, member: 1, admin: 2, owner: 3 }
-      const accountMemberKey = `${spaceId}\0${principalId}`
-      const existingAccountMember = this.requireMembers().get(accountMemberKey)
-      const effectiveRole = existingAccountMember?.status === 'active'
-        && roleRank[existingAccountMember.role] > roleRank[credential.role]
-        ? existingAccountMember.role
-        : credential.role
-      const at = new Date().toISOString()
-      await this.ready(this.domain).transaction((tx) => {
-        tx.table('members').put(accountMemberKey, {
-          spaceId,
-          principalId,
-          role: effectiveRole,
-          status: 'active',
-          responsibility: existingAccountMember?.responsibility || placeholderMember.responsibility || '',
-          roleDescription: existingAccountMember?.roleDescription || placeholderMember.roleDescription || '',
-          collaboratorIds: existingAccountMember?.collaboratorIds.length
-            ? existingAccountMember.collaboratorIds
-            : placeholderMember.collaboratorIds,
-          addedAt: existingAccountMember?.addedAt || placeholderMember.addedAt || at,
-          addedBy: existingAccountMember?.addedBy ?? placeholderMember.addedBy ?? null,
-          removedAt: null,
-        })
-        if (credential.principalId !== principalId) {
-          tx.table('members').delete(placeholderKey)
-          tx.table('principals').delete(credential.principalId)
-        }
-        // Invalidate the one-time invite token immediately so zero duplicate pending rows remain.
-        tx.table('credentials').delete(credentialKey)
-      })
-      await this.absorbSyntheticPrincipalsLocked(spaceId, principalId, [credential.principalId])
-      this.changed(spaceId, 'member')
+      const effectiveRole = await this.moveInvitationToAccountLocked(principalId, credentialKey, credential, placeholderMember)
       return { spaceId, principalId, role: effectiveRole }
     })
   }
@@ -9177,7 +9167,7 @@ export default class SpaceRegistry extends Service {
    */
   async removeMember(spaceId: string, actorId: string, principalId: string): Promise<MemberRecord> {
     return this.exclusive(`credentials:${spaceId}`, () => this.exclusive(`membership:${spaceId}`, async () => {
-      if (actorId !== undefined && principalId === actorId) {
+      if (principalId === actorId) {
         throw new SpaceStateError('cannot-remove-self', 'You cannot remove yourself from the Space.')
       }
       this.assertRole(spaceId, actorId, 'admin')

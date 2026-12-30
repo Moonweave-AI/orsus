@@ -69,6 +69,8 @@ export function apply(ctx) {
 
 每个已认证浏览器都遵循共享的 [settings scope 策略](../ui-settings/README.zh.md)，通过 Host settings 服务持久化偏好。
 
+Host 代码需要向用户写一句话时（例如工作文件夹不存在，或屏幕操作栏中的审批），`interfaceLanguage` 服务的 `current()` 会返回 `zh` 或 `en`。它返回已存储的偏好；尚未存储时使用插件的 `systemLanguage`：Web profile 从 `ORSUS_SYSTEM_LANGUAGE` 读取该值（Desktop 会把它设为自身外壳的语言），默认值是操作系统的语言。中文以外的语言返回 `en`。
+
 -----
 
 <a id="understand-the-implementation"></a>
@@ -98,7 +100,7 @@ export function apply(ctx) {
 | 文件 | 职责 |
 |---|---|
 | [`src/client/index.ts`](src/client/index.ts) | `LocaleRuntime`、字典注册表、Language 行注册、`locale/change` 事件 |
-| [`src/index.ts`](src/index.ts) | node 半侧：注册 `locale` 设置命名空间 |
+| [`src/index.ts`](src/index.ts) | node 半侧：注册 `locale` 设置命名空间，并提供 `interfaceLanguage` |
 | [`src/locale-settings.ts`](src/locale-settings.ts) | `locale.preference` 的持久 schema |
 | [`src/locales/`](src/locales/) | 内置的 `zh`／`en` 字典 |
 

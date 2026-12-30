@@ -53,11 +53,15 @@ const snapshot = snapshotJsonValue(input) as JsonValue
 
 `WeakMapWithValues<Key, Value>` combines weak object-key lookup with a strongly retained, insertion-ordered `values` set. Each value belongs to one key. The owner must call `delete(key)` or `clear()` at the corresponding lifecycle boundary; the collection does not perform automatic cleanup.
 
-`sameSet(left, right)` compares two sets by membership.
+`sameSet(left, right)` compares two sets by membership. `hasAncestor(start, ancestor, parentOf)` walks a parent chain and ends at a repeated member.
 
 ### Hide credentials in text
 
 `hideTextSecrets(text)` replaces the credentials recognizable in free text, such as an error message, with `HIDDEN_VALUE`: address passwords and tokens, secret query parameters, connection-string and package-registry passwords, `Bearer` and `Basic` values, and published token formats. `hideAuthorizationValues(text)` applies the `Bearer` and `Basic` rule alone. The match is by pattern, so a secret in another form passes through.
+
+### Turn a thrown value into an error
+
+`asError(reason, fallback)` returns an `Error` unchanged and wraps any other thrown value, with `fallback` as the message of a value that has no text of its own.
 
 ### Close a discriminated union
 

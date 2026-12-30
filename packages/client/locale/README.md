@@ -69,6 +69,8 @@ An external id is a non-empty ASCII BCP 47-style tag. Its fallback must already 
 
 Every authenticated browser persists the preference through the Host settings service under the shared [settings scope policy](../ui-settings/README.md).
 
+The `interfaceLanguage` service answers `current()` with `zh` or `en` for Host code that writes a sentence to the person, such as a missing working folder or an approval in the screen bar. It returns the stored preference; while nothing is stored it uses the plugin's `systemLanguage`, which the Web profile reads from `ORSUS_SYSTEM_LANGUAGE` (set by Desktop to its shell language) and which defaults to the operating system's locale. A language other than Chinese gives `en`.
+
 -----
 
 <a id="understand-the-implementation"></a>
@@ -98,7 +100,7 @@ The typed object form requires complete dictionaries for both built-in locales. 
 | File | Role |
 |---|---|
 | [`src/client/index.ts`](src/client/index.ts) | `LocaleRuntime`, dictionary registry, Language row registration, `locale/change` event |
-| [`src/index.ts`](src/index.ts) | Node half: registers the `locale` settings namespace |
+| [`src/index.ts`](src/index.ts) | Node half: registers the `locale` settings namespace and provides `interfaceLanguage` |
 | [`src/locale-settings.ts`](src/locale-settings.ts) | The durable schema for `locale.preference` |
 | [`src/locales/`](src/locales/) | The shipped `zh`/`en` dictionaries |
 

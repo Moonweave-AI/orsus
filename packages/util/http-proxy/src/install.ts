@@ -8,7 +8,7 @@
  */
 
 // Namespace imports, so that the browser-worker runtime's partial modules still load this one.
-import * as dns from 'node:dns'
+import * as dns from 'node:dns/promises'
 import * as net from 'node:net'
 import type { Dispatcher, Pool } from 'undici'
 import { createFollowingDispatcher, SystemRoute, type SystemRouteOptions } from './follow.ts'

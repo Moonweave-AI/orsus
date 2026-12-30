@@ -1575,6 +1575,8 @@ export function Org({
   } | null>(null)
   const { people, teams, roles } = model
   const viewer = people.some(item => item.self === true && item.spaceRole === 'guest')
+  const isOwner = people.some(item => item.self === true && item.spaceRole === 'owner')
+  const allowAdminInvite = !people.some(item => item.self === true && item.spaceRole !== 'owner')
   // Only an owner or admin may invite, so non-manager members never get Invite people or removed-member emails.
   const mayInvite = people.some(item => item.self === true && (item.spaceRole === 'owner' || item.spaceRole === 'admin'))
   const canInvite = !viewer && !people.some(item => item.self === true && item.spaceRole === 'member')
@@ -1702,9 +1704,11 @@ export function Org({
     onRestoreAgent: setRestoreTarget,
     onPurgeAgent: setPurgeTarget,
     mayManageMembers: mayInvite,
-    onSetMemberRole: (id, role) => {
-      void commands.setMemberRole(id, role).then((outcome) => { report(outcome, t('member.role.updated')) })
-    },
+    onSetMemberRole: isOwner
+      ? (id, role) => {
+        void commands.setMemberRole(id, role).then((outcome) => { report(outcome, t('member.role.updated')) })
+      }
+      : undefined,
     onRemoveMember: (person) => {
       void commands.removeMember(person.id).then((outcome) => { report(outcome, t('member.removed.done', { name: person.name })) })
     },
@@ -2061,6 +2065,7 @@ export function Org({
                 : []))
               : undefined}
             commands={commands}
+            allowAdminRole={allowAdminInvite}
             onClose={() => { setCreating(null) }}
             onDone={(outcome) => { report(outcome, t('invite.created')) }}
             onRestored={(outcome, name) => { report(outcome, t('invite.restored', { name })) }}

@@ -148,7 +148,29 @@ class FakeSessions implements ISessions {
   readonly retain = vi.fn<ISessions['retain']>((target) => {
     const release = vi.fn<() => void>()
     const sessionId = typeof target === 'string' ? target : target.childSessionId
-    const binding = { sessionId } as SessionReference['binding']
+    const emptyProjection = { getSnapshot: (): unknown => undefined, subscribe: () => () => {} }
+    const emptyEntries: readonly { readonly event: { readonly type: string } }[] = []
+    const binding: SessionReference['binding'] = {
+      sessionId,
+      session: {
+        sessionId,
+        subscribe: () => () => {},
+        getSnapshot: () => {
+          const row = this.list.getSnapshot().byId[sessionId]
+          return {
+            blank: row?.blank ?? true,
+            running: row?.running ?? false,
+            awaitingFirstTurn: false,
+          }
+        },
+        projections: { faceOf: () => emptyProjection },
+      },
+      eventSource: {
+        getSnapshot: () => ({ entries: emptyEntries }),
+        subscribe: () => () => {},
+      },
+      ctx: { effect: (): unknown => undefined },
+    } as never
     const reference: SessionReference = {
       sessionId,
       binding,
@@ -267,6 +289,7 @@ class FakeDirectoryPicker {
     createDirectory: (path: string, name: string) =>
       this.record('createDirectory', { path, name }, this.onCreateDirectory()),
     listTargets: () => Promise.resolve({ ok: true, value: [] }),
+    followTargets: () => { throw new Error('this test has no live target list') },
   }
 
   callsOf(method: string): unknown[] {

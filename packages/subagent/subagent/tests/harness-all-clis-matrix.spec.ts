@@ -177,8 +177,14 @@ describe('what reaches a CLI from Orsus', () => {
       const ctx = await registry({ resolveBinary: () => Promise.resolve('/bin/claude'), execCommand: signedOut, env })
       return ctx.harnessRegistry.probeHarness('claude-code')
     }
-    // Orsus removes credential variables from a CLI's environment.
-    await expect(probed({ ANTHROPIC_API_KEY: 'k' })).resolves.toMatchObject({ readiness: 'needs-sign-in' })
+    await expect(probed({})).resolves.toMatchObject({ readiness: 'needs-sign-in' })
+    await expect(probed({ ANTHROPIC_API_KEY: ' ' })).resolves.toMatchObject({ readiness: 'needs-sign-in' })
+    // A credential that names no sign-in of this CLI does not count.
+    await expect(probed({ OPENAI_API_KEY: 'k' })).resolves.toMatchObject({ readiness: 'needs-sign-in' })
+    // The provider's own key is on the list of variables Orsus forwards to external CLIs.
+    await expect(probed({ ANTHROPIC_API_KEY: 'k' })).resolves.toMatchObject({
+      readiness: 'ready', auth: { method: 'env', detail: 'ANTHROPIC_API_KEY' },
+    })
     await expect(probed({ CLAUDE_CODE_USE_VERTEX: '1' })).resolves.toMatchObject({
       readiness: 'ready', auth: { method: 'env', detail: 'CLAUDE_CODE_USE_VERTEX' },
     })

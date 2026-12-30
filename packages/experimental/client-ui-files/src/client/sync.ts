@@ -2,6 +2,7 @@
 
 import { reasonKey } from './read-failure.ts'
 import { pushToast, runtime, type FilesRuntime } from './runtime.tsx'
+import { getFs } from './store.ts'
 
 /** Entries named in one message; the rest are counted in its title. */
 const NAMED = 3
@@ -45,6 +46,10 @@ export function reportSync(value: unknown, asked: boolean, rt: FilesRuntime = ru
  */
 export async function syncFiles(options: { readonly folder?: string; readonly asked?: boolean } = {}): Promise<void> {
   const rt = runtime()
+  const wf = rt.workingFolder?.getSnapshot()
+  if (wf?.phase === 'pending') return
+  const activeLocation = wf?.location ?? getFs().mountedFolder?.location
+  if (activeLocation !== undefined && activeLocation.kind !== 'host') return
   const result = await rt.ws.act('syncFiles', options.folder === undefined ? {} : { folder: options.folder })
   if (result.ok) reportSync(result.value, options.asked === true, rt)
   else if (options.asked === true) pushToast({ v: 'warning', title: rt.t('refreshFailed') })

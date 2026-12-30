@@ -11,7 +11,7 @@
 import { stat } from 'node:fs/promises'
 import type { SessionHeader, SessionId } from '@moonweaveai/orsus-session'
 import type { KvTable } from '@moonweaveai/orsus-storage-domain'
-import { DEFAULT_HOST_LOCATION, type WorkspaceRecord } from './spec.ts'
+import type { WorkspaceRecord } from './spec.ts'
 import type { Workspace, WorkspaceId, WorkspaceLocation } from './types.ts'
 import { fullyQualifiedWorkspacePath, normalizeWorkspacePath, platformForLocation, realpathNormalize } from './paths.ts'
 
@@ -39,13 +39,21 @@ export interface WorkspaceEntityHost {
   table(): KvTable<WorkspaceId, WorkspaceRecord>
 
   /**
-   * Validate an already-accounted session, preserving ownership when its fully
-   * qualified cwd cannot resolve because a path component is missing.
+   * Validate an already-accounted session against this workspace's path and location,
+   * preserving Host ownership when a fully qualified Host cwd fails with ENOENT.
    * @param id - Session already present in this workspace's candidate account.
    * @param path - Workspace's stored canonical directory.
+   * @param location - Workspace's execution location.
    * @returns whether the candidate remains a member.
    */
-  candidateMatches(id: SessionId, path: string): boolean
+  candidateMatches(id: SessionId, path: string, location: WorkspaceLocation): boolean
+
+  /**
+   * Read the explicitly committed location of a Session when live or cached projections record one.
+   * @param id - Session identity to inspect.
+   * @returns explicit Session location, or `undefined` when none is recorded.
+   */
+  sessionExplicitLocation?(id: SessionId): WorkspaceLocation | undefined
 
   /**
    * Read one stored session header for attach validation.
@@ -56,11 +64,19 @@ export interface WorkspaceEntityHost {
   readSessionHeader(id: SessionId): Promise<SessionHeader>
 
   /**
-   * Publish a successfully validated canonical cwd to the projection index.
+   * Publish a successfully validated canonical Host cwd to the projection index.
    * @param id - Validated session id.
    * @param path - Canonical existing directory from the immutable header cwd.
    */
   rememberSessionPath(id: SessionId, path: string): void
+
+  /**
+   * Publish a successfully validated remote `(location, path)` pair to the projection index.
+   * @param id - Validated session id.
+   * @param path - Normalized remote directory path from the immutable header cwd.
+   * @param location - Non-host workspace location.
+   */
+  rememberSessionLocation?(id: SessionId, path: string, location: WorkspaceLocation): void
 
   /**
    * Check whether a remote workspace directory currently exists when `location.kind !== 'host'`.
@@ -96,7 +112,7 @@ export class WorkspaceEntity implements Workspace {
   }
 
   get location(): WorkspaceLocation {
-    return this.record.location ?? DEFAULT_HOST_LOCATION
+    return this.record.location
   }
 
   get title(): string {
@@ -112,7 +128,8 @@ export class WorkspaceEntity implements Workspace {
   }
 
   get sessionIds(): readonly SessionId[] {
-    return this.record.sessionIds.filter(id => this.host.candidateMatches(id, this.record.path))
+    const location = this.location
+    return this.record.sessionIds.filter(id => this.host.candidateMatches(id, this.record.path, location))
   }
 
   async setTitle(title: string): Promise<void> {
@@ -134,7 +151,13 @@ export class WorkspaceEntity implements Workspace {
       }
       let cwd: string
       const location = this.location
+      const explicitLocation = this.host.sessionExplicitLocation?.(sessionId)
       if (location.kind === 'host') {
+        if (explicitLocation !== undefined && explicitLocation.kind !== 'host') {
+          throw new Error(
+            `cannot attach remote session '${sessionId}' to host workspace '${this.record.path}'`,
+          )
+        }
         try {
           cwd = await realpathNormalize(header.cwd)
         } catch (error) {
@@ -151,6 +174,11 @@ export class WorkspaceEntity implements Workspace {
           )
         }
       } else {
+        if (explicitLocation !== undefined && explicitLocation.kind === 'host') {
+          throw new Error(
+            `cannot attach host session '${sessionId}' to remote workspace '${this.record.path}'`,
+          )
+        }
         const platform = platformForLocation(location)
         if (!fullyQualifiedWorkspacePath(header.cwd, platform)) {
           throw new Error(
@@ -166,7 +194,11 @@ export class WorkspaceEntity implements Workspace {
           + `its cwd resolves to '${cwd}'`,
         )
       }
-      this.host.rememberSessionPath(sessionId, cwd)
+      if (location.kind === 'host') {
+        this.host.rememberSessionPath(sessionId, cwd)
+      } else {
+        this.host.rememberSessionLocation?.(sessionId, cwd, location)
+      }
     }
     await this.mutate(record => record.sessionIds.includes(sessionId)
       ? record
@@ -233,8 +265,9 @@ export class WorkspaceEntity implements Workspace {
     try {
       next = await this.host.table().update(this.id, (current) => {
         const changed = fn(current)
+        const location = changed.location
         const sessionIds = changed.sessionIds.filter(
-          id => this.host.candidateMatches(id, changed.path),
+          id => this.host.candidateMatches(id, changed.path, location),
         )
         if (changed === current && sessionIds.length === current.sessionIds.length) {
           throw unchangedSentinel

@@ -27,7 +27,7 @@ kind: "package-reference"
 
 “关联本地文件夹”保留原路径。单击列表、网格或关联目录树里的文件可在 Orsus 内打开，复选框用于多选。只有主动选择系统应用才会外部打开。写入会改变原件。支持文件句柄的客户端还可单独关联一个文件，权限仅及该文件。保存 UTF-8 文本时会申请写权限并检查外部改动。发现冲突时保留草稿。取消关联不删除原件。
 
-侧栏仅显示目录树和关联文件夹的入口。右击根目录或按 Shift+F10 可在此新建会话。悬停可查看访问权限。关联单文件、新建、导入副本和最近删除都在文件操作菜单中。
+侧边栏和文件页在同一帧跟随当前会话的工作文件夹（`uiWorkspace.currentFolder`），顶部以单行 `<folder> · <device>` 标题配合悬停完整路径展示当前位置，切换或连接中立即显示内存保留目录行（附带安静的“正在刷新”或“离线，上次读取于 <time>”状态）或骨架屏，优先列出当前设备文件夹并将其余设备折叠为按设备分组的独立条目。关联文件夹或选择**设为工作文件夹**会调用 `uiWorkspace.selectLocation`（会话已开始时在目标目录开启新会话并明确提示），不会改写空间主挂载，也不会用本机文件系统对远端设备执行同步。右击根目录或按 Shift+F10 可在此新建会话；关联单文件、新建、导入副本和最近删除都在文件操作菜单中。
 
 单击文件可在临时标签页中预览，双击或编辑可固定标签。主目录、关联文件夹和单个文件共用编辑区。分栏打开同一关联文件时共用一份草稿。关闭最后一个标签时，可以保存或放弃修改。关联原件及其草稿只保留在本机，退出前请先保存。
 
@@ -69,6 +69,7 @@ kind: "package-reference"
 | [`src/client/kinds.ts`](src/client/kinds.ts) | `file`、`tab`、`notice` 的实体类型 |
 | [`src/client/Files.tsx`](src/client/Files.tsx)、[`Group.tsx`](src/client/Group.tsx)、[`Editor.tsx`](src/client/Editor.tsx)、[`FolderView.tsx`](src/client/FolderView.tsx) | 工作台 |
 | [`src/client/Explorer.tsx`](src/client/Explorer.tsx)、[`FilesSidebar.tsx`](src/client/FilesSidebar.tsx) | 侧边栏文件树 |
+| [`src/client/working-folder.tsx`](src/client/working-folder.tsx) | 会话工作文件夹同步、保留目录列表与按设备分组辅助实现 |
 | [`src/client/Extra.tsx`](src/client/Extra.tsx)、[`dialogs.tsx`](src/client/dialogs.tsx) | 搜索、上传、审阅、废纸篓和对话框 |
 | [`src/client/locales.ts`](src/client/locales.ts) | 中英文文案 |
 

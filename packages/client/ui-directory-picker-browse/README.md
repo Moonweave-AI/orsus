@@ -29,7 +29,7 @@ Mount this plugin alongside `ui-workspace` and the host backend [`orsus-host-dir
 
 ### Navigating and creating
 
-Step through folders, edit the path directly, or filter the last pane by prefix; a Host-flagged hidden entry stays hidden until the footer toggle reveals it. **New folder** opens a nested create dialog targeting the selected folder and selects what it creates; **Open** adopts the selected folder, falling back to the listed level. Confirming a directory is the picked path; dismissing the dialog is the cancellation.
+The dialog opens strictly scoped to the chosen device, displaying any kept listing and that device's known folders immediately while refreshing in the background (`Refreshing` or `Offline, last read <time>`). Step through folders, edit the path directly, or filter the last pane by prefix; a Host-flagged hidden entry stays hidden until the footer toggle reveals it. **New folder** opens a nested create dialog targeting the selected folder and selects what it creates; **Use this folder** adopts the selected folder, falling back to the listed level. Browse errors display one localized plain sentence with a **Retry** action. Confirming a directory is the picked path; dismissing the dialog is the cancellation.
 
 -----
 

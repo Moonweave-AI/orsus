@@ -45,8 +45,18 @@ export {
   MACOS_HOST_SCREEN_CAPABILITIES,
   type MacosHostScreenDriverOptions,
 } from './drivers/macos/index.ts'
-export { createWindowsHostScreenDriver } from './drivers/windows/index.ts'
-export { HOST_SCREEN_PROVIDER_NAME, mountHostScreenProvider, selfTestHostScreen } from './provider.ts'
+export {
+  createWindowsHostScreenDriver,
+  hwndKey,
+  WDA_NONE,
+  WIN32_INTEGRITY_LEVELS,
+  type WindowsCapturedFrame,
+  type WindowsHwnd,
+  type WindowsMonitorInfo,
+  type WindowsNativeBackend,
+  type WindowsScreenWindow,
+} from './drivers/windows/index.ts'
+export { HOST_SCREEN_PROVIDER_NAME, mountHostScreenProvider, selfTestHostScreen, type MountHostScreenProviderOptions } from './provider.ts'
 export {
   CuaInputGrants,
   cuaCallFactsOf,
@@ -150,6 +160,8 @@ async function resolveDefaultDriver(
   }
   if (platform === 'win32') {
     return createWindowsHostScreenDriver(config, {
+      clock: options.clock,
+      resolveExcludedPids: options.resolveExcludedPids,
       log: (message) => { ctx.logger.warn(message) },
       // Only the Desktop can protect its own windows; its screen bar bridge forwards this.
       requestWindowProtection: (stepAside) => {
@@ -159,7 +171,10 @@ async function resolveDefaultDriver(
     })
   }
   if (platform === 'linux') {
-    return createLinuxHostScreenDriver(config, { log: (message) => { ctx.logger.warn(message) } })
+    return createLinuxHostScreenDriver(config, {
+      resolveExcludedPids: options.resolveExcludedPids,
+      log: (message) => { ctx.logger.warn(message) },
+    })
   }
   throw new HostScreenDriverError(
     'HOST_SCREEN_DRIVER_UNIMPLEMENTED',
@@ -239,5 +254,5 @@ async function start(ctx: Context, configInput: ConfigInput, options: HostScreen
     if (problem !== undefined) ctx.effect(() => ctx.provide('hostScreen', unavailableHostScreen(driver, problem)), 'computer-use-host-screen.unavailable')
     return
   }
-  await mountHostScreenProvider(ctx, resolved, driver)
+  await mountHostScreenProvider(ctx, resolved, driver, { clock: options.clock })
 }

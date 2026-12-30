@@ -46,6 +46,20 @@ function publishedSession(ctx: Context, sessionId: SessionId) {
   }
 }
 
+function installFakeAgentCreate(ctx: Context): void {
+  vi.spyOn(ctx.agents, 'create').mockImplementation(async (options: CreateAgentOptions) => {
+    const session = ctx.sessions.create(options.sessionId, {
+      ...(options.meta === undefined ? {} : { meta: options.meta }),
+      ...(options.seed === undefined ? {} : { seed: options.seed }),
+      ...(options.inheritedEventCount === undefined ? {} : { inheritedEventCount: options.inheritedEventCount }),
+    })
+    const agent = { id: session.id, session, status: 'idle', ctx } as Agent
+    await options.setup?.(ctx, agent)
+    await ctx.agents.register(agent)
+    return { agent, dispose: () => Promise.resolve() }
+  })
+}
+
 async function baseContext(): Promise<Context> {
   const ctx = new Context()
   await ctx.plugin(TypertRegistry)
@@ -76,53 +90,125 @@ describe('Session creation failures', () => {
     await ctx.fiber.dispose()
   })
 
-  it('creates an SSH workspace session with header.cwd equal to workspace.path, skips local cwd ensure, and attaches', async () => {
+  it('creates an SSH workspace session without awaiting remote connect, logs working-directory/change at birth, and makes no local directory', async () => {
     const ctx = await baseContext()
-    const remotePath = '/mnt/data2/liuzhh/aevetra'
-    const attached: SessionId[] = []
-    const workspace = {
-      id: 'ws-ssh' as WorkspaceId,
-      path: remotePath,
-      location: { kind: 'ssh' as const, profileId: 'gpu-1', hostLabel: 'gpu-1' },
-      sessionIds: attached,
-      attachSession: vi.fn(async (sessionId: SessionId) => {
-        const header = ctx.sessions.get(sessionId)?.header
-        if (header?.cwd !== remotePath) {
-          throw new Error(`cwd mismatch: expected ${remotePath}, got ${String(header?.cwd)}`)
-        }
-        attached.push(sessionId)
-      }),
+    installFakeAgentCreate(ctx)
+    const tempParent = await mkdtemp(join(tmpdir(), 'orsus-ssh-no-local-'))
+    const remotePath = `${tempParent.replace(/\\/gu, '/')}/remote-only/webapp`
+    try {
+      const attached: SessionId[] = []
+      const sshLocation = { kind: 'ssh' as const, profileId: 'gpu-1', hostLabel: 'gpu-1' }
+      const workspace = {
+        id: 'ws-ssh' as WorkspaceId,
+        path: remotePath,
+        location: sshLocation,
+        sessionIds: attached,
+        attachSession: vi.fn(async (sessionId: SessionId) => {
+          const header = ctx.sessions.get(sessionId)?.header
+          if (header?.cwd !== remotePath) {
+            throw new Error(`cwd mismatch: expected ${remotePath}, got ${String(header?.cwd)}`)
+          }
+          attached.push(sessionId)
+        }),
+      }
+      const hangingBind = vi.fn(() => new Promise<never>(() => {}))
+      ctx.provide('workspaceRegistry', {
+        get: (id: WorkspaceId) => id === workspace.id ? workspace : undefined,
+        list: () => [workspace],
+        archivedSessionIds: [],
+      } as never)
+      ctx.provide('environmentBindings' as never, { bindSsh: hangingBind } as never)
+      const agents = controllerAgents(ctx)
+      const createSessionSpy = vi.spyOn(agents, 'createSession')
+      const controller = new SessionCommandController(ctx, agents, '/default-workspace')
+
+      const created = await controller.create({ workspaceId: workspace.id })
+
+      expect(createSessionSpy).toHaveBeenCalledOnce()
+      expect(createSessionSpy.mock.calls[0]?.[0]?.location).toEqual(sshLocation)
+      const session = ctx.sessions.get(created.sessionId)
+      expect(session?.header.cwd).toBe(remotePath)
+      expect(session?.snapshotEvents()).toContainEqual(expect.objectContaining({
+        type: 'working-directory/change',
+        data: { cwd: remotePath, location: sshLocation },
+      }))
+      expect(hangingBind).not.toHaveBeenCalled()
+      await expect(stat(join(tempParent, 'remote-only'))).rejects.toMatchObject({ code: 'ENOENT' })
+      expect(workspace.attachSession).toHaveBeenCalledWith(created.sessionId)
+      expect(attached).toEqual([created.sessionId])
+    } finally {
+      await ctx.fiber.dispose()
+      await rm(tempParent, { recursive: true, force: true })
     }
-    const bindSsh = vi.fn(async () => 'applied')
-    ctx.provide('workspaceRegistry', {
-      get: (id: WorkspaceId) => id === workspace.id ? workspace : undefined,
-      list: () => [workspace],
-      archivedSessionIds: [],
-    } as never)
-    ctx.provide('environmentBindings' as never, { bindSsh } as never)
-    const createSession = vi.fn(publishedSession(ctx, SessionId('session-ssh')))
-    const controller = new SessionCommandController(ctx, controllerAgents(ctx, { createSession }), '/default-workspace')
+  })
 
-    const created = await controller.create({ workspaceId: workspace.id })
+  it('rejects reusing a named Session when cwd matches but execution location differs, and relocates via changeFolder', async () => {
+    const ctx = await baseContext()
+    installFakeAgentCreate(ctx)
+    const hostDir = await mkdtemp(join(tmpdir(), 'orsus-claim-loc-'))
+    try {
+      const agents = controllerAgents(ctx)
+      const hostCreated = await agents.createSession({
+        sessionId: SessionId('same-path-conflict'),
+        cwd: '/workspace/shared',
+        location: { kind: 'ssh', profileId: 'server-a' },
+        reusable: () => true,
+      })
+      expect(hostCreated.agent.id).toBe('same-path-conflict')
+      await expect(agents.createSession({
+        sessionId: SessionId('same-path-conflict'),
+        cwd: '/workspace/shared',
+        location: { kind: 'ssh', profileId: 'server-b' },
+        reusable: () => true,
+      })).rejects.toBeInstanceOf(ApiSessionCwdConflict)
 
-    expect(created).toEqual({ sessionId: 'session-ssh' })
-    expect(createSession).toHaveBeenCalledOnce()
-    const request = createSession.mock.calls[0]?.[0]
-    expect(request?.cwd).toBe(remotePath)
-    expect(request?.skipLocalCwdEnsure).toBe(true)
-    expect(ctx.sessions.get(created.sessionId)?.header.cwd).toBe(remotePath)
-    expect(bindSsh).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'session-ssh' }),
-      'gpu-1',
-      expect.objectContaining({
-        source: 'command',
-        owner: { kind: 'ssh-profile', id: 'gpu-1' },
-        workspacePath: remotePath,
-      }),
-    )
-    expect(workspace.attachSession).toHaveBeenCalledWith('session-ssh')
-    expect(attached).toEqual(['session-ssh'])
-    await ctx.fiber.dispose()
+      const relocate = vi.fn((agent: Agent, target: { location: unknown; path: string }) => {
+        agent.session.append('working-directory/change', { cwd: target.path, location: target.location as never })
+        return target
+      })
+      const set = vi.fn(async (_agent: Agent, folder: string) => folder)
+      const allowWritableFolder = vi.fn(async (_session: unknown, folder: string) => folder)
+      ctx.provide('workingDirectory' as never, {
+        get: () => '/workspace/shared',
+        location: () => ({ kind: 'ssh', profileId: 'server-a' }),
+        relocate,
+        hostFolder: (folder: string) => Promise.resolve(folder),
+        set,
+      } as never)
+      ctx.provide('sandboxPolicy' as never, { allowWritableFolder } as never)
+      ctx.provide('fs' as never, {
+        resolve: async (p: string) => ({ path: p }),
+        stat: async () => ({ type: 'directory' }),
+        processPath: (t: { path: string }) => t.path,
+      } as never)
+      ctx.provide('workspaceRegistry', { get: () => undefined, list: () => [], archivedSessionIds: [] } as never)
+
+      const controller = new SessionCommandController(ctx, agents, hostDir)
+      await controller.changeFolder(
+        SessionId('same-path-conflict'),
+        { folder: '/mnt/data2/new-remote', location: { kind: 'ssh', profileId: 'server-b' } },
+        new AbortController().signal,
+      )
+      expect(relocate).toHaveBeenCalledWith(
+        hostCreated.agent,
+        { location: { kind: 'ssh', profileId: 'server-b' }, path: '/mnt/data2/new-remote' },
+      )
+      expect(allowWritableFolder).not.toHaveBeenCalled()
+
+      await controller.changeFolder(
+        SessionId('same-path-conflict'),
+        { folder: hostDir, location: { kind: 'host' } },
+        new AbortController().signal,
+      )
+      expect(relocate).toHaveBeenLastCalledWith(
+        hostCreated.agent,
+        { location: { kind: 'host' }, path: hostDir },
+      )
+      expect(allowWritableFolder).toHaveBeenCalledWith(hostCreated.agent.session, hostDir)
+    } finally {
+      await ctx.fiber.dispose()
+      await rm(hostDir, { recursive: true, force: true })
+    }
   })
 
   it('never recreates a missing mounted directory or publishes an Agent after writer access is withdrawn', async () => {
@@ -402,7 +488,7 @@ describe('Session fork failures', () => {
 
   it('maps lineage lookup and Agent creation failures', async () => {
     const lineage = await baseContext()
-    lineage.provide('workspaceRegistry', { list: () => [] } as never)
+    lineage.provide('workspaceRegistry', { list: () => [], locationOfSession: () => undefined } as never)
     vi.spyOn(lineage.sessionQuery, 'traceSession')
       .mockRejectedValue(new Error('lineage unavailable'))
     const child = completedSession(lineage, 'subagent-source', '/workspace', {
@@ -414,7 +500,7 @@ describe('Session fork failures', () => {
     await lineage.fiber.dispose()
 
     const creation = await baseContext()
-    creation.provide('workspaceRegistry', { list: () => [] } as never)
+    creation.provide('workspaceRegistry', { list: () => [], locationOfSession: () => undefined } as never)
     const source = completedSession(creation, 'creation-source', '/workspace')
     vi.spyOn(creation.agents, 'create').mockRejectedValue(new Error('factory failed'))
     const creationController = new SessionCommandController(creation, controllerAgents(creation), '/default')
@@ -430,7 +516,7 @@ describe('Session fork failures', () => {
       sessionIds: [source.id],
       attachSession: () => Promise.reject(new Error('workspace write failed')),
     } as unknown as Workspace
-    ctx.provide('workspaceRegistry', { list: () => [workspace] } as never)
+    ctx.provide('workspaceRegistry', { list: () => [workspace], locationOfSession: () => undefined } as never)
     const create = vi.spyOn(ctx.agents, 'create').mockImplementation(
       (options: CreateAgentOptions) => Promise.resolve(resolvedHandle(ctx, options.sessionId)),
     )
@@ -446,7 +532,7 @@ describe('Session fork failures', () => {
 
   it('carries the composed Agent preset into the child metadata', async () => {
     const ctx = await baseContext()
-    ctx.provide('workspaceRegistry', { list: () => [] } as never)
+    ctx.provide('workspaceRegistry', { list: () => [], locationOfSession: () => undefined } as never)
     const source = completedSession(ctx, 'preset-source', '/workspace')
     const create = vi.spyOn(ctx.agents, 'create').mockImplementation(
       (options: CreateAgentOptions) => Promise.resolve(resolvedHandle(ctx, options.sessionId)),
@@ -465,7 +551,7 @@ describe('Session fork failures', () => {
 
   it('records the known forker as starter of the forked Session, inherits the source starter when unknown, and refuses guests or departed members', async () => {
     const ctx = await baseContext()
-    ctx.provide('workspaceRegistry', { list: () => [] } as never)
+    ctx.provide('workspaceRegistry', { list: () => [], locationOfSession: () => undefined } as never)
     const starters = new Map<string, string>()
     const spaces = new Map<string, string>()
     ctx.provide('spaceRegistry' as never, {
@@ -527,6 +613,38 @@ describe('Session fork failures', () => {
     await expectFailure(controller.fork({ sessionId: source.id }, invocationFor('guest-gus')), 'remote-access/denied')
     await expectFailure(controller.fork({ sessionId: source.id }, invocationFor('member-left')), 'remote-access/denied')
 
+    await ctx.fiber.dispose()
+  })
+
+  it('preserves SSH device and working folder when forking a cold Session whose cut predates relocation', async () => {
+    const ctx = await baseContext()
+    installFakeAgentCreate(ctx)
+    const sshLocation = { kind: 'ssh' as const, profileId: 'gpu-1', hostLabel: 'gpu-1' }
+    const remotePath = '/mnt/data2/webapp'
+    const source = completedSession(ctx, 'ssh-fork-source', remotePath)
+    const turnEndSeq = source.snapshotEvents().at(-1)!.seq
+    // Relocation happened after turnEndSeq; forking at turnEndSeq must carry the SSH device + folder forward.
+    source.append('working-directory/change', { cwd: `${remotePath}/sub`, location: sshLocation })
+
+    const attached: SessionId[] = []
+    const workspace = {
+      id: 'ws-ssh-fork' as WorkspaceId,
+      path: remotePath,
+      location: sshLocation,
+      sessionIds: [source.id],
+      attachSession: vi.fn(async (id: SessionId) => { attached.push(id) }),
+    }
+    ctx.provide('workspaceRegistry', { list: () => [workspace] } as never)
+    const controller = new SessionCommandController(ctx, controllerAgents(ctx), '/default')
+
+    const forked = await controller.fork({ sessionId: source.id, atSeq: turnEndSeq })
+    const childSession = ctx.sessions.get(forked.sessionId)
+    expect(childSession?.header.cwd).toBe(remotePath)
+    expect(childSession?.snapshotEvents()).toContainEqual(expect.objectContaining({
+      type: 'working-directory/change',
+      data: { cwd: `${remotePath}/sub`, location: sshLocation },
+    }))
+    expect(attached).toEqual([forked.sessionId])
     await ctx.fiber.dispose()
   })
 })

@@ -142,35 +142,47 @@ describe('QuickDialog', () => {
 })
 
 describe('InviteDialog', () => {
-  it('validates the addresses, invites each one, and shows the temporary passwords once', async () => {
+  it('validates the addresses, invites each one or an open link with the chosen Space role, and shows the invite links', async () => {
     const commands = controller()
     const onDone = vi.fn()
     const onClose = vi.fn()
-    render(<InviteDialog t={t} known={new Set(['yuki@acme.co'])} commands={commands} onClose={onClose} onDone={onDone} />)
-    fireEvent.click(screen.getByRole('button', { name: /^Create invites/ }))
-    expect(screen.getByText('Required')).toBeTruthy()
-    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'nope' } })
+    const view = render(<InviteDialog t={t} known={new Set(['yuki@acme.co'])} commands={commands} onClose={onClose} onDone={onDone} />)
+    fireEvent.change(screen.getByLabelText('Email (optional)'), { target: { value: 'nope' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Create invite link/ }))
     expect(screen.getByText('Not a valid email: nope')).toBeTruthy()
-    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'Yuki@acme.co' } })
+    fireEvent.change(screen.getByLabelText('Email (optional)'), { target: { value: 'Yuki@acme.co' } })
     expect(screen.getByText('Already invited: Yuki@acme.co')).toBeTruthy()
-    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@b.co, c@d.co' } })
-    fireEvent.click(screen.getByRole('button', { name: /^Create invites/ }))
-    expect(await screen.findByText('pw-1', { selector: 'code' }, { timeout: 2000 }).catch(() => screen.getAllByText('pw-1'))).toBeTruthy()
-    expect(commands.invite).toHaveBeenCalledTimes(2)
+    fireEvent.change(screen.getByLabelText('Email (optional)'), { target: { value: 'a@b.co, A@b.co' } })
+    expect(screen.getByText('Already invited: A@b.co')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Email (optional)'), { target: { value: 'a@b.co, c@d.co' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Space role' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'Guest' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Create invite link/ }))
+    expect(await screen.findAllByText(/\/#\/join\/tok-1/)).toHaveLength(2)
+    expect(commands.invite).toHaveBeenNthCalledWith(1, 'a@b.co', 'guest')
+    expect(commands.invite).toHaveBeenNthCalledWith(2, 'c@d.co', 'guest')
     expect(screen.getAllByText(/@/).length).toBeGreaterThan(1)
     expect(onDone).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getAllByRole('button', { name: 'Done' })[0]!)
     expect(onClose).toHaveBeenCalled()
+
+    // Blank email generates a single-use open invite link.
+    view.unmount()
+    const openCommands = controller()
+    render(<InviteDialog t={t} known={new Set()} commands={openCommands} onClose={vi.fn()} onDone={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /^Create invite link/ }))
+    expect(await screen.findByText('One-time invite link')).toBeTruthy()
+    expect(openCommands.invite).toHaveBeenCalledWith(undefined, 'member')
   })
 
   it('reports a refusal, keeps the dialog on the form, and keeps invites made before it', async () => {
     const invite = vi.fn()
-      .mockResolvedValueOnce({ ok: true, value: { id: 'x' } })
+      .mockResolvedValueOnce({ ok: true, value: { id: 'x', inviteToken: 'tok-x' } })
       .mockResolvedValueOnce({ ok: false, key: 'reason.pending' })
     const onDone = vi.fn()
     render(<InviteDialog t={t} known={new Set()} commands={controller({ invite })} onClose={vi.fn()} onDone={onDone} />)
-    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@b.co c@d.co' } })
-    fireEvent.click(screen.getByRole('button', { name: /^Create invites/ }))
+    fireEvent.change(screen.getByLabelText('Email (optional)'), { target: { value: 'a@b.co c@d.co' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Create invite link/ }))
     await waitFor(() => { expect(onDone).toHaveBeenCalledTimes(2) })
     expect(onDone.mock.calls[0]![0]).toEqual({ ok: false, key: 'reason.pending' })
     expect(screen.getAllByRole('button', { name: 'Done' }).length).toBeGreaterThan(0)
@@ -180,10 +192,10 @@ describe('InviteDialog', () => {
     const invite = vi.fn(async () => ({ ok: false as const, key: 'reason.generic' as const }))
     const onDone = vi.fn()
     render(<InviteDialog t={t} known={new Set()} commands={controller({ invite })} onClose={vi.fn()} onDone={onDone} />)
-    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@b.co' } })
-    fireEvent.click(screen.getByRole('button', { name: /^Create invites/ }))
+    fireEvent.change(screen.getByLabelText('Email (optional)'), { target: { value: 'a@b.co' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Create invite link/ }))
     await waitFor(() => { expect(onDone).toHaveBeenCalledTimes(1) })
-    expect(screen.getByRole('button', { name: /^Create invites/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^Create invite link/ })).toBeTruthy()
   })
 })
 
@@ -238,9 +250,10 @@ describe('Org waiting state and New menu', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Create team/ }))
     expect(await screen.findByText('Created team Care')).toBeTruthy()
     await open('Invite people')
-    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@b.co' } })
-    fireEvent.click(screen.getByRole('button', { name: /^Create invites/ }))
+    fireEvent.change(screen.getByLabelText('Email (optional)'), { target: { value: 'a@b.co' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Create invite link/ }))
     expect(await screen.findByText('Invites created')).toBeTruthy()
+    expect(commands.invite).toHaveBeenCalledWith('a@b.co', 'member')
     expect(commands.createRole).toHaveBeenCalledWith({ name: 'Scribe', team: 'product' })
   })
 
@@ -266,38 +279,56 @@ describe('InviteDialog with a removed address', () => {
     const onRestored = vi.fn()
     render(<InviteDialog t={t} known={new Set()} removed={removed} commands={commands} onClose={vi.fn()} onDone={vi.fn()}
       onRestored={onRestored} />)
-    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'Kai@acme.co, new@acme.co' } })
-    expect(screen.getByRole('button', { name: /^Create invites/ }).hasAttribute('disabled')).toBe(true)
+    fireEvent.change(screen.getByLabelText('Email (optional)'), { target: { value: 'Kai@acme.co, new@acme.co' } })
+    expect(screen.getByRole('button', { name: /^Create invite link/ }).hasAttribute('disabled')).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: 'Restore Kai' }))
     await waitFor(() => { expect(onRestored).toHaveBeenCalledWith({ ok: true, value: 'p9' }, 'Kai') })
     expect(restoreMember).toHaveBeenCalledWith('p9')
     expect(commands.invite).not.toHaveBeenCalled()
-    expect(screen.getByLabelText<HTMLInputElement>('Email').value).toBe('new@acme.co')
+    expect(screen.getByLabelText<HTMLInputElement>('Email (optional)').value).toBe('new@acme.co')
   })
 
   it('says nothing about the address without the list an inviter gets', () => {
     render(<InviteDialog t={t} known={new Set()} commands={controller()} onClose={vi.fn()} onDone={vi.fn()} />)
-    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'kai@acme.co' } })
+    fireEvent.change(screen.getByLabelText('Email (optional)'), { target: { value: 'kai@acme.co' } })
     expect(screen.queryByText(/Kai/)).toBeNull()
   })
 })
 
 describe('Org invite of a removed address', () => {
-  const renderOrgForRole = (spaceRole: 'owner' | 'member'): void => {
+  const renderOrgForRole = (spaceRole: 'owner' | 'admin' | 'member'): void => {
     const people: OrgModel['people'] = [
-      ...model.people.map(person => person.id === 'yuki' ? { ...person, self: true, spaceRole } : person),
+      ...model.people.map(person => person.id === 'yuki'
+        ? { ...person, self: true, spaceRole }
+        : person.id === 'ming'
+          ? { ...person, spaceRole: 'member' as const }
+          : person),
       { ...model.people[1]!, id: 'kai' as typeof model.people[number]['id'], name: 'Kai', status: 'removed', email: 'kai@acme.co' },
     ]
     render(<Org t={t} useSwitchOffered={useSwitchOfferedOf()} useModel={useModelOf({ ...model, people })} commands={controller()} />)
     fireEvent.click(screen.getByRole('button', { name: 'New' }))
   }
 
-  it('offers Invite people and restore to an owner only, hiding Invite people from non-manager members', async () => {
+  it('offers Invite people and restore to managers, while reserving Admin invitations and Space role changes to Space owners', async () => {
     renderOrgForRole('owner')
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Invite people' }))
-    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'kai@acme.co' } })
+    fireEvent.change(screen.getByLabelText('Email (optional)'), { target: { value: 'kai@acme.co' } })
     expect(screen.getByRole('button', { name: 'Restore Kai' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Space role' }))
+    expect(await screen.findByRole('option', { name: 'Admin' })).toBeTruthy()
     cleanup()
+
+    renderOrgForRole('admin')
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Invite people' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Space role' }))
+    expect(await screen.findByRole('option', { name: 'Member' })).toBeTruthy()
+    expect(screen.queryByRole('option', { name: 'Admin' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Roster' }))
+    expect(screen.queryByRole('button', { name: 'Space role' })).toBeNull()
+    expect(screen.getAllByRole('button', { name: 'Remove' }).length).toBeGreaterThan(0)
+    cleanup()
+
     renderOrgForRole('member')
     expect(await screen.findByRole('menuitem', { name: 'Agent' })).toBeTruthy()
     expect(screen.queryByRole('menuitem', { name: 'Invite people' })).toBeNull()

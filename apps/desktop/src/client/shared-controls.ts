@@ -5,4 +5,5 @@
  */
 export { ActivityGlyph } from '@moonweaveai/orsus-client-ui-primitives/src/ActivityGlyph.tsx'
 export { ErrorBar } from '@moonweaveai/orsus-client-ui-primitives/src/ErrorBar.tsx'
+export { MenuSurface } from '@moonweaveai/orsus-client-ui-primitives/src/MenuSurface.tsx'
 export { StepList, StepPicture } from '@moonweaveai/orsus-client-ui-primitives/src/StepList.tsx'

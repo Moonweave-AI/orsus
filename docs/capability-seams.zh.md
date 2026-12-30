@@ -30,6 +30,8 @@ flowchart LR
   svc_screenSession["ctx.screenSession<br/>Interactive screen sharing session service"]
   pkg_experimental_environment_ssh["experimental-environment-ssh"]
   svc_sshProfiles["ctx.sshProfiles<br/>Saved SSH environment profiles"]
+  pkg_client_locale["client-locale"]
+  svc_interfaceLanguage["ctx.interfaceLanguage<br/>Interface language of Host sentences"]
   pkg_experimental_workspace_comms["experimental-workspace-comms"]
   svc_swarmHistory["ctx.swarmHistory<br/>Swarm timeline and backfill service"]
   pkg_feed_collector["feed-collector"]
@@ -39,7 +41,7 @@ flowchart LR
   pkg_client_ui_feed["client-ui-feed"]
   pkg_experimental_api_messages["experimental-api-messages"]
   svc_messageController["ctx.messageController<br/>Local message management Remote"]
-  pkg_experimental_client_ui_messages["experimental-client-ui-messages"]
+  pkg_experimental_client_ui_customize["experimental-client-ui-customize"]
   svc_wechatFeedOnboarding["ctx.wechatFeedOnboarding<br/>Local WeChat article source setup"]
   pkg_experimental_messages["experimental-messages"]
   svc_wechatMessageFeedProvider["ctx.wechatMessageFeedProvider<br/>Delivered WeChat article reader"]
@@ -544,6 +546,7 @@ flowchart LR
   pkg_channels --> svc_channels
   pkg_client_connection --> svc_connection
   pkg_client_file_upload --> svc_fileUploads
+  pkg_client_locale --> svc_interfaceLanguage
   pkg_client_modules --> svc_clientModules
   pkg_client_product_analytics --> svc_productAnalytics
   pkg_client_ui_environment_view --> svc_environmentTakeover
@@ -861,7 +864,7 @@ flowchart LR
   svc_mcpResources --> pkg_mcp_resources
   svc_memory --> pkg_experimental_tool_memory
   svc_memoryExtractionEvidence --> pkg_experimental_resident
-  svc_messageController --> pkg_experimental_client_ui_messages
+  svc_messageController --> pkg_experimental_client_ui_customize
   svc_nativeProjectRuns --> pkg_api_space_controller
   svc_nativeReviews --> pkg_api_space_controller
   svc_officeToPdf --> pkg_client_ui_sidebar_documentpreview
@@ -1015,10 +1018,11 @@ flowchart LR
 | `ctx.hostScreen` | `service` | [`experimental-computer-use-host-screen`](../packages/experimental/computer-use-host-screen) | - | - | - | 提供受权限门控的宿主桌面显示与输入访问。 |
 | `ctx.screenSession` | `service` | [`experimental-screen-session`](../packages/experimental/screen-session) | - | - | - | 协调实时屏幕条接管、暂停、语音与审查会话。 |
 | `ctx.sshProfiles` | `service` | [`experimental-environment-ssh`](../packages/experimental/environment-ssh) | - | - | - | 持久化并校验用于远程执行环境的 SSH 主机配置。 |
+| `ctx.interfaceLanguage` | `service` | [`client-locale`](../packages/client/locale) | - | - | - | 告知宿主界面使用的语言，供其为用户撰写句子时使用。 |
 | `ctx.swarmHistory` | `service` | [`experimental-workspace-comms`](../packages/experimental/workspace-comms) | - | - | - | 记录并查询协作波次与集群消息历史。 |
 | `ctx.desktopFeedProvider` | `seam` | [`feed-collector`](../packages/workspace/feed-collector) | `desktop-host` | [`feed-collector`](../packages/workspace/feed-collector) | - | Desktop Host 应用提供 IPC 提供方；采集器校验读取、搜索和详情访问的来源与账号范围。 |
 | `ctx.feedController` | `service` | [`feed-collector`](../packages/workspace/feed-collector) | - | [`client-ui-feed`](../packages/client/ui-feed) | - | 负责来源选择、原生授权、计划采集，以及账号作用域内已保留内容的搜索和条目读取。 |
-| `ctx.messageController` | `service` | [`experimental-api-messages`](../packages/experimental/api-messages) | - | [`experimental-client-ui-messages`](../packages/experimental/client-ui-messages) | - | 将来源授权、采集控制以及历史导入、导出和删除委托给可选的消息运行时。 |
+| `ctx.messageController` | `service` | [`experimental-api-messages`](../packages/experimental/api-messages) | - | [`experimental-client-ui-customize`](../packages/experimental/client-ui-customize) | - | 将来源授权、采集控制以及历史导入、导出和删除委托给可选的消息运行时。 |
 | `ctx.wechatFeedOnboarding` | `seam` | [`feed-collector`](../packages/workspace/feed-collector) | [`experimental-messages`](../packages/experimental/messages) | [`feed-collector`](../packages/workspace/feed-collector) | - | 发现本地账号，并使用已有原生授权保存来源；连接要求读取器账号匹配。 |
 | `ctx.wechatMessageFeedProvider` | `seam` | [`feed-collector`](../packages/workspace/feed-collector) | [`experimental-messages`](../packages/experimental/messages) | [`feed-collector`](../packages/workspace/feed-collector) | - | 从一个已授权的本地来源读取已投递的文章卡片，包括在该来源内精确选择发布者。 |
 | `ctx.cotTranslation` | `service` | [`experimental-client-ui-cot-translation`](../packages/experimental/client-ui-cot-translation) | - | - | - | 为展开的思考内容提供有界的 Session 翻译请求，不改变模型可见历史。 |

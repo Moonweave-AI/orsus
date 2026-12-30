@@ -794,6 +794,36 @@ describe('sqlite backend specifics', () => {
       await backend.close()
     }
   })
+
+  it('keeps the same path on two devices as two workspaces across restarts', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-storage-sqlite-ws-devices-'))
+    dirs.push(dir)
+    const orsusPath = join(dir, 'orsus.sqlite')
+    const wsDescriptor: KvUnitDescriptor = { name: 'workspace', version: 2, tables: ['workspaces'], hasGlobal: true }
+    const record = (location: Record<string, string>, session: string): Record<string, unknown> => (
+      { path: '/workspace', title: 'workspace', location, sessionIds: [session] })
+    const records = {
+      'ws-host': record({ kind: 'host' }, 'sess-host'),
+      'ws-ssh-a': record({ kind: 'ssh', profileId: 'a' }, 'sess-ssh-a'),
+      'ws-ssh-b': record({ kind: 'ssh', profileId: 'b' }, 'sess-ssh-b'),
+      'ws-env-a': record({ kind: 'environment', environmentId: 'a' }, 'sess-env-a'),
+      'ws-env-b': record({ kind: 'environment', environmentId: 'b' }, 'sess-env-b'),
+    }
+    const seed = new SqliteStorageBackend(new Config({ path: orsusPath }))
+    const seedUnit = await seed.kv.open(wsDescriptor)
+    await seedUnit.setGlobal({ initialized: true, workspaceIds: Object.keys(records), archivedSessionIds: [], pinnedSessionIds: [] })
+    for (const [id, value] of Object.entries(records)) await seedUnit.putRecord('workspaces', id, value)
+    await seed.close()
+
+    const backend = new SqliteStorageBackend(new Config({ path: orsusPath }))
+    try {
+      const snap = await (await backend.kv.open(wsDescriptor)).loadAll()
+      expect(snap.tables['workspaces']).toEqual(records)
+      expect(snap.global).toMatchObject({ workspaceIds: Object.keys(records) })
+    } finally {
+      await backend.close()
+    }
+  })
 })
 
 runKvMigrationContract('sqlite', async () => {

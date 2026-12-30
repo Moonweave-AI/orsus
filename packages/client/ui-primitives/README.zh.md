@@ -112,6 +112,7 @@ kind: "package-library"
 | `MarkdownText`、`MarkdownDelegateProvider`、`CodeBlock` | 不可信 GFM 与 TeX 数学、owner 委托的 HTTP(S) 导航，以及高亮代码。`CodeBlock` 可通过 `lineNumbers` 开启行号；复制的源码不含行号栏，`contentRef` 则向需要把稳定源码包装节点用作滚动区的 owner 提供该节点。调用方提供自己的语言与复制工具栏时，设置 `showHeader={false}`。 |
 | `renderTexToReact` | 为可编辑的行内或独立公式直接渲染 TeX；复用 Markdown 的 KaTeX 解析、错误展示与主题样式。 |
 | `relativeTimeFormat` | 按语言和单位长度创建“2 天前”这类说法的格式化函数；中文说法在数字和后面的词之间留一个空格。 |
+| `formatReadTime`, `folderNameOfTrimmed` | 显示文件夹列表的读取时间（当天只显示时间，否则显示日期和时间），以及 POSIX 或 Windows 文件夹路径的末段名称。 |
 | `UserTextRun`、`ReferenceChip` | 不做解析的行内文本，以及业务已解析的引用标签或激活按钮。 |
 | `CommandText` | 可选中的命令或参数文本；仅横向溢出时添加具名的键盘聚焦目标。 |
 | `TerminalBlock`、`ReadBlock`、`DiffBlock`、`SearchBlock`、`WebBlock` | 与各类工具结果意图对应的 agent 输出卡片。 |

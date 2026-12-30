@@ -122,7 +122,10 @@ function sameProjections(left: Readonly<Record<string, unknown>>, right: Readonl
   const kind = (value: unknown): unknown => (value as { readonly kind?: unknown } | null | undefined)?.kind
   return left === right || (kind(left['sessionWork']) === kind(right['sessionWork'])
     && (left['goal'] == null) === (right['goal'] == null)
-    && ['automationWork', 'computerUse', 'agentPreset', 'subagentCatalog'].every(key => Object.is(left[key], right[key])))
+    && [
+      'automationWork', 'computerUse', 'agentPreset', 'subagentCatalog',
+      'workspaceLocation', 'workingDirectory', 'environmentBinding',
+    ].every(key => Object.is(left[key], right[key])))
 }
 
 /** Group key for Sessions outside every Workspace. */
@@ -438,7 +441,7 @@ function buildGroup(
   createdAt: number | undefined,
   label: string,
   members: readonly SessionSummary[],
-  location?: WorkspaceLocation | undefined,
+  location?: WorkspaceLocation,
 ): Group {
   return { key, workspaceId, ...(location === undefined ? {} : { location }), cwd, createdAt, label, sessions: [...members] }
 }

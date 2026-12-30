@@ -8,6 +8,9 @@ import type {
   ScreenBarSnapPosition,
   ScreenPermissionKind,
   ScreenPermissionsReport,
+  ScreenQuestionItemAnswerWire,
+  ScreenReviewScope,
+  ScreenSpeechReadinessPhase,
 } from './host-protocol.ts'
 import {
   SCREEN_BAR_HOST,
@@ -48,9 +51,16 @@ export interface ScreenBarVoiceProviderInfo {
   readonly location: 'host-local' | 'cloud'
 }
 
-/** Live streaming voice transcript or provider event pushed from Host to the bar renderer. */
+/** Live streaming voice transcript, readiness, or provider event pushed from Host to the bar renderer. */
 export type ScreenBarVoiceEvent =
   | { readonly kind: 'provider'; readonly provider: ScreenBarVoiceProviderInfo }
+  | {
+    readonly kind: 'readiness'
+    readonly phase: ScreenSpeechReadinessPhase
+    readonly completedBytes?: number
+    readonly totalBytes?: number
+    readonly message?: string
+  }
   | { readonly kind: 'speech-start' }
   | { readonly kind: 'partial'; readonly text: string }
   | { readonly kind: 'speech-end' }
@@ -214,8 +224,16 @@ export function createScreenBarPreloadApi(ipc: ScreenBarIpcRenderer = ipcRendere
           ? { action: 'openConversation' }
           : { action: 'openConversation', sessionId }),
         newTask: () => sendCommand({ action: 'newTask' }),
-        approve: approvalId => sendCommand({ action: 'approve', approvalId }),
+        approve: (approvalId: string, scope?: ScreenReviewScope) => sendCommand(
+          scope === undefined ? { action: 'approve', approvalId } : { action: 'approve', approvalId, scope },
+        ),
         deny: approvalId => sendCommand({ action: 'deny', approvalId }),
+        answerQuestion: (questionId: string, answers: readonly ScreenQuestionItemAnswerWire[]) =>
+          sendCommand({ action: 'answerQuestion', questionId, answers }),
+        prepareSpeech: () => sendCommand({ action: 'prepareSpeech' }),
+        cancelSpeechPreparation: () => sendCommand({ action: 'cancelSpeechPreparation' }),
+        continueNow: () => sendCommand({ action: 'continueNow' }),
+        askAgain: () => sendCommand({ action: 'askAgain' }),
         snapPosition: (position: ScreenBarSnapPosition) => sendCommand({ action: 'snapPosition', position }),
         openPermissionSettings: kind =>
           ipc.invoke(SCREEN_BAR_EXTENDED_IPC.permissionsAction, { action: 'open-settings', kind }) as Promise<ScreenPermissionsReport>,

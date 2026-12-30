@@ -214,4 +214,35 @@ describe('managed runtime auto-attach, guard wake, and container state healing',
     expect(images.status()).toBeUndefined()
     await provider.dispose()
   })
+
+  it('does not satisfy an active computer-image digest pin with a local :release tag', async () => {
+    const pipe = '\\\\.\\pipe\\orsus-computer-pinned'
+    const spec = resolveDockerSpec(Config({ socketPath: '', dataStreams: 'admin-only' }), WIN_HOST)
+    const pinnedRef = ImageRef('orsus/env-gui@sha256:' + 'b'.repeat(64))
+    const pinnedId = 'sha256:' + 'c'.repeat(64)
+    const engine = makeFakeEngineClient({ reachableSocket: pipe })
+    vi.spyOn(engine, 'hasImage').mockImplementation(async (ref: string) => ref === 'orsus/env-gui:release')
+    const provider = new DockerEnvironmentProvider({
+      spec,
+      host: WIN_HOST,
+      engine,
+      probeEngineFactory: makeProbeEngineFactory(pipe),
+      managed: { preferPresent: true, ready: () => true, ensure: async () => pipe, stop: vi.fn(async () => undefined) },
+      images: {
+        serves: ref => ref.startsWith('orsus/env-gui@'),
+        ids: async () => [pinnedId],
+        entry: async () => ({
+          archive: 'orsus-computer.tar.gz',
+          url: 'https://example.test/orsus-computer.tar.gz',
+          size: 10,
+          sha256: 'd'.repeat(64),
+          ids: [pinnedId],
+        }),
+        install: vi.fn(async () => undefined),
+      },
+    })
+
+    expect(await provider.hasImage(pinnedRef)).toBe(false)
+    await provider.dispose()
+  })
 })

@@ -27,6 +27,7 @@ afterEach(() => {
 })
 
 function createMockBridge(initialSnapshot: ScreenBarStateSnapshot, initialPermissions: ScreenBarPermissionsReport) {
+  const pin = vi.fn(async (_pinned: boolean) => {})
   let snapshot = initialSnapshot
   let permissions = initialPermissions
   let firstUse: ScreenBarFirstUseState = { completed: false, show: true }
@@ -75,7 +76,7 @@ function createMockBridge(initialSnapshot: ScreenBarStateSnapshot, initialPermis
       command: {
         send: vi.fn(async (text: string) => { sent.push(text) }),
         stop: vi.fn(async () => { counters.stopped++ }),
-        pin: vi.fn(async () => {}),
+        pin,
         hide: vi.fn(async () => {}),
         show: vi.fn(async () => {}),
         openConversation: vi.fn(async () => {}),
@@ -120,6 +121,7 @@ function createMockBridge(initialSnapshot: ScreenBarStateSnapshot, initialPermis
 
   return {
     bridge,
+    pin,
     sent,
     openedSettings,
     prompted,
@@ -644,7 +646,7 @@ describe('CU-15 ScreenBarApp streaming voice, 600ms speculative start, steering,
     render(<ScreenBarApp bridge={mock.bridge} disableAudioCapture />)
     await act(async () => { await Promise.resolve() })
     act(() => { mock.pushVoice({ kind: 'error', code: 'speech-stream-unavailable', message: 'backend detail' }) })
-    expect(screen.getByRole('alert').textContent).toContain('Type your request')
+    expect(screen.getByRole('alert').textContent).toContain('Voice recognition is not enabled yet')
     expect(screen.queryByText(/backend detail/)).toBeNull()
     const input = screen.getByRole('textbox')
     fireEvent.change(input, { target: { value: 'Open the folder' } })
@@ -813,5 +815,125 @@ describe('CU-15 ScreenBarApp streaming voice, 600ms speculative start, steering,
     })
     window.dispatchEvent(altGrD)
     expect(altGrD.defaultPrevented).toBe(false)
+  })
+
+  it('guides speech-model download with progress and cancel, auto-starts listening when ready, supports device chooser, pauses on stop words, and runs post-approval recovery actions', async () => {
+    const store = createScreenBarPreferencesStore({ initialFirstUseCompleted: true })
+    const mock = createMockBridge(
+      {
+        visible: true,
+        snapPosition: 'center',
+        agentName: 'Ledger',
+        speechReadiness: { kind: 'readiness', phase: 'unprepared', totalBytes: 245_000_000 },
+        state: { kind: 'working', step: { label: 'Editing document', stepIndex: 1 } },
+      },
+      READY_MACOS_PERMS,
+    )
+    mock.pushFirstUse({ completed: true, show: false })
+    const prepareSpeech = vi.fn(async () => {})
+    const cancelSpeechPreparation = vi.fn(async () => {})
+    const continueNow = vi.fn(async () => {})
+    const askAgain = vi.fn(async () => {})
+    Object.assign(mock.bridge.screen.command, {
+      prepareSpeech,
+      cancelSpeechPreparation,
+      continueNow,
+      askAgain,
+    })
+
+    const startSpy = vi.spyOn(ScreenBarVoiceCapture.prototype, 'start').mockResolvedValue(undefined)
+    vi.spyOn(ScreenBarVoiceCapture.prototype, 'isActive', 'get').mockReturnValue(true)
+    vi.spyOn(ScreenBarVoiceCapture.prototype, 'dispose').mockResolvedValue(undefined)
+
+    const originalMediaDevices = navigator.mediaDevices
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: {
+        enumerateDevices: vi.fn(async () => [
+          { kind: 'audioinput', deviceId: 'usb-shure', label: 'Shure MV7' },
+        ]),
+      },
+      configurable: true,
+    })
+
+    try {
+      render(<ScreenBarApp bridge={mock.bridge} locale="en" preferencesStore={store} />)
+      await act(async () => { await Promise.resolve() })
+
+      // Model is unprepared -> capture does NOT start yet; one plain sentence + one Download button is shown.
+      expect(startSpy).not.toHaveBeenCalled()
+      expect(screen.getByText(/Download the speech model \(~245 MB\)/u)).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: 'Download speech model' }))
+      expect(prepareSpeech).toHaveBeenCalledOnce()
+
+      // Byte progress updates live with Cancel button.
+      act(() => {
+        mock.pushVoice({ kind: 'readiness', phase: 'preparing', completedBytes: 84_000_000, totalBytes: 245_000_000 })
+      })
+      expect(screen.getByText(/Downloading speech model \(84 MB \/ 245 MB\)/u)).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+      expect(cancelSpeechPreparation).toHaveBeenCalledOnce()
+
+      // As soon as readiness becomes 'ready', microphone capture starts automatically without another click!
+      act(() => {
+        mock.pushVoice({ kind: 'readiness', phase: 'ready' })
+      })
+      await vi.waitFor(() => { expect(startSpy).toHaveBeenCalledOnce() })
+
+      // Whole-utterance stop word from a partial pauses immediately via pin(true) without sending a steering prompt.
+      act(() => { mock.pushVoice({ kind: 'partial', text: '停' }) })
+      expect(mock.pin).toHaveBeenCalledWith(true)
+      expect(screen.getByText('Paused: heard “停”')).toBeTruthy()
+      act(() => { mock.pushVoice({ kind: 'final', text: '停', startMs: 0, endMs: 250 }) })
+      expect(mock.sent).toEqual([])
+
+      // Post-approval notices invoke continueNow and askAgain in one click.
+      act(() => { mock.pushVoice({ kind: 'error', code: 'paused-after-approval', message: 'paused-after-approval' }) })
+      fireEvent.click(screen.getByRole('button', { name: 'Continue now' }))
+      expect(continueNow).toHaveBeenCalledOnce()
+
+      act(() => { mock.pushVoice({ kind: 'error', code: 'target-changed', message: 'target-changed' }) })
+      fireEvent.click(screen.getByRole('button', { name: 'Ask again' }))
+      expect(askAgain).toHaveBeenCalledOnce()
+
+      // OS-denied microphone shows single-button fix to Open Microphone Settings.
+      act(() => {
+        mock.pushPermissions({
+          ...READY_MACOS_PERMS,
+          permissions: READY_MACOS_PERMS.permissions.map(row =>
+            row.kind === 'microphone' ? { ...row, status: 'denied' } : row),
+        })
+      })
+      expect(screen.getByText('Microphone access is turned off in system settings.')).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: 'Open Microphone Settings' }))
+      expect(mock.openedSettings).toContain('microphone')
+
+      // Typing in the bar while working holds agent OS input via pin(true) and releases via pin(false) after sending.
+      mock.pin.mockClear()
+      act(() => {
+        mock.pushState({
+          visible: true,
+          snapPosition: 'center',
+          agentName: 'Ledger',
+          state: { kind: 'working', step: { label: 'Typing in Notes', stepIndex: 2 } },
+        })
+      })
+      const barInput = screen.getByRole('textbox')
+      fireEvent.focus(barInput)
+      fireEvent.change(barInput, { target: { value: 'Add bullet points' } })
+      expect(mock.pin).toHaveBeenCalledExactlyOnceWith(true)
+      act(() => {
+        mock.pushState({
+          visible: true,
+          snapPosition: 'center',
+          agentName: 'Ledger',
+          state: { kind: 'paused', by: 'manual', pinned: true, since: 10 },
+        })
+      })
+      fireEvent.keyDown(barInput, { key: 'Enter' })
+      expect(mock.pin).toHaveBeenLastCalledWith(false)
+      expect(mock.sent).toContain('Add bullet points')
+    } finally {
+      Object.defineProperty(navigator, 'mediaDevices', { value: originalMediaDevices, configurable: true })
+    }
   })
 })

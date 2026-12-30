@@ -48,7 +48,7 @@ type LabLevel = 'off' | 'read' | 'ask' | 'write'
 function profileSchemaFields(sk: SchemaKit) {
   return {
     about: sk.optional(sk.string({ max: 2000 })),
-    avatar: sk.optional(sk.string({ max: 200000 })),
+    avatar: sk.optional(sk.string({ max: 65536 })),
     title: sk.optional(sk.string({ max: 80 })),
     reportsTo: sk.optional(sk.nullable(sk.string({ max: 120 }))),
   }
@@ -266,7 +266,7 @@ function humanEntity(ctx: PeopleContext, domain: PeopleDomain, spaceId: string, 
   const email = principal.email
     ?? pendingInvite?.email
     ?? ctx.spaceRegistry.getInvitationEmail(spaceId, principalId)
-    ?? legacyInvitation?.email
+    ?? (legacyInvitation?.email || undefined)
     ?? storedProfile?.email
   const inviteToken = pendingInvite?.inviteToken ?? (legacyInvitation?.state === 'invited' ? legacyInvitation.inviteToken : undefined)
   const handle = principal.handle ?? storedProfile?.handle
@@ -1603,6 +1603,15 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
             let rolePatchList: EntityPatch[] = []
             const outcome = await apply(ctx, domain, minted.id, actor, async () => {
               await domain.transaction((tx) => {
+                scopedTxTable(tx.table('invitation'), actor.spaceId).put(row.principalId, {
+                  spaceId: actor.spaceId,
+                  principalId: row.principalId,
+                  email: normalizedEmail ?? '',
+                  state: 'invited',
+                  invitedBy: actor.id,
+                  invitedAt: Date.now(),
+                  ...(row.inviteToken === undefined ? {} : { inviteToken: row.inviteToken }),
+                })
                 scopedTxTable(tx.table('removed'), actor.spaceId).delete(row.principalId)
                 scopedTxTable(tx.table('purged'), actor.spaceId).delete(row.principalId)
               })
@@ -1634,12 +1643,17 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
           // A guest joins like everyone else: their own invitation, after they replaced the temporary password.
           viewerGrant: actor.id === input.id && ctx.spaceRegistry.hasAcceptedInvitation(actor.spaceId, actor.id),
           apply: () => apply(ctx, domain, input.id, actor, async () => {
-            await ctx.spaceRegistry.setInvitationAccepted(actor.spaceId, input.id, true)
             if (row !== undefined) {
               await domain.transaction((tx) => {
-                scopedTxTable(tx.table('invitation'), actor.spaceId).delete(input.id)
+                scopedTxTable(tx.table('invitation'), actor.spaceId).put(input.id, {
+                  ...row,
+                  spaceId: actor.spaceId,
+                  state: 'accepted',
+                  acceptedAt: Date.now(),
+                })
               })
             }
+            await ctx.spaceRegistry.setInvitationAccepted(actor.spaceId, input.id, true)
           }),
           inverse: () => ({ action: 'revertInvite', input: { id: input.id } }),
         }
@@ -1655,12 +1669,17 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
           target: { kind: PERSON_KIND, id: EntityId(input.id), label: label(before) },
           text: { key: 'people.invite-reverted', params: { name: label(before) } },
           apply: () => apply(ctx, domain, input.id, actor, async () => {
-            await ctx.spaceRegistry.setInvitationAccepted(actor.spaceId, input.id, false)
             if (row !== undefined) {
               await domain.transaction((tx) => {
-                scopedTxTable(tx.table('invitation'), actor.spaceId).delete(input.id)
+                const { acceptedAt: _acceptedAt, ...reverted } = row
+                scopedTxTable(tx.table('invitation'), actor.spaceId).put(input.id, {
+                  ...reverted,
+                  spaceId: actor.spaceId,
+                  state: 'invited',
+                })
               })
             }
+            await ctx.spaceRegistry.setInvitationAccepted(actor.spaceId, input.id, false)
           }),
           inverse: () => ({ action: 'acceptInvite', input: { id: input.id } }),
         }

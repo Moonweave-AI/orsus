@@ -44,7 +44,7 @@ async function openWs(url: string, bearerSecret?: string): Promise<WebSocket> {
 }
 
 describe('BT-2 agent browser tab sign-in detection and handoff', () => {
-  it('detects password, autocomplete, OTP/2FA, WebAuthn, and SSO surfaces from DOM metadata without reading .value', () => {
+  it('detects only focused password, one-time-code, and passkey controls from DOM metadata without reading .value', () => {
     expect(DOM_AUTH_INSPECTION_EXPRESSION).not.toMatch(/\.value\b/u)
 
     expect(detectAuthSurfaceFromDomMetadata({
@@ -84,7 +84,20 @@ describe('BT-2 agent browser tab sign-in detection and handoff', () => {
 
     expect(detectAuthSurfaceFromDomMetadata({
       origin: 'https://app.example.com',
-      hasWebAuthnCue: true,
+      activeTag: 'input',
+      activeType: 'text',
+      activeFieldHint: 'Verification code',
+    })).toEqual({
+      detected: true,
+      kind: 'otp',
+      siteOrigin: 'https://app.example.com',
+      cue: 'one-time-code',
+    })
+
+    expect(detectAuthSurfaceFromDomMetadata({
+      origin: 'https://app.example.com',
+      activeTag: 'button',
+      activeFieldHint: 'Sign in with a passkey',
     })).toEqual({
       detected: true,
       kind: 'webauthn',
@@ -92,15 +105,19 @@ describe('BT-2 agent browser tab sign-in detection and handoff', () => {
       cue: 'webauthn',
     })
 
-    expect(detectAuthSurfaceFromDomMetadata({
-      origin: 'https://accounts.google.com',
-      pathname: '/oauth/authorize',
-    })).toEqual({
-      detected: true,
-      kind: 'sso',
-      siteOrigin: 'https://accounts.google.com',
-      cue: 'sso-signin',
-    })
+    // A sign-in form or passkey button that the focus is not on, and a single-sign-on page, hand nothing over.
+    for (const meta of [
+      { activeTag: 'body', hasVisiblePasswordInput: true },
+      { activeTag: 'body', hasOtpCue: true },
+      { activeTag: 'body', hasWebAuthnCue: true },
+      { activeTag: 'div', activeFieldHint: 'Verification code' },
+      { pathname: '/oauth/authorize', hasSsoCue: true },
+    ]) {
+      expect(detectAuthSurfaceFromDomMetadata({ origin: 'https://accounts.google.com', ...meta })).toEqual({
+        detected: false,
+        siteOrigin: 'https://accounts.google.com',
+      })
+    }
 
     expect(detectAuthSurfaceFromDomMetadata({
       origin: 'https://docs.example.com',
@@ -114,12 +131,12 @@ describe('BT-2 agent browser tab sign-in detection and handoff', () => {
     })
   })
 
-  it('detects protected password, OTP, and passkey controls from CDP Accessibility tree nodes', () => {
+  it('detects only focused password, OTP, and passkey controls from CDP Accessibility tree nodes', () => {
     expect(detectAuthSurfaceFromAxNodes([
       {
         role: { value: 'textField' },
         name: { value: 'Password' },
-        properties: [{ name: 'protected', value: { value: true } }],
+        properties: [{ name: 'protected', value: { value: true } }, { name: 'focused', value: { value: true } }],
       },
     ], 'https://github.com')).toEqual({
       detected: true,
@@ -132,6 +149,7 @@ describe('BT-2 agent browser tab sign-in detection and handoff', () => {
       {
         role: { value: 'textbox' },
         name: { value: 'Verification code (2FA)' },
+        properties: [{ name: 'focused', value: { value: true } }],
       },
     ], 'https://github.com')).toEqual({
       detected: true,
@@ -144,6 +162,7 @@ describe('BT-2 agent browser tab sign-in detection and handoff', () => {
       {
         role: { value: 'button' },
         name: { value: 'Sign in with a passkey' },
+        properties: [{ name: 'focused', value: { value: true } }],
       },
     ], 'https://github.com')).toEqual({
       detected: true,
@@ -151,6 +170,22 @@ describe('BT-2 agent browser tab sign-in detection and handoff', () => {
       siteOrigin: 'https://github.com',
       cue: 'ax:webauthn',
     })
+
+    const password = { role: { value: 'textField' }, name: { value: 'Password' } }
+    const protectedProp = { name: 'protected', value: { value: true } }
+    const focused = { name: 'focused', value: { value: true } }
+    for (const node of [
+      { ...password, properties: [protectedProp] },
+      { ...password, properties: [protectedProp, { name: 'focused', value: { value: false } }] },
+      { ...password, ignored: true, properties: [protectedProp, focused] },
+      { role: { value: 'textbox' }, name: { value: 'Verification code (2FA)' } },
+      { role: { value: 'button' }, name: { value: 'Sign in with a passkey' } },
+    ]) {
+      expect(detectAuthSurfaceFromAxNodes([node], 'https://github.com')).toEqual({
+        detected: false,
+        siteOrigin: 'https://github.com',
+      })
+    }
   })
 
   it('blocks credential typing, reparents into dock, logs computer/takeover, and restores on hand-back', async () => {

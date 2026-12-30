@@ -930,7 +930,7 @@ inspect( sessionId: SessionId, signal?: AbortSignal, ): Promise<SessionInspectio
  * @param request - kind, item identity, and what a newly created session starts with.
  * @returns the session identity and whether it was created now.
  */
-@Remote('forWork') forWork(request: SessionForWorkRequest): Promise<SessionForWorkValue>
+@Remote('forWork') async forWork(request: SessionForWorkRequest): Promise<SessionForWorkValue>
 
 /**
  * The identity `forWork` would give an item without a kept link, for Host starters that record it first.

@@ -59,7 +59,7 @@ async function mountFiles(items: readonly FNode[] = NODES) {
     getSnapshot: () => ({ link: 'live', kinds: {} }),
     subscribe: () => () => undefined,
   } as never)
-  ctx.provide('remote', { workspace: { get: () => Promise.resolve({ ok: false }) } } as never)
+  ctx.provide('remote', { $on: () => () => {}, workspace: { get: () => Promise.resolve({ ok: false }) } } as never)
   ctx.provide('remote.workspace', {} as never)
   ctx.provide('uiSpaceMemberAccess', { getSnapshot: () => ({ revision: 0, signal: undefined }), subscribe: () => () => {} } as never)
   ctx.provide('entityRegistry', registry)

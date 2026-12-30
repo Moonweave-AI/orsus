@@ -1,5 +1,6 @@
 /** Sidebar section of the Files page: a header with explorer toolbar actions and the file tree. */
 
+import type { WorkspaceLocation } from '@moonweaveai/orsus-api-remotes/client'
 import { FILES_PANEL_ID, type GlobalStandardProps } from '@moonweaveai/orsus-client-ui-slots'
 import { FolderOpen } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -11,6 +12,14 @@ import { currentSpaceId, FilesProvider, runtime, type Translate } from './runtim
 import { getFs, setFsState, useFs, useOpenDirs, useSyncMountedFolder } from './store.ts'
 import { syncFiles } from './sync.ts'
 import { DRAWER_COVERS_PAGE_BELOW } from './viewport.ts'
+import {
+  deviceLabelOf,
+  folderBaseName,
+  formatWorkingFolderHeader,
+  isSyncedHostSpaceFolder,
+  useWorkingFolder,
+  WorkingFolderTreeSection,
+} from './working-folder.tsx'
 
 const defaultUsePanelInfo: GlobalStandardProps['usePanelInfo'] = selector => selector({ activePanelId: FILES_PANEL_ID })
 
@@ -35,20 +44,37 @@ export function FilesSidebar({ t, wide = true, usePanelInfo = defaultUsePanelInf
     return <FilesProvider t={t}><Section wide={wide} panelActive={filesPanelActive} dismissDrawer={dismissDrawer} /></FilesProvider>
   }
   if (!wide) return null
+  const fallbackLabel = (() => {
+    try {
+      return runtime().t('localFiles')
+    } catch (_unboundErr) {
+      return t('localFiles')
+    }
+  })()
   return (
     <section className={k('sidebarSection sec')} aria-label={t('files')}>
-      <div className={k('sec-h')}><Title /></div>
+      <div className={k('sec-h')}><Title label={fallbackLabel} hoverTitle={fallbackLabel} /></div>
     </section>
   )
 }
 
-function Title({ mounted, remoteBadge }: { mounted?: string | undefined; remoteBadge?: string | undefined }) {
-  const { t, openFilesPage } = runtime()
+function Title({ label, hoverTitle, locationKind = 'host' }: {
+  readonly label: string
+  readonly hoverTitle: string
+  readonly locationKind?: WorkspaceLocation['kind'] | undefined
+}) {
+  const { openFilesPage } = runtime()
   return (
-    <button type="button" className={k('sec-t')} title={mounted} onClick={() => { openFilesPage() }}>
+    <button
+      type="button"
+      className={k('sec-t')}
+      title={hoverTitle}
+      data-files-sidebar-header
+      data-files-location={locationKind}
+      onClick={() => { openFilesPage() }}
+    >
       <FolderOpen size={14} />
-      <span>{remoteBadge !== undefined ? t('files') : t('localFiles')}</span>
-      {remoteBadge !== undefined && <span className={k('tag')}>{remoteBadge}</span>}
+      <span className={k('sec-t-label')} data-files-header-title>{label}</span>
     </button>
   )
 }
@@ -61,23 +87,26 @@ function Section({ wide, panelActive, dismissDrawer }: {
   const rt = runtime()
   const { t, ws } = rt
   const mountFolder = useMountFolder()
+  const workingFolder = useWorkingFolder()
   const s = useFs()
   const [, setDirs] = useOpenDirs()
-  const scope = rt.memberScope?.()
+  const scope = rt.memberScope?.() ?? (workingFolder !== undefined && rt.linkedDirectories !== undefined ? 'working-folder' : undefined)
   const [uploadState, setUploadState] = useState<{ dir: string | null; entries?: readonly ImportEntry[]; autoStart?: boolean } | null>(null)
   const [collapsed, setCollapsed] = useState(false)
-  useEffect(() => { setCollapsed(false) }, [s.mountedFolder?.id, s.edit])
+  useEffect(() => { setCollapsed(false) }, [s.mountedFolder?.id, s.edit, workingFolder?.path])
   const space = currentSpaceId()
   const synced = useRef<{ ws: typeof ws; space: string } | null>(null)
+  const activeLocationKind = workingFolder?.location.kind ?? s.mountedFolder?.location?.kind ?? 'host'
+  const canReconcileHost = activeLocationKind === 'host' && workingFolder?.phase !== 'pending'
   useEffect(() => {
     void ws.load('file')
     void ws.load('file_access')
     void ws.load('tab')
-    if (synced.current?.ws !== ws || synced.current.space !== space) {
+    if (canReconcileHost && (synced.current?.ws !== ws || synced.current.space !== space)) {
       synced.current = { ws, space }
       void syncFiles()
     }
-  }, [ws, space])
+  }, [ws, space, canReconcileHost])
   useSyncMountedFolder({ rt, mountedFolder: s.mountedFolder, fileCount: s.fs.length, space, panelActive })
   const section = useRef<HTMLElement>(null)
   const dialogOpen = s.dlg !== null
@@ -97,9 +126,10 @@ function Section({ wide, panelActive, dismissDrawer }: {
     }
     // The drawer closes once when the dialog opens, whatever identity the callback has afterwards.
   }, [dialogOpen])
-  const ro = s.role === 'viewer' || s.mountedFolder?.access === 'read'
+  const syncedHostSpace = isSyncedHostSpaceFolder(workingFolder, s.mountedFolder)
+  const ro = s.role === 'viewer' || (syncedHostSpace && s.mountedFolder?.access === 'read')
   const openDropUpload = (entries: readonly ImportEntry[], dir: string | null) => {
-    if (ro || entries.length === 0) return
+    if (ro || !syncedHostSpace || entries.length === 0) return
     if (dir !== null) setDirs(d => (d.includes(dir) ? d : [...d, dir]))
     setUploadState({ dir, entries, autoStart: true })
   }
@@ -115,20 +145,23 @@ function Section({ wide, panelActive, dismissDrawer }: {
   })
   if (!wide) return null
   const canMountFolder = rt.mountLocalFolder !== undefined || rt.openFolderSettings !== undefined
-  const mountedLoc = s.mountedFolder?.location
-  const remoteBadge = mountedLoc === undefined || mountedLoc.kind === 'host'
-    ? undefined
-    : mountedLoc.kind === 'ssh'
-      ? t('location.ssh', { host: mountedLoc.hostLabel ?? mountedLoc.profileId })
-      : mountedLoc.label !== undefined && mountedLoc.label !== ''
-        ? t('location.environmentNamed', { name: mountedLoc.label })
-        : t('location.environment')
-  const mounted = s.mountedFolder === null ? undefined
-    : /[/\\]workspaces[/\\][a-f0-9-]{36}[/\\]?$/iu.test(s.mountedFolder.path)
-      ? t('localFiles')
-      : remoteBadge !== undefined
-        ? `${remoteBadge} — ${s.mountedFolder.path}`
-        : s.mountedFolder.path
+  const headerInfo = (() => {
+    if (workingFolder !== undefined) {
+      const device = deviceLabelOf(workingFolder.location, t)
+      const folderLabel = workingFolder.path !== undefined ? folderBaseName(workingFolder.path) : t('chooseFolder')
+      return formatWorkingFolderHeader(folderLabel, device, workingFolder.path)
+    }
+    if (s.mountedFolder !== null) {
+      const device = deviceLabelOf(s.mountedFolder.location, t)
+      const isManagedUuid = s.mountedFolder.managedRoot === true
+        || /[/\\]workspaces[/\\][a-f0-9-]{36}[/\\]?$/iu.test(s.mountedFolder.path)
+      const folderLabel = isManagedUuid
+        ? t('managedFiles')
+        : (s.mountedFolder.title.trim() || folderBaseName(s.mountedFolder.path))
+      return formatWorkingFolderHeader(folderLabel, device, isManagedUuid ? undefined : s.mountedFolder.path)
+    }
+    return { label: t('localFiles'), title: t('localFiles') }
+  })()
   const dismissAfterOpen = () => {
     if (window.innerWidth < DRAWER_COVERS_PAGE_BELOW && section.current?.closest('[inert]') === null) dismissDrawer?.()
   }
@@ -151,9 +184,9 @@ function Section({ wide, panelActive, dismissDrawer }: {
       {...extDrop}
     >
       <div className={k('sec-h')}>
-        <Title mounted={mounted} remoteBadge={remoteBadge} />
+        <Title label={headerInfo.label} hoverTitle={headerInfo.title} locationKind={activeLocationKind} />
         <AddFilesMenu
-          readOnly={ro}
+          readOnly={ro || !syncedHostSpace}
           viewerOnly={s.role === 'viewer'}
           canLinkFolder
           onNewFile={() => { startCreateFromMenu('file') }}
@@ -169,20 +202,31 @@ function Section({ wide, panelActive, dismissDrawer }: {
         />
       </div>
       <div className={k('sec-b')}>
-        {s.mountedFolder && <OriginalFolder key={s.mountedFolder.id} folder={s.mountedFolder} readOnly={s.role === 'viewer'}
-          onOpened={dismissAfterOpen} expanded={!collapsed} onToggle={() => { setCollapsed(!collapsed) }}
-          onDropExternal={(entries) => { openDropUpload(entries, null) }} />}
-        <div hidden={!!s.mountedFolder && collapsed} className={s.mountedFolder ? k('linkBranch') : undefined}>
-          <FilesExplorer
-            panelActive={panelActive}
-            onOpened={dismissDrawer}
-            onRequestImport={(dir) =>{  setUploadState({ dir }) }}
-            onDropExternal={openDropUpload}
+        {workingFolder !== undefined && !syncedHostSpace ? (
+          <WorkingFolderTreeSection
+            folder={workingFolder}
+            readOnly={s.role === 'viewer'}
+            onChooseFolder={canMountFolder ? () => { void mountFolder() } : undefined}
+            onOpened={dismissAfterOpen}
           />
-        </div>
+        ) : (
+          <>
+            {s.mountedFolder && <OriginalFolder key={s.mountedFolder.id} folder={s.mountedFolder} readOnly={s.role === 'viewer'}
+              onOpened={dismissAfterOpen} expanded={!collapsed} onToggle={() => { setCollapsed(!collapsed) }}
+              onDropExternal={(entries) => { openDropUpload(entries, null) }} />}
+            <div hidden={!!s.mountedFolder && collapsed} className={s.mountedFolder ? k('linkBranch') : undefined}>
+              <FilesExplorer
+                panelActive={panelActive}
+                onOpened={dismissDrawer}
+                onRequestImport={(dir) => { setUploadState({ dir }) }}
+                onDropExternal={openDropUpload}
+              />
+            </div>
+          </>
+        )}
         {scope && <LinkedFiles panelActive={panelActive} key={scope} scope={scope}
           selected={s.linkedFolder ?? s.mountedFolder} readOnly={s.role === 'viewer'} onOpened={dismissAfterOpen} />}
-        {uploadState && !ro && (
+        {uploadState && !ro && syncedHostSpace && (
           <UploadDialog
             s={s}
             dir={uploadState.dir}

@@ -112,6 +112,8 @@ export interface Config {
   upstreamTimeoutMs: number
   /** Deadline in milliseconds for reading the initial TLS ClientHello or HTTP request header. */
   handshakeTimeoutMs: number
+  /** Longest wait in milliseconds for this computer's own lookup of an unlisted name before a Host proxy receives it. */
+  proxyNameCheckMs: number
   /** Maximum bytes buffered while inspecting a TLS ClientHello for SNI. */
   maxClientHelloBytes: number
   /** Maximum request body bytes accepted by the credential gateway. */
@@ -192,6 +194,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   allowedPorts: z.array(z.number().step(1)).default([80, 443]),
   upstreamTimeoutMs: z.number().step(1).default(30_000),
   handshakeTimeoutMs: z.number().step(1).default(10_000),
+  proxyNameCheckMs: z.number().step(1).default(400),
   maxClientHelloBytes: z.number().step(1).default(16_384),
   maxGatewayBodyBytes: z.number().step(1).default(16 * 1024 * 1024),
   deniedBodyDrainBytes: z.number().step(1).default(1024 * 1024),
@@ -226,6 +229,7 @@ export const CONFIG_KEYS: readonly string[] = [
   'allowedPorts',
   'upstreamTimeoutMs',
   'handshakeTimeoutMs',
+  'proxyNameCheckMs',
   'maxClientHelloBytes',
   'maxGatewayBodyBytes',
   'deniedBodyDrainBytes',
@@ -558,6 +562,7 @@ export function resolveEgressSpec(config: Config, host: EgressHostFacts): Egress
     allowedPorts: Object.freeze([...portSet]),
     upstreamTimeoutMs: integer('upstreamTimeoutMs', config.upstreamTimeoutMs, 100, MAX_CLOCK_DELAY_MS),
     handshakeTimeoutMs: integer('handshakeTimeoutMs', config.handshakeTimeoutMs, 100, MAX_CLOCK_DELAY_MS),
+    proxyNameCheckMs: integer('proxyNameCheckMs', config.proxyNameCheckMs, 1, MAX_CLOCK_DELAY_MS),
     maxClientHelloBytes: integer('maxClientHelloBytes', config.maxClientHelloBytes, 512, 262_144),
     maxGatewayBodyBytes: integer('maxGatewayBodyBytes', config.maxGatewayBodyBytes, 1024, 128 * 1024 * 1024),
     deniedBodyDrainBytes: integer('deniedBodyDrainBytes', config.deniedBodyDrainBytes, 0, 128 * 1024 * 1024),

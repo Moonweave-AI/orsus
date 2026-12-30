@@ -11,7 +11,7 @@ type Dispatch = (method: string, params: unknown, signal?: AbortSignal) => Promi
 const target: FsTarget = { targetKey: FsTargetKey('/remote/work/file.txt'), displayPath: 'file.txt' }
 const streamId = '00000000-0000-4000-8000-000000000001'
 
-async function setup() {
+async function setup(config?: ConstructorParameters<typeof RemoteHelperFileSystem>[1]) {
   const dispatch = vi.fn<Dispatch>()
   class WireConnection extends Service {
     constructor(ctx: Context) { super(ctx, 'ssh') }
@@ -27,17 +27,65 @@ async function setup() {
     resolve(): SandboxExecutionPolicy { return { mode: 'read-only', workspaceRoot: '/remote/work' } }
   }
   const ctx = new Context()
-  const fibers = [await ctx.plugin(WireConnection), await ctx.plugin(Policy), await ctx.plugin(RemoteHelperFileSystem)]
+  const fibers = [await ctx.plugin(WireConnection), await ctx.plugin(Policy), await ctx.plugin(RemoteHelperFileSystem, config)]
   onTestFinished(async () => { for (const fiber of fibers.reverse()) await fiber.dispose() })
-  return { fs: ctx.fs, dispatch }
+  return { fs: ctx.fs as RemoteHelperFileSystem, dispatch }
 }
 
 describe('SSH filesystem provider', () => {
-  it('declares watching unsupported without sending a remote request', async () => {
-    const { fs, dispatch } = await setup()
+  it('declares watching unsupported without sending a remote request when watchPollMs is 0', async () => {
+    const { fs, dispatch } = await setup({ watchPollMs: 0 })
     await expect(fs.watch(target, vi.fn(), new AbortController().signal))
       .rejects.toMatchObject({ code: 'FS_IO_ERROR' })
     expect(dispatch).not.toHaveBeenCalled()
+  })
+
+  it('lists a directory path in a single fs.list round trip and shares one backoff poller across watchers', async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => { vi.useRealTimers() })
+    const { fs, dispatch } = await setup({ watchPollMs: 100, watchMaxPollMs: 400 })
+    const dirTarget: FsTarget = { targetKey: FsTargetKey('/remote/work'), displayPath: '/remote/work' }
+    const childEntry = { name: 'file.txt', type: 'file' as const, target, version: 'v1', size: 7 }
+    const updatedEntry = { name: 'file.txt', type: 'file' as const, target, version: 'v2', size: 12 }
+
+    dispatch.mockResolvedValueOnce([childEntry])
+    const listed = await fs.listDirectoryPath('/remote/work/../work')
+    expect(listed).toEqual([childEntry])
+    expect(dispatch).toHaveBeenCalledTimes(1)
+    expect(dispatch).toHaveBeenLastCalledWith('fs.list', { target: dirTarget }, undefined)
+
+    dispatch.mockClear()
+    // Initial sample for unknown target: 1 stat -> directory -> 1 list; subsequent polls use 1 fs.list only.
+    dispatch
+      .mockResolvedValueOnce({ version: 'dir-v1', type: 'directory' })
+      .mockResolvedValueOnce([childEntry])
+      .mockResolvedValueOnce([childEntry])
+      .mockResolvedValueOnce([updatedEntry])
+
+    const listenerA = vi.fn()
+    const listenerB = vi.fn()
+    const stopA = await fs.watch(dirTarget, listenerA, new AbortController().signal)
+    const stopB = await fs.watch(dirTarget, listenerB, new AbortController().signal)
+    // Second watcher reuses the active poller with zero extra setup RPCs.
+    expect(dispatch.mock.calls.map(([method]) => method)).toEqual(['fs.stat', 'fs.list'])
+
+    // First poll at 100ms: unchanged -> no notification, single fs.list call, backoff doubles to 200ms.
+    await vi.advanceTimersByTimeAsync(100)
+    expect(dispatch.mock.calls.map(([method]) => method)).toEqual(['fs.stat', 'fs.list', 'fs.list'])
+    expect(listenerA).not.toHaveBeenCalled()
+
+    // At +100ms (total 200ms) backoff hasn't fired yet; at +200ms it polls once and notifies both watchers.
+    await vi.advanceTimersByTimeAsync(100)
+    expect(dispatch).toHaveBeenCalledTimes(3)
+    await vi.advanceTimersByTimeAsync(100)
+    expect(dispatch.mock.calls.map(([method]) => method)).toEqual(['fs.stat', 'fs.list', 'fs.list', 'fs.list'])
+    expect(listenerA).toHaveBeenCalledTimes(1)
+    expect(listenerB).toHaveBeenCalledTimes(1)
+
+    await stopA()
+    await stopB()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(dispatch).toHaveBeenCalledTimes(4)
   })
 
   it.each([
@@ -304,7 +352,7 @@ describe('SSH filesystem provider', () => {
 
   it('forwards extended CRUD mutations (writeBytes, createDirectory, renameEntry, deleteEntry) with policy and error codes', async () => {
     const { fs, dispatch } = await setup()
-    const extended = fs as RemoteHelperFileSystem
+    const extended = fs
     const signal = new AbortController().signal
     const policy: SandboxExecutionPolicy = { mode: 'workspace-write', workspaceRoot: '/remote/work' }
     const createdDir: FsTarget = { targetKey: FsTargetKey('/remote/work/sub'), displayPath: 'sub' }

@@ -19,6 +19,7 @@ import type {
   IWorkspaces, WorkspaceId, WorkspaceLocation, WorkspaceSnapshot, WorkspaceView,
 } from '@moonweaveai/orsus-api-workspace-controller/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
+import { sameLocation } from '@moonweaveai/orsus-util-workspace-path'
 import type { NavigationDestination } from '@moonweaveai/orsus-client-ui-layout/client'
 import type { DraftInitializationOptions, EmptyHeroPresentation } from '@moonweaveai/orsus-client-ui-conversation/client'
 import type { RowToast } from './contract/slots.ts'
@@ -114,6 +115,35 @@ export interface NewSessionTarget {
   readonly path: string
 }
 
+/** A working folder is always a device and a path together. */
+export interface WorkFolder {
+  /** Execution location owning the folder. */
+  readonly location: WorkspaceLocation
+  /** Canonical directory path on that location. */
+  readonly path: string
+}
+
+/** Where a conversation works, as the screen shows it (a pending choice first, then the saved one). */
+export interface SessionFolder {
+  /** Execution location of the conversation. */
+  readonly location: WorkspaceLocation
+  /** Working directory path on that location; absent while choosing a folder. */
+  readonly path?: string
+  /** Registered Workspace backing this location and path, when present. */
+  readonly workspaceId?: WorkspaceId
+  /** Connection or selection readiness of the working folder. */
+  readonly phase: 'ready' | 'pending' | 'failed'
+  /** Localized failure sentence when `phase` is `'failed'`. */
+  readonly failure?: string
+  /** Whether the conversation has started and therefore keeps its device and folder. */
+  readonly started: boolean
+  /**
+   * A choice is on the screen that the conversation does not have yet, so a message sent now would go to the earlier
+   * folder. A saved folder whose device is still connecting is `'pending'` without this flag: the Host holds that turn.
+   */
+  readonly switching?: boolean
+}
+
 /** The remembered Session that was started without a Workspace. */
 export interface UnfiledSession {
   readonly sessionId?: SessionId
@@ -121,6 +151,34 @@ export interface UnfiledSession {
 
 /** Workspace archive and directory operations consumed by Client UI domains. */
 export interface UiWorkspace {
+  /** Working folder of the conversation on the screen, or of the new one being prepared. */
+  readonly currentFolder: ObservableSnapshot<SessionFolder | undefined>
+  /**
+   * Observe the working folder of one Session (pending choice first, then saved facts).
+   * @param sessionId - target Session identity.
+   * @returns stable observable snapshot for `sessionId`.
+   */
+  locationOf(sessionId: SessionId): ObservableSnapshot<SessionFolder | undefined>
+  /**
+   * Select a device and optional folder. Updates {@link currentFolder} synchronously; without `path`
+   * picks the device's most recently used folder, else its default folder, else leaves `path` absent.
+   * Rejects only after restoring the previous pair on screen. On a started conversation, opens a new
+   * conversation in the chosen folder.
+   * @param choice - target device, optional folder path, and optional source Session.
+   */
+  selectLocation(choice: {
+    readonly location: WorkspaceLocation
+    readonly path?: string
+    readonly sessionId?: SessionId
+  }): Promise<void>
+  /**
+   * List known folders of one device from memory, most recently used first.
+   * @param location - target execution location.
+   * @returns deduplicated working folders ordered by recency.
+   */
+  foldersOf(location: WorkspaceLocation): readonly WorkFolder[]
+  /** Cached directory-picker targets kept in memory and updated after target refreshes. */
+  readonly directoryTargets: ObservableSnapshot<readonly DirectoryPickerTarget[]>
   /**
    * Workspace `startSession` uses without an explicit one: the visible Conversation's Workspace, then the one
    * with the latest Session, then the active Space's default. Undefined while none is available. While the visible
@@ -274,9 +332,15 @@ export interface UiWorkspace {
    * @param path - directory path; absent selects the target's home directory.
    * @param signal - cancellation for a superseded scan.
    * @param location - optional remote execution location (SSH host or Agent Computer).
+   * @param options - optional refresh directive (`fresh: true` bypasses kept-listing staleness).
    * @returns directory entries and breadcrumb ancestry.
    */
-  listDirectory(path?: string, signal?: AbortSignal, location?: WorkspaceLocation): Promise<DirectoryListing>
+  listDirectory(
+    path?: string,
+    signal?: AbortSignal,
+    location?: WorkspaceLocation,
+    options?: { readonly fresh?: boolean },
+  ): Promise<DirectoryListing>
   /**
    * Create a child directory.
    * @param path - existing parent directory.
@@ -311,6 +375,21 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   /** Latest pending deep-link anchor consumed by ChatView to scroll and pulse a target turn or message. */
   readonly deepLinkAnchor = createSnapshotStore<SessionDeepLinkAnchor | null>(null)
   readonly newSessionTarget = createSnapshotStore<NewSessionTarget | undefined>(undefined)
+  private readonly currentFolderStore = createSnapshotStore<SessionFolder | undefined>(undefined)
+  get currentFolder(): ObservableSnapshot<SessionFolder | undefined> { return this.currentFolderStore }
+  private readonly locationStores = new Map<SessionId, ReturnType<typeof createSnapshotStore<SessionFolder | undefined>>>()
+  private readonly pendingBySession = new Map<SessionId, PendingFolderOverlay>()
+  private pendingScreen: PendingFolderOverlay | undefined
+  private locationSelectSeq = 0
+  private folderUseTick = 0
+  private readonly folderUsedAt = new Map<string, number>()
+  private readonly committedSessionFolders = new Map<SessionId, CommittedSessionFolder>()
+  private readonly knownWorkspaces = new Map<WorkspaceId, WorkspaceView>()
+  private readonly watchedBindings = new WeakSet<SessionBinding>()
+  private readonly bindingDisposers = new Set<() => void>()
+  private readonly directoryTargetsStore = createSnapshotStore<readonly DirectoryPickerTarget[]>([])
+  get directoryTargets(): ObservableSnapshot<readonly DirectoryPickerTarget[]> { return this.directoryTargetsStore }
+  private cachedTargets: readonly DirectoryPickerTarget[] = []
   private deepLinkNonce = 0
   /** Shortcut requests consumed by the workspace browser and shortcut resolver. */
   readonly shortcutControls: ReturnType<typeof createWorkspaceShortcutControls> = createWorkspaceShortcutControls()
@@ -387,11 +466,175 @@ class UiWorkspaceService extends Service implements UiWorkspace {
         stop()
         stopReset()
         this.lifetime.abort()
+        for (const dispose of this.bindingDisposers) dispose()
+        this.bindingDisposers.clear()
         const reference = this.mainReference
         this.mainReference = undefined
         reference?.release()
       }
     }, 'ui-workspace: Workspace navigation policy')
+  }
+
+  locationOf(sessionId: SessionId): ObservableSnapshot<SessionFolder | undefined> {
+    const existing = this.locationStores.get(sessionId)
+    if (existing !== undefined) {
+      this.watchSessionBinding(sessionId)
+      return existing
+    }
+    const store = createSnapshotStore<SessionFolder | undefined>(undefined)
+    this.locationStores.set(sessionId, store)
+    this.watchSessionBinding(sessionId)
+    const initial = this.computeSessionFolder(sessionId)
+    if (initial !== undefined) store.set(initial)
+    return store
+  }
+
+  foldersOf(location: WorkspaceLocation): readonly WorkFolder[] {
+    const workspaces = this.eligibleWorkspacesForFolders()
+    const sessionsById = this.sessions.list.getSnapshot().byId
+    const enrichedTarget = this.enrichLocation(location)
+    const ranked: { readonly folder: WorkFolder; readonly rank: number; readonly index: number }[] = []
+    const seenPaths = new Set<string>()
+    for (const [index, item] of workspaces.entries()) {
+      const itemLoc = item.location ?? HOST_WORKSPACE_LOCATION
+      if (!sameWorkspaceLocation(itemLoc, enrichedTarget) || seenPaths.has(item.path)) continue
+      seenPaths.add(item.path)
+      let latest = this.folderUsedAt.get(folderUseKey(itemLoc, item.path)) ?? Number.NEGATIVE_INFINITY
+      for (const sessionId of item.sessionIds) {
+        const session = sessionsById[sessionId]
+        if (session !== undefined && !session.blank) latest = Math.max(latest, session.updatedAt)
+      }
+      const updated = Date.parse(item.updatedAt)
+      const created = Date.parse(item.createdAt)
+      if (!Number.isNaN(updated)) latest = Math.max(latest, updated)
+      if (!Number.isNaN(created)) latest = Math.max(latest, created)
+      ranked.push({
+        folder: { location: mergeLocationLabels(enrichedTarget, itemLoc), path: item.path },
+        rank: latest,
+        index,
+      })
+    }
+    ranked.sort((left, right) => right.rank !== left.rank ? right.rank - left.rank : left.index - right.index)
+    return ranked.map(entry => entry.folder)
+  }
+
+  async selectLocation(choice: {
+    readonly location: WorkspaceLocation
+    readonly path?: string
+    readonly sessionId?: SessionId
+  }): Promise<void> {
+    this.withdrawUndo()
+    const mainSessionId = this.mainReference?.sessionId ?? this.mainConversation.getSnapshot().sessionId
+    const sourceSessionId = choice.sessionId ?? mainSessionId
+    const affectsMain = choice.sessionId === undefined || choice.sessionId === mainSessionId || mainSessionId === undefined
+    const sourceStarted = sourceSessionId !== undefined && this.isSessionStarted(sourceSessionId)
+    const location = this.enrichLocation(choice.location)
+    const resolvedPath = choice.path !== undefined && choice.path !== ''
+      ? choice.path
+      : this.defaultPathForLocation(location)
+    const requestId = ++this.locationSelectSeq
+
+    if (resolvedPath === undefined) {
+      if (affectsMain) {
+        const nav = AbortSignal.any([this.ctx.layout.beginNavigation(), this.lifetime.signal])
+        this.openingWorkspace = nav
+        nav.addEventListener('abort', () => {
+          if (this.openingWorkspace === nav) this.openingWorkspace = undefined
+          this.clearPendingRequest(requestId)
+        }, { once: true })
+      }
+      const draftOverlay: PendingFolderOverlay = { requestId, location, phase: 'ready' }
+      if (!sourceStarted && sourceSessionId !== undefined) this.pendingBySession.set(sourceSessionId, draftOverlay)
+      if (affectsMain) this.pendingScreen = draftOverlay
+      this.refreshFolderSnapshots()
+      return
+    }
+
+    const existing = this.findWorkspaceByLocationAndPath(location, resolvedPath)
+    const navigation = AbortSignal.any([this.ctx.layout.beginNavigation(), this.lifetime.signal])
+    this.openingWorkspace = navigation
+    const agentPreset = !sourceStarted && sourceSessionId !== undefined
+      ? this.recordedPresetOf(sourceSessionId)
+      : undefined
+    const carryBlankDraft = !sourceStarted && sourceSessionId !== undefined
+      ? this.captureBlankDraft(sourceSessionId)
+      : undefined
+    const boundAgent = !sourceStarted && sourceSessionId !== undefined
+      ? this.readBoundSessionAgent(sourceSessionId)
+      : undefined
+
+    const initialOverlay: PendingFolderOverlay = {
+      requestId,
+      location: existing === undefined ? location : mergeLocationLabels(location, existing.location ?? HOST_WORKSPACE_LOCATION),
+      path: resolvedPath,
+      ...(existing === undefined ? {} : { workspaceId: existing.workspaceId }),
+      phase: 'pending',
+    }
+    if (!sourceStarted && sourceSessionId !== undefined) this.pendingBySession.set(sourceSessionId, initialOverlay)
+    if (affectsMain) this.pendingScreen = initialOverlay
+    this.refreshFolderSnapshots()
+
+    const isCurrent = (): boolean => !navigation.aborted && this.locationSelectSeq === requestId
+    try {
+      const workspace = existing ?? await this.workspaces.create(
+        location.kind === 'host' ? { path: resolvedPath } : { path: resolvedPath, location },
+      )
+      this.knownWorkspaces.set(workspace.workspaceId, workspace)
+      const effectiveLocation = this.enrichLocation(mergeLocationLabels(location, workspace.location ?? HOST_WORKSPACE_LOCATION))
+      this.recordFolderUse(effectiveLocation, workspace.path)
+      if (!isCurrent()) return
+      const resolvedOverlay: PendingFolderOverlay = {
+        requestId,
+        location: effectiveLocation,
+        path: workspace.path,
+        workspaceId: workspace.workspaceId,
+        phase: 'pending',
+      }
+      if (!sourceStarted && sourceSessionId !== undefined) this.pendingBySession.set(sourceSessionId, resolvedOverlay)
+      if (affectsMain) this.pendingScreen = resolvedOverlay
+      this.refreshFolderSnapshots()
+
+      await this.openWorkspaceSession(
+        workspace.workspaceId,
+        undefined,
+        agentPreset === undefined ? undefined : { agentPreset },
+        {
+          navigation,
+          suppressCreateToast: true,
+          preservePendingRequestId: requestId,
+          onRetained: (nextSessionId, nextBinding) => {
+            this.committedSessionFolders.set(nextSessionId, {
+              location: effectiveLocation,
+              path: workspace.path,
+              workspaceId: workspace.workspaceId,
+            })
+            this.clearPendingRequest(requestId, false)
+            if (nextSessionId !== sourceSessionId) {
+              carryBlankDraft?.(nextSessionId, nextBinding)
+              if (boundAgent !== undefined) this.bindSessionAgent(nextSessionId, boundAgent)
+            }
+          },
+        },
+      )
+      if (isCurrent()) {
+        this.clearPendingRequest(requestId, false)
+        this.refreshFolderSnapshots()
+      }
+    } catch (error: unknown) {
+      if (!isCurrent()) return
+      this.clearPendingRequest(requestId, true)
+      if (!this.lifetime.signal.aborted) {
+        this.notify({
+          kind: 'locationFailed',
+          device: this.formatLocationDevice(location),
+          path: resolvedPath,
+          reason: locationFailureReason(error),
+        })
+      }
+      throw error
+    } finally {
+      if (this.openingWorkspace === navigation) this.openingWorkspace = undefined
+    }
   }
 
   connectWorkspace(workspaceId: WorkspaceId, options: Pick<StartSessionOptions, 'agentPreset'> = {}): Promise<SessionId> {
@@ -412,6 +655,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   ): Promise<SessionId> {
     const workspace = this.workspaces.list.getSnapshot().items
       .find(item => item.workspaceId === workspaceId)
+      ?? this.knownWorkspaces.get(workspaceId)
     if (workspace === undefined) {
       throw new Error(`uiWorkspace.connectWorkspace: unknown workspace ${workspaceId}`)
     }
@@ -432,11 +676,20 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   private createInWorkspace(workspace: WorkspaceView, options: Pick<StartSessionOptions, 'agentPreset'>): Promise<SessionId> {
     const archived = this.workspaces.list.getSnapshot().archivedSessionIds
     const sessions = this.sessions.list.getSnapshot()
+    const wsLocation = workspace.location ?? HOST_WORKSPACE_LOCATION
     const blank = sessions.ids.find((id) => {
       if (id.startsWith('resident-')) return false
       const summary = sessions.byId[id]
       if (summary === undefined || !summary.blank || summary.origin === 'subagent' || summary.cwd !== workspace.path
         || !workspace.sessionIds.includes(id) || archived.includes(id)) return false
+      const projectionValues: Readonly<Record<string, unknown>> | undefined = sessions.projectionsBySession[id]?.values
+      const summaryValues: Readonly<Record<string, unknown>> | undefined = summary.projectionValues
+      const projected = readProjectedWorkspaceLocation(
+        projectionValues?.['workspaceLocation'] ?? summaryValues?.['workspaceLocation'],
+      )
+      if (projected !== undefined && (!sameWorkspaceLocation(projected.location, wsLocation) || projected.path !== workspace.path)) {
+        return false
+      }
       for (const excludes of this.blankReuseGuards) if (excludes(summary)) return false
       return true
     })
@@ -493,6 +746,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   }
 
   openSession(target: SessionTarget, options?: SessionNavigationOptions): void {
+    this.dropAllPendingOverlays()
     const targetSessionId = typeof target === 'string' ? target : target.childSessionId
     if (options?.turnSeq !== undefined || (options?.highlightText !== undefined && options.highlightText.trim() !== '')) {
       this.deepLinkAnchor.set({
@@ -535,6 +789,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   }
 
   async openUnfiledSession(beforeOpen?: (sessionId: SessionId) => void): Promise<void> {
+    this.dropAllPendingOverlays()
     const navigation = AbortSignal.any([this.ctx.layout.beginNavigation(), this.lifetime.signal])
     this.openingWorkspace = navigation
     const moveEntered = this.followShownDraft()
@@ -582,8 +837,15 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     workspaceId: WorkspaceId,
     beforeOpen: ((sessionId: SessionId) => void) | undefined,
     options: (Pick<StartSessionOptions, 'agentPreset' | 'fresh'> & SessionNavigationOptions) | undefined,
+    internal?: {
+      readonly navigation?: AbortSignal
+      readonly suppressCreateToast?: boolean
+      readonly preservePendingRequestId?: number
+      readonly onRetained?: (sessionId: SessionId, opening: SessionBinding) => void
+    },
   ): Promise<void> {
-    const navigation = AbortSignal.any([this.ctx.layout.beginNavigation(), this.lifetime.signal])
+    if (internal?.preservePendingRequestId === undefined) this.dropAllPendingOverlays()
+    const navigation = internal?.navigation ?? AbortSignal.any([this.ctx.layout.beginNavigation(), this.lifetime.signal])
     this.openingWorkspace = navigation
     const moveEntered = this.followShownDraft()
     this.announceNewSession(workspaceId)
@@ -594,15 +856,30 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       } catch (error: unknown) {
         // Startup restoration calls connectWorkspace directly and reports to the console.
         if (!navigation.aborted) {
-          this.notify({ kind: 'createFailed', message: creationFailureMessage(error) })
+          if (internal?.suppressCreateToast !== true) {
+            this.notify({ kind: 'createFailed', message: creationFailureMessage(error) })
+          }
           this.withdrawAnnouncement()
         }
         throw error
       }
-      if (!navigation.aborted) this.replaceMain(sessionId, navigation, 'reveal', (id, opening) => {
-        beforeOpen?.(id)
-        moveEntered(opening)
-      }, options)
+      if (!navigation.aborted) {
+        const workspace = this.workspaces.list.getSnapshot().items.find(item => item.workspaceId === workspaceId)
+          ?? this.knownWorkspaces.get(workspaceId)
+        this.replaceMain(sessionId, navigation, 'reveal', (id, opening) => {
+          if (workspace !== undefined) {
+            this.committedSessionFolders.set(id, {
+              location: this.enrichLocation(workspace.location ?? HOST_WORKSPACE_LOCATION),
+              path: workspace.path,
+              workspaceId: workspace.workspaceId,
+            })
+            this.recordFolderUse(workspace.location ?? HOST_WORKSPACE_LOCATION, workspace.path)
+          }
+          internal?.onRetained?.(id, opening)
+          beforeOpen?.(id)
+          moveEntered(opening)
+        }, options)
+      }
     } finally {
       if (this.openingWorkspace === navigation) {
         this.openingWorkspace = undefined
@@ -677,8 +954,10 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     if (current === undefined || phase !== 'ready' || !canStartUnfiled(this.spaceScope.getSnapshot())) return false
     const summary = this.sessions.list.getSnapshot().byId[current]
     if (summary === undefined || summary.origin === 'subagent' || items.some(item => item.sessionIds.includes(current))) return false
+    const sessionLocation = this.sessionLocationHint(current)
     // A new Session can be listed before its Workspace names it as a member; its directory names the Workspace then.
-    return current === this.unfiledSession.getSnapshot().sessionId || !items.some(item => item.path === summary.cwd)
+    return current === this.unfiledSession.getSnapshot().sessionId
+      || !items.some(item => sameWorkspaceLocation(item.location, sessionLocation) && item.path === summary.cwd)
   }
 
   /** Publish the New Session target after any of its inputs changes. */
@@ -802,33 +1081,32 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       >
     }).listTargets
     if (typeof fn !== 'function') {
-      return [{ location: { kind: 'host' }, label: 'This Computer', online: true }]
+      const fallback: readonly DirectoryPickerTarget[] = [{ location: { kind: 'host' }, label: 'This Computer', online: true }]
+      this.cachedTargets = fallback
+      this.directoryTargetsStore.set(fallback)
+      return fallback
     }
     const result = await fn.call(this.directoryPicker, signal)
     if (!result.ok) throw new DirectoryBrowseError(result.error)
+    this.cachedTargets = result.value
+    this.directoryTargetsStore.set(result.value)
+    this.refreshFolderSnapshots()
     return result.value
   }
 
-  async listDirectory(path?: string, signal?: AbortSignal, location?: WorkspaceLocation): Promise<DirectoryListing> {
-    const list = this.directoryPicker.list as (
-      path?: string,
-      location?: WorkspaceLocation,
-      signal?: AbortSignal,
-    ) => ReturnType<ClientRemote['directoryPicker']['list']>
-    const result = await list.call(this.directoryPicker, path, location, signal)
+  async listDirectory(
+    path?: string,
+    signal?: AbortSignal,
+    location?: WorkspaceLocation,
+    options?: { readonly fresh?: boolean },
+  ): Promise<DirectoryListing> {
+    const result = await this.directoryPicker.list(path, location, options, signal)
     if (!result.ok) throw new DirectoryBrowseError(result.error)
     return result.value
   }
 
   async createDirectory(path: string, name: string, location?: WorkspaceLocation): Promise<string> {
-    const createDir = this.directoryPicker.createDirectory as (
-      path: string,
-      name: string,
-      location?: WorkspaceLocation,
-    ) => ReturnType<ClientRemote['directoryPicker']['createDirectory']>
-    const result = location === undefined
-      ? await createDir.call(this.directoryPicker, path, name)
-      : await createDir.call(this.directoryPicker, path, name, location)
+    const result = await this.directoryPicker.createDirectory(path, name, location)
     if (!result.ok) throw new DirectoryBrowseError(result.error)
     return result.value
   }
@@ -926,11 +1204,17 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     const disposeAddress = [this.sessions.list, this.workspaces.list].map(source => source.subscribe(() => {
       if (hash !== undefined && this.address !== undefined && hash.getSnapshot() === this.address) this.syncAddress('replace')
     }))
-    const syncTarget = (): void => { this.syncNewSessionTarget() }
+    const syncTarget = (): void => {
+      this.pruneKnownWorkspaces()
+      this.syncNewSessionTarget()
+      this.refreshFolderSnapshots()
+    }
     const disposeTarget = [
-      this.workspaces.list, this.sessions.list, this.spaceScope, this.mainConversation, this.ctx.layout.panelInfo, this.ctx.locale,
+      this.workspaces.list, this.sessions.list, this.spaceScope, this.mainConversation, this.unfiledSession,
+      this.ctx.layout.panelInfo, this.ctx.locale,
     ].map(source => source.subscribe(syncTarget))
     syncTarget()
+    void this.primeDirectoryTargets()
     return () => {
       this.lifetime.abort()
       for (const dispose of disposeTarget) dispose()
@@ -1045,6 +1329,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
    * @param conversation - what the Conversation reports instead of a Session.
    */
   private clearMain(panel: 'reveal' | 'preserve' | 'keep-address' = 'preserve', conversation: MainConversation = {}): void {
+    this.dropAllPendingOverlays(false)
     const previous = this.mainReference
     this.mainReference = undefined
     this.selection.set({})
@@ -1054,6 +1339,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     if (panel !== 'keep-address') this.syncAddress('replace')
     // A release updates the Session catalog, which restores what the address names, so the address changes first.
     previous?.release()
+    this.refreshFolderSnapshots()
   }
 
   /** Fragment of the shown Conversation. */
@@ -1062,10 +1348,13 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     if (current === undefined) return CONVERSATION_HASH
     const summary = this.sessions.list.getSnapshot().byId[current]
     const { items } = this.workspaces.list.getSnapshot()
+    const sessionLocation = this.sessionLocationHint(current)
     // A new Session can be listed before its Workspace names it as a member; its directory names the Workspace then.
     const workspace = summary?.blank === true
       ? items.find(item => item.sessionIds.includes(current))
-        ?? (current === this.unfiledSession.getSnapshot().sessionId ? undefined : items.find(item => item.path === summary.cwd))
+        ?? (current === this.unfiledSession.getSnapshot().sessionId
+          ? undefined
+          : items.find(item => sameWorkspaceLocation(item.location, sessionLocation) && item.path === summary.cwd))
       : undefined
     return workspace === undefined ? sessionHash(current) : newSessionHash(workspace.workspaceId)
   }
@@ -1152,6 +1441,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     }
     const previous = this.mainReference
     this.mainReference = reference
+    this.watchRetainedBinding(reference.binding)
     try {
       const label = options?.label
       this.mainConversation.set({ sessionId: reference.sessionId, ...label === undefined ? {} : { label } })
@@ -1164,6 +1454,375 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       this.conversationSource.set(options?.source)
     } finally {
       previous?.release()
+      this.refreshFolderSnapshots()
+    }
+  }
+
+  private async primeDirectoryTargets(): Promise<void> {
+    const picker = this.directoryPicker as {
+      readonly listTargets?: (signal?: AbortSignal) => Promise<
+        | { readonly ok: true; readonly value: readonly DirectoryPickerTarget[] }
+        | { readonly ok: false; readonly error: RemoteFailure }
+      >
+      readonly followTargets?: (signal?: AbortSignal) => AsyncIterable<readonly DirectoryPickerTarget[]> & { dispose?(): void }
+    }
+    const aborted = (): boolean => this.lifetime.signal.aborted
+    if (typeof picker.listTargets === 'function') {
+      try {
+        const result = await picker.listTargets.call(this.directoryPicker, this.lifetime.signal)
+        if (result.ok && !aborted()) {
+          this.cachedTargets = result.value
+          this.directoryTargetsStore.set(result.value)
+          this.refreshFolderSnapshots()
+        }
+      } catch (_error: unknown) {
+        // Background target warmup is opportunistic; explicit picker reads report failures directly.
+      }
+    }
+    if (typeof picker.followTargets === 'function' && !aborted()) {
+      try {
+        const stream = picker.followTargets.call(this.directoryPicker, this.lifetime.signal)
+        this.lifetime.signal.addEventListener('abort', () => { stream.dispose?.() }, { once: true })
+        for await (const next of stream) {
+          if (aborted()) break
+          this.cachedTargets = next
+          this.directoryTargetsStore.set(next)
+          this.refreshFolderSnapshots()
+        }
+      } catch (_error: unknown) {
+        // Optional stream disconnection falls back to cached targets and on-open listDirectoryTargets refreshes.
+      }
+    }
+  }
+
+  private pruneKnownWorkspaces(): void {
+    if (this.knownWorkspaces.size === 0) return
+    const listed = new Set(this.workspaces.list.getSnapshot().items.map(item => item.workspaceId))
+    for (const id of this.knownWorkspaces.keys()) {
+      if (listed.has(id)) this.knownWorkspaces.delete(id)
+    }
+  }
+
+  private allKnownWorkspaces(): readonly WorkspaceView[] {
+    const items = this.workspaces.list.getSnapshot().items
+    if (this.knownWorkspaces.size === 0) return items
+    const listed = new Set(items.map(item => item.workspaceId))
+    const extras = [...this.knownWorkspaces.values()].filter(item => !listed.has(item.workspaceId))
+    return extras.length === 0 ? items : [...extras, ...items]
+  }
+
+  private eligibleWorkspacesForFolders(): readonly WorkspaceView[] {
+    const all = this.allKnownWorkspaces()
+    const scope = this.spaceScope.getSnapshot()
+    if (scope.activeSpaceId === null) return all
+    if (scope.primarySpaceId === scope.activeSpaceId) {
+      return all.filter(item => !scope.foreignWorkspaceIds.has(item.workspaceId))
+    }
+    return filterWorkspacesForSpace(all, scope)
+  }
+
+  private findWorkspaceByLocationAndPath(location: WorkspaceLocation, path: string): WorkspaceView | undefined {
+    return this.allKnownWorkspaces().find(
+      item => sameWorkspaceLocation(item.location, location) && item.path === path,
+    )
+  }
+
+  private defaultPathForLocation(location: WorkspaceLocation): string | undefined {
+    const recent = this.foldersOf(location)[0]
+    if (recent !== undefined && recent.path !== '') return recent.path
+    const target = this.cachedTargets.find(item => sameWorkspaceLocation(item.location, location)) as (
+      DirectoryPickerTarget & { readonly defaultPath?: string }
+    ) | undefined
+    if (typeof target?.defaultPath === 'string' && target.defaultPath !== '') return target.defaultPath
+    return undefined
+  }
+
+  private recordFolderUse(location: WorkspaceLocation, path: string): void {
+    this.folderUsedAt.set(folderUseKey(location, path), Date.now() + (++this.folderUseTick))
+  }
+
+  private enrichLocation(location: WorkspaceLocation): WorkspaceLocation {
+    if (location.kind === 'host') return HOST_WORKSPACE_LOCATION
+    const target = this.cachedTargets.find(item => sameWorkspaceLocation(item.location, location))
+    let merged = target === undefined ? location : mergeLocationLabels(location, target.location)
+    const ws = this.allKnownWorkspaces().find(item => sameWorkspaceLocation(item.location, merged))
+    if (ws?.location !== undefined) merged = mergeLocationLabels(merged, ws.location)
+    if (merged.kind === 'ssh' && merged.hostLabel === undefined && target?.label !== undefined && target.label !== '') {
+      return { kind: 'ssh', profileId: merged.profileId, hostLabel: target.label }
+    }
+    if (merged.kind === 'environment' && merged.label === undefined && target?.label !== undefined && target.label !== '') {
+      return { kind: 'environment', environmentId: merged.environmentId, label: target.label }
+    }
+    return merged
+  }
+
+  private formatLocationDevice(location: WorkspaceLocation): string {
+    const enriched = this.enrichLocation(location)
+    const t = this.ctx.locale.bind('workspace')
+    if (enriched.kind === 'host') return t('location.host')
+    if (enriched.kind === 'ssh') return enriched.hostLabel ?? enriched.profileId
+    return enriched.label !== undefined && enriched.label !== '' ? enriched.label : t('location.environment')
+  }
+
+  private clearPendingRequest(requestId: number, refresh = true): void {
+    let changed = false
+    if (this.pendingScreen?.requestId === requestId) {
+      this.pendingScreen = undefined
+      changed = true
+    }
+    for (const [sessionId, overlay] of this.pendingBySession.entries()) {
+      if (overlay.requestId === requestId) {
+        this.pendingBySession.delete(sessionId)
+        changed = true
+      }
+    }
+    if (changed && refresh) this.refreshFolderSnapshots()
+  }
+
+  private dropAllPendingOverlays(refresh = true): void {
+    this.locationSelectSeq++
+    const hadAny = this.pendingScreen !== undefined || this.pendingBySession.size > 0
+    this.pendingScreen = undefined
+    this.pendingBySession.clear()
+    if (hadAny && refresh) this.refreshFolderSnapshots()
+  }
+
+  private recordedPresetOf(sessionId: SessionId): string | undefined {
+    const live = this.readProjectionValue(sessionId, 'agentPreset')
+    return typeof live === 'string' && live !== '' ? live : undefined
+  }
+
+  private bindingForLocation(sessionId: SessionId): SessionBinding | undefined {
+    if (this.mainReference?.sessionId === sessionId) return this.mainReference.binding
+    if (this.locationStores.has(sessionId)) return this.sessions.binding(sessionId)
+    return undefined
+  }
+
+  private captureBlankDraft(sourceSessionId: SessionId): ((nextSessionId: SessionId, nextBinding: SessionBinding) => void) | undefined {
+    const conversation = this.ctx.get('conversation')
+    const sourceBinding = this.mainReference?.sessionId === sourceSessionId
+      ? this.mainReference.binding
+      : this.sessions.binding(sourceSessionId)
+    if (conversation === undefined || sourceBinding === undefined) return undefined
+    try {
+      const facade = conversation.input.for(sourceBinding.ctx) as {
+        readonly draftSnapshot?: Parameters<typeof conversation.input.requestDraftInitialization>[1]['prompt']
+        readonly state?: { getSnapshot(): { readonly draft: string } }
+      }
+      const prompt = facade.draftSnapshot ?? facade.state?.getSnapshot().draft
+      if (prompt === undefined || (typeof prompt === 'string' ? prompt === '' : prompt.text === '')) return undefined
+      return (_nextSessionId: SessionId, nextBinding: SessionBinding): void => {
+        if (conversation.input.requestDraftInitialization(nextBinding, { prompt }) === 'applied') {
+          conversation.input.requestDraftInitialization(sourceBinding, { clearPreviousDraft: true })
+        }
+      }
+    } catch (_error: unknown) {
+      return undefined
+    }
+  }
+
+  private readBoundSessionAgent(sessionId: SessionId): string | undefined {
+    const store = this.ctx.get('workspaceStore' as string) as OptionalSessionAgentStore | undefined
+    return store?.all?.('session').find(row => row.sessionId === sessionId || row.id === sessionId)?.agent
+  }
+
+  private bindSessionAgent(sessionId: SessionId, agent: string): void {
+    const store = this.ctx.get('workspaceStore' as string) as OptionalSessionAgentStore | undefined
+    void store?.act?.('bindSessionAgent', { sessionId, agent }).catch(() => undefined)
+  }
+
+  private watchSessionBinding(sessionId: SessionId): void {
+    const binding = this.bindingForLocation(sessionId)
+    if (binding !== undefined) this.watchRetainedBinding(binding)
+  }
+
+  private watchRetainedBinding(binding: SessionBinding): void {
+    if (this.watchedBindings.has(binding)) return
+    this.watchedBindings.add(binding)
+    const onChange = (): void => {
+      if (!this.lifetime.signal.aborted) this.refreshFolderSnapshots()
+    }
+    const offs: (() => void)[] = [
+      binding.session.subscribe(onChange),
+      binding.eventSource.subscribe(onChange),
+    ]
+    const projections = binding.session.projections
+    for (const key of ['workspaceLocation', 'workingDirectory', 'environmentBinding'] as const) {
+      offs.push(projections.faceOf(key).subscribe(onChange))
+    }
+    let cleaned = false
+    const cleanup = (): void => {
+      if (cleaned) return
+      cleaned = true
+      this.bindingDisposers.delete(cleanup)
+      for (const off of offs) off()
+    }
+    this.bindingDisposers.add(cleanup)
+    binding.ctx.effect(() => cleanup, 'ui-workspace: Session location projections')
+  }
+
+  private readProjectionValue(sessionId: SessionId, key: string): unknown {
+    const binding = this.bindingForLocation(sessionId)
+    const live = binding?.session.projections.faceOf(key).getSnapshot()
+    if (live !== undefined) return live
+    const list = this.sessions.list.getSnapshot()
+    const projectionValues: Readonly<Record<string, unknown>> | undefined = list.projectionsBySession[sessionId]?.values
+    const listed = projectionValues?.[key]
+    if (listed !== undefined) return listed
+    const summaryValues: Readonly<Record<string, unknown>> | undefined = list.byId[sessionId]?.projectionValues
+    return summaryValues?.[key]
+  }
+
+  private isSessionStarted(sessionId: SessionId): boolean {
+    const summary = this.sessions.list.getSnapshot().byId[sessionId]
+    if (summary !== undefined && (!summary.blank || summary.running)) return true
+    const binding = this.bindingForLocation(sessionId)
+    if (binding !== undefined) {
+      const snap = binding.session.getSnapshot()
+      if (!snap.blank || snap.running || snap.awaitingFirstTurn) return true
+      return binding.eventSource.getSnapshot().entries.some(entry => entry.event.type === 'user/message')
+    }
+    return false
+  }
+
+  private sessionLocationHint(sessionId: SessionId): WorkspaceLocation {
+    const projected = readProjectedWorkspaceLocation(this.readProjectionValue(sessionId, 'workspaceLocation'))
+    if (projected !== undefined) return projected.location
+    const items = this.allKnownWorkspaces()
+    const member = items.find(item => item.sessionIds.includes(sessionId))
+    if (member?.location !== undefined) return member.location
+    const committed = this.committedSessionFolders.get(sessionId)
+    if (committed !== undefined) return committed.location
+    const envLoc = readEnvironmentBindingLocation(this.readProjectionValue(sessionId, 'environmentBinding'))
+    return envLoc?.location ?? HOST_WORKSPACE_LOCATION
+  }
+
+  private computeSessionFolder(sessionId: SessionId): SessionFolder | undefined {
+    const pending = this.pendingBySession.get(sessionId)
+    if (pending !== undefined) {
+      return overlayToSessionFolder(pending)
+    }
+    return this.computeSavedSessionFolder(sessionId)
+  }
+
+  private computeSavedSessionFolder(sessionId: SessionId): SessionFolder | undefined {
+    const started = this.isSessionStarted(sessionId)
+    const allWorkspaces = this.allKnownWorkspaces()
+    const sessionsList = this.sessions.list.getSnapshot()
+    const summary = sessionsList.byId[sessionId]
+    const projectedLoc = readProjectedWorkspaceLocation(this.readProjectionValue(sessionId, 'workspaceLocation'))
+    const rawWorkingDir = this.readProjectionValue(sessionId, 'workingDirectory')
+    const projectedWorkingDir = typeof rawWorkingDir === 'string' && rawWorkingDir !== '' ? rawWorkingDir : undefined
+    const envState = readProjectedEnvironmentBinding(this.readProjectionValue(sessionId, 'environmentBinding'))
+    const envLoc = readEnvironmentBindingLocation(this.readProjectionValue(sessionId, 'environmentBinding'))
+    const memberWs = allWorkspaces.find(item => item.sessionIds.includes(sessionId))
+    const committed = this.committedSessionFolders.get(sessionId)
+    if (projectedLoc !== undefined || memberWs !== undefined) {
+      this.committedSessionFolders.delete(sessionId)
+    }
+
+    let rawLocation: WorkspaceLocation | undefined
+    let path: string | undefined
+
+    if (projectedLoc !== undefined) {
+      rawLocation = projectedLoc.location
+      path = projectedLoc.path
+    } else if (memberWs !== undefined) {
+      rawLocation = memberWs.location ?? envLoc?.location ?? HOST_WORKSPACE_LOCATION
+      path = sameWorkspaceLocation(rawLocation, HOST_WORKSPACE_LOCATION)
+        ? (projectedWorkingDir ?? memberWs.path)
+        : (envLoc !== undefined && sameWorkspaceLocation(envLoc.location, rawLocation) && envLoc.path !== '' ? envLoc.path : memberWs.path)
+    } else if (committed !== undefined) {
+      rawLocation = committed.location
+      path = committed.path
+    } else if (envLoc !== undefined) {
+      rawLocation = envLoc.location
+      path = envLoc.path !== '' ? envLoc.path : projectedWorkingDir
+    } else if (summary !== undefined) {
+      rawLocation = HOST_WORKSPACE_LOCATION
+      path = projectedWorkingDir ?? summary.cwd
+    } else {
+      return undefined
+    }
+
+    const location = this.enrichLocation(rawLocation)
+    const isRememberedUnfiled = sessionId === this.unfiledSession.getSnapshot().sessionId
+      && memberWs === undefined && committed === undefined && projectedLoc === undefined && envLoc === undefined
+    const matchedWs = isRememberedUnfiled
+      ? undefined
+      : (memberWs !== undefined
+        && sameWorkspaceLocation(memberWs.location, location)
+        && (path === undefined || memberWs.path === path)
+        ? memberWs
+        : (path === undefined
+          ? undefined
+          : allWorkspaces.find(item => sameWorkspaceLocation(item.location, location) && item.path === path)))
+    const workspaceId = matchedWs?.workspaceId
+      ?? (!isRememberedUnfiled && committed !== undefined
+        && sameWorkspaceLocation(committed.location, location)
+        && committed.path === path
+        ? committed.workspaceId
+        : undefined)
+
+    let phase: SessionFolder['phase'] = 'ready'
+    let failure: string | undefined
+    if (envState !== undefined && (location.kind !== 'host' || envState.connection === 'failed' || envState.failed)) {
+      if (envState.connection === 'failed' || envState.failed) {
+        phase = 'failed'
+        failure = envState.failure !== undefined && envState.failure.trim() !== ''
+          ? envState.failure
+          : this.ctx.locale.bind('workspace')('location.connectionFailed', {
+            device: this.formatLocationDevice(location),
+          })
+      } else if (envState.connection === 'connecting') {
+        phase = 'pending'
+      }
+    }
+
+    return {
+      location,
+      ...(path !== undefined && path !== '' ? { path } : {}),
+      ...(workspaceId !== undefined ? { workspaceId } : {}),
+      phase,
+      ...(failure !== undefined ? { failure } : {}),
+      started,
+    }
+  }
+
+  private computeCurrentFolder(): SessionFolder | undefined {
+    if (this.pendingScreen !== undefined) {
+      return overlayToSessionFolder(this.pendingScreen)
+    }
+    const mainSessionId = this.mainReference?.sessionId ?? this.mainConversation.getSnapshot().sessionId
+    if (mainSessionId !== undefined) {
+      this.watchSessionBinding(mainSessionId)
+      return this.computeSessionFolder(mainSessionId)
+    }
+    const target = this.resolveNewSessionTarget()
+    if (target === undefined) return undefined
+    if (this.showsUnfiled()) {
+      return { location: HOST_WORKSPACE_LOCATION, phase: 'ready', started: false }
+    }
+    return {
+      location: this.enrichLocation(target.location ?? HOST_WORKSPACE_LOCATION),
+      path: target.path,
+      workspaceId: target.workspaceId,
+      phase: 'ready',
+      started: false,
+    }
+  }
+
+  private refreshFolderSnapshots(): void {
+    const nextCurrent = this.computeCurrentFolder()
+    if (!sameSessionFolder(this.currentFolderStore.getSnapshot(), nextCurrent)) {
+      this.currentFolderStore.set(nextCurrent)
+    }
+    for (const [sessionId, store] of this.locationStores.entries()) {
+      this.watchSessionBinding(sessionId)
+      const next = this.computeSessionFolder(sessionId)
+      if (!sameSessionFolder(store.getSnapshot(), next)) {
+        store.set(next)
+      }
     }
   }
 
@@ -1185,6 +1844,175 @@ function sessionCreateErrorOf(error: unknown): SessionCreateError | undefined {
 function creationFailureMessage(error: unknown): string {
   const refused = sessionCreateErrorOf(error)
   if (refused !== undefined) return `${refused.rpcError.code}: ${refused.rpcError.message}`
+  return error instanceof Error ? error.message : String(error)
+}
+
+interface PendingFolderOverlay {
+  readonly requestId: number
+  readonly location: WorkspaceLocation
+  readonly path?: string
+  readonly workspaceId?: WorkspaceId
+  readonly phase: 'ready' | 'pending'
+}
+
+interface CommittedSessionFolder {
+  readonly location: WorkspaceLocation
+  readonly path: string
+  readonly workspaceId: WorkspaceId
+}
+
+interface OptionalSessionAgentStore {
+  all?(kind: 'session'): readonly { readonly id: string; readonly sessionId?: string; readonly agent?: string }[]
+  act?(action: 'bindSessionAgent', input: { readonly sessionId: SessionId; readonly agent: string }): Promise<unknown>
+}
+
+const HOST_WORKSPACE_LOCATION: WorkspaceLocation = Object.freeze({ kind: 'host' })
+
+function overlayToSessionFolder(overlay: PendingFolderOverlay): SessionFolder {
+  return {
+    location: overlay.location,
+    ...(overlay.path === undefined ? {} : { path: overlay.path }),
+    ...(overlay.workspaceId === undefined ? {} : { workspaceId: overlay.workspaceId }),
+    phase: overlay.phase,
+    started: false,
+    switching: true,
+  }
+}
+
+function sameWorkspaceLocation(
+  left: WorkspaceLocation | undefined,
+  right: WorkspaceLocation | undefined,
+): boolean {
+  const a = left ?? HOST_WORKSPACE_LOCATION
+  const b = right ?? HOST_WORKSPACE_LOCATION
+  if (a.kind !== b.kind) return false
+  if (a.kind === 'host') return true
+  if (a.kind === 'environment' && b.kind === 'environment') {
+    return a.environmentId === b.environmentId
+  }
+  if (a.kind === 'ssh' && b.kind === 'ssh') {
+    if (a.profileId === b.profileId) return true
+    return (a.hostLabel !== undefined && b.profileId === a.hostLabel)
+      || (b.hostLabel !== undefined && a.profileId === b.hostLabel)
+  }
+  return false
+}
+
+function sameSessionFolder(left: SessionFolder | undefined, right: SessionFolder | undefined): boolean {
+  if (left === right) return true
+  if (left === undefined || right === undefined) return false
+  return sameLocation(left.location, right.location)
+    && left.path === right.path
+    && left.workspaceId === right.workspaceId
+    && left.phase === right.phase
+    && left.failure === right.failure
+    && left.started === right.started
+    && left.switching === right.switching
+}
+
+function mergeLocationLabels(primary: WorkspaceLocation, secondary: WorkspaceLocation): WorkspaceLocation {
+  if (primary.kind === 'ssh' && secondary.kind === 'ssh') {
+    const hostLabel = primary.hostLabel ?? secondary.hostLabel
+    const useSecondaryId = primary.hostLabel !== undefined
+      && primary.profileId === primary.hostLabel
+      && secondary.profileId !== primary.hostLabel
+    const profileId = useSecondaryId ? secondary.profileId : primary.profileId
+    return hostLabel === undefined ? { kind: 'ssh', profileId } : { kind: 'ssh', profileId, hostLabel }
+  }
+  if (primary.kind === 'environment' && secondary.kind === 'environment') {
+    const label = primary.label ?? secondary.label
+    return label === undefined
+      ? { kind: 'environment', environmentId: primary.environmentId }
+      : { kind: 'environment', environmentId: primary.environmentId, label }
+  }
+  return primary
+}
+
+function folderUseKey(location: WorkspaceLocation, path: string): string {
+  if (location.kind === 'host') return `host\0${path}`
+  if (location.kind === 'ssh') return `ssh:${location.profileId}\0${path}`
+  return `env:${location.environmentId}\0${path}`
+}
+
+function isObjectRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === 'object' && value !== null
+}
+
+function readWorkspaceLocationValue(raw: unknown): WorkspaceLocation | undefined {
+  if (!isObjectRecord(raw)) return undefined
+  const kind = raw['kind']
+  if (kind === 'host') return HOST_WORKSPACE_LOCATION
+  if (kind === 'ssh' && typeof raw['profileId'] === 'string' && raw['profileId'] !== '') {
+    const hostLabel = typeof raw['hostLabel'] === 'string' && raw['hostLabel'] !== '' ? raw['hostLabel'] : undefined
+    return hostLabel === undefined
+      ? { kind: 'ssh', profileId: raw['profileId'] }
+      : { kind: 'ssh', profileId: raw['profileId'], hostLabel }
+  }
+  if (kind === 'environment' && typeof raw['environmentId'] === 'string' && raw['environmentId'] !== '') {
+    const label = typeof raw['label'] === 'string' && raw['label'] !== '' ? raw['label'] : undefined
+    return label === undefined
+      ? { kind: 'environment', environmentId: raw['environmentId'] }
+      : { kind: 'environment', environmentId: raw['environmentId'], label }
+  }
+  return undefined
+}
+
+function readProjectedWorkspaceLocation(raw: unknown): WorkFolder | undefined {
+  if (!isObjectRecord(raw) || typeof raw['path'] !== 'string' || raw['path'] === '') return undefined
+  const location = readWorkspaceLocationValue(raw['location'] ?? HOST_WORKSPACE_LOCATION)
+  return location === undefined ? undefined : { location, path: raw['path'] }
+}
+
+function readProjectedEnvironmentBinding(raw: unknown): {
+  readonly failed: boolean
+  readonly connection?: 'ready' | 'connecting' | 'failed'
+  readonly failure?: string
+} | undefined {
+  if (!isObjectRecord(raw)) return undefined
+  const failed = raw['failed'] === true
+  const rawConn = raw['connection']
+  const connection = rawConn === 'ready' || rawConn === 'connecting' || rawConn === 'failed' ? rawConn : undefined
+  const failure = typeof raw['failure'] === 'string' ? raw['failure'] : undefined
+  return {
+    failed,
+    ...(connection === undefined ? {} : { connection }),
+    ...(failure === undefined ? {} : { failure }),
+  }
+}
+
+function readEnvironmentBindingLocation(raw: unknown): { readonly location: WorkspaceLocation; readonly path: string } | undefined {
+  if (!isObjectRecord(raw) || !isObjectRecord(raw['current'])) return undefined
+  const current = raw['current']
+  const isolation = current['isolation']
+  const provider = current['provider']
+  if (typeof provider !== 'string' || provider === 'host' || isolation === 'same-world') return undefined
+  const workspacePath = typeof current['workspacePath'] === 'string' ? current['workspacePath'] : ''
+  if (provider === 'ssh') {
+    const image = typeof current['image'] === 'string' ? current['image'] : ''
+    const aliasMatch = /^ssh\/([^@]+)/.exec(image)
+    const owner = isObjectRecord(current['owner']) ? current['owner'] : undefined
+    const ownerId = owner?.['kind'] === 'ssh-profile' && typeof owner['id'] === 'string' ? owner['id'] : undefined
+    const alias = aliasMatch?.[1] ?? ownerId
+    const profileId = ownerId ?? alias
+    if (profileId === undefined || profileId === '') return undefined
+    return {
+      location: alias === undefined ? { kind: 'ssh', profileId } : { kind: 'ssh', profileId, hostLabel: alias },
+      path: workspacePath,
+    }
+  }
+  const environmentId = typeof current['environmentId'] === 'string' ? current['environmentId'] : ''
+  if (environmentId === '') return undefined
+  return {
+    location: { kind: 'environment', environmentId },
+    path: workspacePath,
+  }
+}
+
+function locationFailureReason(error: unknown): string {
+  if (error instanceof Error && (error.name === 'WorkspaceCreateError' || error.name === 'SessionCreateError')) {
+    const rpcError = (error as { readonly rpcError?: RemoteFailure }).rpcError
+    if (rpcError !== undefined && rpcError.message !== '') return rpcError.message
+  }
   return error instanceof Error ? error.message : String(error)
 }
 

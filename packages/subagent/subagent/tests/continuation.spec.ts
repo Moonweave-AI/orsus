@@ -2166,6 +2166,22 @@ describe('continuable review regressions', () => {
     }
   })
 
+  it('settles a child whose turn failed before its task was logged', async () => {
+    const { ctx, parent } = await setup([textResponse('done')])
+    ctx.on('agent/pre-step', ({ agent }, next) => {
+      if (agent !== parent) throw new Error('device not reachable')
+      return next()
+    })
+    const started = await ctx.subagents.startActivation({ ...startSpec(parent), delivery: 'caller' })
+    try {
+      await expect(started.result).resolves.toMatchObject({ stopReason: 'error' })
+      await expect(ctx.subagents.waitForChildren(parent)).resolves.toBeDefined()
+    } finally {
+      await started.dispose()
+      await ctx.fiber.dispose()
+    }
+  })
+
   it('ignores another Agent failure delivered to a local activation observer', async () => {
     const { ctx, parent } = await setup([textResponse('child answer')])
     ctx.on('subagent/start', ({ id }) => {

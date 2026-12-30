@@ -35,7 +35,7 @@ Mount the package in the Web profile after the workspace store. The organization
 - name: '@moonweaveai/orsus-experimental-client-ui-work'
 ```
 
-Empty Tasks and Projects tabs show a short heading. Use the toolbar to create an item. When a search or filter hides all results, use Clear filters to restore the list.
+Empty Tasks and Projects tabs show a heading, an explanation, and a create button alongside the toolbar action. When a search or filter hides all results, use Clear filters to restore the list.
 
 Projects & tasks has four tabs with shareable URLs. Tasks uses `#/projects`, Projects uses `#/projects/overview`, Goals uses `#/projects/goals`, and Calendar uses `#/projects/calendar`. Saved `#/goals` and `#/calendar` links open the corresponding tab in the same workspace. Reload and browser history restore the tab from the URL. A task opens in the side peek from `#/projects/<task id>` or `#/projects/task/<task id>`. A task's "Detail options" menu offers labels, link copy, duplicate, cancel and delete. The task panel lists the recorded changes of its task under Activity, after the comments. The task panel keeps showing an approval that is still waiting on the task's agent session, also after a Host restart stops the run that asked for it. People without edit access cannot use the list's New task row.
 

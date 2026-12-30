@@ -18,7 +18,11 @@ import type { Config } from './config.ts'
 import { DESK_SIZE_RESOURCES } from './computer-charter.ts'
 import { LINUX_MANAGED_RUNTIME, WINDOWS_MANAGED_RUNTIME, installedRuntimes, startRuntime } from './runtime-start.ts'
 import { EnvironmentViewError } from './errors.ts'
-import { probeHostDesktopAvailability, type HostDesktopAvailability } from './host-desktop.ts'
+import {
+  probeHostDesktopAvailability,
+  resolveHostScreenService,
+  type HostDesktopAvailability,
+} from './host-desktop.ts'
 import type {
   AgentWithoutComputer,
   ContainerRuntimeInstallOption,
@@ -299,7 +303,8 @@ function inferPresetFromResources(resources?: { readonly cpus?: number; readonly
  */
 export function fallbackContainerRuntimeReadiness(ctx: Context, timedOut = false): ContainerRuntimeReadiness {
   const platform = hostPlatform()
-  const providers = typeof ctx.environments.listProviders === 'function' ? ctx.environments.listProviders() : []
+  const envService = ctx.get('environments')
+  const providers = typeof envService?.listProviders === 'function' ? envService.listProviders() : []
   const hasLocalProvider = providers.includes('docker') || providers.includes('apple-container')
   const otherProviders = providers.filter(kind => kind !== 'host' && kind !== 'docker' && kind !== 'apple-container')
   const message = timedOut
@@ -331,19 +336,16 @@ function resolveEgressNetwork(ctx: Context): EgressNetwork | undefined {
 }
 
 /**
- * Probe local container runtime readiness from `DK-4` `ctx.containerRuntime` (or fallback provider list).
- * @param ctx - Host Cordis context.
- * @param signal - Cancels the probe.
- * @param forceReprobe - When `true`, forces a live re-probe before reading status.
- * @returns Structured readiness and per-OS installation guidance.
+ * Probe local container runtime readiness from `DK-4` `ctx.containerRuntime` (or fallback provider list)
+ * without waiting on an egress proxy socket check when `networkOverride` is supplied.
  */
-export async function readContainerRuntimeReadiness(
+async function readContainerRuntimeStatusOnly(
   ctx: Context,
   signal: AbortSignal,
-  forceReprobe = false,
+  forceReprobe: boolean,
+  network: ComputerNetwork | undefined,
 ): Promise<ContainerRuntimeReadiness> {
   const platform = hostPlatform()
-  const network = await resolveEgressNetwork(ctx)?.networkStatus()
   const runtimeService = resolveContainerRuntimeService(ctx)
   if (runtimeService !== undefined) {
     if (forceReprobe && typeof runtimeService.reprobe === 'function') {
@@ -404,7 +406,38 @@ export async function readContainerRuntimeReadiness(
     }
   }
 
-  return fallbackContainerRuntimeReadiness(ctx)
+  const fallback = fallbackContainerRuntimeReadiness(ctx)
+  return network === undefined ? fallback : { ...fallback, network }
+}
+
+/**
+ * Probe local container runtime readiness from `DK-4` `ctx.containerRuntime` (or fallback provider list).
+ * @param ctx - Host Cordis context.
+ * @param signal - Cancels the probe.
+ * @param forceReprobe - When `true`, forces a live re-probe before reading status.
+ * @returns Structured readiness and per-OS installation guidance.
+ */
+export async function readContainerRuntimeReadiness(
+  ctx: Context,
+  signal: AbortSignal,
+  forceReprobe = false,
+): Promise<ContainerRuntimeReadiness> {
+  const network = await resolveEgressNetwork(ctx)?.networkStatus()
+  return await readContainerRuntimeStatusOnly(ctx, signal, forceReprobe, network)
+}
+
+/**
+ * Build the result for a full-screen session that failed to open.
+ * @param error - value thrown while opening; a string `code` on it is reported as the error code.
+ * @returns the unopened result.
+ */
+function fullScreenOpenFailure(error: unknown): OpenFullScreenResult {
+  const code = (error as { readonly code?: unknown } | null)?.code
+  return {
+    opened: false,
+    errorCode: typeof code === 'string' ? code : 'SCREEN_SESSION_OPEN_FAILED',
+    message: error instanceof Error ? error.message : 'Unable to open full-screen mode.',
+  }
 }
 
 /**
@@ -416,6 +449,15 @@ export class DeskCoordinator {
   private readonly lifetime = new AbortController()
   private starting = false
   private readonly creating = new Map<string, Promise<void>>()
+  private cachedRuntime: ContainerRuntimeReadiness | undefined
+  private runtimeFetchedAt = 0
+  private runtimeInFlight: Promise<void> | undefined
+  private cachedNetwork: ComputerNetwork | undefined
+  private networkFetchedAt = 0
+  private networkInFlight: Promise<void> | undefined
+  private cachedHostAvailability: HostDesktopAvailability | undefined
+  private hostAvailabilityFetchedAt = 0
+  private hostAvailabilityInFlight: Promise<void> | undefined
   private readonly agentDisposer: () => void
   private readonly bindingDisposer: () => void
   private readonly hostFrameDisposer: () => void
@@ -424,11 +466,13 @@ export class DeskCoordinator {
    * @param ctx - Host Cordis context.
    * @param config - Validated plugin configuration.
    * @param clock - Clock stamping cached frames.
+   * @param onStateChanged - Optional callback notified whenever background probes update cached desk state.
    */
   constructor(
     private readonly ctx: Context,
     private readonly config: Config,
     private readonly clock: Clock,
+    private readonly onStateChanged?: () => void,
   ) {
     const rootBus = ctx.root as Context & {
       on(name: string, listener: (payload: unknown) => void): () => void
@@ -457,6 +501,97 @@ export class DeskCoordinator {
       }
       this.latestHostFrames.set(key, frame)
     })
+    this.refreshNetworkInBackground()
+    this.refreshRuntimeInBackground(false)
+  }
+
+  /**
+   * Update cached runtime readiness directly after an explicit reprobe and notify followers.
+   * @param readiness - Freshly probed container runtime readiness.
+   */
+  recordRuntimeReadiness(readiness: ContainerRuntimeReadiness): void {
+    const previousKey = JSON.stringify(this.cachedRuntime)
+    this.cachedRuntime = readiness
+    this.runtimeFetchedAt = this.clock.now().getTime()
+    if (readiness.network !== undefined) {
+      this.cachedNetwork = readiness.network
+      this.networkFetchedAt = this.runtimeFetchedAt
+    }
+    if (JSON.stringify(readiness) !== previousKey) {
+      this.onStateChanged?.()
+    }
+  }
+
+  private refreshNetworkInBackground(force = false): void {
+    if (this.lifetime.signal.aborted) return
+    if (!force && this.networkInFlight !== undefined) return
+    const egress = resolveEgressNetwork(this.ctx)
+    if (egress === undefined) return
+    const task = egress.networkStatus().then(
+      (network) => {
+        if (this.lifetime.signal.aborted) return
+        const changed = JSON.stringify(network) !== JSON.stringify(this.cachedNetwork)
+        this.cachedNetwork = network
+        this.networkFetchedAt = this.clock.now().getTime()
+        if (this.cachedRuntime !== undefined) {
+          this.cachedRuntime = { ...this.cachedRuntime, network }
+        }
+        if (changed) this.onStateChanged?.()
+      },
+      () => undefined,
+    ).finally(() => {
+      if (this.networkInFlight === task) this.networkInFlight = undefined
+    })
+    this.networkInFlight = task
+  }
+
+  private refreshRuntimeInBackground(forceReprobe: boolean): void {
+    if (this.lifetime.signal.aborted) return
+    if (!forceReprobe && this.runtimeInFlight !== undefined) return
+    const task = readContainerRuntimeStatusOnly(
+      this.ctx,
+      this.lifetime.signal,
+      forceReprobe,
+      this.cachedNetwork,
+    ).then(
+      (readiness) => {
+        if (this.lifetime.signal.aborted) return
+        const merged: ContainerRuntimeReadiness = this.cachedNetwork === undefined
+          ? readiness
+          : { ...readiness, network: this.cachedNetwork }
+        const changed = JSON.stringify(merged) !== JSON.stringify(this.cachedRuntime)
+        this.cachedRuntime = merged
+        this.runtimeFetchedAt = this.clock.now().getTime()
+        if (changed) this.onStateChanged?.()
+      },
+      () => undefined,
+    ).finally(() => {
+      if (this.runtimeInFlight === task) this.runtimeInFlight = undefined
+    })
+    this.runtimeInFlight = task
+  }
+
+  private refreshHostAvailabilityInBackground(): void {
+    if (this.lifetime.signal.aborted || !this.config.allowHostDesktop || this.hostAvailabilityInFlight !== undefined) return
+    if (resolveHostScreenService(this.ctx) === undefined) return
+    const task = probeHostDesktopAvailability(
+      this.ctx,
+      this.config.deskThumbnailQuality,
+      this.lifetime.signal,
+      false,
+    ).then(
+      (availability) => {
+        if (this.lifetime.signal.aborted) return
+        const changed = JSON.stringify(availability) !== JSON.stringify(this.cachedHostAvailability)
+        this.cachedHostAvailability = availability
+        this.hostAvailabilityFetchedAt = this.clock.now().getTime()
+        if (changed) this.onStateChanged?.()
+      },
+      () => undefined,
+    ).finally(() => {
+      if (this.hostAvailabilityInFlight === task) this.hostAvailabilityInFlight = undefined
+    })
+    this.hostAvailabilityInFlight = task
   }
 
   /** Dispose passive event listeners. */
@@ -475,17 +610,39 @@ export class DeskCoordinator {
 
   /**
    * Build the ordered Desktop Strip snapshot (`This computer`, active agent browser tab, and agent computers).
+   * Answers immediately from the last known runtime, network, and host-screen state and refreshes stale probes
+   * in the background, notifying followers when state changes.
    * @param agent - Active Session owner.
-   * @param signal - Cancels runtime probing.
+   * @param signal - Cancels reading.
    * @returns Unified Desktop Strip snapshot including `DK-4` runtime readiness.
    */
   async listDesks(agent: Agent, signal: AbortSignal): Promise<DeskListSnapshot> {
     signal.throwIfAborted()
-    const [containerRuntime, hostAvailability] = await Promise.all([
-      readContainerRuntimeReadiness(this.ctx, signal, false),
-      this.hostDesktopVisible(agent) ? probeHostDesktopAvailability(this.ctx, this.config.deskThumbnailQuality, signal, false) : undefined,
-    ])
+    const now = this.clock.now().getTime()
+    const probeTtlMs = this.config.hostDesktopCuaGraceMs
+    if (this.cachedNetwork === undefined || now - this.networkFetchedAt >= probeTtlMs) {
+      this.refreshNetworkInBackground()
+    }
+    if (this.cachedRuntime === undefined || now - this.runtimeFetchedAt >= probeTtlMs) {
+      this.refreshRuntimeInBackground(false)
+    }
+    const checkHostDesktop = this.hostDesktopVisible(agent)
+    if (checkHostDesktop && (this.cachedHostAvailability === undefined || now - this.hostAvailabilityFetchedAt >= probeTtlMs)) {
+      this.refreshHostAvailabilityInBackground()
+    }
+    // Let already-settled in-memory probes land without awaiting slow or hanging network/socket probes.
+    await Promise.resolve()
+    await Promise.resolve()
     signal.throwIfAborted()
+
+    const baseRuntime = this.cachedRuntime ?? fallbackContainerRuntimeReadiness(this.ctx)
+    const refreshing = this.runtimeInFlight !== undefined || this.networkInFlight !== undefined
+    const containerRuntime: ContainerRuntimeReadiness = {
+      ...baseRuntime,
+      ...(this.cachedNetwork === undefined ? {} : { network: this.cachedNetwork }),
+      ...(refreshing ? { refreshing: true } : {}),
+    }
+    const hostAvailability = checkHostDesktop ? this.cachedHostAvailability : undefined
     const choices = this.config.computerUse.get()
     return {
       ...this.describeDesks(agent, hostAvailability),
@@ -781,6 +938,9 @@ export class DeskCoordinator {
         const egress = resolveEgressNetwork(this.ctx)
         if (egress === undefined) throw new EnvironmentViewError('This app has no network service for agent computers.', 'VIEW_UNSUPPORTED')
         await egress.setVpnConsent(request.allowed)
+        this.cachedNetwork = undefined
+        this.networkFetchedAt = 0
+        this.refreshNetworkInBackground(true)
         return await this.listDesks(agent, signal)
       }
       case 'start-runtime': {
@@ -788,7 +948,11 @@ export class DeskCoordinator {
         this.starting = true
         try {
           await startRuntime(this.ctx, request.runtimeId, this.config,
-            live => readContainerRuntimeReadiness(this.ctx, live, true), AbortSignal.any([signal, this.lifetime.signal]))
+            async (live) => {
+              const readiness = await readContainerRuntimeReadiness(this.ctx, live, true)
+              this.recordRuntimeReadiness(readiness)
+              return readiness
+            }, AbortSignal.any([signal, this.lifetime.signal]))
           return await this.listDesks(agent, signal)
         } finally {
           this.starting = false
@@ -796,6 +960,7 @@ export class DeskCoordinator {
       }
       case 'give': {
         const readiness = request.source === 'local-docker' ? await readContainerRuntimeReadiness(this.ctx, signal, true) : undefined
+        if (readiness !== undefined) this.recordRuntimeReadiness(readiness)
         if (readiness !== undefined && !readiness.canProvisionLocalContainer && !readiness.canBootstrapLocalContainer) {
           throw new EnvironmentViewError(
             readiness.message || 'No local container runtime is available. Install Docker, OrbStack, Colima, or Podman, or select Remote SSH / Cloud.',
@@ -951,12 +1116,7 @@ export class DeskCoordinator {
           ;(screenSession as { reveal?: (id: string) => void }).reveal?.(reopened.id)
           return { opened: true, screenSessionId: reopened.id, state: 'ready' }
         } catch (error) {
-          const code = (error as { readonly code?: unknown } | null)?.code
-          return {
-            opened: false,
-            errorCode: typeof code === 'string' ? code : 'SCREEN_SESSION_OPEN_FAILED',
-            message: error instanceof Error ? error.message : 'Unable to open full-screen mode.',
-          }
+          return fullScreenOpenFailure(error)
         }
       }
       ;(screenSession as { reveal?: (id: string) => void }).reveal?.(existing.id)
@@ -968,12 +1128,7 @@ export class DeskCoordinator {
       const handle = await screenSession.open(spec, { kind: 'human', id: agent.id })
       return { opened: true, screenSessionId: handle.id, state: 'ready' }
     } catch (error) {
-      const code = (error as { readonly code?: unknown } | null)?.code
-      return {
-        opened: false,
-        errorCode: typeof code === 'string' ? code : 'SCREEN_SESSION_OPEN_FAILED',
-        message: error instanceof Error ? error.message : 'Unable to open full-screen mode.',
-      }
+      return fullScreenOpenFailure(error)
     }
   }
 

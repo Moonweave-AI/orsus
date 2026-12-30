@@ -361,6 +361,14 @@ function requireAgent(context: ToolRunContext): Agent {
   return context.agent
 }
 
+async function showsPasswordField(pageCall: PageCall): Promise<boolean> {
+  const found = await pageCall('Runtime.evaluate', {
+    expression: 'Array.from(document.querySelectorAll("input[type=password]")).some(el => el.getClientRects().length > 0)',
+    returnByValue: true,
+  })
+  return asArgsRecord(found['result'])['value'] === true
+}
+
 const SPECIAL_KEY_MAP: Readonly<Record<string, {
   readonly key: string
   readonly code: string
@@ -496,11 +504,21 @@ export function registerBrowserTools(ctx: Context, service: BrowserEnvironmentSe
           const parsed = URL.parse(url)
           if (!parsed || parsed.username || parsed.password) throw new Error('Use a valid browser URL without credentials.')
           const agent = requireAgent(context)
-          const summary = await withPageCdp(service, agent, context.signal, async (pageCall, act) => {
+          const handoff = pageSignIn(ctx, agent)
+          const page = await withPageCdp(service, agent, context.signal, async (pageCall, act, _requestSignIn, nativeSignIn) => {
             await act({ url })
-            return await readPageSummary(pageCall)
+            return {
+              summary: await readPageSummary(pageCall),
+              signIn: handoff !== undefined && !nativeSignIn && await showsPasswordField(pageCall),
+            }
           })
-          return { summary }
+          if (handoff === undefined || !page.signIn) return { summary: page.summary }
+          await markElement(ctx, service, agent, 'input[type=password]')
+          // The handoff waits outside the browser operation, which holds the input lease the person needs.
+          handoff.start()
+          await handoff.returned(context.signal)
+          const after = await withPageCdp(service, agent, context.signal, pageCall => readPageSummary(pageCall))
+          return { summary: `The page asked for a sign-in. The user was asked to sign in and has returned control.\n\n${after}` }
         },
       },
     },

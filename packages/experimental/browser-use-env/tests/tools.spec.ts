@@ -76,8 +76,10 @@ async function startFakeGateway(): Promise<{
               result: {
                 value: expression.includes('#missing') ? null : expression.includes('#forged') ? ['10', 20, 40, 8, 1280, 900]
                   : expression.includes('getBoundingClientRect') ? [10, 20, 40, 8, 1280, 900]
-                    : expression.includes('input[type=password]') ? currentUrl.endsWith('/login')
-                      : JSON.stringify({ url: currentUrl, title: 'Example Page', text: 'Hello live browser' }),
+                    : expression.includes('window.innerWidth') ? { x: 640, y: 450 }
+                      : expression.includes('window.scrollX') ? { scrollX: 0, scrollY: 400, clientHeight: 900, scrollHeight: 2400 }
+                        : expression.includes('input[type=password]') ? currentUrl.endsWith('/login')
+                          : JSON.stringify({ url: currentUrl, title: 'Example Page', text: 'Hello live browser' }),
               },
             },
           }))
@@ -339,6 +341,66 @@ describe('registerBrowserTools', () => {
     expect(marks).toMatchObject([{ sessionId: agent.id, x: 30, y: 24, viewportWidth: 1280, retain: true }])
     returned.resolve(undefined)
     expect(JSON.stringify(await result)).toContain('has returned control')
+  })
+
+  it('triggers signin takeover only for non-native password pages and supports browser_scroll and browser_press_key', async () => {
+    const gateway = await startFakeGateway()
+    cleanups.push(gateway.close)
+    const ctx = new Context()
+    cleanups.push(async () => { await ctx.fiber.dispose() })
+    const agent = { id: brandString<SessionId>('s-browser-signin-modes') } as Agent
+    const start = vi.fn()
+    const waitForReturn = vi.fn(async () => undefined)
+    const services = ctx as Context & { provide(name: string, value: object): void }
+    services.provide('environmentTakeover', { start, waitForReturn })
+    let nativeSignIn = false
+    const nativeRequest = vi.fn(async () => undefined)
+    const makeEndpoint = () => ({
+      endpoint: gateway.endpoint,
+      bearerSecret: gateway.bearerSecret,
+      ready: async () => ({ environmentId: brandString<EnvironmentId>('env-1'), contextId: 'ctx-1' }),
+      ...(nativeSignIn ? { requestSignIn: nativeRequest } : {}),
+    })
+    registerBrowserTools(ctx, {
+      open: async () => makeEndpoint(),
+      run: async (_agent, signal, operation) => operation(makeEndpoint(), signal),
+    })
+    ctx.provide('systemPrompt', fakeOf<Context['systemPrompt']>({
+      getSectionOrder: () => 50, section: () => () => {}, tools: () => () => {},
+    }))
+    await ctx.plugin(ToolRuntime)
+    const navigate = ctx.tools.get('browser_navigate')!
+    const scroll = ctx.tools.get('browser_scroll')!
+    const pressKey = ctx.tools.get('browser_press_key')!
+    const runCtx = fakeOf<ToolRunContext>({ agent, signal: new AbortController().signal })
+
+    // Non-password page returns directly without starting takeover.
+    const publicRes = await navigate.execute({ url: 'https://example.com/public' }, runCtx)
+    expect(start).not.toHaveBeenCalled()
+    expect(JSON.stringify(publicRes)).not.toContain('has returned control')
+
+    // Native tab with endpoint.requestSignIn skips environmentTakeover on password pages.
+    nativeSignIn = true
+    await navigate.execute({ url: 'https://example.com/login' }, runCtx)
+    expect(start).not.toHaveBeenCalled()
+
+    // Environment browser without nativeSignIn hands password pages to environmentTakeover and awaits return.
+    nativeSignIn = false
+    const loginRes = await navigate.execute({ url: 'https://example.com/login' }, runCtx)
+    expect(start).toHaveBeenCalledTimes(1)
+    expect(waitForReturn).toHaveBeenCalledWith(agent.id, expect.any(AbortSignal))
+    expect(JSON.stringify(loginRes)).toContain('The page asked for a sign-in.')
+
+    // Scroll and key press tools dispatch CDP input commands and return page summaries.
+    gateway.methods.length = 0
+    const scrolled = await scroll.execute({ direction: 'down', amount: 400 }, runCtx)
+    expect(gateway.methods).toContain('Input.dispatchMouseEvent')
+    expect(JSON.stringify(scrolled)).toContain('Scroll position:')
+
+    gateway.methods.length = 0
+    const pressed = await pressKey.execute({ key: 'PageDown' }, runCtx)
+    expect(gateway.methods.filter(m => m === 'Input.dispatchKeyEvent')).toHaveLength(2)
+    expect(JSON.stringify(pressed)).toContain('Example Page')
   })
 
   it('refuses a takeover service that cannot start and await a takeover', async () => {

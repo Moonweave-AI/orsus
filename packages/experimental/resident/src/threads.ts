@@ -754,6 +754,8 @@ export class ResidentThreads {
       const attestation = ctx.tools.attestedEffect(tool)
       const mcpServer = mcpServerOfTool(tool, attestation)
       if (mcpServer !== undefined) return !current.mcpServers.includes(mcpServer)
+      // Each call names its server and is checked against `mcpServers`, so one listed server is enough to show these tools.
+      if (attestation?.plugin === MCP_RESOURCES_PLUGIN) return current.mcpServers.length === 0
       const perms = current.pluginPermissions
       if (perms === undefined || attestation === undefined || attestation.intrinsic) return false
       const plugin = attestation.plugin
@@ -814,7 +816,7 @@ export class ResidentThreads {
       }
       const perms = current.pluginPermissions
       if (perms !== undefined && attestation !== undefined && !attestation.intrinsic
-        && !attestation.plugin.startsWith(MCP_PLUGIN_PREFIX)) {
+        && !attestation.plugin.startsWith(MCP_PLUGIN_PREFIX) && attestation.plugin !== MCP_RESOURCES_PLUGIN) {
         const plugin = attestation.plugin
         if (!Object.hasOwn(perms, plugin)) {
           if (!CORE_EXEMPT_PLUGINS.has(plugin)) return `The resident charter does not grant plugin '${plugin}'.`
@@ -1079,6 +1081,9 @@ function extractPromptTextFromMessages(messages: readonly UserMessage[]): string
   }
   return parts.join('\n\n')
 }
+
+/** Plugin that owns the tools which list and read what connected MCP servers offer; `mcpServers` alone grants their use. */
+const MCP_RESOURCES_PLUGIN = '@moonweaveai/orsus-mcp-resources'
 
 const MCP_RESOURCE_TOOL_NAMES: ReadonlySet<string> = new Set([
   'list_mcp_resources',

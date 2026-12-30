@@ -102,17 +102,23 @@ button.project {
   flex: none;
 }
 
-.location > :global([data-session-seat]) {
+.location :global([data-session-seat]) {
   flex: 0 1 auto;
   min-width: 30px;
   max-width: 150px;
 }
 
-.location > :global([data-session-seat=target]) {
+.location :global([data-session-seat=target]) {
+  order: -1;
   max-width: 200px;
 }
 
-.location > :global([data-session-seat=branch]) {
+.location :global([data-session-seat=project]) {
+  order: 0;
+}
+
+.location :global([data-session-seat=branch]) {
+  order: 1;
   flex: 0 2 auto;
   max-width: 260px;
 }
@@ -178,14 +184,14 @@ button.project {
 }
 
 @container location (max-width: 153px) {
-  .location :global([data-session-seat=target]) > button { justify-content: center; }
-  .location :global([data-session-seat=target]) button > span { display: none; }
-}
-
-@container location (max-width: 114px) {
   .location :global([data-session-seat=project]) { justify-content: center; }
   .location :global([data-session-seat=project]) .projectLabel,
   .location :global([data-session-seat=project]) button > span { display: none; }
+}
+
+@container location (max-width: 114px) {
+  .location :global([data-session-seat=target]) > button { justify-content: center; }
+  .location :global([data-session-seat=target]) button > span { display: none; }
 }
 
 /* Usage readings and the answered-approval note stand inside the status row, so they never move the card. */

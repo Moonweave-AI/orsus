@@ -10,8 +10,8 @@ import type { PrincipalId } from '@moonweaveai/orsus-experimental-resident/types
 import { endsSessionGrants, type Session, type SessionId } from '@moonweaveai/orsus-session'
 import type {} from '@moonweaveai/orsus-space'
 import type {} from '@moonweaveai/orsus-user-approval'
-import type { ApprovalOutcome } from '@moonweaveai/orsus-user-approval/types'
-import type { AskUserQuestionAnswer } from '@moonweaveai/orsus-user-questions/types'
+import { settledApprovalOutcomeOf, type ApprovalOutcome } from '@moonweaveai/orsus-user-approval/types'
+import { settledUserQuestionAnswerOf, type AskUserQuestionAnswer } from '@moonweaveai/orsus-user-questions/types'
 import { organizationApprovers, sessionOwner } from './decision-routing.ts'
 import { InboxUrgencyRejected } from './errors.ts'
 import type { HumanInboxProvider } from './service.ts'
@@ -373,11 +373,21 @@ export function registerSessionMirrors(
         }
         return 'cancelled'
       }
+      const settledElsewhere = Promise.withResolvers<{ readonly winner: 'settled'; readonly outcome: ApprovalOutcome }>()
+      const callerCancel = new AbortController()
       const onAbort = (): void => {
         activeMirrors.delete(itemId)
+        const outcome = settledApprovalOutcomeOf(req.signal?.reason)
+        if (outcome !== undefined) {
+          settle('approval', inbox.settleMirroredApproval(itemId, outcome))
+          settledElsewhere.resolve({ winner: 'settled', outcome })
+          return
+        }
+        callerCancel.abort(req.signal?.reason)
         settle('approval', inbox.settleMirroredApproval(itemId, 'cancelled'))
       }
       req.signal?.addEventListener('abort', onAbort, { once: true })
+      if (req.signal?.aborted === true) onAbort()
       let rawSession: Promise<ApprovalOutcome>
       try {
         rawSession = Promise.resolve(next())
@@ -389,29 +399,45 @@ export function registerSessionMirrors(
         (error: unknown) => ({ winner: 'session-error' as const, error }),
       )
       try {
-        const first = await Promise.race([sessionPromise, inboxPromise])
+        const first = await Promise.race([sessionPromise, inboxPromise, settledElsewhere.promise])
+        if (first.winner === 'settled') {
+          void sessionPromise.catch(() => undefined)
+          return first.outcome
+        }
         if (first.winner === 'inbox') {
           void sessionPromise.catch(() => undefined)
           ctx.get('approval')?.noteDecision(req, { by: first.by, source: 'inbox', ...grantedScope(first.scope) })
           return first.outcome
         }
         if (first.winner === 'session-error') {
+          const settledOutcome = settledApprovalOutcomeOf(req.signal?.reason)
+          if (settledOutcome !== undefined) {
+            activeMirrors.delete(itemId)
+            settle('approval', inbox.settleMirroredApproval(itemId, settledOutcome))
+            return settledOutcome
+          }
           activeMirrors.delete(itemId)
           settle('approval', inbox.settleMirroredApproval(itemId, 'unavailable'))
           throw first.error
         }
         if (first.outcome === 'unavailable' && req.signal?.aborted !== true) {
-          // No Session UI answered: keep waiting on the Inbox decision so the user can approve from Inbox.
-          const outcome = await inbox.awaitOutcome(itemId, req.signal)
+          // No Session UI answered: keep waiting on the Inbox decision or an external inline settlement.
+          const waitWinner = await Promise.race([
+            inbox.awaitOutcome(itemId, callerCancel.signal).then(outcome => ({ winner: 'inbox' as const, outcome })),
+            settledElsewhere.promise,
+          ])
+          if (waitWinner.winner === 'settled') return waitWinner.outcome
           const decided = inbox.get(itemId)?.decision
           if (decided !== undefined && decided.by.kind === 'human') {
             ctx.get('approval')?.noteDecision(req, { by: decided.by.principal, source: 'inbox', ...grantedScope(decided.scope) })
           }
-          return outcome
+          return waitWinner.outcome
         }
+        const settledOutcome = settledApprovalOutcomeOf(req.signal?.reason)
+        const resolvedOutcome = first.outcome === 'unavailable' && settledOutcome !== undefined ? settledOutcome : first.outcome
         activeMirrors.delete(itemId)
-        settle('approval', inbox.settleMirroredApproval(itemId, first.outcome))
-        return first.outcome
+        settle('approval', inbox.settleMirroredApproval(itemId, resolvedOutcome))
+        return resolvedOutcome
       } finally {
         activeMirrors.delete(itemId)
         req.signal?.removeEventListener('abort', onAbort)
@@ -456,17 +482,28 @@ export function registerSessionMirrors(
       Object.assign(request, {
         signal: asked === undefined ? withdrawn.signal : AbortSignal.any([asked, withdrawn.signal]),
       })
-      let onAbort: (() => void) | undefined
+      let noProviderError: unknown
+      const onAbort = (): void => {
+        const answerFromPending = settledUserQuestionAnswerOf(asked?.reason)
+        if (answerFromPending !== undefined) {
+          fromInbox.resolve(answerFromPending)
+          return
+        }
+        if (noProviderError !== undefined) fromInbox.reject(noProviderError)
+      }
+      asked?.addEventListener('abort', onAbort, { once: true })
+      if (asked?.aborted === true) onAbort()
       const detach = inbox.bindQuestionContinuation(itemId, (given) => {
         fromInbox.resolve(given)
         return true
       })
       try {
         const fromSession = Promise.resolve(next()).catch((error: unknown) => {
+          const settledAnswer = settledUserQuestionAnswerOf(asked?.reason)
+          if (settledAnswer !== undefined) return settledAnswer
           if (codeOf(error) !== 'NO_PROVIDER' || asked?.aborted === true) throw error
-          // No window answered: keep waiting for Inbox and end the wait with the call.
-          onAbort = () => { fromInbox.reject(error) }
-          asked?.addEventListener('abort', onAbort, { once: true })
+          // No window answered: keep waiting for Inbox (or an external resolvePending) and end the wait with the call.
+          noProviderError = error
           return fromInbox.promise
         })
         const answer = await Promise.race([fromSession, fromInbox.promise])
@@ -476,11 +513,17 @@ export function registerSessionMirrors(
         settle('question', inbox.settleMirroredQuestion(itemId, true))
         return answer
       } catch (error) {
+        const settledAnswer = settledUserQuestionAnswerOf(asked?.reason)
+        if (settledAnswer !== undefined) {
+          withdrawn.abort(new Error('the question was answered'))
+          settle('question', inbox.settleMirroredQuestion(itemId, true))
+          return settledAnswer
+        }
         if (codeOf(error) !== 'ASK_TIMED_OUT') settle('question', inbox.settleMirroredQuestion(itemId, false))
         throw error
       } finally {
         detach()
-        if (onAbort !== undefined) asked?.removeEventListener('abort', onAbort)
+        asked?.removeEventListener('abort', onAbort)
       }
     }, { prepend: true })
   }, 'human-inbox.session-mirror')

@@ -16,7 +16,9 @@ import type { SessionInspection } from '@moonweaveai/orsus-session-persistence'
 import { SessionQueryError, type SessionObservation } from '@moonweaveai/orsus-session-query'
 import { RemoteError, remoteErrorOf } from '@moonweaveai/orsus-typert-protocol'
 import type {} from '@moonweaveai/orsus-typert-registry'
-import type {} from '@moonweaveai/orsus-workspace'
+import { sameLocationDevice } from '@moonweaveai/orsus-util-workspace-path'
+import { fullyQualifiedWorkspacePath, type WorkspaceLocation } from '@moonweaveai/orsus-workspace'
+import type {} from '@moonweaveai/orsus-working-directory'
 import { resolveEffectiveDefaultModel } from './catalog.ts'
 import { agentPresetMissing } from './open-issue.ts'
 import type { ModelSelection } from './types.ts'
@@ -68,8 +70,8 @@ export interface ApiSessionCreateRequest {
   readonly sessionId?: SessionId
   /** Directory the Session owns. */
   readonly cwd: string
-  /** Skip creating/stating `cwd` on the local Host filesystem (used for remote SSH/Agent Computer workspaces). */
-  readonly skipLocalCwdEnsure?: boolean
+  /** Execution location owning {@link cwd}; defaults to `{ kind: 'host' }`. */
+  readonly location?: WorkspaceLocation
   /** Preset the Session runs; the configured default when omitted. */
   readonly agentPreset?: string
   /**
@@ -336,7 +338,7 @@ export class ApiSessionAgentController {
     const named = request.sessionId
     if (named === undefined) {
       const composition = await this.composeAgent(request.agentPreset)
-      return this.created(await this.createMinted(request.cwd, composition, request.verifyProject, request.skipLocalCwdEnsure))
+      return this.created(await this.createMinted(request.cwd, composition, request.verifyProject, request.location))
     }
     return this.inOrder(named, async () => this.created(await this.claim(named, request)))
   }
@@ -685,14 +687,17 @@ export class ApiSessionAgentController {
     if (attached !== undefined && hasApiSessionSubagentOwner(this.ctx, attached, live)) {
       throw new ApiSessionSubagentOwnership(sessionId)
     }
+    const requestedLocation: WorkspaceLocation = request.location ?? { kind: 'host' }
     if (live !== undefined) {
-      if (live.session.header.cwd !== request.cwd) {
-        throw new ApiSessionCwdConflict(live.id, request.cwd, live.session.header.cwd)
+      const liveCwd = this.ctx.get('workingDirectory')?.get(live.session) ?? live.session.header.cwd
+      const liveLocation: WorkspaceLocation = this.ctx.get('workingDirectory')?.location(live.session) ?? { kind: 'host' }
+      if (liveCwd !== request.cwd || !sameLocationDevice(liveLocation, requestedLocation)) {
+        throw new ApiSessionCwdConflict(live.id, request.cwd, liveCwd)
       }
       const composition = await this.composeAgent(request.agentPreset)
       const reused = await this.reuseLive(live, request, composition)
       this.ctx.sessions.assertUse(sessionId, 'open')
-      return reused ?? this.createMinted(request.cwd, composition)
+      return reused ?? this.createMinted(request.cwd, composition, request.verifyProject, request.location)
     }
     let observation: SessionObservation
     try {
@@ -700,7 +705,7 @@ export class ApiSessionAgentController {
     } catch (error: unknown) {
       if (!(error instanceof SessionQueryError) || error.code !== 'SESSION_QUERY_SESSION_NOT_FOUND') throw error
       return (await this.createAgent(
-        sessionId, request.cwd, await this.composeAgent(request.agentPreset), this.ctx, undefined, undefined, request.skipLocalCwdEnsure,
+        sessionId, request.cwd, await this.composeAgent(request.agentPreset), this.ctx, undefined, undefined, request.location,
       )).agent
     }
     let reusable: boolean
@@ -709,8 +714,12 @@ export class ApiSessionAgentController {
       if (hasApiSessionSubagentOwner(this.ctx, { header: observed.header }, undefined)) {
         throw new ApiSessionSubagentOwnership(sessionId)
       }
-      if (observed.header.cwd !== request.cwd) {
-        throw new ApiSessionCwdConflict(sessionId, request.cwd, observed.header.cwd)
+      const observedCwd = observed.projections?.values.workingDirectory ?? observed.header.cwd
+      const observedLocation: WorkspaceLocation = observed.projections?.values.workspaceLocation?.location
+        ?? this.ctx.get('workspaceRegistry')?.locationOfSession(sessionId, observed.header.cwd)
+        ?? { kind: 'host' }
+      if (observedCwd !== request.cwd || !sameLocationDevice(observedLocation, requestedLocation)) {
+        throw new ApiSessionCwdConflict(sessionId, request.cwd, observedCwd)
       }
       const current = observed.projections?.values.agentPreset ?? undefined
       reusable = request.reusable(sessionId) && !observed.events.some(event => event.type === 'turn/start')
@@ -718,7 +727,7 @@ export class ApiSessionAgentController {
     }
     const composition = await this.composeAgent(request.agentPreset)
     this.ctx.sessions.assertUse(sessionId, 'open')
-    if (!reusable) return this.createMinted(request.cwd, composition)
+    if (!reusable) return this.createMinted(request.cwd, composition, request.verifyProject, request.location)
     this.assertPresetApplicable(sessionId, request.agentPreset)
     try {
       return (await this.ctx.agents.resume({
@@ -727,11 +736,13 @@ export class ApiSessionAgentController {
         setup: this.reuseSetup(composition, request.agentPreset),
       })).agent
     } catch (error: unknown) {
-      if (error instanceof ApiSessionNoLongerReusable) return this.createMinted(request.cwd, composition)
+      if (error instanceof ApiSessionNoLongerReusable) {
+        return this.createMinted(request.cwd, composition, request.verifyProject, request.location)
+      }
       if (!(error instanceof Error) || error.name !== 'SessionAlreadyOwnedError') throw error
       // Another resume in this process may hold the writer for the Agent it published.
       return this.ctx.agents.get(sessionId) === undefined
-        ? this.createMinted(request.cwd, composition)
+        ? this.createMinted(request.cwd, composition, request.verifyProject, request.location)
         : this.claim(sessionId, request)
     }
   }
@@ -801,18 +812,29 @@ export class ApiSessionAgentController {
     cwd: string,
     composition: ApiSessionComposition,
     verifyProject?: () => void,
-    skipLocalCwdEnsure?: boolean,
+    location?: WorkspaceLocation,
   ): Promise<Agent> {
     const id = brandString<SessionId>(`session-${randomUUID()}`)
-    return (await this.createAgent(id, cwd, composition, this.ctx, undefined, verifyProject, skipLocalCwdEnsure)).agent
+    return (await this.createAgent(id, cwd, composition, this.ctx, undefined, verifyProject, location)).agent
   }
 
-  private async createAgent(sessionId: SessionId, cwd: string, composition: ApiSessionComposition,
-    owner: Context = this.ctx, signal?: AbortSignal, verifyProject?: () => void, skipLocalCwdEnsure = false): Promise<AgentHandle> {
-    if (!skipLocalCwdEnsure) {
+  private async createAgent(
+    sessionId: SessionId,
+    cwd: string,
+    composition: ApiSessionComposition,
+    owner: Context = this.ctx,
+    signal?: AbortSignal,
+    verifyProject?: () => void,
+    location?: WorkspaceLocation,
+  ): Promise<AgentHandle> {
+    const effectiveLocation: WorkspaceLocation = location ?? { kind: 'host' }
+    if (effectiveLocation.kind === 'host') {
       try {
-        if (verifyProject === undefined) await mkdir(cwd, { recursive: true })
-        else if (!(await stat(cwd)).isDirectory()) throw new Error('The mounted project is not a directory.')
+        if (verifyProject !== undefined) {
+          if (!(await stat(cwd)).isDirectory()) throw new Error('The mounted project is not a directory.')
+        } else if (fullyQualifiedWorkspacePath(cwd)) {
+          await mkdir(cwd, { recursive: true })
+        }
       } catch (error: unknown) {
         if (verifyProject) throw new RemoteError('session/project-forbidden', 'The mounted directory is unavailable.', {}, { cause: error })
         throw new Error(`failed to ensure project directory "${cwd}": ${String(error)}`, { cause: error })
@@ -824,6 +846,12 @@ export class ApiSessionAgentController {
     if (effective.provider !== configured.provider || effective.model !== configured.model) {
       this.initialDefaultFallbacks.set(sessionId, agentModelSelection(effective))
     }
+    const setup: AgentSetup = effectiveLocation.kind === 'host'
+      ? composition.setup
+      : async (agentCtx, agent) => {
+        agent.session.append('working-directory/change', { cwd, location: effectiveLocation })
+        return await composition.setup(agentCtx, agent)
+      }
     return owner.agents.create({
       sessionId,
       agentOptions: { provider: effective.provider, model: effective.model },
@@ -831,7 +859,7 @@ export class ApiSessionAgentController {
         cwd,
         ...(composition.agentPreset === undefined ? {} : { agentPreset: composition.agentPreset }),
       },
-      setup: composition.setup,
+      setup,
       ...(signal === undefined ? {} : { signal }),
     })
   }

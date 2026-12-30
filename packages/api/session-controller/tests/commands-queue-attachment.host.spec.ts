@@ -384,6 +384,25 @@ describe('Session attachment authorization', () => {
     }
   })
 
+  it('reads the picture of an open approval of the same Session, and no longer once it is decided', async () => {
+    const picture = imageRef('approval-picture')
+    const readImage = vi.fn((image: ImageAttachmentRef) => Promise.resolve({ ref: image, data: Uint8Array.of(1) }))
+    const fixture = await persistedController([], readImage)
+    let open = [{ computerAct: { cropAttachmentId: String(picture.attachmentId) } }]
+    const listPending = vi.fn(() => open)
+    fixture.ctx.provide('approval', { listPending } as never)
+    Object.assign(fixture.ctx.attachments, { findImage: () => Promise.resolve({ ref: picture, data: Uint8Array.of(2) }) })
+    const read = () => fixture.controller.attachment({ sessionId: fixture.sessionId, attachmentId: picture.attachmentId })
+    try {
+      await expect(read()).resolves.toEqual({ attachment: picture, data: 'Ag==' })
+      expect(listPending).toHaveBeenCalledWith(fixture.sessionId)
+      open = []
+      await expect(read()).rejects.toMatchObject({ details: { reason: 'ATTACHMENT_NOT_REFERENCED' } })
+    } finally {
+      await fixture.ctx.fiber.dispose()
+    }
+  })
+
   it('does not authorize an attachment through malformed inbox entries', async () => {
     const ref = imageRef('not-referenced')
     for (const value of [undefined, null, {}, [null, 1, []]]) {

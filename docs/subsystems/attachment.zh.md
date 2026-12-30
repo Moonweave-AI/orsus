@@ -243,6 +243,15 @@ abstract saveImage(input: SaveImageAttachment): Promise<ImageAttachmentRef>
 abstract readImage(ref: ImageAttachmentRef, signal?: AbortSignal): Promise<StoredImageAttachment>
 
 /**
+ * Read one image of which only the id is known, for example the picture named by a pending approval.
+ * The caller first makes sure that the reader may see it. Backends without lookup by id keep this default rejection.
+ * @param attachmentId - id returned by {@link saveImage}.
+ * @param signal - optional cancellation for backend read and verification work.
+ * @returns the verified bytes and the complete reference.
+ */
+findImage(attachmentId: AttachmentId, signal?: AbortSignal): Promise<StoredImageAttachment>
+
+/**
  * Locate the provider-owned normalized object in the harness host filesystem.
  * @param ref - durable normalized attachment reference.
  * @returns an absolute host path, or undefined when this backend is not host-file-backed.

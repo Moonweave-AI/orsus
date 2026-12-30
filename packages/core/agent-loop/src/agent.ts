@@ -100,6 +100,8 @@ export class ReactLoopAgent implements Agent {
   private phase: Phase
   private activityDone: Promise<void> = Promise.resolve()
   private preserveCancelledInbox: (() => boolean) | undefined
+  /** Input the open turn claimed for its next step and has not logged yet. */
+  private unloggedInput: readonly UserMessage[] = []
 
   /** The agent-scoped registration boundary; the lifecycle owner unwinds it after the driver exits. */
   readonly scope: Scope
@@ -273,6 +275,7 @@ export class ReactLoopAgent implements Agent {
     if (this.phase.kind !== 'running') throw new Error(`agent "${this.id}": pre-step outside running phase`)
     const signal = this.phase.abort.signal
     const claimed = this.inbox.claim(target, position.turn)
+    this.unloggedInput = claimed
     if (claimed.length > 0) this.preserveCancelledInbox = undefined
     const assembly = await this.loopCtx.systemPrompt.assemble(assembleContextFor(this, signal))
     signal.throwIfAborted()
@@ -290,6 +293,16 @@ export class ReactLoopAgent implements Agent {
     signal.throwIfAborted()
     if (decision.kind === 'reject') return decision
     return { ...decision, assembly }
+  }
+
+  /**
+   * Queue the claimed input that a failure kept out of the log for the next turn, also across disposal and resume.
+   * A cancellation withdraws it instead.
+   */
+  private returnUnloggedInput(): void {
+    if (this.unloggedInput.length > 0) this.preserveCancelledInbox = () => true
+    for (const message of this.unloggedInput.toReversed()) this.inbox.prepend('next-step', message)
+    this.unloggedInput = []
   }
 
   /** Whether the assembled tool schemas differ from the logged request header's. */
@@ -314,6 +327,7 @@ export class ReactLoopAgent implements Agent {
       this.throwError(error)
     }
     phase.turn = turn
+    this.unloggedInput = []
     let turnEnds: TurnEndReason | null = null
     let target: InboxTarget = 'next-turn'
     try {
@@ -383,6 +397,7 @@ export class ReactLoopAgent implements Agent {
         turnEnds = { kind: 'aborted', reason: cause }
         throw error
       }
+      this.returnUnloggedInput()
       // Every failure is structured: an `LlmError` keeps its facts, anything
       // else flattens to `errorChain` text under the `UNKNOWN` code.
       turnEnds = {
@@ -450,6 +465,7 @@ export class ReactLoopAgent implements Agent {
         this.session.append('user/message', context, { surfaceOp: 'append' })
       }
       firstAttempt = false
+      this.unloggedInput = []
       const request = this.buildRequest(config, preparedCall, assembly.tools, { turn, step }, startsRequestSeries, signal)
       const live = new AssistantStreamAttempt(
         this.session.id,

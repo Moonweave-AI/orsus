@@ -15,6 +15,8 @@ export const remoteDefaultResponses: RemoteTable = {
     'session/list': ok({ items: [] }),
     // ui-workspace startup with no entries; first-use initialization is ineligible.
     'workspace/initializeDefault': ok(undefined),
+    // ui-workspace keeps the devices whose folders can be chosen ready from apply on: none besides this computer.
+    'directoryPicker/listTargets': ok([]),
     // The Composer reads the branch of the chosen workspace.
     'workspace/gitStatus': ok({ repository: false }),
     // ui-settings `mirror.ensure()` at apply and again on `connection/reset`.
@@ -64,6 +66,8 @@ export const remoteDefaultResponses: RemoteTable = {
     'account/watch': openStream([{ status: 'signed-out', attempt: null, links: { usageUrl: 'https://platform.deepseek.com/usage', topUpUrl: 'https://platform.deepseek.com/top_up' } }]),
     // api-workspace-controller client `apply`: the follow stream's opening baseline, then open.
     'workspace/follow': openStream([{ type: 'baseline', value: { items: [], archivedSessionIds: [], pinnedSessionIds: [] } }]),
+    // ui-workspace follows the same devices while the client is open.
+    'directoryPicker/followTargets': openStream([[]]),
     // api-remote-access client `mountAccess`: the owner's access snapshot, then open.
     'remoteAccess/follow': openStream([{ type: 'baseline', owner: true }]),
   },

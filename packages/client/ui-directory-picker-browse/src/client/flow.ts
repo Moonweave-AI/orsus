@@ -12,14 +12,33 @@ import type { HostObservable } from '@moonweaveai/orsus-client-ui-slots'
 import type { DirectoryFlowOwnerProps } from '@moonweaveai/orsus-client-ui-workspace/client'
 import { DirectoryBrowser } from './DirectoryBrowser.tsx'
 
+/** Known working folder entry for one device. */
+export interface DeviceFolderItem {
+  /** Target location owning the folder. */
+  readonly location: WorkspaceLocation
+  /** Canonical directory path on that location. */
+  readonly path: string
+}
+
 /** Injected face: the browse wire calls and copy the dialog drives (bound in apply's closure). */
 export interface BrowseFlowInjected {
   /** Optional target discovery listing local Host, SSH hosts, and Agent Computers. */
   listTargets?: ((signal?: AbortSignal) => Promise<readonly DirectoryPickerTarget[]>) | undefined
   /** List one directory level (absent path = the target's home directory); the signal aborts a superseded scan. */
-  listDirectory: (path?: string, signal?: AbortSignal, location?: WorkspaceLocation) => Promise<DirectoryListing>
+  listDirectory: (
+    path?: string,
+    signal?: AbortSignal,
+    location?: WorkspaceLocation,
+    options?: { readonly fresh?: boolean },
+  ) => Promise<DirectoryListing>
   /** Create one child directory under an existing parent. */
   createDirectory: (path: string, name: string, location?: WorkspaceLocation) => Promise<string>
+  /** Synchronously inspect a kept directory listing in client memory for same-frame opening. */
+  peekListing?: ((path: string | undefined, location?: WorkspaceLocation) => DirectoryListing | undefined) | undefined
+  /** Known recent folders belonging strictly to `location`, from memory. */
+  foldersOf?: ((location: WorkspaceLocation) => readonly DeviceFolderItem[]) | undefined
+  /** Active device of the conversation on the screen, used when the caller did not specify `initialLocation`. */
+  currentLocation?: (() => WorkspaceLocation | undefined) | undefined
   /** Localized dialog copy (this package's namespace). */
   t: Translate
 }
@@ -69,9 +88,12 @@ export function BrowseDirectoryFlow(props: DirectoryFlowOwnerProps & BrowseFlowI
   return createElement(DirectoryBrowser, {
     open: props.open,
     busy: props.busy,
+    initialLocation: props.currentLocation?.(),
     listTargets: props.listTargets,
     listDirectory: props.listDirectory,
     createDirectory: props.createDirectory,
+    peekListing: props.peekListing,
+    foldersOf: props.foldersOf,
     t: props.t,
     onOpen: props.onPicked,
     onClose: props.onCancel,
@@ -89,11 +111,13 @@ export function DirectoryBrowserOverlay(props: DirectoryBrowserOverlayProps): Re
   return createElement(DirectoryBrowser, {
     open: state.open,
     busy: false,
-    initialLocation: state.initialLocation,
+    initialLocation: state.initialLocation ?? props.currentLocation?.(),
     initialPath: state.initialPath,
     listTargets: props.listTargets,
     listDirectory: props.listDirectory,
     createDirectory: props.createDirectory,
+    peekListing: props.peekListing,
+    foldersOf: props.foldersOf,
     t: props.t,
     onOpen: (path, location) => { props.onPicked(path, location) },
     onClose: props.onCancel,

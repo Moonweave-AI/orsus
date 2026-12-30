@@ -11,7 +11,6 @@ import type {
   CuaBeforeActionKind,
   CuaBeforeActionTarget,
 } from '@moonweaveai/orsus-cua'
-import type { SessionId } from '@moonweaveai/orsus-session/types'
 
 /** All seven never-operate refusal codes enforced for every agent at every autonomy level. */
 export const NEVER_OPERATE_CODES = [
@@ -171,31 +170,37 @@ export interface GuardActionInput {
   readonly currentPid?: number | undefined
 }
 
-/** Request options accepted by {@link HostScreenCropService.cropLatestFrame}. */
-export interface HostScreenCropRequest {
-  /** Session whose latest frame should be cropped. */
-  readonly sessionId: SessionId
-  /** Target bounding rectangle to zoom around when available. */
-  readonly bounds?: {
-    readonly x: number
-    readonly y: number
-    readonly width: number
-    readonly height: number
-  }
-  /** Latest frame attachment identifier when known. */
-  readonly frameAttachmentId?: string
-  /** Display identifier when acting in `fullDisplay` mode. */
-  readonly displayId?: string
+/** Region of one display in logical points, measured from that display's top-left corner. */
+export interface HostScreenCropRegion {
+  readonly x: number
+  readonly y: number
+  readonly width: number
+  readonly height: number
+  readonly coordinateSpace: 'display-points'
 }
 
-/** Optional host-screen cropping capability looked up from `ctx.get('hostScreen')`. */
+/** The part of `ctx.get('hostScreen')` that cuts a picture out of the latest captured frame. */
 export interface HostScreenCropService {
   /**
-   * Crop a zoomed thumbnail around the targeted region from the latest captured frame.
-   * @param request - session, bounds, and optional frame or display identity.
-   * @returns stored crop attachment id (bare string or `{ attachmentId }`), or `undefined` when unavailable.
+   * Cut a region out of the latest frame of one display without capturing the screen again.
+   * @param displayId - display whose latest frame is used.
+   * @param region - region to cut out; the frame's edge limits it on the right and at the bottom.
+   * @param options - picture format and the signal that cancels the work.
+   * @returns encoded picture bytes.
    */
-  cropLatestFrame?(
-    request: HostScreenCropRequest,
-  ): Promise<string | { readonly attachmentId: string } | undefined>
+  cropLatestFrame(
+    displayId: string,
+    region: HostScreenCropRegion,
+    options: { readonly format: 'jpeg'; readonly signal: AbortSignal },
+  ): Promise<{ readonly mimeType: string; readonly bytes: Uint8Array }>
+}
+
+/** The part of `ctx.get('attachments')` that stores the picture for the approval card. */
+export interface CropPictureStore {
+  /**
+   * Store one picture.
+   * @param image - picture bytes and their media type.
+   * @returns reference of the stored picture.
+   */
+  saveImage(image: { readonly data: Uint8Array; readonly mediaType: string }): Promise<{ readonly attachmentId: string }>
 }

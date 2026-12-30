@@ -40,31 +40,34 @@ export class WorkspaceCommands {
   constructor(private readonly ctx: Context) {}
 
   /**
-   * Create or resolve one Workspace over an existing directory.
-   * @param request - directory path to register.
+   * Create or resolve one Workspace over an existing directory without holding the controller mutation queue
+   * while path resolution runs.
+   * @param request - directory path and optional target location to register.
    * @returns the Workspace and whether this call created it.
    */
-  create(request: WorkspaceCreateRequest): Promise<WorkspaceCreateValue> {
-    return this.enqueue(async () => {
-      try {
-        const existing = await this.ctx.workspaceRegistry.resolveByPath(request.path, request.location)
-        if (existing !== undefined) {
-          await noteWorkspaceAccount(this.ctx, String(existing.id))
-          return { workspace: workspaceView(existing), created: false }
-        }
-        const workspace = await this.ctx.workspaceRegistry.create(request.path, undefined, request.location)
-        await noteWorkspaceAccount(this.ctx, String(workspace.id))
-        return { workspace: workspaceView(workspace), created: true }
-      } catch (error) {
-        if (remoteErrorOf(error) !== undefined) throw error
-        throw new RemoteError(
-          'workspace/invalid-path',
-          `cannot create a Workspace at "${request.path}": ${errorMessage(error)}`,
-          { path: request.path },
-          { cause: error },
-        )
+  async create(request: WorkspaceCreateRequest): Promise<WorkspaceCreateValue> {
+    try {
+      const existing = await this.ctx.workspaceRegistry.resolveByPath(request.path, request.location)
+      if (existing !== undefined) {
+        await noteWorkspaceAccount(this.ctx, String(existing.id))
+        return { workspace: workspaceView(existing), created: false }
       }
-    })
+      const { workspace, created } = await this.ctx.workspaceRegistry.createOrResolve(
+        request.path,
+        undefined,
+        request.location,
+      )
+      await noteWorkspaceAccount(this.ctx, String(workspace.id))
+      return { workspace: workspaceView(workspace), created }
+    } catch (error) {
+      if (remoteErrorOf(error) !== undefined) throw error
+      throw new RemoteError(
+        'workspace/invalid-path',
+        `cannot create a Workspace at "${request.path}": ${errorMessage(error)}`,
+        { path: request.path },
+        { cause: error },
+      )
+    }
   }
 
   /**

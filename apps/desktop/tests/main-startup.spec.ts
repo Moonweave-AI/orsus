@@ -198,6 +198,9 @@ const harness = await vi.hoisted(async () => {
   const screenDeliveries: boolean[] = []
   const screenStartFailures: Error[] = []
   const screenOpenings: unknown[] = []
+  let screenActive = false
+  let screenHostLostCalls = 0
+  let screenPowerResumedCalls = 0
   const dialogOwners: unknown[] = []
   class FakeTray extends EventEmitter {
     readonly setToolTip = vi.fn()
@@ -211,6 +214,12 @@ const harness = await vi.hoisted(async () => {
     failWindow(error: Error) { windowFailure = error },
     windows, hosts, handlers, app, FakeWindow, FakeHost, powerMonitor, nativeTheme, analytics,
     trays, FakeTray, screenDeliveries, screenStartFailures, screenOpenings, backgroundNotice, shellDialog,
+    get screenActive() { return screenActive },
+    set screenActive(value: boolean) { screenActive = value },
+    get screenHostLostCalls() { return screenHostLostCalls },
+    recordScreenHostLost() { screenHostLostCalls += 1 },
+    get screenPowerResumedCalls() { return screenPowerResumedCalls },
+    recordScreenPowerResumed() { screenPowerResumedCalls += 1 },
     menu, popup, socketHeaders: vi.fn(), loginShell, readLoginShell, updateCheck, updateDownload, updateInstall,
     platformDispose,
     platformCloseAndWait,
@@ -279,6 +288,9 @@ const harness = await vi.hoisted(async () => {
       navigated = deferred(); dialogShown = deferred(); quitCompleted = deferred()
       policyBlocked = deferred()
       embeddedPolicy = undefined
+      screenActive = false
+      screenHostLostCalls = 0
+      screenPowerResumedCalls = 0
       platformDisposeDeferred = undefined
       platformCloseDeferred = undefined
     },
@@ -338,13 +350,17 @@ vi.mock('../src/screen-shell.ts', () => ({ DesktopScreenShell: class {
     return { accelerator: 'Control+Alt+Space', registered: true as const, conflict: false as const }
   }
   setLocale() {}
+  isOverlayWindow() { return false }
   barWebContents() { return undefined }
   handleHostMessage() {}
   constructor(private readonly options: { sendToHost: (message: unknown) => boolean }) {}
   hostReady() { harness.screenDeliveries.push(this.options.sendToHost({ type: 'screen.command', command: { action: 'open' }, timestamp: 0 })) }
+  hostLost() { harness.recordScreenHostLost() }
+  powerResumed() { harness.recordScreenPowerResumed() }
   primaryWindowShown() {}
   primaryWindowHidden() {}
-  status() { return { active: false, running: false, phase: 'idle' as const, barExpanded: false } }
+  get isActive() { return harness.screenActive }
+  status() { return { active: harness.screenActive, running: harness.screenActive, phase: harness.screenActive ? 'working' as const : 'idle' as const, barExpanded: harness.screenActive } }
   openFromEntry(detail: unknown) { harness.screenOpenings.push(detail) }
   showFirstUseAgain() { return { completed: false, show: true } }
   openPermissionSettings() { return Promise.resolve(true) }
@@ -355,10 +371,13 @@ vi.mock('../src/screen-shell.ts', () => ({ DesktopScreenShell: class {
   inspect() {
     return {
       shortcutStatus: { accelerator: 'Control+Alt+Space', registered: true as const, conflict: false as const },
+      stopShortcutStatus: { accelerator: 'CommandOrControl+Alt+Period', registered: false as const, conflict: false as const },
       escapeRegistered: false,
-      bar: { created: true, visible: false, displayId: 1, snapPosition: 'center' as const, bounds: undefined },
+      stopRegistered: false,
+      watchdogActive: false,
+      bar: { created: true, visible: harness.screenActive, displayId: 1, snapPosition: 'center' as const, bounds: undefined },
       overlays: [],
-      state: { kind: 'idle' as const },
+      state: { kind: harness.screenActive ? 'working' as const : 'idle' as const },
     }
   }
   dispose() {}
@@ -1276,6 +1295,30 @@ describe('desktop main startup', () => {
     }))
     expect(harness.screenOpenings).toEqual([{ source: 'sidebar' }])
     harness.screenStartFailures.length = 0
+  })
+
+  it('never stops an active screen run on sidebar open and notifies the screen shell on power resume and Host crash', async () => {
+    hostRestarts.available = true
+    onTestFinished(() => { hostRestarts.available = false })
+    harness.screenOpenings.length = 0
+    harness.screenActive = true
+    await readyForUpdate()
+    await Promise.resolve(invoke(DESKTOP_IPC.boot))
+    const sender = harness.windows[0]!.webContents
+    await harness.handlers.get(DESKTOP_IPC.screenOpen)!({ sender, senderFrame: sender.mainFrame }, { source: 'sidebar', sessionId: 'sess-1' })
+    expect(harness.screenOpenings).toEqual([{ source: 'sidebar', sessionId: 'sess-1' }])
+
+    harness.powerMonitor.emit('resume')
+    harness.powerMonitor.emit('unlock-screen')
+    expect(harness.screenPowerResumedCalls).toBe(2)
+
+    const firstHost = harness.hosts[0]!
+    firstHost.exited.resolve()
+    firstHost.onFailure!(new Error('host exited unexpectedly'))
+    await vi.waitFor(() => { expect(harness.hosts).toHaveLength(2) })
+    expect(harness.screenHostLostCalls).toBe(1)
+    harness.hosts[1]!.ready.resolve()
+    await vi.waitFor(() => { expect(harness.windows[0]!.urls.length).toBeGreaterThanOrEqual(2) })
   })
 
   it('holds boot injections until the Host is ready and rejects foreign boot callers', async () => {

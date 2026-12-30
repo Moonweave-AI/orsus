@@ -572,6 +572,7 @@ Checked items are in beta.7. Experimental components are optional. Each group en
 ## Dev Log <a id="dev-log"></a>
 
 <table>
+<tr><td nowrap>2026.12.30</td><td nowrap>v0.2.0-beta.9</td><td>In preparation: ties every conversation to one device and folder, switches between them at once, and lets you answer approvals in the computer-use bar.</td></tr>
 <tr><td nowrap>2026.12.29</td><td nowrap><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.8">v0.2.0-beta.8</a></td><td>Repaired computer use, proxy recovery, SSH, approvals, memory, long conversations, and Customize, and added Google Colab plus cross-platform silent WeChat/QQ setup.</td></tr>
 <tr><td nowrap>2026.12.28</td><td nowrap><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.7">v0.2.0-beta.7</a></td><td>On Windows, Orsus no longer runs without its window. Memory searches stay fast in long conversations, and packages with security warnings are updated.</td></tr>
 <tr><td nowrap>2026.12.27</td><td nowrap><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.6">v0.2.0-beta.6</a></td><td>Agents named together now work at once. SSH signs in with a password or key file, and WeChat can be read live on macOS.</td></tr>

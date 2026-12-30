@@ -48,6 +48,8 @@ kind: "package-reference"
     takeover:
       thresholdPx: 40
       resumeAfterMs: 2500
+      afterReviewGraceMs: 1500
+      travelResetMs: 500
     stopChordMs: 1000
     teachMarkLifetimeMs: 20000
     preferences:
@@ -66,6 +68,8 @@ kind: "package-reference"
 | `speedProfiles.fast` | `{ interStepDelayMs: 0, verifyCadence: 'change-or-commit' }` | `fast` 预设的步间延迟与校验频率。 |
 | `takeover.thresholdPx` | `40` | 触发智能体暂停所需的累计指针移动逻辑像素阈值。 |
 | `takeover.resumeAfterMs` | `2500` | 未固定暂停时，人类输入停止后自动恢复控制的静止毫秒数。 |
+| `takeover.afterReviewGraceMs` | `1500` | `resolveReview` 恢复 `working` 后忽略指针移动的宽限毫秒数，避免点击批准按钮后松开鼠标触发误接管；鼠标点击与按键仍会立即暂停。 |
+| `takeover.travelResetMs` | `500` | 指针停止移动超过该毫秒数后，将尚未达到阈值的累计 `pointerTravelPx` 清零。 |
 | `stopChordMs` | `1000` | `working` 状态下两次按下 Escape 触发停止的时间窗口（毫秒）。 |
 | `teachMarkLifetimeMs` | `20000` | 活跃 `cua.annotate` 教学标注自动过期并从覆盖层清除前的毫秒数。 |
 | `preferences.scopeId` | `'default'` | 全屏偏好增删改查接口读写使用的全局记忆作用域标识。 |
@@ -108,7 +112,7 @@ kind: "package-reference"
 
 **全局置顶偏好。** 存储服务按主题和可选的偏好键筛选全局偏好，再应用 `preferences.maxFacts` 限制。只有已验证、有依据且仍有效的偏好才会进入 `screen-session:preferences`，已暂停或取消置顶的事实会被排除。编辑通过 `resolveConflict` 生成新版本并核对新文本。编号不存在时返回 `SCREEN_PREFERENCE_NOT_FOUND`。引擎不可用或无法核对编辑结果时返回 `SCREEN_MEMORY_UNAVAILABLE`。删除与清空仅对选中的偏好编号调用 `forgetWithClosure`。会话会记录召回的上下文，偏好变更后自动刷新已打开的会话。
 
-**事件与释放。** `screen/opened` 与 `screen/closed` 作为读取必需事件合并进 `SessionEventMap`，防止旧读取方静默丢弃全屏边界。`screen/state` 在根 Cordis 总线上发出并隔离监听器异常，绝不写入 Session 日志。插件卸载时，先撤回 `ctx.screenSession`，再由 `dispose()` 关闭全部活跃会话，为尚未结束的区间补记 `screen/closed`，拒绝待决的暂停等待者并清除所有计时器。
+**事件与释放。** `screen/opened` 与 `screen/closed` 作为读取必需事件合并进 `SessionEventMap`，防止旧读取方静默丢弃全屏边界。`screen/state` 在根 Cordis 总线上发出并隔离监听器异常，绝不写入 Session 日志。插件卸载时，先撤回 `ctx.screenSession`，再由 `dispose()` 关闭全部活跃会话，为尚未结束的区间补记 `screen/closed`，拒绝待决的暂停等待者并清除所有计时器。`screen/reveal` 请求桌面端显示已打开会话的悬浮条，其内容为屏幕会话（`id`）和所绑定的 Session（`session`）。
 
 <a id="further-exploration"></a>
 ## 延伸阅读

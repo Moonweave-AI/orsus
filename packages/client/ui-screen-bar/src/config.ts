@@ -5,6 +5,7 @@
  */
 
 import z from '@moonweaveai/schemastery'
+import { DEFAULT_STOP_WORDS } from './stop-words.ts'
 import type { ResolvedScreenBarConfig, ScreenBarConfigInput } from './types.ts'
 
 /** Validated configuration object accepted by Cordis loader entries for this package. */
@@ -27,6 +28,7 @@ export const DEFAULT_SCREEN_BAR_CONFIG: ResolvedScreenBarConfig = {
   liveTextMaxChars: 280,
   screenReadyWaitMs: 30_000,
   agentReadyWaitMs: 20_000,
+  stopWords: DEFAULT_STOP_WORDS,
 }
 
 /** Schemastery schema validating deployment overrides from `cordis.yml`. */
@@ -47,6 +49,7 @@ export const Config: z<ScreenBarPluginConfig> = z.object({
   speechProviderId: z.string().min(1).required(false),
   screenReadyWaitMs: z.natural().max(600_000).default(DEFAULT_SCREEN_BAR_CONFIG.screenReadyWaitMs),
   agentReadyWaitMs: z.natural().min(100).max(600_000).default(DEFAULT_SCREEN_BAR_CONFIG.agentReadyWaitMs),
+  stopWords: (z.array(z.string().min(1)) as z<readonly string[]>).default(DEFAULT_STOP_WORDS),
 })
 
 const VALID_SAMPLE_RATES = new Set<number>([16000, 24000, 48000])
@@ -80,6 +83,14 @@ export function resolveScreenBarConfig(input: ScreenBarConfigInput = {}): Resolv
       throw new Error('client-ui-screen-bar config: speechProviderId must not be empty')
     }
   }
+  const rawStopWords = input.stopWords ?? DEFAULT_SCREEN_BAR_CONFIG.stopWords
+  const stopWords = rawStopWords.map((word) => {
+    const trimmed = word.trim()
+    if (trimmed.length === 0) {
+      throw new Error('client-ui-screen-bar config: stopWords entries must not be empty')
+    }
+    return trimmed
+  })
   return {
     speculativeStableMs: assertRange(
       input.speculativeStableMs ?? DEFAULT_SCREEN_BAR_CONFIG.speculativeStableMs,
@@ -161,6 +172,7 @@ export function resolveScreenBarConfig(input: ScreenBarConfigInput = {}): Resolv
       600_000,
       'agentReadyWaitMs',
     )),
+    stopWords,
     ...(speechProviderId === undefined ? {} : { speechProviderId }),
   }
 }

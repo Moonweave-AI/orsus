@@ -491,10 +491,11 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
       if (digest !== undefined && await this.engine.hasImage(digest, signal)) return true
       // The release's computer image is imported under its own ids, not under the requested reference.
       if (this.images?.serves(imageRef) === true) {
-        for (const id of await this.images.ids(this.computerPlatform())) {
+        const pinnedIds = await this.images.ids(this.computerPlatform())
+        for (const id of pinnedIds) {
           if (await this.engine.hasImage(id, signal)) return true
         }
-        if ((await this.findPreloadedComputerImage(signal)) !== undefined) return true
+        if (pinnedIds.length === 0 && (await this.findPreloadedComputerImage(signal)) !== undefined) return true
       }
       return false
     } catch (_error: unknown) {

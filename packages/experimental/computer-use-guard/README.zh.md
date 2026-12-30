@@ -1,5 +1,5 @@
 ---
-description: "挂载于 cua/before-action 的计算机操作安全护栏，执行七条绝不操作规则、敏感步骤分类、污染与收件人升级、全屏审查状态同步以及 computerAct 审批载荷。"
+description: "挂载于 cua/before-action 的计算机操作安全护栏，执行七条绝不操作规则、敏感步骤分类、污染与收件人升级以及带目标指纹的 computerAct 审批载荷。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`@moonweaveai/orsus-experimental-computer-use-guard` 在任意操作系统输入派发前监听 `cua/before-action` Cordis 瀑布流。它对所有智能体与任意自主级别无条件执行七条绝不操作规则，结合模型声明意图、中英文提交词表、版本化应用规则、安装弹窗检测与收件人计划锚定识别敏感操作，在上下文受污染或收件人来自页面时即使处于 Full 自主级别也升级为人工审批，同步活跃 `ctx.screenSession` 的审查状态，并将包含目标局部裁剪图与智能体摘要的 `computerAct` 审批载荷送往 `ctx.approval` 与人类收件箱。
+`@moonweaveai/orsus-experimental-computer-use-guard` 在任意操作系统输入派发前监听 `cua/before-action` Cordis 瀑布流。它对所有智能体与任意自主级别无条件执行七条绝不操作规则，结合模型声明意图、中英文提交词表、版本化应用规则、安装弹窗检测与收件人计划锚定识别敏感操作，在上下文受污染或收件人来自页面时即使处于 Full 自主级别也升级为人工审批，并将包含目标局部裁剪图与智能体摘要、带目标指纹的 `computerAct` 审批载荷送往 `ctx.approval` 与人类收件箱。
 
 ## 目录
 
@@ -56,6 +56,7 @@ kind: "package-reference"
 | `untrustedRecipientReason` | `'This recipient came from the page'` | 当提交步骤的收件人未出现在用户提示或允许联系人中时附带的升级原因。 |
 | `matchCurrentProcessPid` | `true` | 同时按当前宿主进程 PID 拒绝操作 Orsus 自身（`NEVER_OPERATE_ORSUS`）。 |
 | `defaultFullAutonomy` | `false` | 无常驻智能体章程或自定义解析器时的回退自主模式（`false` 表示必须询问）。 |
+| `cropMarginPoints` | `48` | 审批图片中目标上下方显示的周围区域（逻辑点）；左右两侧为其三倍。 |
 
 未知顶层键或规则键、空白列表项、空语言键以及重复规则编号均会在加载阶段由 `resolveConfig()` 直接报错失败。
 
@@ -75,7 +76,7 @@ kind: "package-reference"
 
 **优先级与更严类别优先。** `classifyCuaAction` 始终先检查全部七条绝不操作规则，再检查敏感规则，最后才归入常规动作。当模型声明的意图（`none` 或省略）与观测到的支付词表、提交词表、应用规则或收件人核验不一致时，始终按更严格类别生效。ASCII 词项按字母数字词边界匹配，使 `pay` 能命中 `"Pay now"` 而不会误伤 `"payload"`；中文词项按规范化子串包含匹配。
 
-**自主级别、污染检测与失败封闭审批。** 常规动作始终通过 `await next()` 委派下游。敏感动作仅在执行智能体具备 Full 自主级别、`ctx.taint` 未将当前 Session 标记为不可信且收件人计划锚定无异常时直接放行，并在打开回合内通过 `ctx.approval.record` 记录 `autonomy-level` 审计对。其余敏感动作会构造 `ComputerActApprovalPayload`（优先调用可选 `ctx.get('hostScreen')?.cropLatestFrame(...)` 获取局部裁剪附件并在缺失时回退到 `action.frameAttachmentId`，同时将 `whatGoesOut.summary` 标注为智能体摘要），令匹配该 Session 的活跃 `ctx.screenSession` 进入 `review` 状态，以 `freshApproval: true` 调用 `ctx.approval.request`，并在 `finally` 中同步调用 `resolveReview`（取消时将控制权交还人类）。仅 `'allowed-once'` 会继续调用 `await next()`；`'rejected'`、`'cancelled'`、`'unavailable'`、缺少 `ctx.approval` 或不在打开回合内请求均以结构化拒绝码（`ACTION_APPROVAL_DENIED` 或 `ACTION_APPROVAL_UNAVAILABLE`）失败封闭。
+**自主级别、污染检测与失败封闭审批。** 常规动作始终通过 `await next()` 委派下游。敏感动作仅在执行智能体具备 Full 自主级别、`ctx.taint` 未将当前 Session 标记为不可信且收件人计划锚定无异常时直接放行，并在打开回合内通过 `ctx.approval.record` 记录 `autonomy-level` 审计对。其余敏感动作会构造 `ComputerActApprovalPayload`（优先调用可选 `ctx.get('hostScreen')?.cropLatestFrame(...)` 获取局部裁剪附件并在缺失时回退到 `action.frameAttachmentId`，同时将 `whatGoesOut.summary` 标注为智能体摘要），携带 `freshApproval: true` 与确定性 `targetFingerprint` 调用 `ctx.approval.request`；`ctx.screenSession` 的 `enterReview` 与 `resolveReview` 状态切换由界面宿主桥（`DesktopScreenHostBridge`）在统一确认队列上独占管理。仅 `'allowed-once'` 会继续调用 `await next()`；`'rejected'`、`'cancelled'`、`'unavailable'`、缺少 `ctx.approval` 或不在打开回合内请求均以结构化拒绝码（`ACTION_APPROVAL_DENIED` 或 `ACTION_APPROVAL_UNAVAILABLE`）失败封闭。
 
 **拒绝操作即结束本轮。** 当人类拒绝某次 `cua` 或浏览器工具调用的审批后，插件会在该调用记录被拒结果时取消当前回合（`turn/end` 原因为 `aborted`，hook 原因为 `computer-use-guard/refused`），模型不再执行下一步。已排队的用户消息会保留。由 `never` 审批策略自动拒绝的调用以及其他工具的拒绝不会结束回合。
 
@@ -87,7 +88,7 @@ kind: "package-reference"
 - [CUA 运行时](../cua/README.zh.md)——`cua/before-action` 瀑布流与 `enforceCuaBeforeAction` 执行路径。
 - [用户审批](../../interaction/user-approval/README.zh.md)——悬浮审查卡片与人类收件箱共享的 `ApprovalService` 与 `ComputerActApprovalPayload`。
 - [人类收件箱](../human-inbox/README.zh.md)——在常驻智能体与镜像 Session 审批条目中持久化 `computerAct` 元数据。
-- [全屏会话](../screen-session/README.zh.md)——通过 `enterReview` 与 `resolveReview` 同步的全屏状态机。
+- [全屏会话](../screen-session/README.zh.md)——由停靠式屏幕控制条宿主桥统一管理 `review` 状态切换的全屏状态机。
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -110,7 +111,7 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **原生目标截图裁剪位于宿主机屏幕驱动中。** 本包在挂载时调用可选的 `ctx.get('hostScreen')?.cropLatestFrame(...)`，在各平台宿主机屏幕提供方就绪前回退使用 `action.frameAttachmentId`。
+- **审批图片需要已截取的画面。** 对于本机上的操作，本包通过 `ctx.get('hostScreen')` 从最新画面中裁剪出目标，并用 `ctx.get('attachments')` 保存。缺少任一服务、没有目标边界或裁剪失败时，审批显示 `action.frameAttachmentId` 中的整幅画面。
 - **浏览器标签页登录交接与注入评测套件将在后续工作包落地。** 登录视图切换（`BT-2`）与扩展的本地提示注入测试集（`SF-1`、`SF-2`）将直接基于本护栏的拒绝码与污染升级机制构建。
 
 <a id="dev-note"></a>

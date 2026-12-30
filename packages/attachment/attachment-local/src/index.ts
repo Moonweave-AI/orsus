@@ -5,6 +5,7 @@ import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { AttachmentStore } from '@moonweaveai/orsus-attachment'
 import type {
+  AttachmentIdType,
   FileAttachmentRef,
   ImageAttachmentLimits,
   ImageAttachmentRef,
@@ -18,7 +19,9 @@ import type {
 import { orsusCachePath, resolveOrsusHome } from '@moonweaveai/orsus-home-paths'
 import type { NormalizationPolicy } from './normalization.ts'
 import { CompressionLimiter, compressionFailure } from './compression-limiter.ts'
-import { commitPreparedImageFile, normalizedImagePath, prepareImageFile, readImageFile, validateImageFile } from './store.ts'
+import {
+  commitPreparedImageFile, findImageFile, normalizedImagePath, prepareImageFile, readImageFile, validateImageFile,
+} from './store.ts'
 import {
   readFileStreamVerbatim, saveFileStreamVerbatim, saveFileVerbatim, storedFilePath,
 } from './file-store.ts'
@@ -223,6 +226,10 @@ export class LocalAttachmentStore extends AttachmentStore {
 
   async readImage(ref: ImageAttachmentRef, signal?: AbortSignal): Promise<StoredImageAttachment> {
     return readImageFile(this.root, ref, signal)
+  }
+
+  override async findImage(attachmentId: AttachmentIdType, signal?: AbortSignal): Promise<StoredImageAttachment> {
+    return findImageFile(this.root, attachmentId, signal)
   }
 
   override imageHostPath(ref: ImageAttachmentRef): string {

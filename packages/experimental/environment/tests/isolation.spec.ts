@@ -5,7 +5,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context, Service } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Group from '@moonweaveai/cordis-plugin-group'
@@ -28,7 +28,7 @@ import { Config, createEnvironmentPlugin, EnvironmentBindings, EnvironmentBindin
 import { environmentOverlay } from '../src/binding.ts'
 import EnvironmentSandboxPolicy from '../src/sandbox-world.ts'
 import EnvironmentWorkingDirectory from '../src/directory-world.ts'
-import { createFakeProvider } from './support.ts'
+import { createFakeHelperConnection, createFakeProvider } from './support.ts'
 
 const note = '/workspace/note.txt'
 const IMAGE = `orsus/env-core@sha256:${'c'.repeat(64)}`
@@ -56,6 +56,7 @@ function recordingHelper(
         return result.parse({ version: 'v1', type: directory ? 'directory' : 'file', size: files[path]?.length ?? 0 })
       }
       if (method === 'fs.readText') return result.parse(files[path] ?? '')
+      if (method === 'terminal.environment') return result.parse({ platform: 'posix', defaultShell: '/bin/bash' })
       throw new Error(`the recording helper does not serve ${method}`)
     },
     connectStream: () => Promise.reject(new Error('the recording helper opens no streams')),
@@ -277,5 +278,211 @@ describe('environment binding mounts the Agent tools in the environment', () => 
     await handle.dispose()
     expect(ctx.remoteHelper.getConnection(name)).toBeUndefined()
     expect(closed).toBe(1)
+  })
+})
+
+describe('SSH-located Session end-to-end isolation and resume with default mode host', () => {
+  it('binds SSH in the background, preserves remote cd across restart, and never touches Host fs or subprocess even when offline', async () => {
+    const hostRoot = await mkdtemp(join(tmpdir(), 'env-ssh-owner-case-'))
+    const localCtx = new Context()
+    localCtx.baseUrl = import.meta.url
+    try {
+      await localCtx.plugin(Loader)
+      localCtx.loader.internal = undefined
+      localCtx.loader.builtins.group = Group
+      await mountAgentLoopTestDependencies(localCtx, { systemPrompt: { personaPrefix: '' } })
+      await mountMemoryStorageDomain(localCtx, { media: new MemoryStorageMedia() })
+      await localCtx.plugin(LocalFileSystem, { cwd: hostRoot })
+      await localCtx.plugin(SandboxPolicy, { mode: 'danger-full-access', workspaceRoot: hostRoot })
+      await localCtx.plugin(WorkingDirectory, { defaultDirectory: hostRoot })
+      await localCtx.plugin(FsPolicy)
+      await localCtx.plugin(LocalSubprocessRuntime)
+      await localCtx.plugin(BashEnvPlugin, {})
+      await localCtx.plugin(LocalBashExecutor, { timeoutMs: 10_000 })
+      await localCtx.plugin(RemoteHelperService)
+      await localCtx.plugin(AgentLoop, { agents: [] })
+      await localCtx.plugin(AgentPresets, { default: 'standard' })
+      await localCtx.agentPresets.register({
+        id: 'standard',
+        plugins: [
+          { id: 'tool-fs', name: '@moonweaveai/orsus-tool-fs' },
+          { id: 'tool-bash', name: '@moonweaveai/orsus-tool-bash' },
+        ],
+      })
+      await localCtx.plugin(
+        createEnvironmentPlugin({ clock: createFakeClock(new Date('2026-12-10T08:00:00.000Z')), hostWorkspacePath: () => hostRoot }),
+        Config({ defaultImage: IMAGE, providers: ['docker'] }),
+      )
+
+      let sshOnline = true
+      let holdNextConnection = false
+      let answerLate: (() => void) | undefined
+      const sshProvider = createFakeProvider({
+        kind: 'ssh',
+        isolation: 'remote',
+        connect: () => {
+          if (!sshOnline) return Promise.reject(new Error('SSH network unreachable'))
+          if (holdNextConnection) {
+            holdNextConnection = false
+            return new Promise((resolve) => {
+              answerLate = () => {
+                resolve({
+                  kind: 'remote-helper', transport: 'ssh-stdio', connection: createFakeHelperConnection(), close: () => Promise.resolve(),
+                })
+              }
+            })
+          }
+          const conn = recordingHelper({ '/mnt/data2/webapp/README.md': 'remote-readme' })
+          return Promise.resolve({
+            kind: 'remote-helper',
+            transport: 'ssh-stdio',
+            connection: {
+              ...conn,
+              ready: Promise.resolve({
+                protocol: SSH_PROTOCOL_VERSION,
+                hash: 'a'.repeat(64),
+                kind: 'executable',
+                platform: 'linux',
+                nodeVersion: 'v22.0.0',
+                executable: '/opt/orsus/helper',
+                root: '/run/orsus-helper',
+                workspace: '/home/ubuntu',
+              }),
+              request: async (method, params, result) => {
+                const targetPath = (params as { path?: string; target?: { targetKey: string } }).path
+                  ?? (params as { target?: { targetKey: string } }).target?.targetKey
+                  ?? ''
+                if (method === 'fs.stat' && (targetPath === '/mnt/data2/webapp' || targetPath === '/mnt/data2/webapp/dir')) {
+                  return result.parse({ version: 'v1', type: 'directory', size: 0 })
+                }
+                return conn.request(method, params, result)
+              },
+            },
+            close: () => Promise.resolve(),
+          })
+        },
+      })
+      localCtx.environments.registerProvider(sshProvider.provider)
+      // Default mode is 'host' (matching production org-system-profile), yet SSH Sessions must never bind Host.
+      await localCtx.plugin(EnvironmentBindings, EnvironmentBindingConfig({ mode: 'host' }))
+
+      const hostFsResolve = vi.spyOn(localCtx.fs, 'resolve')
+      const hostFsStat = vi.spyOn(localCtx.fs, 'stat')
+      const hostSubprocessSpawn = vi.spyOn(localCtx.subprocess, 'spawn')
+
+      const sshLocation = { kind: 'ssh' as const, profileId: 'gpu-1', hostLabel: 'gpu-1' }
+      const remotePath = '/mnt/data2/webapp'
+      const firstHandle = await localCtx.agents.create({
+        sessionId: SessionId('owner-ssh-case'),
+        meta: { cwd: remotePath },
+        setup: async (agentCtx, createdAgent) => {
+          createdAgent.session.append('working-directory/change', { cwd: remotePath, location: sshLocation })
+          await localCtx.agentPresets.mount(agentCtx)
+        },
+      })
+
+      try {
+        const assembly1 = await localCtx.systemPrompt.assemble({ agent: firstHandle.agent, scope: firstHandle.agent })
+        const dirText1 = assembly1.contexts.find(entry => entry.name === 'working-directory:current')?.text
+        expect(dirText1).toBe(`Current working directory: ${JSON.stringify(remotePath)}.`)
+        expect(localCtx.environmentBindings.current(firstHandle.agent)?.data).toMatchObject({
+          provider: 'ssh',
+          isolation: 'remote',
+          workspacePath: remotePath,
+        })
+
+        // Remote cd inside directory-world persists `{ cwd, location }` and updates binding.data.workspacePath.
+        const scopedDir = localCtx.agentPresets.serviceFor(firstHandle.agent, 'workingDirectory')!
+        expect(scopedDir.get(firstHandle.agent.session)).toBe(remotePath)
+        await expect(scopedDir.set(firstHandle.agent, 'dir')).resolves.toBe(`${remotePath}/dir`)
+        expect(localCtx.environmentBindings.current(firstHandle.agent)?.data.workspacePath).toBe(`${remotePath}/dir`)
+
+        const savedEvents = firstHandle.agent.session.snapshotEvents()
+        expect(savedEvents.some(
+          event => event.type === 'environment/bound' && event.data.isolation === 'same-world',
+        )).toBe(false)
+
+        await firstHandle.dispose()
+
+        // Resume from the saved log with mode 'host': rebinds to SSH at `${remotePath}/dir` with no Host fallback.
+        const resumedHandle = await localCtx.agents.create({
+          sessionId: SessionId('owner-ssh-case-resumed'),
+          seed: savedEvents,
+          meta: { cwd: remotePath },
+          setup: async (agentCtx) => { await localCtx.agentPresets.mount(agentCtx) },
+        })
+        try {
+          const assembly2 = await localCtx.systemPrompt.assemble({ agent: resumedHandle.agent, scope: resumedHandle.agent })
+          expect(assembly2.contexts.find(entry => entry.name === 'working-directory:current')?.text)
+            .toBe(`Current working directory: ${JSON.stringify(`${remotePath}/dir`)}.`)
+          expect(localCtx.environmentBindings.current(resumedHandle.agent)?.data).toMatchObject({
+            provider: 'ssh',
+            isolation: 'remote',
+            workspacePath: `${remotePath}/dir`,
+          })
+          expect(resumedHandle.agent.session.snapshotEvents().some(
+            event => event.type === 'environment/bound' && event.data.isolation === 'same-world',
+          )).toBe(false)
+        } finally {
+          await resumedHandle.dispose()
+        }
+
+        // A server that never answers does not hold up the device chosen after it, and its late answer is let go.
+        holdNextConnection = true
+        const switched = await localCtx.agents.create({
+          sessionId: SessionId('owner-ssh-switched'),
+          meta: { cwd: '/srv/silent' },
+          setup: async (agentCtx, createdAgent) => {
+            createdAgent.session.append('working-directory/change', { cwd: '/srv/silent', location: { kind: 'ssh', profileId: 'silent' } })
+            await localCtx.agentPresets.mount(agentCtx)
+          },
+        })
+        try {
+          await vi.waitFor(() => { expect(answerLate).toBeDefined() })
+          localCtx.workingDirectory.relocate(switched.agent, { location: sshLocation, path: remotePath })
+          await localCtx.systemPrompt.assemble({ agent: switched.agent, scope: switched.agent })
+          const chosen = { provider: 'ssh', workspacePath: remotePath, owner: { kind: 'ssh-profile', id: 'gpu-1' } }
+          expect(localCtx.environmentBindings.current(switched.agent)?.data).toMatchObject(chosen)
+          answerLate?.()
+          await vi.waitFor(() => {
+            expect(localCtx.environments.listLeases().filter(lease => lease.holder.id === switched.agent.id && lease.state === 'active')).toHaveLength(1)
+          })
+          expect(localCtx.environmentBindings.current(switched.agent)?.data).toMatchObject(chosen)
+          expect(switched.agent.session.snapshotEvents().some(event => event.type === 'environment/changed' && event.data.reason === 'failed')).toBe(false)
+        } finally {
+          await switched.dispose()
+        }
+
+        // Offline SSH host: creation resolves immediately; prompt assembly fails with typed error and zero Host I/O.
+        sshOnline = false
+        const offlineHandle = await localCtx.agents.create({
+          sessionId: SessionId('owner-ssh-offline'),
+          meta: { cwd: remotePath },
+          setup: async (agentCtx, createdAgent) => {
+            createdAgent.session.append('working-directory/change', { cwd: remotePath, location: sshLocation })
+            await localCtx.agentPresets.mount(agentCtx)
+          },
+        })
+        try {
+          await expect(localCtx.systemPrompt.assemble({ agent: offlineHandle.agent, scope: offlineHandle.agent }))
+            .rejects.toMatchObject({
+              name: 'EnvironmentError',
+              deviceLabel: 'SSH gpu-1',
+              workspacePath: remotePath,
+            })
+        } finally {
+          await offlineHandle.dispose()
+        }
+
+        expect(hostFsResolve).not.toHaveBeenCalled()
+        expect(hostFsStat).not.toHaveBeenCalled()
+        expect(hostSubprocessSpawn).not.toHaveBeenCalled()
+      } finally {
+        await firstHandle.dispose().catch(() => undefined)
+      }
+    } finally {
+      await localCtx.fiber.dispose()
+      await rm(hostRoot, { recursive: true, force: true })
+    }
   })
 })

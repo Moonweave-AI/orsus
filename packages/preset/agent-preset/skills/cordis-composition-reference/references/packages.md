@@ -63,7 +63,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/orsus-client-connection` | yes | Authenticated RPC transport and generation lifecycle |
 | `@moonweaveai/orsus-client-file-upload` | no | Agent-scoped browser file upload, streaming intake, and staged receipt service |
 | `@moonweaveai/orsus-client-hmr` | yes | Delivery of client plugin graph changes and rebuilt bundles to open pages |
-| `@moonweaveai/orsus-client-locale` | no | Locale plugin: Host-backed preference, extensible language catalog, browser fallback, and typed built-in dictionaries |
+| `@moonweaveai/orsus-client-locale` | yes | Locale plugin: Host-backed preference, extensible language catalog, browser fallback, and typed built-in dictionaries |
 | `@moonweaveai/orsus-client-modules` | no | Client module system, dual-face: node half composes the __ORSUS_BOOT__ entry graph (incremental orsus.client scan, bundle route, index tap, webPlugins service); browser half is the lazy-CJS module table the vendored cordis Loader consumes as its internal seam |
 | `@moonweaveai/orsus-client-product-analytics` | yes | Desktop product event collection and authenticated Host reporting |
 | `@moonweaveai/orsus-client-resources` | no | Unified client resource model: protocol-registered providers turn URL addresses into live values, consumed through the useResource global standard hook |
@@ -244,7 +244,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/orsus-experimental-heartbeat` | yes | Heartbeat v2: per-resident charter section, light-context ticks, silent acknowledgement, busy deferral, five agenda classes, and an idle budget |
 | `@moonweaveai/orsus-experimental-human-inbox` | yes | Human inbox queue, decision audit, and approval bridge for resident agents |
 | `@moonweaveai/orsus-experimental-inspector` | yes | Experimental cross-realm CDP hub for Host debugging and Client Runtime inspection |
-| `@moonweaveai/orsus-experimental-integration-apps` | no | App definitions for ctx.integrations: code servers, messages, tasks, pages, files, office, feeds, research, design, monitoring, data, and AI |
+| `@moonweaveai/orsus-experimental-integration-apps` | yes | App definitions for ctx.integrations: code servers, messages, tasks, pages, files, office, feeds, research, design, monitoring, data, and AI |
 | `@moonweaveai/orsus-experimental-integrations` | yes | Connected apps for members and agents: catalogue, accounts, rules, calls, receipts, and change events |
 | `@moonweaveai/orsus-experimental-intervention` | yes | Intervention policy and the notify tool: deliver, digest or drop a resident's proactive message by value, urgency, confidence, interruption cost and a daily budget, with per-resident learning from feedback |
 | `@moonweaveai/orsus-experimental-mcp-apps-host` | yes | MCP Apps host: stores UI resources from MCP tool results and renders them in a sandboxed conversation node |

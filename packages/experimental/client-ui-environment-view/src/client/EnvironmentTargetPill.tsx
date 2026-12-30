@@ -8,7 +8,9 @@ import {
 import {
   ErrorBar, MenuSurface, useAnchoredPosition, useDismissOnOutsidePointer, isComposingKey, Button,
 } from '@moonweaveai/orsus-client-ui-primitives'
+import type { DirectoryPickerTarget, WorkspaceLocation } from '@moonweaveai/orsus-api-remotes/client'
 import type { HostObservable } from '@moonweaveai/orsus-client-ui-slots'
+import type { SessionFolder } from '@moonweaveai/orsus-client-ui-workspace/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { DeskListSnapshot, ExecutionTargetKind, ExecutionTargetSummary } from '../types.ts'
 import type { EnvironmentViewModel, EnvironmentViewState } from './model.ts'
@@ -37,14 +39,20 @@ export interface EnvironmentTargetPillInjected {
   readonly sessionStarted?: HostObservable<boolean> | undefined
   /** Updates the shared SSH Profile Manager modal open state when provided. */
   readonly setSshModalOpen?: ((open: boolean) => void) | undefined
-  /** Called after a user-initiated switch to a non-host execution target completes. */
-  readonly onTargetActivated?: ((targetId: string) => Promise<void>) | undefined
+  /** Select a device and commit its working folder optimistically through `uiWorkspace.selectLocation`. */
+  readonly onSelectLocation?: ((location: WorkspaceLocation) => Promise<void>) | undefined
+  /** Refresh cached device targets in the background when the menu opens. */
+  readonly onOpenDeviceMenu?: (() => void) | undefined
   /** Reactive observables bound to hooks by the slot engine. */
   readonly hooks: {
     /** Reactive environment view state. */
     readonly view: HostObservable<EnvironmentViewState>
     /** Optional shared SSH modal open flag driven by command palette shortcuts. */
     readonly sshModalOpen?: HostObservable<boolean> | undefined
+    /** Live working folder of this Session from `uiWorkspace.locationOf(sessionId)`. */
+    readonly sessionFolder?: HostObservable<SessionFolder | undefined> | undefined
+    /** Cached device targets from `uiWorkspace.directoryTargets`. */
+    readonly directoryTargets?: HostObservable<readonly DirectoryPickerTarget[]> | undefined
   }
 }
 
@@ -72,10 +80,16 @@ export interface EnvironmentTargetPillProps {
   readonly useView: <Selected>(selector: (state: EnvironmentViewState) => Selected) => Selected
   /** Optional reactive selector over the shared SSH modal open flag. */
   readonly useSshModalOpen?: (<Selected>(selector: (open: boolean) => Selected) => Selected) | undefined
+  /** Optional reactive selector over the Session's working folder. */
+  readonly useSessionFolder?: (<Selected>(selector: (folder: SessionFolder | undefined) => Selected) => Selected) | undefined
+  /** Optional reactive selector over cached directory-picker targets. */
+  readonly useDirectoryTargets?: (<Selected>(selector: (targets: readonly DirectoryPickerTarget[]) => Selected) => Selected) | undefined
   /** Optional setter for the shared SSH modal open flag. */
   readonly setSshModalOpen?: ((open: boolean) => void) | undefined
-  /** Called after a user-initiated switch to a non-host execution target completes. */
-  readonly onTargetActivated?: ((targetId: string) => Promise<void>) | undefined
+  /** Select a device and commit its working folder optimistically through `uiWorkspace.selectLocation`. */
+  readonly onSelectLocation?: ((location: WorkspaceLocation) => Promise<void>) | undefined
+  /** Refresh cached device targets in the background when the menu opens. */
+  readonly onOpenDeviceMenu?: (() => void) | undefined
   /** Localized translator bound to the `environmentView` namespace. */
   readonly t: EnvironmentTranslate
 }
@@ -119,22 +133,118 @@ const SIDE_LIST_GAP_PX = 5
 /** Pointer travel below which a press on the tab title opens the menu; further travel drags the tab. */
 const TITLE_PRESS_SLOP_PX = 4
 
+function mergeTargetsFromCache(
+  controlTargets: readonly ExecutionTargetSummary[],
+  cached: readonly DirectoryPickerTarget[],
+): ExecutionTargetSummary[] {
+  if (cached.length === 0) return [...controlTargets]
+  const merged = [...controlTargets]
+  for (const entry of cached) {
+    if (entry.location.kind === 'host') {
+      if (!merged.some(item => item.kind === 'host')) {
+        merged.unshift({
+          id: 'host', kind: 'host', label: entry.label, provider: 'host',
+          active: false, state: 'running', health: 'healthy',
+        })
+      }
+      continue
+    }
+    if (entry.location.kind === 'ssh') {
+      const profileId = entry.location.profileId
+      const alias = entry.location.hostLabel ?? (entry.label || profileId)
+      const id = `ssh:${alias}`
+      const exists = merged.some(item => item.kind === 'ssh'
+        && (item.id === id || item.id === `ssh:${profileId}` || (item.label !== '' && item.label === alias)))
+      if (!exists) {
+        merged.push({
+          id,
+          kind: 'ssh',
+          label: alias,
+          provider: 'ssh',
+          active: false,
+          state: 'running',
+          health: entry.online === false ? 'offline' : 'healthy',
+          ...(entry.overlay === undefined ? {} : { overlayProvider: entry.overlay.provider }),
+        })
+      }
+      continue
+    }
+    const envId = entry.location.environmentId
+    if (!merged.some(item => item.kind === 'container' && item.id === envId)) {
+      merged.push({
+        id: envId,
+        kind: 'container',
+        label: entry.label || entry.location.label || '',
+        provider: 'docker',
+        active: false,
+        state: 'running',
+        health: entry.online === false ? 'offline' : 'healthy',
+      })
+    }
+  }
+  return merged
+}
+
+function targetMatchesFolder(target: ExecutionTargetSummary, location: WorkspaceLocation, inBrowserTab: boolean): boolean {
+  if (location.kind === 'host') return target.kind === 'host' && !inBrowserTab
+  if (location.kind === 'ssh') {
+    if (target.kind !== 'ssh') return false
+    const alias = location.hostLabel ?? location.profileId
+    return target.id === `ssh:${alias}`
+      || target.id === `ssh:${location.profileId}`
+      || (target.label !== '' && (target.label === alias || target.label === location.profileId))
+  }
+  return target.kind === 'container' && target.id === location.environmentId
+}
+
+function locationForTarget(
+  id: string,
+  kind: ExecutionTargetSummary['kind'],
+  label: string,
+  cached: readonly DirectoryPickerTarget[],
+): WorkspaceLocation {
+  if (kind === 'host') return { kind: 'host' }
+  if (kind === 'container') {
+    return label !== ''
+      ? { kind: 'environment', environmentId: id, label }
+      : { kind: 'environment', environmentId: id }
+  }
+  const rawAlias = id.startsWith('ssh:') ? id.slice(4) : id
+  const matched = cached.find(item => item.location.kind === 'ssh'
+    && (item.location.profileId === rawAlias || item.location.hostLabel === rawAlias
+      || (label !== '' && (item.label === label || item.location.hostLabel === label))))
+  if (matched?.location.kind === 'ssh') {
+    const hostLabel = matched.location.hostLabel ?? (label || rawAlias)
+    return { kind: 'ssh', profileId: matched.location.profileId, hostLabel }
+  }
+  return { kind: 'ssh', profileId: rawAlias, hostLabel: label || rawAlias }
+}
+
 /**
  * Render the composer's device selector and SSH profile manager.
  * @param props - Session target state, SSH profile actions, workstation opener, and localized labels.
  * @returns Picker trigger, portaled device menu, and SSH profile modal.
  */
 export function EnvironmentTargetPill({
-  sessionId, model, sshProfiles, onOpenWorkstation, onOpenBrowser, title, useView, useSshModalOpen, setSshModalOpen, onTargetActivated,
+  sessionId, model, sshProfiles, onOpenWorkstation, onOpenBrowser, title,
+  useView, useSshModalOpen, useSessionFolder, useDirectoryTargets,
+  setSshModalOpen, onSelectLocation, onOpenDeviceMenu,
   operatesBrowserTab, recordedDevice, sessionStarted, t,
 }: EnvironmentTargetPillProps): ReactNode {
   const state = useView(value => value)
-  const sessionStartedObs = typeof sessionStarted === 'object' && sessionStarted !== null ? sessionStarted : undefined
+  const folder = title === undefined ? useSessionFolder?.(value => value) : undefined
+  const cachedDirectoryTargets = useDirectoryTargets?.(value => value) ?? []
+  const usesLocationTruth = title === undefined && onSelectLocation !== undefined
+  const sessionStartedObs = typeof sessionStarted === 'object' ? sessionStarted : undefined
   const observedSessionStarted = useSyncExternalStore(
     useCallback((changed: () => void) => sessionStartedObs?.subscribe(changed) ?? noSubscription, [sessionStartedObs]),
     () => sessionStartedObs?.getSnapshot() === true,
   )
-  const locked = typeof sessionStarted === 'boolean' ? sessionStarted : observedSessionStarted
+  const started = folder !== undefined
+    ? folder.started
+    : (typeof sessionStarted === 'boolean' ? sessionStarted : observedSessionStarted)
+  // When wired to `uiWorkspace.selectLocation`, a started conversation still opens the menu to start a new conversation elsewhere.
+  const locked = !usesLocationTruth && started
   const sharedModalOpen = useSshModalOpen?.(value => value)
   const [localModalOpen, setLocalModalOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -200,6 +310,7 @@ export function EnvironmentTargetPill({
       setMenuOpen(true)
       setAliasError(undefined)
       setPillError(undefined)
+      onOpenDeviceMenu?.()
       void model.refreshControlPlane()
       void model.refreshDesks()
     }
@@ -266,30 +377,30 @@ export function EnvironmentTargetPill({
     if (side !== null) menuRef.current?.querySelector<HTMLButtonElement>(`[data-device-group="${group}"]`)?.focus()
   }
 
-  const targets = state.controlPlane?.targets ?? []
-  const activeTarget = targets.find(target => target.active)
-  const reconciledTargetRef = useRef<string | undefined>(undefined)
-  useEffect(() => {
-    if (locked || onTargetActivated === undefined) return
-    if (activeTarget === undefined || activeTarget.kind === 'host') return
-    const key = `${sessionId}\0${activeTarget.id}`
-    if (reconciledTargetRef.current === key) return
-    reconciledTargetRef.current = key
-    void onTargetActivated(activeTarget.id)
-  }, [activeTarget, locked, onTargetActivated, sessionId])
   const environment = state.status?.environment
   const recorded = useSyncExternalStore(
     useCallback((changed: () => void) => recordedDevice?.subscribe(changed) ?? noSubscription, [recordedDevice]),
     () => recordedDevice?.getSnapshot() ?? null)
-  const activeKind = activeTarget?.kind
-    ?? (environment == null ? recorded ?? 'host'
-      : environment.provider === 'ssh' ? 'ssh' : environment.provider === 'host' ? 'host' : 'container')
   // The recorded place keeps the answer while no live tab is attached.
   const operatedTab = useSyncExternalStore(
     useCallback((changed: () => void) => operatesBrowserTab?.subscribe(changed) ?? noSubscription, [operatesBrowserTab]),
     () => operatesBrowserTab?.getSnapshot() === true)
-  const inBrowserTab = activeKind === 'host' && (state.browserMeta?.agentTab !== undefined || operatedTab)
+  const rawTargets = mergeTargetsFromCache(state.controlPlane?.targets ?? [], cachedDirectoryTargets)
+  const preliminaryKind: ExecutionTargetSummary['kind'] = folder !== undefined
+    ? (folder.location.kind === 'host' ? 'host' : folder.location.kind === 'ssh' ? 'ssh' : 'container')
+    : (rawTargets.find(target => target.active)?.kind
+      ?? (environment == null ? recorded ?? 'host'
+        : environment.provider === 'ssh' ? 'ssh' : environment.provider === 'host' ? 'host' : 'container'))
+  const inBrowserTab = preliminaryKind === 'host' && (state.browserMeta?.agentTab !== undefined || operatedTab)
     && !(state.previewOnly === true && state.activeDeskId === 'mine')
+  const targets = folder === undefined
+    ? rawTargets
+    : rawTargets.map((item) => {
+      const active = targetMatchesFolder(item, folder.location, inBrowserTab)
+      return item.active === active ? item : { ...item, active }
+    })
+  const activeTarget = targets.find(target => target.active)
+  const activeKind = preliminaryKind
   const containerTargets = targets.filter(target => target.kind === 'container' && target.id !== 'container:own')
   const listsComputers = menuOpen && containerTargets.length > 0
   // Only the desk list names the Agent a computer belongs to.
@@ -301,12 +412,23 @@ export function EnvironmentTargetPill({
   const sshLabel = t('targetPill.section.ssh')
   const localLabel = t('targetPill.host')
   const boundAgent = activeKind !== 'container' ? undefined
-    : state.desks?.desks.find(desk => desk.place === 'own' && desk.activeSessionId === sessionId)?.agentName
+    : state.desks?.desks.find(desk => desk.place === 'own'
+      && (folder?.location.kind === 'environment'
+        ? desk.environmentId === folder.location.environmentId
+        : desk.activeSessionId === sessionId))?.agentName
+  const folderSshAlias = folder?.location.kind === 'ssh'
+    ? (folder.location.hostLabel ?? activeTarget?.label ?? folder.location.profileId)
+    : undefined
+  const folderEnvLabel = folder?.location.kind === 'environment' && folder.location.label !== undefined && folder.location.label !== ''
+    ? folder.location.label
+    : undefined
   const activeLabel = inBrowserTab ? t('surface.browser')
     : boundAgent !== undefined ? boundAgent
-      : activeTarget === undefined
-        ? activeKind === 'container' ? agentLabel : activeKind === 'ssh' ? sshLabel : localLabel
-        : targetDisplayLabel(activeTarget, t)
+      : folderSshAlias !== undefined ? t('targetPill.ssh', { alias: folderSshAlias || t('targets.ssh') })
+        : folderEnvLabel !== undefined ? folderEnvLabel
+          : activeTarget === undefined
+            ? activeKind === 'container' ? agentLabel : activeKind === 'ssh' ? sshLabel : localLabel
+            : targetDisplayLabel(activeTarget, t)
   const hostTarget = targets.find(target => target.kind === 'host')
   const sshTargets = targets.filter(target => target.kind === 'ssh')
   const ownerOf = (target: ExecutionTargetSummary): string | undefined => target.active && boundAgent !== undefined ? boundAgent
@@ -336,24 +458,27 @@ export function EnvironmentTargetPill({
   }
 
   const handleConnectProfile = async (profileId: string): Promise<void> => {
+    if (usesLocationTruth) {
+      const profiles = await sshProfiles?.list().catch(() => []) ?? []
+      const profile = profiles.find(item => item.id === profileId)
+      const hostLabel = profile?.name || profile?.host
+      onOpenDeviceMenu?.()
+      await onSelectLocation(hostLabel !== undefined && hostLabel !== ''
+        ? { kind: 'ssh', profileId, hostLabel }
+        : { kind: 'ssh', profileId })
+      return
+    }
     await connectSshProfile(model, sshProfiles, sessionId, profileId, t)
-    const activeAfter = model.state.getSnapshot().controlPlane?.targets.find(target => target.active)
-    void onTargetActivated?.(activeAfter?.kind === 'ssh' ? activeAfter.id : `ssh:${profileId}`)
   }
 
   const selectTarget = (targetId: string, alreadyActive = false): void => {
     closeAndFocus()
-    if (alreadyActive) {
-      if (targetId !== 'host') void onTargetActivated?.(targetId)
-      return
-    }
+    if (alreadyActive) return
     setPillError(undefined)
     setDismissedNotice(undefined)
     void model.switchTarget(targetId).then((failure) => {
       if (failure !== undefined) {
         setPillError(typeof failure === 'string' ? failure : sshProblemText(t, failure))
-      } else {
-        void onTargetActivated?.(targetId)
       }
     })
   }
@@ -384,7 +509,6 @@ export function EnvironmentTargetPill({
   const selectHost = async (targetId: string, alreadyActive: boolean): Promise<void> => {
     if (alreadyActive) {
       closeAndFocus()
-      if (targetId !== 'host') void onTargetActivated?.(targetId)
       return
     }
     setAliasError(undefined)
@@ -396,9 +520,8 @@ export function EnvironmentTargetPill({
       const text = typeof failure === 'string' ? failure : sshProblemText(t, failure)
       setAliasError(text)
       if (!menuOpenRef.current) setPillError(text)
-    } else {
-      if (menuOpenRef.current) closeAndFocus()
-      void onTargetActivated?.(targetId)
+    } else if (menuOpenRef.current) {
+      closeAndFocus()
     }
   }
 
@@ -417,9 +540,18 @@ export function EnvironmentTargetPill({
       setAliasError(model.state.getSnapshot().deskError)
       return
     }
-    const environmentId = model.state.getSnapshot().desks?.desks.find(desk => desk.residentId === residentId)?.environmentId
+    const givenDesk = model.state.getSnapshot().desks?.desks.find(desk => desk.residentId === residentId)
+    const environmentId = givenDesk?.environmentId
     if (environmentId === undefined) {
       setAliasError(t('lifecycle.computerMissing'))
+      return
+    }
+    if (usesLocationTruth) {
+      closeAndFocus()
+      const label = givenDesk?.agentName ? t('targetPill.agentComputerOf', { agent: givenDesk.agentName }) : givenDesk?.label
+      await onSelectLocation(label !== undefined && label !== ''
+        ? { kind: 'environment', environmentId, label }
+        : { kind: 'environment', environmentId }).catch(() => undefined)
       return
     }
     await selectHost(environmentId, false)
@@ -513,9 +645,17 @@ export function EnvironmentTargetPill({
   const browserItem = tabDesk === undefined ? null : (
     <button
       key={tabDesk.id} type="button" role="menuitem" className={css.deviceItem}
-      disabled={state.controlBusy} data-target-menu-id={tabDesk.id} aria-current={inBrowserTab || undefined}
+      disabled={!usesLocationTruth && state.controlBusy} data-target-menu-id={tabDesk.id} aria-current={inBrowserTab || undefined}
       onClick={() => {
         closeAndFocus()
+        if (usesLocationTruth) {
+          if (!started || activeKind !== 'host') {
+            void onSelectLocation({ kind: 'host' }).catch(() => undefined)
+          }
+          model.selectDesk(tabDesk.id)
+          onOpenBrowser?.()
+          return
+        }
         void (async () => {
           if (activeKind !== 'host') {
             const failure = await model.switchTarget('host')
@@ -543,8 +683,23 @@ export function EnvironmentTargetPill({
   ): ReactNode => (
     <button
       key={id} type="button" role="menuitem" className={css.deviceItem}
-      disabled={state.controlBusy || adding} data-target-menu-id={id} aria-current={active || undefined}
+      disabled={(!usesLocationTruth && state.controlBusy) || adding} data-target-menu-id={id} aria-current={active || undefined}
       onClick={() => {
+        if (usesLocationTruth) {
+          closeAndFocus()
+          if (started && active) {
+            if (canOpenLockedView) {
+              if (inBrowserTab) (onOpenBrowser ?? onOpenWorkstation)()
+              else onOpenWorkstation()
+            }
+            return
+          }
+          setPillError(undefined)
+          setDismissedNotice(undefined)
+          if (kind === 'host') model.showThisComputer()
+          void onSelectLocation(locationForTarget(id, kind, label, cachedDirectoryTargets)).catch(() => undefined)
+          return
+        }
         // Choosing the host in use again reconnects it when its connection is gone.
         const inUse = active && !lost
         if (kind === 'ssh' && !inUse && id.startsWith('ssh:') && sshProfiles?.importAlias) void connectAlias(id.slice(4))
@@ -613,7 +768,7 @@ export function EnvironmentTargetPill({
           {browserItem}
           {containerTargets.map(target =>
             targetItem(target.id, target.kind, computerName(target), target.active, formatTargetSub(target)))}
-          {activeKind !== 'host' && targetItem('container:auto', 'container', t('targetPill.auto'), false)}
+          {!usesLocationTruth && activeKind !== 'host' && targetItem('container:auto', 'container', t('targetPill.auto'), false)}
           <div className={css.deviceSeparator} role="separator" />
           {addButton(t('targetPill.newContainer'), () => { void addAgentComputer() }, { 'data-target-menu-id': 'container:own' })}
           <button type="button" role="menuitem" className={css.deviceItem}
@@ -698,7 +853,7 @@ export function EnvironmentTargetPill({
     || activeKind === 'ssh'
     || (environment !== null && environment !== undefined && environment.surfaces.length > 0)
   const pillDeviceName = inBrowserTab && tabDesk?.agentName !== undefined ? t('targetPill.agentBrowserTab', { agent: tabDesk.agentName })
-    : activeKind === 'ssh' && activeTarget?.label ? `SSH · ${activeTarget.label}`
+    : activeKind === 'ssh' && (folderSshAlias ?? activeTarget?.label) ? `SSH · ${folderSshAlias ?? activeTarget?.label ?? ''}`
       : boundAgent !== undefined && !inBrowserTab ? t('targetPill.agentComputerOf', { agent: boundAgent }) : activeLabel
   const lockedTitle = t(canOpenLockedView ? 'targetPill.lockedOpen' : 'targetPill.locked', { device: pillDeviceName })
   const handleLockedActivate = (): void => {
@@ -707,7 +862,9 @@ export function EnvironmentTargetPill({
     else onOpenWorkstation()
   }
 
-  const modelSwitchError = state.notice === 'switch-failed'
+  // A started conversation reports the failure in its transcript. The first line is the message, the rest is detail.
+  const folderFailure = folder?.phase === 'failed' && !started ? folder.failure?.split('\n', 1)[0] : undefined
+  const modelSwitchError = folderFailure ?? (state.notice === 'switch-failed'
     ? (state.switchFailure !== undefined
       ? sshProblemText(t, state.switchFailure)
       : state.switchErrorCode === 'ENVIRONMENT_PROVIDER_UNAVAILABLE' ? t('targets.switchError.ENVIRONMENT_PROVIDER_UNAVAILABLE')
@@ -716,7 +873,7 @@ export function EnvironmentTargetPill({
             : state.switchErrorCode === 'ENVIRONMENT_EXEC_FAILED' ? t('targets.switchError.ENVIRONMENT_EXEC_FAILED')
               : state.switchErrorCode === 'ENVIRONMENT_INVALID_STATE' ? t('targets.switchError.ENVIRONMENT_INVALID_STATE')
                 : state.switchErrorMessage || t('targets.switchFailed'))
-    : undefined
+    : undefined)
   const modelErrorKey = modelSwitchError === undefined ? undefined : `${state.switchErrorCode ?? ''}:${modelSwitchError}`
   const visibleClosedError = !menuOpen
     ? (pillError ?? (modelErrorKey !== undefined && modelErrorKey !== dismissedNotice ? modelSwitchError : undefined))
@@ -733,19 +890,20 @@ export function EnvironmentTargetPill({
     >
       <button
         ref={buttonRef} type="button" className={title === undefined ? css.targetPillButton : css.titlePickerButton}
-        aria-label={locked ? lockedTitle : title !== undefined ? t('targetPill.switchDesktop')
+        aria-label={started ? lockedTitle : title !== undefined ? t('targetPill.switchDesktop')
           : t('targetPill.aria', { device: pillDeviceName })}
         aria-expanded={locked ? undefined : menuOpen}
         aria-controls={!locked && menuOpen ? menuId : undefined}
         aria-haspopup={locked ? undefined : 'menu'}
         aria-disabled={locked && !canOpenLockedView ? true : undefined}
-        title={locked ? lockedTitle
+        title={started ? lockedTitle
           : activeTarget?.limit !== undefined ? t('ssh.filesOnly', { host: activeLabel, reason: t(`ssh.limit.${activeTarget.limit.reason}`) })
             : title === undefined ? activeLabel : t('targetPill.switchDesktop')}
         data-environment-target-pill={title === undefined ? '' : undefined}
         data-environment-title-picker={title === undefined ? undefined : ''}
         data-target-kind={activeKind}
         data-target-locked={locked ? 'true' : undefined}
+        data-target-started={started ? 'true' : undefined}
         onPointerDown={title === undefined || locked ? undefined : (event) => {
           if (event.button !== 0) return
           const { clientX, clientY } = event
@@ -774,6 +932,11 @@ export function EnvironmentTargetPill({
           <>
             <TargetIcon kind={inBrowserTab ? 'tab' : activeKind} size={15} />
             <span className={css.targetPillLabel}>{activeLabel === localLabel ? t('targetPill.local') : activeLabel}</span>
+            {folder?.phase === 'pending' && (
+              <span className={css.targetPillStatus} data-target-connecting="" role="status">
+                {t('targetPill.connectingShort')}
+              </span>
+            )}
             {activeTarget?.limit !== undefined && <span className={css.targetPillLabel} data-ssh-files-only="">{t('ssh.filesOnlyShort')}</span>}
           </>
         ) : (
@@ -807,6 +970,11 @@ export function EnvironmentTargetPill({
         >
           {(page === null || side !== null) && (
             <div className={css.deviceMain} data-device-main="">
+              {usesLocationTruth && started && (
+                <p className={css.targetPillStartedNote} role="note" data-target-started-note="">
+                  {t('targetPill.startedNote', { device: pillDeviceName })}
+                </p>
+              )}
               <label className={css.targetPillSearchWrap}>
                 <Search size={16} aria-hidden="true" />
                 <input

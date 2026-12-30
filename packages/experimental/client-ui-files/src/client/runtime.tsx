@@ -60,6 +60,8 @@ export interface MountedLocalFolder {
   readonly path: string
   /** Optional remote execution location backing this mounted folder (SSH host or Agent Computer). */
   readonly location?: WorkspaceLocation | undefined
+  /** True when choosing this folder on a started conversation opened a fresh conversation there. */
+  readonly openedNewConversation?: boolean | undefined
 }
 
 /** Host-authorized directory links, scoped to the current Space member. */
@@ -69,8 +71,43 @@ export interface LinkedDirectory {
   readonly managedRoot?: boolean
   readonly missing?: boolean
   readonly path?: string
+  readonly location?: WorkspaceLocation | undefined
   readonly id: string
   readonly name: string
+}
+
+/** Reactive working folder snapshot of the conversation currently on screen. */
+export interface WorkingFolderSnapshot {
+  /** Execution device owning this working folder. */
+  readonly location: WorkspaceLocation
+  /** Working directory path on `location`; absent while awaiting a folder choice. */
+  readonly path?: string | undefined
+  /** Catalog workspace identifier when resolved. */
+  readonly workspaceId?: string | undefined
+  /** Readiness of the working folder selection or remote connection. */
+  readonly phase: 'ready' | 'pending' | 'failed'
+  /** Localized failure sentence when `phase` is `'failed'`. */
+  readonly failure?: string | undefined
+  /** Whether the conversation has already started (choosing another folder opens a new conversation). */
+  readonly started: boolean
+}
+
+/** One direct child entry inside a conversation working-folder listing. */
+export interface WorkingDirectoryEntry {
+  readonly name: string
+  readonly relativePath: string
+  readonly kind: 'directory' | 'file' | 'other'
+  readonly size?: number | undefined
+  readonly problem?: string | undefined
+}
+
+/** Directory listing of the active conversation working folder or one of its subdirectories. */
+export interface WorkingDirectoryListing {
+  readonly entries: readonly WorkingDirectoryEntry[]
+  readonly truncated: boolean
+  readonly stale?: boolean | undefined
+  readonly fetchedAt?: number | undefined
+  readonly offline?: boolean | undefined
 }
 
 /** Host projection of one original, kept separate from the primary workspace file cache. */
@@ -133,11 +170,53 @@ export interface FilesRuntime {
   /** Active secondary mounts, independent of the file entity root. */
   readonly linkedDirectories?: () => Promise<LinkedDirectory[]>
   /** Direct children authorized by the Host. */
-  readonly browseLinked?: (mountId: string, relativePath: string) => Promise<{
+  readonly browseLinked?: (
+    mountId: string,
+    relativePath: string,
+    options?: { readonly fresh?: boolean },
+  ) => Promise<{
     /** `problem` names why the Host could not read an entry's details. */
     entries: readonly { name: string; relativePath: string; kind: string; problem?: string }[]
     truncated: boolean
+    stale?: boolean | undefined
+    fetchedAt?: number | undefined
+    offline?: boolean | undefined
   }>
+  /** Reactive working folder of the shown conversation (`uiWorkspace.currentFolder`). */
+  readonly workingFolder?: {
+    getSnapshot(): WorkingFolderSnapshot | undefined
+    subscribe(listener: () => void): () => void
+  } | undefined
+  /** Switch the conversation's working folder (`uiWorkspace.selectLocation`); opens a new conversation when started. */
+  readonly selectWorkingFolder?: ((choice: {
+    readonly location: WorkspaceLocation
+    readonly path?: string | undefined
+  }) => Promise<{ readonly openedNewConversation: boolean }>) | undefined
+  /** Synchronously read a client-kept listing for `(location, path)` so frame 1 paints without awaiting RPC. */
+  readonly peekWorkingDirectory?: ((
+    location: WorkspaceLocation,
+    path: string,
+  ) => WorkingDirectoryListing | undefined) | undefined
+  /** List a directory on `location` (using kept listings first unless `options.fresh` is true). */
+  readonly listWorkingDirectory?: ((
+    location: WorkspaceLocation,
+    path: string,
+    options?: { readonly fresh?: boolean | undefined; readonly signal?: AbortSignal | undefined },
+  ) => Promise<WorkingDirectoryListing>) | undefined
+  /** Read a file inside a conversation working folder for in-app preview or editing. */
+  readonly readWorkingFile?: ((
+    location: WorkspaceLocation,
+    absolutePath: string,
+    relativePath: string,
+  ) => Promise<LinkedSource>) | undefined
+  /** Save UTF-8 text to a file inside a conversation working folder with version checking. */
+  readonly saveWorkingFile?: ((
+    location: WorkspaceLocation,
+    absolutePath: string,
+    relativePath: string,
+    expectedDigest: string,
+    text: string,
+  ) => Promise<LinkedSave>) | undefined
   /** Read the authorized source for an in-app preview. */
   readonly readLinked?: (mountId: string, relativePath: string) => Promise<LinkedSource>
   /** Replace an original only when the Host confirms the version shown to the member. */

@@ -34,6 +34,10 @@ export interface TakeoverConfig {
   readonly thresholdPx: number
   /** Milliseconds of person stillness before auto-resume unless pinned (default 2500). */
   readonly resumeAfterMs: number
+  /** Milliseconds after `resolveReview` resumes working during which pointer moves are ignored (default 1500). */
+  readonly afterReviewGraceMs: number
+  /** Milliseconds without pointer movement after which accumulated pointer travel resets (default 500). */
+  readonly travelResetMs: number
 }
 
 /** Validated memory-backed "How you like things done" preference storage and recall configuration. */
@@ -120,7 +124,9 @@ export const Config: z<ConfigInput, Config> = z.object({
   takeover: z.object({
     thresholdPx: z.number().min(1).default(40),
     resumeAfterMs: z.number().step(1).min(1).max(MAX_CLOCK_DELAY_MS).default(2500),
-  }).default({ thresholdPx: 40, resumeAfterMs: 2500 }),
+    afterReviewGraceMs: z.number().step(1).min(0).max(MAX_CLOCK_DELAY_MS).default(1500),
+    travelResetMs: z.number().step(1).min(0).max(MAX_CLOCK_DELAY_MS).default(500),
+  }).default({ thresholdPx: 40, resumeAfterMs: 2500, afterReviewGraceMs: 1500, travelResetMs: 500 }),
   stopChordMs: z.number().step(1).min(1).max(MAX_CLOCK_DELAY_MS).default(1000),
   teachMarkLifetimeMs: z.number().step(1).min(1).max(MAX_CLOCK_DELAY_MS).default(20_000),
   preferences: z.object({
@@ -144,7 +150,12 @@ const KNOWN_TOP_KEYS: ReadonlySet<string> = new Set([
 ])
 
 const KNOWN_PROFILE_KEYS: ReadonlySet<string> = new Set(['interStepDelayMs', 'verifyCadence'])
-const KNOWN_TAKEOVER_KEYS: ReadonlySet<string> = new Set(['thresholdPx', 'resumeAfterMs'])
+const KNOWN_TAKEOVER_KEYS: ReadonlySet<string> = new Set([
+  'thresholdPx',
+  'resumeAfterMs',
+  'afterReviewGraceMs',
+  'travelResetMs',
+])
 const KNOWN_PREFERENCES_KEYS: ReadonlySet<string> = new Set(['scopeId', 'maxFacts', 'includeProfileSummary'])
 
 /**
@@ -187,6 +198,16 @@ export function validateConfigAtLoad(config: Config): void {
     || config.takeover.resumeAfterMs < 1
     || config.takeover.resumeAfterMs > MAX_CLOCK_DELAY_MS) {
     throw new Error(`screen-session: "takeover.resumeAfterMs" must be an integer between 1 and ${MAX_CLOCK_DELAY_MS}`)
+  }
+  if (!Number.isSafeInteger(config.takeover.afterReviewGraceMs)
+    || config.takeover.afterReviewGraceMs < 0
+    || config.takeover.afterReviewGraceMs > MAX_CLOCK_DELAY_MS) {
+    throw new Error(`screen-session: "takeover.afterReviewGraceMs" must be an integer between 0 and ${MAX_CLOCK_DELAY_MS}`)
+  }
+  if (!Number.isSafeInteger(config.takeover.travelResetMs)
+    || config.takeover.travelResetMs < 0
+    || config.takeover.travelResetMs > MAX_CLOCK_DELAY_MS) {
+    throw new Error(`screen-session: "takeover.travelResetMs" must be an integer between 0 and ${MAX_CLOCK_DELAY_MS}`)
   }
   if (!Number.isSafeInteger(config.stopChordMs) || config.stopChordMs < 1 || config.stopChordMs > MAX_CLOCK_DELAY_MS) {
     throw new Error(`screen-session: "stopChordMs" must be an integer between 1 and ${MAX_CLOCK_DELAY_MS}`)

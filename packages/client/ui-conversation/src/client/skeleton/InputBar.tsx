@@ -41,6 +41,7 @@ import { attachmentErrorText, imageSizeText } from '../image-labels.ts'
 import { isImageMediaType } from '../service.ts'
 import { observeControlRow } from './control-row-layout.ts'
 import { workspaceHoverTitle, workspaceName } from './workspace-display.ts'
+import type {} from './workspace-folder.ts'
 import css from './InputBar.module.css'
 
 /** Props of the default composer bar. */
@@ -56,16 +57,28 @@ export const InputBar = memo(function InputBar({
   retryFileUpload,
   toggleCommandMenu, stop, t,
   renderSlot, useBusyEnter, useAgentName, useFileUploads, useNotices, useLexicon, useMenuLauncher, useStopShortcut,
-  useProjection, useSessions, useWorkspaces, useSpaceScope, readProjectGit, contextBudget,
+  useProjection, useSessions, useWorkspaces, useWorkspaceFolder, useSpaceScope, readProjectGit, contextBudget,
   sessionId, variant, disabled: inert = false, blocked,
   workspacePickerOpen = false, onRequestWorkspace,
   placeholder, accessory, pendingApproval = false,
 }: InputBarProps) {
+  const folder = useWorkspaceFolder?.(value => value)
   const cwd = useSessions(list => sessionId === undefined ? undefined : list.byId[sessionId]?.cwd)
+  const effectiveCwd = folder !== undefined ? folder.path : cwd
+  const missingChosenFolder = folder !== undefined && folder.path === undefined
+    && (folder.switching === true || folder.location.kind !== 'host')
+  // A device that is still connecting does not hold the message back: the Host starts the turn once it is reached.
+  const locationPending = folder?.switching === true || missingChosenFolder
   const spaceScope = useSpaceScope(value => value)
-  const project = cwd === undefined || cwd === '' ? undefined : workspaceName(cwd, t('workspace.defaultName'), spaceScope)
-  const workspaceId = useWorkspaces(state => project === undefined || sessionId === undefined ? undefined
-    : state.items.find(workspace => workspace.path === cwd && workspace.sessionIds.includes(sessionId))?.workspaceId)
+  const project = effectiveCwd === undefined || effectiveCwd === ''
+    ? undefined
+    : workspaceName(effectiveCwd, t('workspace.defaultName'), spaceScope)
+  const workspaceId = useWorkspaces((state) => {
+    if (folder !== undefined) return folder.phase === 'pending' ? undefined : folder.workspaceId
+    return project === undefined || sessionId === undefined
+      ? undefined
+      : state.items.find(workspace => workspace.path === cwd && workspace.sessionIds.includes(sessionId))?.workspaceId
+  })
   const [gitRevision, setGitRevision] = useState(0)
   const refreshProjectGit = useCallback(() => { setGitRevision(revision => revision + 1) }, [])
   const [gitRead, setGitRead] = useState<(Pick<ComposerLocationOwnerProps, 'projectGit' | 'projectGitUnavailable'> & {
@@ -297,10 +310,31 @@ export const InputBar = memo(function InputBar({
     return installDraftFilePicker(keyboard, gate, fileInputRef)
   }, [keyboard])
 
+  const locationPendingRef = useRef(locationPending)
+  locationPendingRef.current = locationPending
+  const keymapKeyboard = useMemo<typeof keyboard>(() => keyboard === undefined ? undefined : {
+    editor: keyboard.editor,
+    get snapshot() { return keyboard.snapshot },
+    caretSpan: () => keyboard.caretSpan(),
+    arbitrate: (key, composing) => keyboard.arbitrate(key, composing),
+    space: () => keyboard.space(),
+    dismissPopup: () => { keyboard.dismissPopup() },
+    submit: (mode, source) => {
+      if (locationPendingRef.current) return
+      keyboard.submit(mode, source)
+    },
+    steerQueue: () => {
+      if (locationPendingRef.current) return
+      keyboard.steerQueue()
+    },
+    paste: (text) => { keyboard.paste(text) },
+    bindFilePicker: picker => keyboard.bindFilePicker(picker),
+  }, [keyboard])
+
   useEffect(() => {
-    if (editor === null || keyboard === undefined) return
-    return installDraftKeymap(editor, keyboard, gate)
-  }, [editor, keyboard])
+    if (editor === null || keymapKeyboard === undefined) return
+    return installDraftKeymap(editor, keymapKeyboard, gate)
+  }, [editor, keymapKeyboard])
 
   // Button presses steal focus from the editor; suppress at mousedown so
   // typing continues seamlessly. Lexical's focus() carries preventScroll and
@@ -357,13 +391,13 @@ export const InputBar = memo(function InputBar({
   const halt = blocked?.lockStop === true ? undefined : stop
   const lockedStop = blocked?.lockStop === true ? blocked.reason : undefined
   // Disabled native buttons may omit mouseleave; their tooltip must close from state.
-  const primaryDisabled = primaryStops ? halt === undefined : empty || disabled || machineBusy || uploadsPending
+  const primaryDisabled = primaryStops ? halt === undefined : empty || disabled || machineBusy || uploadsPending || locationPending
   const interruptible = running && continuable
   const primarySubmitMode = resolveSubmitMode(busyEnter, running, 'enter', steeringAvailable)
   const plainMessageDraft = !empty && input?.phase === 'plain' && !draft.trimStart().startsWith('/')
   const primaryLabel = primaryStops
     ? t('input.stop')
-    : running && steeringAvailable && !disabled && !uploadsPending && plainMessageDraft
+    : running && steeringAvailable && !disabled && !uploadsPending && !locationPending && plainMessageDraft
       ? t(primarySubmitMode === 'steer' ? 'input.send.steer' : 'input.send.queue')
       : t('input.send')
   const onPrimary = (): void => {
@@ -373,7 +407,7 @@ export const InputBar = memo(function InputBar({
     }
     if (keyboard === undefined) return // absent machine: the button is disabled
     /* v8 ignore next -- defensive: the primary button is disabled for empty, disabled, and pending-upload states. */
-    if (!empty && !disabled && !machineBusy && !uploadsPending) keyboard.submit(primarySubmitMode, 'click')
+    if (!empty && !disabled && !machineBusy && !uploadsPending && !locationPending) keyboard.submit(primarySubmitMode, 'click')
   }
 
   // Claim ghost hint: rendered by CSS as generated content after the last
@@ -561,12 +595,21 @@ export const InputBar = memo(function InputBar({
       {/* The status line is part of the Composer in every state, so the card never changes its place. */}
       <div ref={rowRef} className={css.statusline} data-statusline="" data-composer-footer="">
         <div className={css.location}>
+          {sessionId === undefined ? null : renderSlot('conversation.composer.location', {
+            projectGit: currentGit?.projectGit,
+            projectGitUnavailable: currentGit?.projectGitUnavailable,
+            refreshProjectGit: workspaceId === undefined ? undefined : refreshProjectGit,
+          })}
           {sessionId !== undefined ? (
             (() => {
-              const projectName = project ?? t('hero.noWorkspace')
-              const projectTitle = cwd !== undefined && project !== undefined
-                ? workspaceHoverTitle(cwd, project)
-                : t('hero.chooseWorkspace')
+              const projectName = missingChosenFolder
+                ? t('open.folderAction')
+                : (project ?? t('hero.noWorkspace'))
+              const projectTitle = missingChosenFolder
+                ? t('open.folderComposer')
+                : (effectiveCwd !== undefined && project !== undefined
+                  ? workspaceHoverTitle(effectiveCwd, project)
+                  : t('hero.chooseWorkspace'))
               const owner = {
                 name: projectName, title: projectTitle, className: css.project, labelClassName: css.projectLabel,
               }
@@ -583,11 +626,6 @@ export const InputBar = memo(function InputBar({
               )
             })()
           ) : null}
-          {sessionId === undefined ? null : renderSlot('conversation.composer.location', {
-            projectGit: currentGit?.projectGit,
-            projectGitUnavailable: currentGit?.projectGitUnavailable,
-            refreshProjectGit: workspaceId === undefined ? undefined : refreshProjectGit,
-          })}
         </div>
         <div className={css.dock} data-composer-dock>
           {variant === 'composer' && input !== undefined && sessionId !== undefined

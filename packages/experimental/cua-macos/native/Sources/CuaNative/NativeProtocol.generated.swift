@@ -27,7 +27,7 @@ enum NativeProtocol {
         "pressKey": ["appHandle", "key", "modifiers"],
         "releaseHeldInputs": ["syntheticEventTag"],
         "screenshot": ["appHandle", "windowId"],
-        "scroll": ["appHandle", "deltaLinesX", "deltaLinesY", "snapshotId", "windowId", "x", "y"],
+        "scroll": ["appHandle", "deltaLinesX", "deltaLinesY", "elementIndex", "snapshotId", "windowId", "x", "y"],
         "selectText": ["appHandle", "elementIndex", "prefix", "selectionType", "snapshotId", "suffix", "text"],
         "setValue": ["appHandle", "elementIndex", "snapshotId", "value"],
         "show": ["appHandle", "windowId"],

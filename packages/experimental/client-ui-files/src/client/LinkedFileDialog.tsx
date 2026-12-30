@@ -4,9 +4,9 @@ import { k } from './cx.ts'
 import { kindOf, MAX_EDIT } from './data.ts'
 import { classifyFilePreview, CodeBlockPreview, CsvTablePreview } from './FilePeek.tsx'
 import { LocalBlobPreview } from './LocalBlobPreview.tsx'
-import type { MountInput, OriginalContent, OriginalIssue } from './originals.ts'
+import type { MountInput, OriginalContent, OriginalIssue, WorkingFileInput } from './originals.ts'
 import { renderMd } from './parts.tsx'
-import { runtime, useT, type LinkedSource } from './runtime.tsx'
+import { runtime, useT, type LinkedSave, type LinkedSource } from './runtime.tsx'
 
 function snapshot(source: LinkedSource) {
   const raw = source.body.kind === 'text' ? source.body.text : ''
@@ -48,6 +48,37 @@ export function MountedPreview({ name, body, text }: { name: string; body: Linke
   return <CodeBlockPreview node={{ name, kind: kindOf(name) }} text={text} />
 }
 
+/**
+ * Build the save action of a writable text original: check permission, write against the loaded digest, reload.
+ * @param input - the opened file's editability.
+ * @param base - decoded original whose byte order mark and line ending the draft takes.
+ * @param allowed - whether the member who opened the file is still the current one.
+ * @param write - writes the raw text against the loaded digest.
+ * @param reload - builds the content for the saved original.
+ * @returns the save action, which answers with the new content or a localized issue key.
+ */
+function versionedSave(
+  input: { readonly readOnly?: boolean | undefined },
+  base: ReturnType<typeof snapshot>,
+  allowed: () => boolean,
+  write: (raw: string) => Promise<LinkedSave>,
+  reload: (next: ReturnType<typeof snapshot>) => OriginalContent,
+): NonNullable<OriginalContent['save']> {
+  return async (text, active) => {
+    const canWrite = () => !input.readOnly && active() && allowed()
+    try {
+      if (!canWrite()) return 'editor.permission'
+      const raw = base.bom + text.replaceAll('\n', base.newline)
+      const result = await write(raw)
+      if (!result.ok) return result.reason
+      if (!canWrite()) return 'editor.unknown'
+      return reload({ ...base, text, digest: result.digest, body: { kind: 'text', text: raw } })
+    } catch (_unconfirmedWrite) {
+      return 'editor.unknown'
+    }
+  }
+}
+
 function content(input: MountInput, base: ReturnType<typeof snapshot>): OriginalContent {
   const { mountId, relativePath, scope } = input
   const { saveLinked, openLinked } = runtime()
@@ -60,19 +91,9 @@ function content(input: MountInput, base: ReturnType<typeof snapshot>): Original
   if (input.readOnly || !saveLinked || !base.writable || base.mixed || base.body.kind !== 'text') return view
   return {
     ...view,
-    async save(text, active) {
-      const canWrite = () => !input.readOnly && active() && allowed()
-      try {
-        if (!canWrite()) return 'editor.permission'
-        const raw = base.bom + text.replaceAll('\n', base.newline)
-        const result = await saveLinked(mountId, relativePath, base.digest, raw)
-        if (!result.ok) return result.reason
-        if (!canWrite()) return 'editor.unknown'
-        return content(input, { ...base, text, digest: result.digest, body: { kind: 'text', text: raw } })
-      } catch (_unconfirmedWrite) {
-        return 'editor.unknown'
-      }
-    },
+    save: versionedSave(input, base, allowed,
+      raw => saveLinked(mountId, relativePath, base.digest, raw),
+      next => content(input, next)),
   }
 }
 
@@ -89,6 +110,38 @@ export async function readMount(input: MountInput): Promise<OriginalContent | Or
     if (runtime().memberScope?.() !== input.scope) return 'editor.readError'
     return content(input, snapshot(source))
   } catch (_unreadableOriginal) {
+    return 'editor.readError'
+  }
+}
+
+function workingContent(input: WorkingFileInput, base: ReturnType<typeof snapshot>): OriginalContent {
+  const { location, absolutePath, relativePath, scope } = input
+  const { saveWorkingFile } = runtime()
+  const allowed = () => (runtime().memberScope?.() ?? 'working-folder') === scope
+  const view: OriginalContent = { text: base.text, mixed: base.mixed, body: base.body }
+  if (input.readOnly || !saveWorkingFile || !base.writable || base.mixed || base.body.kind !== 'text') return view
+  return {
+    ...view,
+    save: versionedSave(input, base, allowed,
+      raw => saveWorkingFile(location, absolutePath, relativePath, base.digest, raw),
+      next => workingContent(input, next)),
+  }
+}
+
+/**
+ * Load a file from the active conversation's working folder (local or remote).
+ * @param input - working-folder file descriptor.
+ * @returns decoded content and optional save action, or a localized issue key.
+ */
+export async function readWorkingOriginal(input: WorkingFileInput): Promise<OriginalContent | OriginalIssue> {
+  try {
+    const { readWorkingFile, memberScope } = runtime()
+    const currentScope = memberScope?.() ?? 'working-folder'
+    if (!readWorkingFile || currentScope !== input.scope) return 'editor.readError'
+    const source = await readWorkingFile(input.location, input.absolutePath, input.relativePath)
+    if ((runtime().memberScope?.() ?? 'working-folder') !== input.scope) return 'editor.readError'
+    return workingContent(input, snapshot(source))
+  } catch (_unreadableWorkingFile) {
     return 'editor.readError'
   }
 }

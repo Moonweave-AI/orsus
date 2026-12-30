@@ -364,6 +364,10 @@ export interface WindowsLowLevelMouseHookEvent {
   readonly dx?: number | undefined
   /** Optional explicit vertical delta in logical pixels when precomputed by the hook bridge. */
   readonly dy?: number | undefined
+  /** Optional previous physical desktop X coordinate when synthesized from cursor polling. */
+  readonly fromX?: number | undefined
+  /** Optional previous physical desktop Y coordinate when synthesized from cursor polling. */
+  readonly fromY?: number | undefined
   /** Optional event timestamp in ms (`MSLLHOOKSTRUCT.time`). */
   readonly time?: number | undefined
 }
@@ -384,6 +388,8 @@ export interface WindowsLowLevelKeyboardHookEvent {
   readonly dwExtraInfo: bigint
   /** Optional event timestamp in ms (`KBDLLHOOKSTRUCT.time`). */
   readonly time?: number | undefined
+  /** True when cursor polling observed a physical mouse button held during an activity tick. */
+  readonly mouseButtonDown?: boolean | undefined
 }
 
 /** Raw event delivered by `WH_MOUSE_LL` or `WH_KEYBOARD_LL`. */
@@ -464,12 +470,13 @@ export interface WindowsNativeBackend {
    */
   setWindowDisplayAffinity(hwnd: WindowsHwnd, affinity: number, signal?: AbortSignal): Promise<boolean>
   /**
-   * Capture a full-resolution frame for `hmonitor` via the capture device.
+   * Capture a full-resolution frame (or an intersected physical desktop `region`) for `hmonitor`.
    * @param hmonitor - target native monitor handle.
    * @param signal - optional cancellation signal.
-   * @returns captured full-resolution bytes and pixel dimensions.
+   * @param region - optional virtual-desktop physical pixel rectangle to capture instead of the whole monitor.
+   * @returns captured bytes and pixel dimensions.
    */
-  captureMonitorFrame(hmonitor: WindowsHwnd, signal?: AbortSignal): Promise<WindowsCapturedFrame>
+  captureMonitorFrame(hmonitor: WindowsHwnd, signal?: AbortSignal, region?: DisplayBounds): Promise<WindowsCapturedFrame>
   /**
    * Hit-test UI Automation at physical virtual-desktop coordinates `(x, y)`.
    * @param x - physical desktop X coordinate.
@@ -697,6 +704,8 @@ export interface LiveWin32BackendOptions {
   readonly pollIntervalMs?: number | undefined
   /** Polling cadence for display topology and DPI. */
   readonly displayPollIntervalMs?: number | undefined
+  /** Pointer movement threshold in physical pixels at or below which pure cursor jitter is ignored. */
+  readonly pointerNoisePx?: number | undefined
   /** Diagnostic sink for parts of the machine that could not be read. */
   readonly log?: ((message: string) => void) | undefined
 }
@@ -1157,6 +1166,8 @@ interface BoundWin32Functions {
   readonly getTokenInformation: (...args: readonly unknown[]) => unknown
   /** Milliseconds since start, on the clock of the last-input time. */
   readonly tickCount: (() => number | undefined)
+  /** Whether a mouse button virtual-key (`0x01`, `0x02`, `0x04`) is currently pressed (`GetAsyncKeyState`). */
+  readonly mouseButtonDown: (() => boolean)
   /** Whether Windows Terminal Services reports the session locked or disconnected; `undefined` when it cannot say. */
   readonly sessionLockedByWts: (() => boolean | undefined)
 }
@@ -1209,6 +1220,22 @@ function bindAutomation(koffi: KoffiModule, pointerSize: 4 | 8, log: (message: s
   }
 }
 
+function bindMouseButtons(user32: KoffiLibrary, log: (message: string) => void): () => boolean {
+  try {
+    const keyState = user32.func('int16_t __stdcall GetAsyncKeyState(int32_t)')
+    return () => {
+      for (const vk of [0x01, 0x02, 0x04]) {
+        const state = keyState(vk)
+        if (typeof state === 'number' && (state & 0x8000) !== 0) return true
+      }
+      return false
+    }
+  } catch (error) {
+    log(`[host-screen.windows] no mouse button state: ${failureName(error)}`)
+    return () => false
+  }
+}
+
 function bindWin32Functions(koffi: KoffiModule, pointerSize: 4 | 8, log: (message: string) => void): BoundWin32Functions {
   const user32 = koffi.load('user32.dll')
   const kernel32 = koffi.load('kernel32.dll')
@@ -1223,6 +1250,7 @@ function bindWin32Functions(koffi: KoffiModule, pointerSize: 4 | 8, log: (messag
     display: bindWin32Display(koffi, log),
     automation: bindAutomation(koffi, pointerSize, log),
     tickCount: bindTickCount(koffi, log),
+    mouseButtonDown: bindMouseButtons(user32, log),
     sessionLockedByWts: bindSessionState(koffi, log),
     windowAt: user32.func('uintptr_t __stdcall WindowFromPoint(int64_t)'),
     lastInput: user32.func('int32_t __stdcall GetLastInputInfo(void *)'),
@@ -1355,9 +1383,11 @@ export function createLiveWin32Backend(options: LiveWin32BackendOptions = {}): W
 
   const interval = options.pollIntervalMs ?? resolveConfig().monitorPollIntervalMs
   const displayInterval = options.displayPollIntervalMs ?? resolveConfig().displayPollIntervalMs
+  const pointerNoisePx = options.pointerNoisePx ?? resolveConfig().pointerNoisePx
   const inputListeners = new Set<(event: WindowsLowLevelHookEvent) => void>()
   const displayListeners = new Set<(event: WindowsDisplayNotification) => void>()
   let lastActivity: number | undefined
+  let lastCursor: { readonly x: number; readonly y: number } | undefined
   /** Tick range of the newest input this process sent. */
   let ownInput: { readonly from: number; readonly to: number } | undefined
   let lastLayout: string | undefined
@@ -1369,16 +1399,78 @@ export function createLiveWin32Backend(options: LiveWin32BackendOptions = {}): W
     return fns.lastInput(info) ? info[1] : undefined
   }
 
+  function readCursor(fns: BoundWin32Functions): { readonly x: number; readonly y: number } | undefined {
+    try {
+      const point = new Int32Array(2)
+      const ok = fns.display.physical(() => Boolean(fns.getCursorPos(point)))
+      return ok ? { x: point[0] ?? 0, y: point[1] ?? 0 } : undefined
+    } catch {
+      return undefined
+    }
+  }
+
   function pollInput(fns: BoundWin32Functions): void {
     if (inputListeners.size) {
       const tick = activityTick(fns)
       const own = tick !== undefined && ownInput !== undefined
         && ((tick - ownInput.from) >>> 0) <= ((ownInput.to - ownInput.from) >>> 0)
+      const firstObservation = lastActivity === undefined && tick !== undefined
       const changed = tick === undefined || (lastActivity !== undefined && tick !== lastActivity && !own)
       lastActivity = tick
+      if (firstObservation || own) {
+        lastCursor = readCursor(fns)
+        return
+      }
       if (changed) {
+        const cursor = readCursor(fns)
+        const prev = lastCursor
+        if (tick === undefined || cursor === undefined || prev === undefined) {
+          lastCursor = cursor
+          for (const notify of inputListeners) {
+            notify({ kind: 'keyboard', message: WIN32_MESSAGES.WM_KEYDOWN, vkCode: 0, flags: 0, dwExtraInfo: 0n })
+          }
+          return
+        }
+        const distance = Math.hypot(cursor.x - prev.x, cursor.y - prev.y)
+        if (distance > 0) {
+          const buttonDown = fns.mouseButtonDown()
+          if (!buttonDown && distance <= pointerNoisePx) {
+            return
+          }
+          lastCursor = cursor
+          const event: WindowsLowLevelHookEvent = buttonDown
+            ? {
+              kind: 'keyboard',
+              message: WIN32_MESSAGES.WM_KEYDOWN,
+              vkCode: 0,
+              flags: 0,
+              dwExtraInfo: 0n,
+              mouseButtonDown: true,
+            }
+            : {
+              kind: 'mouse',
+              message: WIN32_MESSAGES.WM_MOUSEMOVE,
+              x: cursor.x,
+              y: cursor.y,
+              fromX: prev.x,
+              fromY: prev.y,
+              flags: 0,
+              dwExtraInfo: 0n,
+            }
+          for (const notify of inputListeners) notify(event)
+          return
+        }
+        const buttonDown = fns.mouseButtonDown()
+        lastCursor = cursor
         for (const notify of inputListeners) {
-          notify({ kind: 'keyboard', message: WIN32_MESSAGES.WM_KEYDOWN, vkCode: 0, flags: 0, dwExtraInfo: 0n })
+          notify({
+            kind: 'keyboard',
+            message: WIN32_MESSAGES.WM_KEYDOWN,
+            vkCode: 0,
+            flags: 0,
+            dwExtraInfo: 0n,
+            ...(buttonDown ? { mouseButtonDown: true } : {}),
+          })
         }
       }
     }
@@ -1435,6 +1527,7 @@ export function createLiveWin32Backend(options: LiveWin32BackendOptions = {}): W
         clearInterval(inputTimer)
         inputTimer = undefined
         lastActivity = undefined
+        lastCursor = undefined
       }
       if (!displayListeners.size) {
         clearInterval(displayTimer)
@@ -1496,12 +1589,12 @@ export function createLiveWin32Backend(options: LiveWin32BackendOptions = {}): W
       return Boolean(fns.setWindowDisplayAffinity(hwnd, affinity))
     },
 
-    async captureMonitorFrame(hmonitor: WindowsHwnd, signal?: AbortSignal): Promise<WindowsCapturedFrame> {
+    async captureMonitorFrame(hmonitor: WindowsHwnd, signal?: AbortSignal, region?: DisplayBounds): Promise<WindowsCapturedFrame> {
       signal?.throwIfAborted()
       const fns = await ensureBound()
       signal?.throwIfAborted()
       assertWindowsCaptureExclusionSupported(buildInfo)
-      return fns.display.capture(hmonitor)
+      return fns.display.capture(hmonitor, region)
     },
 
     async inspectElementAtPoint(x: number, y: number, signal?: AbortSignal): Promise<WindowsUiaElementInfo | undefined> {
@@ -1648,6 +1741,7 @@ export function createLiveWin32Backend(options: LiveWin32BackendOptions = {}): W
       const to = fns.tickCount()
       if (sent && inputListeners.size) {
         lastActivity = activityTick(fns)
+        lastCursor = readCursor(fns)
         ownInput = from === undefined || to === undefined ? undefined : { from, to: (to + OWN_INPUT_SETTLE_MS) >>> 0 }
       }
       return typeof sent === 'number' ? sent : 0

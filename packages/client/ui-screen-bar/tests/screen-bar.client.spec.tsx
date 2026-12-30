@@ -30,6 +30,7 @@ const DEFAULT_SCREEN_BAR_CONFIG: ResolvedScreenBarConfig = {
   liveTextMaxChars: 280,
   screenReadyWaitMs: 5000,
   agentReadyWaitMs: 20_000,
+  stopWords: ['stop', '停下'],
 }
 
 afterEach(() => {
@@ -37,6 +38,9 @@ afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
+
+/** The fields that every pending approval carries, whatever it asks. */
+const APPROVAL = { kind: 'approval', scopes: ['once'], queue: { index: 1, total: 1 } } as const
 
 function buildProps(overrides: Partial<ScreenBarProps> = {}): ScreenBarProps {
   return {
@@ -290,15 +294,15 @@ describe('ScreenBar states and accessibility', () => {
   it('hides a pending review behind its summary and shows it again, without deciding', () => {
     const onApprove = vi.fn()
     const onDeny = vi.fn()
-    const review = { approvalId: 'a1', question: 'Send to Yuki?', whatGoesOut: { summary: 'The deck' }, canDecide: true }
+    const review = { ...APPROVAL, id: 'a1', title: 'Send to Yuki?', whatGoesOut: { summary: 'The deck' }, canDecide: true }
     const onOpenConversation = vi.fn()
     const view = render(<ScreenBar {...buildProps({ state: { kind: 'review', approval: 'a1' }, onApprove, onDeny, onOpenConversation })} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Open conversation' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open in Orsus' }))
     expect(onOpenConversation).toHaveBeenCalledOnce()
     expect(screen.queryByRole('button', { name: /Allow/u })).toBeNull()
     view.rerender(<ScreenBar {...buildProps({ state: { kind: 'review', approval: 'a1', review }, onApprove, onDeny })} />)
     expect(screen.getByRole<HTMLButtonElement>('button', { name: /Allow/u }).disabled).toBe(false)
-    const decisions = () => screen.queryByRole('button', { name: /Deny/u })
+    const decisions = () => screen.queryByRole('button', { name: /Decline/u })
     expect(decisions()).not.toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Hide approval' }))
     expect(decisions()).toBeNull()
@@ -382,7 +386,7 @@ describe('ScreenBar states and accessibility', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Give back' }))
     expect(onPin).toHaveBeenCalledWith(false)
 
-    // Reduced-motion mode replaces animated ring with explicit text countdown.
+    // The countdown is written under the title, with or without the animated ring.
     view.rerender(
       <ScreenBar
         {...buildProps({
@@ -405,12 +409,13 @@ describe('ScreenBar states and accessibility', () => {
     const onIllDoIt = vi.fn()
     const onStop = vi.fn()
     const onClose = vi.fn()
-    const reviewState: ScreenBarState = {
+    const reviewState = {
       kind: 'review',
       approval: 'appr-42',
       review: {
-        approvalId: 'appr-42',
-        question: 'Send to Yuki, cc Sam?',
+        ...APPROVAL,
+        id: 'appr-42',
+        title: 'Send to Yuki, cc Sam?',
         appName: 'Mail',
         targetLabel: 'Send',
         cropImageUrl: 'data:image/png;base64,AAAA',
@@ -422,7 +427,7 @@ describe('ScreenBar states and accessibility', () => {
         },
         canDecide: true,
       },
-    }
+    } satisfies ScreenBarState
 
     render(
       <ScreenBar
@@ -444,7 +449,7 @@ describe('ScreenBar states and accessibility', () => {
     expect(screen.getByText('Revenue grew 18% in Q4, led by APAC.')).toBeTruthy()
     expect(screen.getByText(/yuki@acme\.co, sam@acme\.co/)).toBeTruthy()
     expect(screen.getByText(/Q4 Review\.pdf/)).toBeTruthy()
-    expect(screen.getByRole('alert').textContent).toContain('This recipient came from the page')
+    expect(screen.getByRole('alert').textContent).toContain('Recipient came from an untrusted page')
 
     expect(document.activeElement?.getAttribute('data-screen-bar-review')).toBe('appr-42')
     fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true, repeat: true })
@@ -459,15 +464,43 @@ describe('ScreenBar states and accessibility', () => {
     expect(onStop).not.toHaveBeenCalled()
     expect(onClose).not.toHaveBeenCalled()
 
-    // ⌘↵ approves; D denies; "I'll do it" hands back paused.
+    // ⌘↵ approves; D declines; overflow menu "…" holds "I'll do it".
     fireEvent.keyDown(window, { key: 'Enter', metaKey: true })
     expect(onApprove).toHaveBeenCalledWith('appr-42')
 
+    // Re-render fresh approval id to test Decline and overflow "I'll do it" after in-flight submit guard.
+    cleanup()
+    render(
+      <ScreenBar
+        {...buildProps({
+          state: { ...reviewState, approval: 'appr-43', review: { ...reviewState.review, id: 'appr-43' } },
+          onApprove,
+          onDeny,
+          onIllDoIt,
+          onStop,
+          onClose,
+        })}
+      />,
+    )
     fireEvent.keyDown(window, { key: 'd' })
-    expect(onDeny).toHaveBeenCalledWith('appr-42')
+    expect(onDeny).toHaveBeenCalledWith('appr-43')
 
-    fireEvent.click(screen.getByRole('button', { name: "I'll do it" }))
-    expect(onIllDoIt).toHaveBeenCalledWith('appr-42')
+    cleanup()
+    render(
+      <ScreenBar
+        {...buildProps({
+          state: { ...reviewState, approval: 'appr-44', review: { ...reviewState.review, id: 'appr-44' } },
+          onApprove,
+          onDeny,
+          onIllDoIt,
+          onStop,
+          onClose,
+        })}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'More options' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: "I'll do it" }))
+    expect(onIllDoIt).toHaveBeenCalledWith('appr-44')
   })
 
   it('renders finished state, collapsed orb mode, Chinese locale, and grip drag 3-position snapping', () => {
@@ -651,12 +684,13 @@ describe('ReviewCard payload-mutation invalidation and review dock hold', () => 
     const onDeny = vi.fn()
     const onIllDoIt = vi.fn()
     const onHoldChange = vi.fn()
-    const baseState: ScreenBarState = {
+    const baseState = {
       kind: 'review',
       approval: 'appr-99',
       review: {
-        approvalId: 'appr-99',
-        question: 'Send report to Yuki?',
+        ...APPROVAL,
+        id: 'appr-99',
+        title: 'Send report to Yuki?',
         appName: 'Mail',
         targetLabel: 'Send',
         targetDigest: 'sha256:initial',
@@ -669,7 +703,7 @@ describe('ReviewCard payload-mutation invalidation and review dock hold', () => 
         },
         canDecide: true,
       },
-    }
+    } satisfies ScreenBarState
 
     const view = render(
       <ScreenBar
@@ -698,7 +732,7 @@ describe('ReviewCard payload-mutation invalidation and review dock hold', () => 
             kind: 'review',
             approval: 'appr-99',
             review: {
-              ...baseState.review!,
+              ...baseState.review,
               targetDigest: 'sha256:mutated',
               whatGoesOut: {
                 summary: 'Q4 summary',
@@ -724,11 +758,9 @@ describe('ReviewCard payload-mutation invalidation and review dock hold', () => 
     expect(onApprove).not.toHaveBeenCalled()
     expect(onDeny).not.toHaveBeenCalled()
 
-    // Deny and "I'll do it" remain available on stale reviews.
+    // Decline remains available on stale reviews, and "I'll do it" remains available in the overflow menu.
     fireEvent.keyDown(window, { key: 'd' })
     expect(onDeny).toHaveBeenCalledWith('appr-99')
-    fireEvent.click(screen.getByRole('button', { name: "I'll do it" }))
-    expect(onIllDoIt).toHaveBeenCalledWith('appr-99')
 
     // A brand new approvalId resets the pinned snapshot and re-enables Allow.
     view.rerender(
@@ -738,8 +770,8 @@ describe('ReviewCard payload-mutation invalidation and review dock hold', () => 
             kind: 'review',
             approval: 'appr-100',
             review: {
-              ...baseState.review!,
-              approvalId: 'appr-100',
+              ...baseState.review,
+              id: 'appr-100',
               targetDigest: 'sha256:fresh',
             },
           },
@@ -752,20 +784,139 @@ describe('ReviewCard payload-mutation invalidation and review dock hold', () => 
     )
     expect(view.container.querySelector('[data-review-stale="true"]')).toBeNull()
     expect(screen.getByRole<HTMLButtonElement>('button', { name: /Allow/ }).disabled).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'More options' }))
+    expect(screen.getByRole('menuitem', { name: "I'll do it" })).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'Escape' })
     fireEvent.keyDown(window, { key: 'Enter', metaKey: true })
     expect(onApprove).toHaveBeenCalledWith('appr-100')
   })
 
   it('keeps the 390px bar with its attached tray, sheet caps, font weights, and narrow media rules in ScreenBar.module.css', () => {
     const css = readFileSync(join(process.cwd(), 'packages/client/ui-screen-bar/src/client/ScreenBar.module.css'), 'utf8')
-    expect(css).toContain('min-height: 42px;')
+    expect(css).toContain('min-height: 54px;')
     expect(css).toContain('border-radius: var(--dsw-radius-full);')
     expect(css).toContain('max-width: 390px;')
     expect(css).toContain('max-height: 367px;')
     expect(css).toContain('border-radius: var(--dsw-radius-bar);')
     expect(css).toContain('@media (max-width: 480px)')
     expect(css).toContain('container-type: inline-size;')
+    expect(css).toContain('max-height: 360px;')
     expect(css).not.toMatch(/font-weight:\s*(?:600|700|800|bold)\b/u)
+    // Tokens only: zero hard-coded hex, rgb(), or hsl() colours in ScreenBar.module.css.
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/u)
+    expect(css).not.toMatch(/\b(?:rgb|rgba|hsl|hsla)\s*\(/iu)
+    // Old card layout removed.
+    expect(css).not.toContain('.whatGoesOut')
+  })
+
+  it('renders Linear-calm queue counter, standing scopes in overflow only when permitted, single-submit guard, and question answering', () => {
+    const onApprove = vi.fn()
+    const onDeny = vi.fn()
+    const onAnswerQuestion = vi.fn()
+    const onIllDoIt = vi.fn()
+
+    const view = render(
+      <ScreenBar
+        {...buildProps({
+          state: {
+            kind: 'review',
+            approval: 'appr-q-1',
+            review: {
+              id: 'appr-q-1',
+              kind: 'approval',
+              title: 'Run a command',
+              app: 'Sub-agent',
+              object: '/workspace/app',
+              command: 'pnpm --filter @moonweaveai/orsus-client-ui-screen-bar run test -- --reporter=dot --bail=1',
+              details: 'Verifies the bar components',
+              scopes: ['once', 'session', 'always'],
+              queue: { index: 1, total: 3 },
+            },
+          },
+          onApprove,
+          onDeny,
+          onAnswerQuestion,
+          onIllDoIt,
+        })}
+      />,
+    )
+
+    expect(screen.getByText('1 of 3')).toBeTruthy()
+    expect(screen.getByText('Sub-agent · /workspace/app')).toBeTruthy()
+    // Long command exposes full-command toggle.
+    fireEvent.click(screen.getByRole('button', { name: 'Show full command' }))
+    expect(screen.getByRole('button', { name: 'Collapse command' })).toBeTruthy()
+
+    // Standing scopes live inside the quiet "…" menu; Esc closes the menu without deciding.
+    fireEvent.click(screen.getByRole('button', { name: 'More options' }))
+    expect(screen.getByRole('menuitem', { name: 'Allow for this session' })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: 'Always allow' })).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(onApprove).not.toHaveBeenCalled()
+
+    // Selecting "Allow for this session" submits once and blocks duplicate clicks while in flight.
+    fireEvent.click(screen.getByRole('button', { name: 'More options' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Allow for this session' }))
+    fireEvent.click(screen.getByRole('button', { name: /Allow once/u }))
+    expect(onApprove).toHaveBeenCalledExactlyOnceWith('appr-q-1', 'session')
+
+    // High-risk approval (`scopes: ['once']`) omits standing scopes from the "…" menu.
+    view.rerender(
+      <ScreenBar
+        {...buildProps({
+          state: {
+            kind: 'review',
+            approval: 'appr-high',
+            review: {
+              id: 'appr-high',
+              kind: 'approval',
+              title: 'Click “Send” in Mail',
+              scopes: ['once'],
+              queue: { index: 2, total: 3 },
+            },
+          },
+          onApprove,
+          onDeny,
+          onAnswerQuestion,
+          onIllDoIt,
+        })}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'More options' }))
+    expect(screen.queryByRole('menuitem', { name: 'Allow for this session' })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: 'Always allow' })).toBeNull()
+
+    // Question card renders selectable option rows without prefilled text and submits structured answers.
+    view.rerender(
+      <ScreenBar
+        {...buildProps({
+          state: {
+            kind: 'review',
+            approval: 'ask-1',
+            review: {
+              id: 'ask-1',
+              kind: 'question',
+              title: 'Which environment should we target?',
+              questionItemId: 'env',
+              scopes: [],
+              queue: { index: 3, total: 3 },
+              options: [
+                { value: 'Staging', label: 'Staging', description: 'Safe preview cluster' },
+                { value: 'Production', label: 'Production' },
+              ],
+            },
+          },
+          onApprove,
+          onDeny,
+          onAnswerQuestion,
+          onIllDoIt,
+        })}
+      />,
+    )
+    expect(screen.getByRole<HTMLInputElement>('textbox').value).toBe('')
+    fireEvent.click(screen.getByRole('button', { name: /Staging/u }))
+    expect(onAnswerQuestion).toHaveBeenCalledWith('ask-1', [{ id: 'env', selected: ['Staging'] }])
   })
 })
 
@@ -798,8 +949,9 @@ describe('ScreenBar keys that do not command', () => {
         kind: 'review',
         approval: 'apv-1',
         review: {
-          approvalId: 'apv-1',
-          question: 'Send mail?',
+          ...APPROVAL,
+          id: 'apv-1',
+          title: 'Send mail?',
           canDecide: true,
           whatGoesOut: { summary: 'Hello' },
         },

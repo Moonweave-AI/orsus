@@ -660,6 +660,26 @@ noteWorkspace(_id: string): Promise<void>
  * @returns the profile after the change, or null when nobody is signed in.
  */
 updateLocalProfile(_name: string | null | undefined, _avatar: string | null | undefined): Promise<AccountDetails['profile'] | null>
+
+/**
+ * Persist the Coordination Hub mode (`official` or `self-hosted`) and optional self-hosted URL.
+ * @param input - coordination server mode and optional custom origin.
+ * @returns updated client-safe account state reflecting the active coordination server.
+ */
+setCoordinationServer(input: SetCoordinationServerInput): Promise<AccountView>
+
+/**
+ * Probe a Coordination Hub server URL for health and advertised capabilities.
+ * @param origin - optional server URL to probe; defaults to the currently active coordination server.
+ * @returns reachability status, normalized origin, version, and advertised features.
+ */
+probeCoordinationServer(origin?: string): Promise<AccountCoordinationProbeResult>
+
+/**
+ * Read the active Coordination Hub origin and signed bearer token for Host-side Space sync.
+ * @returns hub origin and signed bearer token, or null when no hub session is stored.
+ */
+getCoordinationSession?(): Promise<{ readonly origin: string; readonly hubToken: string } | null>
 ```
 
 Source: [`packages/credentials/orsus-account/src/index.ts`](../../packages/credentials/orsus-account/src/index.ts)

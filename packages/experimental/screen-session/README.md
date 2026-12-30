@@ -48,6 +48,8 @@ Choose this package when a Host composition needs a single owner for full-screen
     takeover:
       thresholdPx: 40
       resumeAfterMs: 2500
+      afterReviewGraceMs: 1500
+      travelResetMs: 500
     stopChordMs: 1000
     teachMarkLifetimeMs: 20000
     preferences:
@@ -66,6 +68,8 @@ Choose this package when a Host composition needs a single owner for full-screen
 | `speedProfiles.fast` | `{ interStepDelayMs: 0, verifyCadence: 'change-or-commit' }` | Pacing delay and verification cadence for the `fast` preset. |
 | `takeover.thresholdPx` | `40` | Accumulated pointer travel in logical pixels required to pause the agent. |
 | `takeover.resumeAfterMs` | `2500` | Milliseconds of stillness after person input before control returns unless pinned. |
+| `takeover.afterReviewGraceMs` | `1500` | Milliseconds after `resolveReview` resumes `working` during which pointer moves are ignored so releasing the mouse from an approval button does not trigger takeover; clicks and key presses still pause immediately. |
+| `takeover.travelResetMs` | `500` | Milliseconds without pointer movement after which accumulated sub-threshold `pointerTravelPx` decays to zero. |
 | `stopChordMs` | `1000` | Milliseconds within which a second Escape press stops an active `working` run. |
 | `teachMarkLifetimeMs` | `20000` | Milliseconds before active `cua.annotate` teaching marks automatically expire and clear from the overlay. |
 | `preferences.scopeId` | `'default'` | Global memory scope id queried and written by the screen-session preferences CRUD API. |
@@ -108,7 +112,7 @@ The plugin requires `sessions` and integrates optionally with `systemPrompt` and
 
 **Global pinned preferences.** The store selects verified, supported, active global preferences by subject and optional slot before applying `preferences.maxFacts`. Paused and unpinned facts stay out of `screen-session:preferences`. Edits supersede the prior version through `resolveConflict` and verify the new text. Unknown IDs fail with `SCREEN_PREFERENCE_NOT_FOUND`. An unavailable engine or unverifiable edit fails with `SCREEN_MEMORY_UNAVAILABLE`. Removal and clearing call `forgetWithClosure` for the selected preference IDs. The session logs the recalled context, and changes refresh open sessions.
 
-**Events and disposal.** `screen/opened` and `screen/closed` augment `SessionEventMap` as required-on-read events so readers never silently drop full-screen boundaries. `screen/state` is emitted on the root Cordis bus with listener exception containment and is never written to the Session log. On plugin disposal, `ctx.screenSession` withdraws before `dispose()` closes every active session, logs `screen/closed` for any still-open span, rejects pending pause waiters, and clears every timer.
+**Events and disposal.** `screen/opened` and `screen/closed` augment `SessionEventMap` as required-on-read events so readers never silently drop full-screen boundaries. `screen/state` is emitted on the root Cordis bus with listener exception containment and is never written to the Session log. On plugin disposal, `ctx.screenSession` withdraws before `dispose()` closes every active session, logs `screen/closed` for any still-open span, rejects pending pause waiters, and clears every timer. `screen/reveal` asks the desktop to show the floating bar of a session that is already open; its payload names the screen session (`id`) and the bound Session (`session`).
 
 <a id="further-exploration"></a>
 ## Further Exploration

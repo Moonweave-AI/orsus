@@ -258,10 +258,9 @@ describe('clean first boot, multi-Space switching, and account isolation', () =>
     expect(charlieMember).toMatchObject({ principalId: charliePrincipal, role: 'member', status: 'active' })
     expect(SpacePeerAuth.verifiedSpaceMember(peer())).toMatchObject({ spaceId: teamSpace.id, principalId: charliePrincipal })
 
-    // Verify spacePeerUnaryEndpoints covers session/*, space/*, workspace/*, and people/*.
+    // Verify spacePeerUnaryEndpoints covers session/*, space/*, and workspace/*.
     expect(spacePeerUnaryEndpoints).toContain('session/forWork')
     expect(spacePeerUnaryEndpoints).toContain('space/listSpaces')
     expect(spacePeerUnaryEndpoints).toContain('workspace/act')
-    expect(spacePeerUnaryEndpoints).toContain('people/invite')
   })
 })

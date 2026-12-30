@@ -1,12 +1,12 @@
 /* oxlint-disable @stylistic/max-len, typescript/no-non-null-assertion, typescript/no-confusing-void-expression -- Markup and handlers ported from the design lab stay single-expression lines and return state-setter calls; each assertion follows a lookup in the same expression. */
 import { Illustration, isAppleDevice, keyHint, ViewOnlyBar, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
 import { k } from './cx.ts'
-import { AgentAvatar, ApprovalBanner, Button, EmptyState, I, PageFrame } from './kit.ts'
+import { AgentAvatar, ApprovalBanner, Button, EmptyState, I, IconButton, PageFrame } from './kit.ts'
 import { Dialog } from './dialogs.tsx'
 import { pushToast, reasonText, runtime, useT, useToasts } from './runtime.tsx'
 import { useViewportWidth } from './viewport.ts'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { FilePlus2, FolderOpen, FolderPlus, LayoutList, Search, Trash2 } from 'lucide-react'
+import { FilePlus2, FolderOpen, FolderPlus, FolderSymlink, LayoutList, Search, Trash2 } from 'lucide-react'
 
 import { binaryViewer, MAX_EDIT, fuzzy, kindOf, langOf, pathStr, ancestors, type FNode } from './data.ts'
 import { EditorGroup, type Bench, type Phase } from './Group.tsx'
@@ -16,6 +16,15 @@ import { FileActions, LinkFile } from './LinkedFiles.tsx'
 import { FilesDialogs } from './Explorer.tsx'
 import { extractTransferEntries, ReviewDialog, SearchFiles, UploadDialog, useExternalFileDrop, useMountFolder, type ImportEntry } from './Extra.tsx'
 import { activate, agentDisplayName, closeStoreTab, closeTabs, discardDraft, dismissNotice, focusGroup, isDirty, keepMine, moveTab, openFileOp, openRight, openStoreTab, openTab, pinTab, prune, previewSide, reloadFromDisk, reorderTab, resizeGroups, restoreNode, saveFile, setFsState, splitRight, tabOf, textOf, useFs, useOpenDirs, useSyncMountedFolder, useWb, type Group, type Tab, type WB, stopWriter } from './store.ts'
+import {
+  deviceLabelOf,
+  folderBaseName,
+  formatWorkingFolderHeader,
+  isSyncedHostSpaceFolder,
+  locationKeyOf,
+  useWorkingFolder,
+  WorkingFolderBenchView,
+} from './working-folder.tsx'
 
 const F = (id: string): Tab => tabOf('file', id)
 const D = (ref: string): Tab => tabOf('dir', ref)
@@ -29,6 +38,8 @@ export function Files() {
   const openIds = useMemo(() => [...new Set([...wb.groups.flatMap(g => g.tabs.filter(x => x.kind !== 'dir' && x.kind !== 'original').map(x => x.ref))])], [wb])
   const s = useFs(openIds)
   const rt = runtime()
+  const workingFolder = useWorkingFolder()
+  const syncedHostSpace = isSyncedHostSpaceFolder(workingFolder, s.mountedFolder)
   const revision = useOriginals()
   const scope = rt.memberScope?.()
   useLayoutEffect(() => {
@@ -311,7 +322,26 @@ export function Files() {
   }
   const cmp = compare ? s.fs.find(f => f.id === compare) : undefined
   const mine = cmp ? textOf(s, cmp.id).split(/\r?\n/) : []; const theirs = cmp ? (s.disk[cmp.id] ?? cmp.body ?? '').split(/\r?\n/) : []
-  const missingFolder = (s.noDirectory || noMount) && !groups.some(g => g.tabs.some(tab => tab.kind === 'original'))
+  const hasWorkingOriginalOpen = workingFolder !== undefined && groups.some(g => g.tabs.some((tab) => {
+    if (tab.kind !== 'original') return false
+    const doc = original(tab.ref)
+    if (!doc) return false
+    if (doc.input.kind !== 'working') return true
+    return doc.input.locationKey === locationKeyOf(workingFolder.location)
+      && (workingFolder.path === undefined || doc.input.absolutePath.startsWith(workingFolder.path))
+  }))
+  const showWorkingFolderBench = workingFolder !== undefined && !syncedHostSpace && !hasWorkingOriginalOpen
+  const missingFolder = !showWorkingFolderBench
+    && workingFolder === undefined
+    && (s.noDirectory || noMount)
+    && !groups.some(g => g.tabs.some(tab => tab.kind === 'original'))
+  const wfHeader = workingFolder === undefined
+    ? null
+    : formatWorkingFolderHeader(
+      workingFolder.path !== undefined ? folderBaseName(workingFolder.path) : t('chooseFolder'),
+      deviceLabelOf(workingFolder.location, t),
+      workingFolder.path,
+    )
 
   const extDrop = useExternalFileDrop<HTMLDivElement>({
     state: s,
@@ -325,7 +355,32 @@ export function Files() {
 
   return (
     <PageFrame width="bleed" className={k('fl-frame')}><div className={k('fl')}>
-      {(viewOnly || folderReadOnly || fileApprovals.length > 0 || notices.length > 0) && (
+      {wfHeader !== null && workingFolder !== undefined && (
+        <div
+          className={k('fl-wf-bar')}
+          data-files-page-header
+          data-files-location={workingFolder.location.kind}
+        >
+          <div className={k('fl-wf-lead')}>
+            <FolderOpen size={14} />
+            <span className={k('fl-wf-title')} title={wfHeader.title} data-files-header-title>
+              {wfHeader.label}
+            </span>
+          </div>
+          {canMountFolder && (
+            <div className={k('fl-wf-acts')}>
+              <IconButton
+                icon={FolderSymlink}
+                size="xs"
+                disabled={s.role === 'viewer'}
+                label={t(workingFolder.started ? 'useAsWorkingFolderNewSession' : 'chooseFolder')}
+                onClick={() => { void mountFolder() }}
+              />
+            </div>
+          )}
+        </div>
+      )}
+      {(viewOnly || (syncedHostSpace && folderReadOnly) || fileApprovals.length > 0 || notices.length > 0) && (
         <div className={k('fl-bars')}>
           {viewOnly && <ViewOnlyBar
             key={ownFile?.id ?? ''}
@@ -334,7 +389,7 @@ export function Files() {
               label: t('requestEditAccess'), pendingLabel: t('editAccessRequested'), failedText: t('editAccessRequestFailed'),
               pending: s.requested.includes(ownFile.id), send: () => requestEditAccess(ownFile.id),
             }} />}
-          {folderReadOnly && <ViewOnlyBar key="folder-ro" message={t('accessReadOnlyShellNote')} />}
+          {syncedHostSpace && folderReadOnly && <ViewOnlyBar key="folder-ro" message={t('accessReadOnlyShellNote')} />}
           {fileApprovals.map(a => <ApprovalBanner key={a.id} actor={{ name: a.actorName, avatar: <AgentAvatar agentId={a.agent} name={a.actorName} size={18} presence={false} /> }} text={a.title} itemId={a.id} />)}
           {notices.map(n => <div key={n.id} className={k('dx-bar')} role="status"><span className={k('grow trunc')}>{reasonText(n.text)}</span>{n.target && fsAll.some(f => f.id === n.target && f.trashed) && <Button size="xs" variant="ghost" onClick={() => { void restoreNode(n.target!).then(() => dismissNotice(n.id)) }}>{t('restoreFile')}</Button>}<Button size="xs" variant="ghost" onClick={() => { void dismissNotice(n.id) }}>{t('dismiss2')}</Button></div>)}
         </div>)}
@@ -343,7 +398,13 @@ export function Files() {
         ref={wbRef}
         {...extDrop}
       >
-        {groups.length === 0 || missingFolder
+        {showWorkingFolderBench ? (
+          <WorkingFolderBenchView
+            folder={workingFolder}
+            readOnly={s.role === 'viewer'}
+            onChooseFolder={canMountFolder ? () => { void mountFolder() } : undefined}
+          />
+        ) : groups.length === 0 || missingFolder
           ? missingFolder
             ? (
               <div className={k('fl-center')}>

@@ -1177,8 +1177,13 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     if (declaredClass !== undefined && classKind === 'never') {
       return deny('AUTONOMY_NEVER_CLASS', `Not allowed: '${exec.name}' (${declaredClass}) is never done by an agent; the owner completes it.`)
     }
-    const mcpRefusal = mcpServerRefusal(exec, definition, charter)
+    // A registered tool this agent does not see is refused here; no human decision could make the agent run it.
+    const hidden = definition === undefined ? ctx.tools.get(exec.name) : undefined
+    const mcpRefusal = mcpServerRefusal(exec, definition ?? hidden, charter)
     if (mcpRefusal !== undefined) return deny(mcpRefusal.code, mcpRefusal.reason)
+    if (hidden !== undefined) {
+      return deny('AUTONOMY_PLUGIN_UNAVAILABLE', `Not allowed: '${exec.name}' is not among the tools this agent has.`)
+    }
     const admitted = definition === undefined ? undefined : admittedAccess(agent, definition)
     const lease = definition === undefined || admitted !== undefined ? undefined : ctx.tools.effectLease(definition, exec.arguments)
     // Per-plugin `ask`/`read`/`off` levels are retired; only `mcpServerRefusal` and the 3 unified modes govern execution.

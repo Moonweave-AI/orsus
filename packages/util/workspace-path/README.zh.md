@@ -14,6 +14,7 @@ kind: "package-library"
 ## 目录
 
 - [文件地址](#file-addresses)
+- [执行位置](#execution-locations)
 - [已知限制与暂缓事项](#known-limitations-and-deferred-work)
 - [开发备注](#dev-note)
 
@@ -27,6 +28,11 @@ kind: "package-library"
 `sessionFileAddress(sessionId, path)` 将 `\` 归一为 `/`，去掉前导 `./`，但保留前导 `/` 字符。id 和每个路径段都做组件编码，`:` 保持字面。`fileAddressFor(sessionId, cwd, path)` 始终构造 Session 地址：`cwd` 内的路径转为相对路径；其他绝对路径（包括 `cwd` 未知时）仍作为该 Session 地址内的绝对路径。`absoluteFileAddress(absolutePath)` 只构造不带 Session 的形式。`parseFileAddress(address)` 检查精确的文件地址前缀、忽略查询与片段后缀、逐段解码，并为 Session 地址返回 `{ scope, sessionId, path }`，为不带 Session 的形式返回 `{ scope, path }`。其他 type 或 scheme、未知作用域、缺 id 或路径，或错误转义都返回 `undefined`。
 
 `fileMediaUrl(base, path)` 从已解码的绝对路径生成带认证文件路由的 URL，支持 HTTP(S) 应用基址与桌面端 `orsus-app://app/` 来源，保留字面量百分号与部署前缀，并拒绝其他应用基址、相对路径、网络路径前缀和控制字符。Markdown 调用方先解码所写 URL；原生文件卡片路径原样传入。
+
+<a id="execution-locations"></a>
+## 执行位置
+
+`sameLocationDevice(left, right)` 比较两个 Workspace 位置所指的设备：本机、SSH 配置或智能体电脑。`sameLocation(left, right)` 还会比较为其显示的文本。`workingDirectoryNotice(previous, directory, recovered)` 是工作目录变化时模型可见的句子。
 
 -----
 

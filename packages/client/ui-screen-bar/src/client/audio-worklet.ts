@@ -206,6 +206,8 @@ export interface ScreenBarVoiceCaptureOptions {
   readonly sink: ScreenBarAudioSink
   /** Stream identifier stamped onto every `OAF1` audio frame. */
   readonly streamId: number
+  /** Optional preferred audio input `deviceId` (`undefined` uses the system default microphone). */
+  readonly deviceId?: string
   /** Target PCM sample rate in Hz (default `16000`). */
   readonly sampleRate?: SpeechSampleRate
   /** Target frame duration in milliseconds (default `20`). */
@@ -214,8 +216,13 @@ export interface ScreenBarVoiceCaptureOptions {
   readonly levelFps?: number
   /** Receives measured RMS audio level `[0, 1]` throttled to `levelFps` (30 Hz). */
   readonly onLevel?: (level: number) => void
-  /** Receives capture errors (permission denied, device missing, interrupted). */
-  readonly onError?: (code: 'unavailable' | 'permission' | 'device-missing' | 'interrupted', message: string) => void
+  /** Invoked when a saved `deviceId` is no longer present and capture fell back to the default microphone. */
+  readonly onDeviceFallback?: (missingDeviceId: string) => void
+  /** Receives capture errors (permission denied, device missing, device busy, interrupted). */
+  readonly onError?: (
+    code: 'unavailable' | 'permission' | 'device-missing' | 'device-busy' | 'interrupted',
+    message: string,
+  ) => void
   /** Monotonic clock in ms; defaults to `performance.now`. */
   readonly now?: () => number
 }
@@ -239,10 +246,12 @@ function isWorkletPcmMessage(value: unknown): value is WorkletPcmFrameMessage {
 export class ScreenBarVoiceCapture {
   private readonly sink: ScreenBarAudioSink
   private readonly streamId: number
+  private readonly deviceId: string | undefined
   private readonly sampleRate: SpeechSampleRate
   private readonly frameMs: number
   private readonly minLevelIntervalMs: number
   private readonly onLevel: ((level: number) => void) | undefined
+  private readonly onDeviceFallback: ((missingDeviceId: string) => void) | undefined
   private readonly onError: ScreenBarVoiceCaptureOptions['onError']
   private readonly now: () => number
   private stream: MediaStream | undefined
@@ -259,11 +268,13 @@ export class ScreenBarVoiceCapture {
   constructor(options: ScreenBarVoiceCaptureOptions) {
     this.sink = options.sink
     this.streamId = options.streamId
+    this.deviceId = options.deviceId?.trim() || undefined
     this.sampleRate = options.sampleRate ?? SCREEN_BAR_PCM_SAMPLE_RATE
     this.frameMs = options.frameMs ?? SCREEN_BAR_PCM_FRAME_MS
     const fps = Math.max(1, options.levelFps ?? 30)
     this.minLevelIntervalMs = 1000 / fps
     this.onLevel = options.onLevel
+    this.onDeviceFallback = options.onDeviceFallback
     this.onError = options.onError
     this.now = options.now ?? (() => performance.now())
   }
@@ -283,26 +294,37 @@ export class ScreenBarVoiceCapture {
       this.onError?.('unavailable', 'Microphone capture is unavailable in this environment')
       return
     }
+    const baseAudioConstraints: MediaTrackConstraints = {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+      channelCount: 1,
+    }
     let mediaStream: MediaStream
     try {
       mediaStream = await mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-          channelCount: 1,
-        },
+        audio: this.deviceId === undefined
+          ? baseAudioConstraints
+          : { ...baseAudioConstraints, deviceId: { exact: this.deviceId } },
         video: false,
       })
     } catch (error) {
-      if (error instanceof DOMException && error.name === 'NotAllowedError') {
-        this.onError?.('permission', error.message)
-      } else if (error instanceof DOMException && (error.name === 'NotFoundError' || error.name === 'OverconstrainedError')) {
-        this.onError?.('device-missing', error.message)
+      const errorName = error instanceof DOMException ? error.name : (error instanceof Error ? error.name : '')
+      if (this.deviceId !== undefined && (errorName === 'NotFoundError' || errorName === 'OverconstrainedError')) {
+        try {
+          mediaStream = await mediaDevices.getUserMedia({
+            audio: baseAudioConstraints,
+            video: false,
+          })
+          this.onDeviceFallback?.(this.deviceId)
+        } catch (fallbackError) {
+          this.reportGetUserMediaError(fallbackError)
+          return
+        }
       } else {
-        this.onError?.('unavailable', error instanceof Error ? error.message : String(error))
+        this.reportGetUserMediaError(error)
+        return
       }
-      return
     }
     if (this.isDisposed()) {
       for (const track of mediaStream.getTracks()) track.stop()
@@ -420,6 +442,20 @@ export class ScreenBarVoiceCapture {
 
   private isDisposed(): boolean {
     return this.disposed
+  }
+
+  private reportGetUserMediaError(error: unknown): void {
+    const name = error instanceof DOMException ? error.name : (error instanceof Error ? error.name : '')
+    const message = error instanceof Error ? error.message : String(error)
+    if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+      this.onError?.('permission', message)
+    } else if (name === 'NotFoundError' || name === 'OverconstrainedError' || name === 'DevicesNotFoundError') {
+      this.onError?.('device-missing', message)
+    } else if (name === 'NotReadableError' || name === 'TrackStartError') {
+      this.onError?.('device-busy', message)
+    } else {
+      this.onError?.('unavailable', message)
+    }
   }
 
   private async cleanup(sendEndOfStream: boolean): Promise<void> {

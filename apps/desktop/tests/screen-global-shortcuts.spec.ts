@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   DEFAULT_SCREEN_SHORTCUT_ACCELERATOR,
+  DEFAULT_SCREEN_STOP_ACCELERATOR,
   SCREEN_ESCAPE_ACCELERATOR,
   ScreenGlobalShortcuts,
   type GlobalShortcutBackend,
@@ -244,33 +245,95 @@ describe('ScreenGlobalShortcuts', () => {
     manager.dispose()
   })
 
+  it('registers the configurable global stop accelerator across all running states, reports conflicts, and unregisters when finished or idle', () => {
+    const fake = createFakeBackend({ conflicts: new Set(['CommandOrControl+Alt+S']) })
+    const stopStatuses: ScreenShortcutRegistrationStatus[] = []
+    let stops = 0
+    const manager = new ScreenGlobalShortcuts({
+      backend: fake.backend,
+      onShortcut: vi.fn(),
+      onStopShortcut: () => { stops += 1 },
+      onStopStatusChange: (status) => { stopStatuses.push(status) },
+    })
+    manager.start()
+    expect(manager.isStopRegistered).toBe(false)
+    expect(fake.callbacks.has(DEFAULT_SCREEN_STOP_ACCELERATOR)).toBe(false)
+
+    for (const running of ['working', 'paused', 'review', 'teaching'] as const) {
+      manager.updateScreenState(running)
+      expect(manager.isStopRegistered).toBe(true)
+      expect(fake.callbacks.has(DEFAULT_SCREEN_STOP_ACCELERATOR)).toBe(true)
+      fake.trigger(DEFAULT_SCREEN_STOP_ACCELERATOR)
+    }
+    expect(stops).toBe(4)
+
+    // Conflicting runtime stop reconfiguration reports conflict without silently falling back to another key.
+    const conflict = manager.configureStop('CommandOrControl+Alt+S')
+    expect(conflict).toEqual({
+      accelerator: 'CommandOrControl+Alt+S',
+      registered: false,
+      conflict: true,
+      reason: 'shortcut is already registered by another application',
+    })
+    expect(stopStatuses.at(-1)).toEqual(conflict)
+
+    // Valid runtime stop reconfiguration replaces the binding while running.
+    const custom = manager.configureStop('CommandOrControl+Shift+Period')
+    expect(custom).toEqual({
+      accelerator: 'CommandOrControl+Shift+Period',
+      registered: true,
+      conflict: false,
+    })
+    expect(fake.callbacks.has(DEFAULT_SCREEN_STOP_ACCELERATOR)).toBe(false)
+    expect(fake.callbacks.has('CommandOrControl+Shift+Period')).toBe(true)
+    fake.trigger('CommandOrControl+Shift+Period')
+    expect(stops).toBe(5)
+
+    // Non-running states immediately unregister the global stop shortcut.
+    for (const nonRunning of ['finished', 'ready', 'idle'] as const) {
+      manager.updateScreenState('working')
+      expect(manager.isStopRegistered).toBe(true)
+      manager.updateScreenState(nonRunning)
+      expect(manager.isStopRegistered).toBe(false)
+      expect(fake.callbacks.has('CommandOrControl+Shift+Period')).toBe(false)
+    }
+    manager.dispose()
+  })
+
   it('unregisters all shortcuts on dispose and ignores subsequent operations', () => {
     const fake = createFakeBackend()
     const shortcuts: ScreenShortcutMessage[] = []
+    const onStopShortcut = vi.fn()
     const manager = new ScreenGlobalShortcuts({
       backend: fake.backend,
       onShortcut: (message) => { shortcuts.push(message) },
+      onStopShortcut,
     })
     manager.start()
     manager.updateScreenState('working')
-    expect(fake.callbacks.size).toBe(2)
+    expect(fake.callbacks.size).toBe(3)
 
     const toggleCallback = fake.callbacks.get('Control+Alt+Space')!
     const escapeCallback = fake.callbacks.get('Escape')!
+    const stopCallback = fake.callbacks.get(DEFAULT_SCREEN_STOP_ACCELERATOR)!
 
     manager.dispose()
     manager.dispose()
     expect(fake.callbacks.size).toBe(0)
     expect(manager.isEscapeRegistered).toBe(false)
+    expect(manager.isStopRegistered).toBe(false)
 
     // Stale callbacks after dispose are dropped.
     toggleCallback()
     escapeCallback()
+    stopCallback()
     expect(shortcuts).toHaveLength(0)
+    expect(onStopShortcut).not.toHaveBeenCalled()
 
     // Post-dispose state updates and configure do not re-register shortcuts.
     expect(manager.updateScreenState('working')).toBe(false)
     expect(manager.configure('Control+Alt+Space').registered).toBe(false)
+    expect(manager.configureStop('CommandOrControl+Alt+Period').registered).toBe(false)
     expect(fake.callbacks.size).toBe(0)
   })
 })

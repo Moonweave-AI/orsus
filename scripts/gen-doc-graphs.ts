@@ -192,6 +192,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Persists and validates SSH host profiles for remote execution environments.',
   },
   {
+    key: 'interfaceLanguage',
+    pkg: 'client-locale',
+    title: 'Interface language of Host sentences',
+    mode: 'service',
+    note: 'Tells the Host which language the interface uses when it writes a sentence for the person.',
+  },
+  {
     key: 'swarmHistory',
     pkg: 'experimental-workspace-comms',
     title: 'Swarm timeline and backfill service',

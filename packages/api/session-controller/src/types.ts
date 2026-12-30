@@ -11,7 +11,9 @@ import type { SessionId, SessionSeqCursor } from '@moonweaveai/orsus-session/typ
 import type { SessionProjectionMap } from '@moonweaveai/orsus-session-projection/types'
 import type { Principal } from '@moonweaveai/orsus-typert-protocol'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
-import type { WorkspaceId } from '@moonweaveai/orsus-workspace/types'
+import type { WorkspaceId, WorkspaceLocation } from '@moonweaveai/orsus-workspace/types'
+
+export type { WorkspaceLocation } from '@moonweaveai/orsus-workspace/types'
 
 declare module '@moonweaveai/orsus-session-projection/types' {
   interface SessionProjectionStateMap {
@@ -39,6 +41,13 @@ declare module '@moonweaveai/orsus-session-projection/types' {
     sessionActivity: SessionActivityProjection
     /** What the Session works on, for its icon, filter, and group in the sidebar. */
     sessionWork: SessionWork | null
+    /** Recorded `{ location, path }` pair of the Session's working folder, or null when none is recorded. */
+    workspaceLocation: {
+      /** Execution location owning {@link path}. */
+      readonly location: WorkspaceLocation
+      /** Directory path in {@link location}'s path semantics. */
+      readonly path: string
+    } | null
   }
 }
 
@@ -484,6 +493,8 @@ export interface SessionRepairRequest {
   readonly sessionId: SessionId
   /** Absolute path of the folder to work in from now on. */
   readonly folder?: string
+  /** Execution location owning {@link folder}; defaults to `{ kind: 'host' }`. */
+  readonly location?: WorkspaceLocation
   /** Agent preset replacing one that no longer exists. */
   readonly agentPreset?: string
 }

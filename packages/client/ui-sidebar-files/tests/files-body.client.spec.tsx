@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 /** File-tree presentation over controlled directory watches and deferred listings. */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
 import { act, cleanup, fireEvent } from '@testing-library/react'
 import { makeTranslate, RemoteError } from '@moonweaveai/orsus-client-test-runtime'
 import type { RemoteFailure } from '@moonweaveai/orsus-api-remotes/client'
@@ -8,7 +10,7 @@ import { fileAddressFor } from '@moonweaveai/orsus-util-workspace-path'
 import { failureLine, orderEntries } from '../src/client/FilesBody.tsx'
 import { displaySize } from '../src/client/FileTile.tsx'
 import type { DirLevel } from '../src/client/store.ts'
-import { zh } from '../src/client/locales.ts'
+import { en, zh } from '../src/client/locales.ts'
 import { mountBody, ROOT, SESSION, TAB } from './mount.client.tsx'
 
 const ROOT_LEVEL: DirLevel = {
@@ -42,7 +44,7 @@ describe('FilesBody', () => {
     expect(script.list).not.toHaveBeenCalled()
   })
 
-  it('lists the root on mount, heads it with its path split at the last segment, and draws directories first with dotfiles kept', async () => {
+  it('lists the root on mount, heads it with one "<folder> · <device>" line and full hover text, and draws directories first with dotfiles kept', async () => {
     const { view, script } = mountBody()
     expect(script.list).not.toHaveBeenCalled()
     await act(() => script.watches.ready(ROOT))
@@ -51,71 +53,131 @@ describe('FilesBody', () => {
     await act(() => script.settle({ ok: true, value: ROOT_LEVEL }))
     expect(view.container.querySelector('[data-files-state="tree"]')?.getAttribute('data-files-root')).toBe(ROOT)
     const path = view.container.querySelector('[data-files-path]')
-    expect(path?.getAttribute('title')).toBe(ROOT)
-    expect([...path?.firstElementChild?.children ?? []].map(span => span.textContent)).toEqual(['/work/', 'app'])
+    expect(path?.textContent).toBe(`app · ${zh['location.host']}`)
+    expect(path?.getAttribute('title')).toBe(`app · ${zh['location.host']} — ${ROOT}`)
+    expect(path?.childElementCount).toBe(0)
     expect(names(view.container)).toEqual([`${ROOT}/src`, `${ROOT}/.env`, `${ROOT}/pipe`, `${ROOT}/README.md`])
     const envIcon = view.container.querySelector(`[data-files-path="${ROOT}/.env"] svg`)?.innerHTML
     const readmeIcon = view.container.querySelector(`[data-files-path="${ROOT}/README.md"] svg`)?.innerHTML
     expect(envIcon).not.toBe(readmeIcon)
   })
 
-  it('heads a separator-only root by the root itself, since it has no final segment', async () => {
+  it('heads a separator-only root by the root itself and device in one line', async () => {
     const { view, script } = mountBody('/')
     await act(() => script.watches.ready('/'))
     await act(() => script.settle({ ok: true, value: ROOT_LEVEL }))
     const path = view.container.querySelector('[data-files-path]')
-    expect([...path?.firstElementChild?.children ?? []].map(span => span.textContent)).toEqual(['/'])
+    expect(path?.textContent).toBe(`/ · ${zh['location.host']}`)
+    expect(path?.getAttribute('title')).toBe(`/ · ${zh['location.host']}`)
     expect(names(view.container)).toEqual(['/src', '/.env', '/pipe', '/README.md'])
   })
 
-  it('marks the root path clipped while its text is wider than its box, re-reading on resize', async () => {
-    class FakeResizeObserver implements ResizeObserver {
-      static latest: FakeResizeObserver | undefined
-      readonly observe = vi.fn()
-      readonly unobserve = vi.fn()
-      readonly disconnect = vi.fn()
-      constructor(private readonly callback: ResizeObserverCallback) {
-        FakeResizeObserver.latest = this
-      }
+  it('enforces a layout-free single-line ellipsized "<folder> · <device>" header with min-width 0 and no second label in zh and en', async () => {
+    const cssText = readFileSync(
+      resolve(import.meta.dirname, '../src/client/FilesBody.module.css'),
+      'utf8',
+    )
+    const headerTitlePattern = new RegExp(
+      '\\.headerTitle\\s*\\{[^}]*min-width:\\s*0;[^}]*overflow:\\s*hidden;'
+      + '[^}]*text-overflow:\\s*ellipsis;[^}]*white-space:\\s*nowrap;',
+      'su',
+    )
+    expect(cssText).toMatch(headerTitlePattern)
+    expect(cssText).not.toContain('.locationBadge')
+    expect(cssText).not.toMatch(/\.header[^{]*\{[^}]*position:\s*absolute/su)
 
-      fire(): void {
-        this.callback([], this)
-      }
-    }
-    vi.stubGlobal('ResizeObserver', FakeResizeObserver)
-    let boxWidth = 300
-    const offsetWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth')
-    const clientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
-    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get: () => 200 })
-    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => boxWidth })
-    try {
-      const { view, script } = mountBody()
-      await act(() => script.watches.ready(ROOT))
-      await act(() => script.settle({ ok: true, value: ROOT_LEVEL }))
-      const path = view.container.querySelector<HTMLElement>('[data-files-path]')
-      const text = path?.firstElementChild
-      expect(path?.hasAttribute('data-path-clipped')).toBe(false)
-      const observer = FakeResizeObserver.latest
-      if (observer === undefined) throw new Error('expected the path to observe its size')
-      expect(observer.observe).toHaveBeenCalledWith(path)
-      expect(observer.observe).toHaveBeenCalledWith(text)
-
-      boxWidth = 120
-      act(() => { observer.fire() })
-      expect(path?.hasAttribute('data-path-clipped')).toBe(true)
-
-      boxWidth = 300
-      act(() => { observer.fire() })
-      expect(path?.hasAttribute('data-path-clipped')).toBe(false)
+    for (const [dict, expectedDevice] of [[zh, 'gpu-dev'], [en, 'gpu-dev']] as const) {
+      const sshLocation = { kind: 'ssh' as const, profileId: 'p1', hostLabel: 'gpu-dev' }
+      const { view } = mountBody('/mnt/data2/team/very-long-repository-folder-name', undefined, {
+        dict,
+        initialFolder: {
+          location: sshLocation,
+          path: '/mnt/data2/team/very-long-repository-folder-name',
+          phase: 'pending',
+          started: false,
+        },
+      })
+      const header = view.container.querySelector('[data-files-path]')!
+      expect(header.textContent).toBe(`very-long-repository-folder-name · ${expectedDevice}`)
+      expect(header.getAttribute('title')).toBe(
+        `very-long-repository-folder-name · ${expectedDevice} — /mnt/data2/team/very-long-repository-folder-name`,
+      )
+      // Only one text element in the header before the hidden/action buttons, and no second badge/label.
+      const headerBar = header.parentElement!
+      const directSpans = [...headerBar.children].filter(el => el.tagName === 'SPAN' && !el.hasAttribute('hidden'))
+      expect(directSpans).toEqual([header])
+      expect(header.children).toHaveLength(0)
       view.unmount()
-      expect(observer.disconnect).toHaveBeenCalledTimes(1)
-    } finally {
-      vi.unstubAllGlobals()
-      for (const [name, descriptor] of [['offsetWidth', offsetWidth], ['clientWidth', clientWidth]] as const) {
-        if (descriptor === undefined) Reflect.deleteProperty(HTMLElement.prototype, name)
-        else Object.defineProperty(HTMLElement.prototype, name, descriptor)
-      }
     }
+  })
+
+  it('re-roots in the same frame when the conversation folder or device changes, shows a calm skeleton while pending, and never opens a Host watch for another device', async () => {
+    const sshLoc = { kind: 'ssh' as const, profileId: 'dev', hostLabel: 'dev-server' }
+    const { view, script, folderStore } = mountBody(ROOT)
+    await act(() => script.watches.ready(ROOT))
+    await act(() => script.settle({ ok: true, value: ROOT_LEVEL }))
+    expect(names(view.container)).toContain(`${ROOT}/README.md`)
+    expect(script.watches.opened).toHaveLength(1)
+
+    // Switch to a remote SSH folder whose connection/listing never settles yet:
+    // in the same act(), the header shows the new folder + device, old rows disappear,
+    // a calm skeleton renders, and ZERO Host watch is opened for the SSH path.
+    act(() => {
+      folderStore.set({
+        location: sshLoc,
+        path: '/mnt/data2/webapp',
+        phase: 'pending',
+        started: false,
+      })
+    })
+    expect(view.container.querySelector('[data-files-state="tree"]')?.getAttribute('data-files-root')).toBe('/mnt/data2/webapp')
+    expect(view.container.querySelector('[data-files-path]')?.textContent).toBe('webapp · dev-server')
+    expect(names(view.container)).toEqual([])
+    expect(view.container.querySelector('[data-files-row="loading"]')).not.toBeNull()
+    expect(script.watches.opened.filter(w => w.path === '/mnt/data2/webapp')).toHaveLength(0)
+  })
+
+  it('shows kept rows at once with Refreshing, refreshes behind with fresh: true, and shows Offline last read time on refresh failure', async () => {
+    const sshLoc = { kind: 'ssh' as const, profileId: 'dev', hostLabel: 'dev-server' }
+    const fetchedAt = new Date(2026, 11, 30, 9, 15).getTime()
+    const { view, script } = mountBody('/mnt/data2/webapp', undefined, {
+      initialFolder: {
+        location: sshLoc,
+        path: '/mnt/data2/webapp',
+        phase: 'ready',
+        started: false,
+      },
+    })
+    await act(() => script.waitForList(0))
+    await act(() => script.settle({
+      ok: true,
+      value: {
+        entries: [{ name: 'index.ts', type: 'file', size: 42 }],
+        truncated: false,
+        stale: true,
+        fetchedAt,
+      },
+    }))
+    // Kept rows appear immediately alongside a quiet "Refreshing" note while fresh: true runs behind.
+    expect(names(view.container)).toEqual(['/mnt/data2/webapp/index.ts'])
+    expect(view.container.querySelector('[data-files-row="refreshing"]')?.textContent).toBe(zh['status.refreshing'])
+    expect(script.list).toHaveBeenLastCalledWith(
+      SESSION,
+      '/mnt/data2/webapp',
+      expect.any(AbortSignal),
+      { fresh: true },
+    )
+
+    // Background refresh fails (device offline): kept rows remain on screen and show "Offline, last read <time>".
+    await act(() => script.settle({
+      ok: false,
+      error: new RemoteError('gateway/internal', 'raw ECONNREFUSED 10.0.0.8:22', {}),
+    }))
+    expect(names(view.container)).toEqual(['/mnt/data2/webapp/index.ts'])
+    expect(view.container.querySelector('[data-files-row="refreshing"]')).toBeNull()
+    const offlineText = view.container.querySelector('[data-files-row="offline"]')?.textContent ?? ''
+    expect(offlineText).toContain('离线，上次读取于')
+    expect(offlineText).not.toContain('ECONNREFUSED')
   })
 
   it('opens a folder destination from a folder click, navigates inside it, and returns to the tree', async () => {
@@ -273,7 +335,8 @@ describe('FilesBody', () => {
     await act(() => script.settle({
       ok: false, error: new RemoteError('workspace-file/not-found', 'gone', { path: ROOT }),
     }))
-    expect(view.container.querySelector('[data-files-row="failed"]')?.textContent).toBe(zh['error.notFound'])
+    expect(view.container.querySelector('[data-files-row="failed"]')?.textContent).toContain(zh['error.notFound'])
+    expect(view.container.querySelector('[data-files-row="failed"]')?.textContent).toContain(zh.retry)
     expect(names(view.container)).toEqual(rows)
     act(() => { fireEvent.click(reload) })
     await act(() => script.settle({ ok: true, value: ROOT_LEVEL }))
@@ -459,8 +522,9 @@ describe('failureLine', () => {
       .toBe(zh['error.notDirectory'])
   })
 
-  it('carries an unclassified failure\'s own message', () => {
-    const failure = { code: 'remote/transport', message: 'socket closed' } as object as RemoteFailure
-    expect(failureLine(t, failure)).toBe('读取失败：socket closed')
+  it('maps unclassified failures to one plain localized sentence without exposing raw messages', () => {
+    const failure = { code: 'remote/transport', message: 'socket closed ECONNRESET /internal' } as object as RemoteFailure
+    expect(failureLine(t, failure)).toBe(zh['error.unavailable'])
+    expect(failureLine(t, failure)).not.toContain('socket closed')
   })
 })

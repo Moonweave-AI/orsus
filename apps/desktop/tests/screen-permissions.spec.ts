@@ -116,7 +116,7 @@ describe('screen permissions', () => {
   it('opens macOS Privacy deep links and prompts Accessibility/Microphone cleanly', async () => {
     const openExternal = vi.fn(async () => {})
     const mac = createMacPreferences({
-      getMediaAccessStatus: () => 'denied',
+      getMediaAccessStatus: () => 'denied' as const,
       isTrustedAccessibilityClient: () => true,
       askForMediaAccess: async () => true,
     })
@@ -153,10 +153,13 @@ describe('screen permissions', () => {
     })
   })
 
-  it('reports Windows not-required ("nothing to grant") with optional UIPI target-elevation status', async () => {
+  it('reports Windows real microphone privacy status, ms-settings deep link, and optional UIPI target-elevation status', async () => {
     const openExternal = vi.fn(async () => {})
     const report = await probeScreenPermissions({
       platform: 'win32',
+      systemPreferences: {
+        getMediaAccessStatus: () => 'granted' as const,
+      },
       detectWindowsElevation: {
         detect: () => ({
           processElevated: false,
@@ -175,7 +178,12 @@ describe('screen permissions', () => {
         { kind: 'screen-recording', status: 'not-required', required: false },
         { kind: 'accessibility', status: 'not-required', required: false },
         { kind: 'input-monitoring', status: 'not-required', required: false },
-        { kind: 'microphone', status: 'not-required', required: false },
+        {
+          kind: 'microphone',
+          status: 'granted',
+          required: false,
+          settingsUrl: 'ms-settings:privacy-microphone',
+        },
       ],
       elevation: {
         processElevated: false,
@@ -187,6 +195,33 @@ describe('screen permissions', () => {
     expect(screenPermissionSettingsUrl('screen-recording', 'win32')).toBeUndefined()
     expect(await openScreenPermissionSettings('screen-recording', { platform: 'win32', openExternal })).toBe(false)
     expect(openExternal).not.toHaveBeenCalled()
+
+    // Denied Windows microphone privacy reports denied status with ms-settings:privacy-microphone and opens Settings.
+    const deniedReport = await probeScreenPermissions({
+      platform: 'win32',
+      systemPreferences: {
+        getMediaAccessStatus: () => 'denied' as const,
+      },
+    })
+    expect(deniedReport.permissions.find(entry => entry.kind === 'microphone')).toEqual({
+      kind: 'microphone',
+      status: 'denied',
+      required: false,
+      settingsUrl: 'ms-settings:privacy-microphone',
+    })
+    expect(screenPermissionSettingsUrl('microphone', 'win32')).toBe('ms-settings:privacy-microphone')
+    expect(await openScreenPermissionSettings('microphone', { platform: 'win32', openExternal })).toBe(true)
+    expect(openExternal).toHaveBeenCalledExactlyOnceWith('ms-settings:privacy-microphone')
+
+    expect(await promptScreenPermission('microphone', {
+      platform: 'win32',
+      systemPreferences: { getMediaAccessStatus: () => 'denied' as const },
+      openExternal,
+    })).toEqual({
+      status: 'denied',
+      openedSettings: true,
+    })
+    expect(openExternal).toHaveBeenCalledTimes(2)
   })
 
   it('probes Linux X11, Wayland (with and without portals), and unknown session types', async () => {
@@ -330,7 +365,7 @@ describe('screen permissions', () => {
     const refusedByHelper = await probeScreenPermissions({
       platform: 'darwin',
       systemPreferences: createMacPreferences({
-        getMediaAccessStatus: () => 'granted',
+        getMediaAccessStatus: () => 'granted' as const,
         isTrustedAccessibilityClient: () => true,
       }).preferences,
       probeNativeHelper: async () => ({ ...snapshot, screenRecording: false, accessibility: false }),
@@ -363,7 +398,7 @@ describe('screen permissions', () => {
       recordGranted,
     }
     const denied = createMacPreferences({
-      getMediaAccessStatus: () => 'granted',
+      getMediaAccessStatus: () => 'granted' as const,
       isTrustedAccessibilityClient: () => false,
     })
     const report = await probeScreenPermissions({ platform: 'darwin', systemPreferences: denied.preferences, identity })

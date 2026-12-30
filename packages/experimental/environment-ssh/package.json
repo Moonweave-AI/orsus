@@ -47,7 +47,9 @@
     "@moonweaveai/orsus-home-paths": "workspace:*",
     "@moonweaveai/orsus-ptc-runtime-node": "workspace:*",
     "@moonweaveai/orsus-ssh": "workspace:*",
+    "@moonweaveai/orsus-timeout": "workspace:*",
     "@moonweaveai/orsus-typert-protocol": "workspace:*",
+    "@moonweaveai/orsus-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "zod": "4.6.7"
   },

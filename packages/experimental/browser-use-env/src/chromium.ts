@@ -520,9 +520,6 @@ export function chromiumArgv(
   startUrl = 'about:blank',
 ): string[] {
   const command = resolvedCommand ?? resolveChromiumCommand(config, hostWorld)
-  const proxyFlags = hostWorld
-    ? []
-    : ['--proxy-server=http://127.0.0.1:3128', '--proxy-bypass-list=localhost,127.0.0.1']
   if (isHeadlessShellExecutable(command)) {
     return [
       command,
@@ -532,7 +529,6 @@ export function chromiumArgv(
       '--no-first-run',
       '--disable-gpu',
       '--window-size=1280,900',
-      ...proxyFlags,
       ...config.chromiumSandbox ? [] : ['--no-sandbox'],
       startUrl,
     ]
@@ -545,7 +541,6 @@ export function chromiumArgv(
     `--user-data-dir=${profileDir}`,
     '--no-first-run',
     '--no-default-browser-check',
-    ...proxyFlags,
     ...hostWorld ? ['--disable-save-password-bubble', '--window-size=1280,900'] : [],
     ...useHeadless ? ['--headless=new'] : [],
     ...config.chromiumSandbox ? [] : ['--no-sandbox'],

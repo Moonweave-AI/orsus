@@ -43,7 +43,6 @@
     "@moonweaveai/orsus-agent": "workspace:*",
     "@moonweaveai/orsus-cua": "workspace:*",
     "@moonweaveai/orsus-experimental-resident": "workspace:*",
-    "@moonweaveai/orsus-experimental-screen-session": "workspace:*",
     "@moonweaveai/orsus-experimental-taint": "workspace:*",
     "@moonweaveai/orsus-llm": "workspace:*",
     "@moonweaveai/orsus-session": "workspace:*",
@@ -51,9 +50,6 @@
   },
   "peerDependenciesMeta": {
     "@moonweaveai/orsus-experimental-resident": {
-      "optional": true
-    },
-    "@moonweaveai/orsus-experimental-screen-session": {
       "optional": true
     },
     "@moonweaveai/orsus-experimental-taint": {

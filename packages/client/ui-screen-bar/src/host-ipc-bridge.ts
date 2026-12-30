@@ -1,23 +1,42 @@
 /**
  * Host-side IPC bridge connecting Electron Main (`DesktopScreenShell`) to `ctx.screenSession`,
- * `ScreenVoiceStreamBridge` (`ctx.speechToText.openStream`), `cua/activity` overlay events,
- * approval resolution, and Settings shortcut/first-use events.
+ * `ScreenVoiceStreamBridge` (`ctx.speechToText`), `cua/activity` overlay events,
+ * unified FIFO approval and user-question resolution, and Settings shortcut/first-use events.
  * @module @moonweaveai/orsus-client-ui-screen-bar/host-ipc-bridge
  */
 
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
-import { DEFAULT_SCREEN_BAR_CONFIG } from './config.ts'
-import { screenBarNoticeOf, type ScreenBarNoticeCode } from './notices.ts'
-import { ScreenVoiceStreamBridge, type ScreenBarSpeechServiceFacade } from './voice-bridge.ts'
-import type { ApprovalOutcome, ApprovalRequestEvent, PendingApprovalSnapshot } from '@moonweaveai/orsus-user-approval/types'
+import type {
+  ApprovalOutcome,
+  ApprovalRequestEvent,
+  PendingApprovalSnapshot,
+} from '@moonweaveai/orsus-user-approval/types'
 import { parentIpcChannel, type ParentIpcChannel } from '@moonweaveai/orsus-native-command'
+import { DEFAULT_SCREEN_BAR_CONFIG } from './config.ts'
+import { translateHostReview } from './locales.ts'
+import { screenBarNoticeOf, type ScreenBarNoticeCode } from './notices.ts'
+import {
+  buildApprovalReviewCard,
+  buildQuestionReviewCard,
+  type ScreenBarLocale,
+  type UserQuestionItemLike,
+} from './review-copy.ts'
+import {
+  ScreenVoiceStreamBridge,
+  type ScreenBarSpeechProviderSnapshot,
+  type ScreenBarSpeechServiceFacade,
+} from './voice-bridge.ts'
 import type {
   ScreenBarLiveActivity,
   ScreenBarOperation,
   ScreenBarOperationKind,
+  ScreenBarQuestionItemAnswer,
   ScreenBarReviewCardData,
+  ScreenBarReviewScope,
+  ScreenBarSpeechProviderMeta,
   ScreenBarVoiceEvent,
+  ScreenBarVoiceReadinessEvent,
 } from './types.ts'
 
 /** Node child-process IPC channel accepted by {@link DesktopScreenHostBridge}. */
@@ -36,6 +55,10 @@ interface BarProjections {
   stateOf(session: BarSession, key: 'sessionWork'): { readonly kind: string } | null | undefined
 }
 
+interface InterfaceLanguageLike {
+  current(): ScreenBarLocale
+}
+
 /** Options for {@link DesktopScreenHostBridge}. */
 export interface DesktopScreenHostBridgeOptions {
   /** Optional injectable IPC channel; defaults to Node's `process` when running as a forked Desktop Host. */
@@ -50,6 +73,8 @@ export interface DesktopScreenHostBridgeOptions {
   readonly screenReadyWaitMs?: number | undefined
   /** How long the agent for this computer may take to get ready. */
   readonly agentReadyWaitMs?: number | undefined
+  /** Initial language used to localize Host-formatted review cards when no locale plugin provides the interface language. */
+  readonly locale?: ScreenBarLocale | undefined
 }
 
 interface ScreenSessionSnapshotLike {
@@ -92,6 +117,9 @@ interface HostScreenLike {
 /** How often a start of screen control is looked for while the bar waits. */
 const READY_POLL_MS = 250
 
+/** Window after an inline approval during which tool dispatch errors surface a bar recovery notice. */
+const POST_APPROVAL_WATCH_MS = 15_000
+
 interface SessionControllerLike {
   create(request: { sessionId: string }): Promise<{ sessionId: string }>
   forWork?(request: { kind: 'computer'; ref: string }): Promise<{ sessionId: string }>
@@ -105,15 +133,116 @@ interface SessionControllerLike {
   cancel(request: { sessionId: string }): void
 }
 
+interface ApprovalDecisionOriginLike {
+  readonly source?: 'inline' | 'inbox' | 'policy' | 'allowance'
+  readonly scope?: ScreenBarReviewScope
+}
+
 interface ApprovalResolverLike {
   listPending(session: string): PendingApprovalSnapshot[]
-  resolvePending(id: string, outcome: 'allowed-once' | 'rejected' | 'cancelled'): boolean
+  resolvePending(
+    id: string,
+    outcome: 'allowed-once' | 'rejected' | 'cancelled',
+    origin?: ApprovalDecisionOriginLike,
+    scope?: ScreenBarReviewScope,
+  ): boolean
+}
+
+interface QuestionAnswerBatchLike {
+  readonly answers: readonly ScreenBarQuestionItemAnswer[]
+}
+
+interface UserQuestionRequestEventLike {
+  readonly requestId?: string
+  readonly agent?: { readonly id: string; readonly session?: { readonly id: string } }
+  readonly sourceSessionId?: string
+  readonly actorName?: string
+  readonly replayed?: boolean
+  readonly questions: readonly UserQuestionItemLike[]
+  readonly signal?: AbortSignal
+  readonly wait?: { readonly callId: string; readonly timed?: boolean }
+}
+
+interface PendingUserQuestionSnapshotLike {
+  readonly requestId: string
+  readonly sessionId: string
+  readonly rootSessionId: string
+  readonly questions: readonly UserQuestionItemLike[]
+  readonly wait?: { readonly callId: string; readonly timed?: boolean }
+}
+
+interface UserQuestionsServiceLike {
+  listPending?(session: string): readonly PendingUserQuestionSnapshotLike[]
+  resolvePending?(requestId: string, answer: QuestionAnswerBatchLike): boolean
+  attachWait?(agent: unknown, callId: string, signal: AbortSignal): AsyncIterable<unknown>
+}
+
+interface UserQuestionsWaterfallContext {
+  on(
+    name: 'user-questions/request',
+    listener: (
+      request: UserQuestionRequestEventLike,
+      next: () => Promise<QuestionAnswerBatchLike>,
+    ) => Promise<QuestionAnswerBatchLike>,
+    options?: { readonly prepend?: boolean },
+  ): () => void
 }
 
 interface DynamicEventBus {
   on(name: 'session/event', listener: (session: { id: string }, event: { type: string; data: unknown }) => void): () => void
   on(name: string, listener: (payload: unknown) => void): () => void
   emit(name: string, payload: unknown): void
+}
+
+interface ObservedToolCall {
+  readonly toolName: string
+  readonly args: Record<string, unknown>
+}
+
+type QueuedReviewEntry =
+  | {
+    readonly id: string
+    readonly kind: 'approval'
+    readonly screenSessionId: string
+    readonly sessionId: string
+    readonly sourceSessionId: string
+    readonly callId?: string
+    readonly actorName?: string
+    readonly request: ApprovalRequestEvent
+    readonly barDecision: PromiseWithResolvers<ApprovalOutcome>
+    cropImageUrl?: string
+    settledOutcome?: ApprovalOutcome
+  }
+  | {
+    readonly id: string
+    readonly kind: 'question'
+    readonly screenSessionId: string
+    readonly sessionId: string
+    readonly sourceSessionId: string
+    readonly callId?: string
+    readonly actorName?: string
+    readonly isDelegated: boolean
+    readonly questions: readonly UserQuestionItemLike[]
+    readonly barDecision: PromiseWithResolvers<QuestionAnswerBatchLike>
+    settledAnswer?: QuestionAnswerBatchLike
+  }
+
+/**
+ * Check the kind of a queued review.
+ * @param entry - queued review.
+ * @param kind - expected kind.
+ * @returns whether the entry has that kind.
+ */
+function isReviewOfKind<Kind extends QueuedReviewEntry['kind']>(
+  entry: QueuedReviewEntry,
+  kind: Kind,
+): entry is Extract<QueuedReviewEntry, { readonly kind: Kind }> {
+  return entry.kind === kind
+}
+
+interface PostApprovalWatch {
+  readonly at: number
+  readonly callId?: string
 }
 
 const HUMAN_ACTOR = { kind: 'human' as const, id: '$local' }
@@ -154,6 +283,64 @@ const PAGE_TOOLS = /^(?:web_fetch|open_url)$/u
 const ASK_TOOL = 'ask_user_question'
 /** Small copy of a screenshot sent with a step; large enough to read when opened in the bar. */
 const STEP_PICTURE = { width: 640, height: 640, maxBytes: 150_000 }
+/** Zoomed target crop attached to a computer-action review card. */
+const REVIEW_CROP_PICTURE = { width: 640, height: 320, maxBytes: 150_000 }
+
+const TARGET_CHANGED_CODES: ReadonlySet<string> = new Set([
+  'ACTION_TARGET_CHANGED',
+  'TARGET_CHANGED',
+  'WINDOW_CHANGED',
+  'STALE_SNAPSHOT',
+])
+const TARGET_CHANGED_TEXT_RE =
+  /\b(?:ACTION_TARGET_CHANGED|TARGET_CHANGED|WINDOW_CHANGED|target\s+window\s+changed|window\s+changed\s+after)\b/iu
+
+/** Read the signal now: it can abort while an answer is awaited. */
+function isAborted(signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true
+}
+
+function errorCodeOf(error: unknown): string | undefined {
+  if (!isRecord(error)) return undefined
+  return typeof error.code === 'string' ? error.code : undefined
+}
+
+function parseToolCallArgs(raw: unknown): Record<string, unknown> {
+  if (isRecord(raw)) return raw
+  if (typeof raw !== 'string') return {}
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return isRecord(parsed) ? parsed : {}
+  } catch (_error) {
+    // Malformed tool JSON leaves structured preview fields empty without failing observation.
+    return {}
+  }
+}
+
+function readSettledApprovalOutcome(reason: unknown): ApprovalOutcome | undefined {
+  if (!isRecord(reason) || reason.kind !== 'approval-settled') return undefined
+  const outcome = reason.outcome
+  return outcome === 'allowed-once' || outcome === 'rejected' || outcome === 'cancelled' || outcome === 'unavailable'
+    ? outcome
+    : undefined
+}
+
+function readSettledQuestionAnswer(reason: unknown): QuestionAnswerBatchLike | undefined {
+  if (!isRecord(reason) || reason.kind !== 'user-question-settled' || !isRecord(reason.answer)) return undefined
+  if (!Array.isArray(reason.answer.answers)) return undefined
+  const answers: ScreenBarQuestionItemAnswer[] = []
+  for (const item of reason.answer.answers) {
+    if (!isRecord(item) || typeof item.id !== 'string' || !Array.isArray(item.selected)) return undefined
+    if (!item.selected.every((entry): entry is string => typeof entry === 'string')) return undefined
+    if (item.custom !== undefined && typeof item.custom !== 'string') return undefined
+    answers.push({
+      id: item.id,
+      selected: item.selected,
+      ...(item.custom === undefined ? {} : { custom: item.custom }),
+    })
+  }
+  return { answers }
+}
 
 /** Describe a tool call that is not a computer operation, or `undefined` when the bar has no step for it. */
 function operationFromToolCall(data: Record<string, unknown>, maxChars: number): ScreenBarOperation | undefined {
@@ -181,8 +368,39 @@ function imageOfToolResult(message: unknown): Record<string, unknown> | undefine
   return undefined
 }
 
+function extractToolResultError(data: Record<string, unknown>, message: Record<string, unknown>): {
+  readonly isError: boolean
+  readonly targetChanged: boolean
+  readonly detail?: string
+} {
+  const isError = message.isError === true || data.isError === true
+  const rawCode = typeof data.errorCode === 'string'
+    ? data.errorCode
+    : typeof message.errorCode === 'string'
+      ? message.errorCode
+      : undefined
+  let text = ''
+  if (typeof message.content === 'string') {
+    text = message.content
+  } else if (Array.isArray(message.content)) {
+    text = message.content
+      .filter((part): part is { readonly text: string } => isRecord(part) && typeof part.text === 'string')
+      .map(part => part.text)
+      .join('\n')
+  }
+  const targetChanged = (rawCode !== undefined && TARGET_CHANGED_CODES.has(rawCode))
+    || TARGET_CHANGED_TEXT_RE.test(text)
+  const detail = text.trim().length > 0 ? text.trim().slice(0, 240) : rawCode
+  return {
+    isError: isError || targetChanged,
+    targetChanged,
+    ...(detail === undefined ? {} : { detail }),
+  }
+}
+
 /** The part of the attachment store that derives a smaller copy of a stored image. */
 interface StepPictureStore {
+  findImage(attachmentId: string): Promise<{ readonly ref: Record<string, unknown> }>
   readImageRequest(ref: Record<string, unknown>, target: typeof STEP_PICTURE):
   Promise<{ readonly data: Uint8Array; readonly mediaType: string }>
 }
@@ -235,52 +453,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function readOptionalNonEmptyString(record: Record<string, unknown>, key: string): string | undefined {
-  const value = record[key]
-  if (typeof value !== 'string') return undefined
-  const trimmed = value.trim()
-  return trimmed.length > 0 ? trimmed : undefined
-}
-
-function buildReviewCardData(request: ApprovalRequestEvent, approvalId: string, maxChars: number): ScreenBarReviewCardData {
-  if (request.computerAct !== undefined) {
-    const act = request.computerAct
-    return {
-      approvalId,
-      question: request.reason ?? act.action,
-      appName: act.app.name,
-      targetLabel: act.targetLabel,
-      whatGoesOut: act.whatGoesOut,
-      canDecide: true,
-    }
-  }
-  const raw: Record<string, unknown> = isRecord(request) ? request : {}
-  const title = readOptionalNonEmptyString(raw, 'title')
-  const description = readOptionalNonEmptyString(raw, 'description')
-  const localizedReason = request.displayReason?.en?.trim()
-  const question = title
-    ?? description
-    ?? (request.reason !== undefined && request.reason.trim().length > 0 ? request.reason.trim() : undefined)
-    ?? (localizedReason !== undefined && localizedReason.length > 0 ? localizedReason : undefined)
-    ?? request.toolName
-  const summarySource = description
-    ?? request.reason
-    ?? request.riskReason
-    ?? request.capability
-    ?? request.impactScope
-    ?? question
-  const summary = clipTail(summarySource, maxChars) ?? request.toolName
-  const targetLabel = request.capability ?? request.impactScope
-  return {
-    approvalId,
-    question,
-    appName: request.toolName,
-    ...(targetLabel !== undefined && targetLabel !== request.toolName ? { targetLabel } : {}),
-    whatGoesOut: { summary },
-    canDecide: true,
-  }
-}
-
 function overlayKindFromMethod(method: unknown): 'move' | 'click' | 'type' | 'drag' | 'scroll' | 'annotate' | 'capture' | 'read' | 'idle' {
   if (typeof method !== 'string') return 'idle'
   const lower = method.toLowerCase()
@@ -294,25 +466,93 @@ function overlayKindFromMethod(method: unknown): 'move' | 'click' | 'type' | 'dr
   return OPERATION_KIND_BY_METHOD[lower] === 'look' ? 'read' : 'idle'
 }
 
+function readinessEquals(
+  left: ScreenBarVoiceReadinessEvent | undefined,
+  right: ScreenBarVoiceReadinessEvent,
+): boolean {
+  return left !== undefined
+    && left.phase === right.phase
+    && left.completedBytes === right.completedBytes
+    && left.totalBytes === right.totalBytes
+    && left.message === right.message
+}
+
+function mapProviderToReadiness(provider: ScreenBarSpeechProviderSnapshot | undefined): ScreenBarVoiceReadinessEvent {
+  if (provider === undefined) return { kind: 'readiness', phase: 'unavailable' }
+  const prep = provider.preparation
+  const estimatedTotal = prep.totalBytes ?? provider.setupEstimate?.recommendedDiskBytes
+  switch (prep.phase) {
+    case 'ready':
+      return { kind: 'readiness', phase: 'ready' }
+    case 'standby':
+      return { kind: 'readiness', phase: 'standby' }
+    case 'unprepared':
+    case 'cancelled':
+      return {
+        kind: 'readiness',
+        phase: 'unprepared',
+        ...(estimatedTotal === undefined ? {} : { totalBytes: estimatedTotal }),
+      }
+    case 'downloading':
+      return {
+        kind: 'readiness',
+        phase: 'preparing',
+        ...(prep.completedBytes === undefined ? {} : { completedBytes: prep.completedBytes }),
+        ...(estimatedTotal === undefined ? {} : { totalBytes: estimatedTotal }),
+      }
+    case 'checking':
+    case 'loading':
+    case 'waking':
+    case 'cancelling':
+      return { kind: 'readiness', phase: 'preparing' }
+    case 'failed':
+      return {
+        kind: 'readiness',
+        phase: 'failed',
+        ...(prep.message === undefined ? {} : { message: prep.message }),
+        ...(estimatedTotal === undefined ? {} : { totalBytes: estimatedTotal }),
+      }
+    default:
+      return { kind: 'readiness', phase: 'unavailable' }
+  }
+}
+
 /**
  * Bidirectional Host-side bridge translating Electron Main `screen.*` IPC messages into
  * `ctx.screenSession` + `ScreenVoiceStreamBridge` operations and forwarding Host state,
- * `cua/activity` overlays, and Settings changes back to Electron Main.
+ * speech readiness, localized review cards, `cua/activity` overlays, and Settings changes back to Electron Main.
  */
 export class DesktopScreenHostBridge {
   private readonly channel: HostScreenIpcChannel | undefined
   private readonly defaultAgentName: string
+  private readonly fallbackLocale: ScreenBarLocale
   private readonly onMessageBound: (message: unknown) => void
   private readonly cleanups: Array<() => void> = []
   private readonly closingSessionIds = new Set<string>()
+  /** Sessions currently between `turn/start` and `turn/end`. */
+  private readonly activeTurns = new Set<string>()
   /** Tool call id of the question each Session is waiting on. */
   private readonly askingBySession = new Map<string, string>()
+  /** Observed `tool/call` arguments keyed by `${sessionId}:${callId}` for localized command/file review cards. */
+  private readonly toolCallsByKey = new Map<string, ObservedToolCall>()
+  /** Ordered FIFO queue of live approvals and user questions awaiting human review in the docked bar. */
+  private readonly reviewQueue = new Map<string, QueuedReviewEntry>()
+  /** Recent inline approvals watched for immediate post-approval target-changed or dispatch errors. */
+  private readonly postApprovalBySession = new Map<string, PostApprovalWatch>()
   private readonly liveTextMaxChars: number
   private readonly speechProviderId: string | undefined
   private readonly screenReadyWaitMs: number
   private readonly agentReadyWaitMs: number
   /** Latest progress per work Session with an open screen session; entries end with the screen session. */
   private readonly liveBySession = new Map<string, ScreenBarLiveActivity>()
+  private readonly speechAbort = new AbortController()
+  private speechFollowRunning = false
+  private speechReadiness: ScreenBarVoiceReadinessEvent | undefined
+  private voiceProvider: ScreenBarSpeechProviderMeta | undefined
+  private resolvedStreamingProviderId: string | undefined
+  private standbyPreparedFor: string | undefined
+  private barOpen = false
+  private lastLocale: ScreenBarLocale
   private voiceBridge: ScreenVoiceStreamBridge | undefined
   private opening: Promise<ScreenSessionSnapshotLike | undefined> | undefined
   private openingController: AbortController | undefined
@@ -323,8 +563,8 @@ export class DesktopScreenHostBridge {
   private disposed = false
 
   /**
-   * @param ctx - Host Cordis context owning optional `screenSession`, `sessionController`, `speechToText`, and `approval`.
-   * @param options - Optional injectable IPC channel and default agent name.
+   * @param ctx - Host Cordis context owning optional `screenSession`, `sessionController`, `speechToText`, `approval`, and `userQuestions`.
+   * @param options - Optional injectable IPC channel, locale, and timing overrides.
    */
   constructor(
     private readonly ctx: Context,
@@ -332,6 +572,8 @@ export class DesktopScreenHostBridge {
   ) {
     this.channel = options.channel ?? parentIpcChannel()
     this.defaultAgentName = options.defaultAgentName ?? 'Orsus'
+    this.fallbackLocale = options.locale ?? 'en'
+    this.lastLocale = this.resolveLocale()
     this.liveTextMaxChars = options.liveTextMaxChars ?? DEFAULT_SCREEN_BAR_CONFIG.liveTextMaxChars
     this.speechProviderId = options.speechProviderId
     this.screenReadyWaitMs = options.screenReadyWaitMs ?? DEFAULT_SCREEN_BAR_CONFIG.screenReadyWaitMs
@@ -359,11 +601,24 @@ export class DesktopScreenHostBridge {
   async dispose(): Promise<void> {
     if (this.disposed) return
     this.disposed = true
+    this.speechAbort.abort()
     this.channel?.off('message', this.onMessageBound)
     for (const cleanup of this.cleanups.reverse()) cleanup()
     this.cleanups.length = 0
+    for (const entry of this.reviewQueue.values()) {
+      if (entry.kind === 'approval') {
+        entry.barDecision.resolve('unavailable')
+      } else {
+        entry.barDecision.reject(Object.assign(new Error('Screen bar bridge disposed'), { code: 'NO_PROVIDER' }))
+      }
+    }
+    this.reviewQueue.clear()
+    this.review = undefined
     this.liveBySession.clear()
     this.askingBySession.clear()
+    this.toolCallsByKey.clear()
+    this.postApprovalBySession.clear()
+    this.activeTurns.clear()
     this.admission?.abort()
     this.openingController?.abort()
     await this.opening?.catch(() => undefined)
@@ -381,11 +636,20 @@ export class DesktopScreenHostBridge {
       if (typeof raw.id === 'string' && this.closingSessionIds.has(raw.id)) return
       const kind = raw.state.kind
       if (typeof kind !== 'string') return
-      if (kind !== 'review' || this.review?.approvalId !== raw.state.approval) this.review = undefined
+      if (kind !== 'review') {
+        this.review = undefined
+      } else if (typeof raw.state.approval === 'string') {
+        this.rebuildActiveReviewCard(raw.state.approval)
+      }
+      if (kind !== 'idle' && raw.hidden !== true) {
+        this.noteBarOpened()
+      }
       const sessionId = typeof raw.session === 'string' ? raw.session : undefined
       const summary = sessionId !== undefined && kind === 'finished' && raw.state.outcome === 'done'
         && raw.state.summary === undefined ? this.liveBySession.get(sessionId)?.thought : undefined
-      if (sessionId !== undefined && (kind === 'finished' || kind === 'idle' || kind === 'ready')) this.liveBySession.delete(sessionId)
+      if (sessionId !== undefined && (kind === 'finished' || kind === 'idle' || kind === 'ready')) {
+        this.liveBySession.delete(sessionId)
+      }
       this.publishState({
         ...(sessionId === undefined ? {} : { sessionId }),
         state: { ...raw.state, kind, ...(summary === undefined ? {} : { summary }) },
@@ -397,10 +661,14 @@ export class DesktopScreenHostBridge {
     this.cleanups.push(rootBus.on('session/event', (session, event) => {
       if (this.disposed) return
       if (event.type === 'turn/start') {
+        this.activeTurns.add(session.id)
         const live = this.liveBySession.get(session.id)
         if (live?.thought !== undefined || live?.operation !== undefined) {
           this.updateLive(session.id, () => live.task === undefined ? {} : { task: live.task })
         }
+        queueMicrotask(() => {
+          void this.syncTurnStarted(session.id)
+        })
         return
       }
       if (event.type === 'assistant/message') {
@@ -411,16 +679,59 @@ export class DesktopScreenHostBridge {
       }
       if (event.type === 'tool/call') {
         if (!isRecord(event.data)) return
+        if (typeof event.data.callId === 'string' && typeof event.data.name === 'string') {
+          this.toolCallsByKey.set(`${session.id}:${event.data.callId}`, {
+            toolName: event.data.name,
+            args: parseToolCallArgs(event.data.arguments),
+          })
+        }
         const operation = operationFromToolCall(event.data, this.liveTextMaxChars)
         if (operation === undefined) return
-        if (operation.kind === 'ask' && typeof event.data.callId === 'string') this.askingBySession.set(session.id, event.data.callId)
+        if (operation.kind === 'ask' && typeof event.data.callId === 'string') {
+          this.askingBySession.set(session.id, event.data.callId)
+        }
         this.updateLive(session.id, ({ picture: _picture, ...live }) => ({ ...live, operation }))
+        return
+      }
+      if (event.type === 'approval/decided') {
+        if (!isRecord(event.data)) return
+        const decidedId = typeof event.data.id === 'string'
+          ? event.data.id
+          : typeof event.data.requestId === 'string'
+            ? event.data.requestId
+            : undefined
+        const outcome: ApprovalOutcome = event.data.outcome === 'allowed-once'
+          || event.data.outcome === 'rejected'
+          || event.data.outcome === 'cancelled'
+          || event.data.outcome === 'unavailable'
+          ? event.data.outcome
+          : 'unavailable'
+        if (decidedId !== undefined && this.reviewQueue.has(decidedId)) {
+          this.settleQueuedApproval(decidedId, outcome)
+          return
+        }
+        if (typeof event.data.callId === 'string') {
+          for (const entry of this.reviewQueue.values()) {
+            if (entry.kind === 'approval' && entry.callId === event.data.callId
+              && (entry.sessionId === session.id || entry.sourceSessionId === session.id)) {
+              this.settleQueuedApproval(entry.id, outcome)
+              break
+            }
+          }
+        }
         return
       }
       if (event.type === 'tool/result') {
         if (!isRecord(event.data) || !isRecord(event.data.message)) return
+        const toolCallId = typeof event.data.message.toolCallId === 'string'
+          ? event.data.message.toolCallId
+          : undefined
+        if (toolCallId !== undefined) {
+          this.toolCallsByKey.delete(`${session.id}:${toolCallId}`)
+        }
+        this.inspectPostApprovalToolResult(session.id, toolCallId, event.data, event.data.message)
         const asked = this.askingBySession.get(session.id)
-        if (asked !== undefined && event.data.message.toolCallId === asked) {
+        if (asked !== undefined && toolCallId === asked) {
           this.askingBySession.delete(session.id)
           this.updateLive(session.id, ({ operation: _operation, ...live }) => live)
           return
@@ -429,16 +740,26 @@ export class DesktopScreenHostBridge {
         return
       }
       if (event.type !== 'turn/end') return
+      this.activeTurns.delete(session.id)
+      this.postApprovalBySession.delete(session.id)
+      for (const key of this.toolCallsByKey.keys()) {
+        if (key.startsWith(`${session.id}:`)) this.toolCallsByKey.delete(key)
+      }
       const screen = this.resolveScreenSession()
-      const active = screen?.findBySession?.(session.id)
-      if (!screen || !active || active.state.kind !== 'working' || !isRecord(event.data) || !isRecord(event.data.reason)) return
+      const active = this.findSessionSnapshot(screen, session.id)
+      if (!screen || !active || !RUNNING_KINDS.has(active.state.kind) || !isRecord(event.data) || !isRecord(event.data.reason)) {
+        return
+      }
+      this.clearSessionReviews(active.id, session.id)
       const outcome = event.data.reason.kind === 'completed' ? 'done' : 'failed'
       // finish appends screen/closed. A Session cannot publish another event inside turn/end.
       queueMicrotask(() => {
         if (this.disposed || this.closingSessionIds.has(active.id)) return
         try {
-          const current = screen.findBySession?.(session.id)
-          if (current?.id === active.id && current.state.kind === 'working') screen.finish(current.id, outcome)
+          const current = this.findSessionSnapshot(screen, session.id)
+          if (current?.id === active.id && RUNNING_KINDS.has(current.state.kind)) {
+            screen.finish(current.id, outcome)
+          }
         } catch (error) {
           this.ctx.logger.warn('screen host bridge: failed to finish screen session', error)
           this.report('stop-failed')
@@ -447,58 +768,134 @@ export class DesktopScreenHostBridge {
     }))
 
     this.cleanups.push(this.ctx.on('approval/request', async (request, next) => {
-      const screenSession = this.resolveScreenSession()
-      const active = screenSession?.findBySession?.(request.agent.id)
-        ?? screenSession?.list().find(item => item.spec.session === request.agent.id)
-      if (this.disposed || !screenSession || !active || active.state.kind === 'finished'
-        || !request.requestId || request.sourceSessionId !== undefined || request.signal?.aborted) {
+      if (this.disposed || request.replayed === true || !request.requestId || request.signal?.aborted === true) {
         return next()
       }
+      const screenSession = this.resolveScreenSession()
+      const active = this.findMatchingScreenSession(screenSession, request.agent.id, request.sourceSessionId)
+      if (screenSession === undefined || active === undefined || active.state.kind === 'finished') {
+        return next()
+      }
+      this.ensureSessionWorkingForReview(screenSession, active)
       const approvalId = request.requestId
-      this.review = buildReviewCardData(request, approvalId, this.liveTextMaxChars)
-      let enteredReview = false
-      if (active.state.kind !== 'review' || active.state.approval !== approvalId) {
-        if (screenSession.enterReview !== undefined && (active.state.kind === 'working' || active.state.kind === 'paused')) {
-          try {
-            screenSession.enterReview(active.id, approvalId)
-            enteredReview = true
-          } catch (error) {
-            this.ctx.logger.warn('screen host bridge: failed to enter review state', error)
-          }
+      let entry = this.reviewQueue.get(approvalId)
+      if (entry === undefined || entry.kind !== 'approval') {
+        const created: Extract<QueuedReviewEntry, { readonly kind: 'approval' }> = {
+          id: approvalId,
+          kind: 'approval',
+          screenSessionId: active.id,
+          sessionId: active.spec.session,
+          sourceSessionId: request.sourceSessionId ?? request.agent.id,
+          ...(request.callId === undefined ? {} : { callId: request.callId }),
+          ...(request.actorName === undefined ? {} : { actorName: request.actorName }),
+          request,
+          barDecision: Promise.withResolvers<ApprovalOutcome>(),
+        }
+        this.reviewQueue.set(approvalId, created)
+        entry = created
+        this.loadApprovalCropImage(created)
+      }
+      this.syncReviewQueue(screenSession, active.id)
+
+      const onAbort = (): void => {
+        const outcome = readSettledApprovalOutcome(request.signal?.reason) ?? 'cancelled'
+        this.settleQueuedApproval(approvalId, outcome)
+      }
+      request.signal?.addEventListener('abort', onAbort, { once: true })
+
+      try {
+        const downstream = await next()
+        if (entry.settledOutcome !== undefined) return entry.settledOutcome
+        if (downstream !== 'unavailable') {
+          this.settleQueuedApproval(approvalId, downstream)
+          return downstream
+        }
+        if (request.signal !== undefined && !isAborted(request.signal) && !this.isDisposed()) {
+          return await entry.barDecision.promise
+        }
+        if (!this.isApprovalStillPending(active.spec.session, approvalId)) {
+          this.settleQueuedApproval(approvalId, 'unavailable')
+        }
+        return 'unavailable'
+      } finally {
+        request.signal?.removeEventListener('abort', onAbort)
+        if (request.signal !== undefined || !this.isApprovalStillPending(active.spec.session, approvalId)) {
+          this.settleQueuedApproval(approvalId, entry.settledOutcome ?? 'unavailable')
         }
       }
-      screenSession.setHidden(active.id, false)
-      this.send({
-        type: 'screen.state',
-        sessionId: active.spec.session,
-        state: { kind: 'review', approval: approvalId, review: this.review },
-        barVisible: true,
-        orbMode: false,
-        agentName: request.actorName ?? this.defaultAgentName,
-      })
-      let outcome: ApprovalOutcome = 'unavailable'
-      try {
-        outcome = await next()
-        return outcome
-      } finally {
-        if (enteredReview) {
-          if (this.review?.approvalId === approvalId) this.review = undefined
-          if (!this.disposed) {
-            const current = screenSession.list().find(item => item.id === active.id)
-            if (current?.state.kind === 'review' && current.state.approval === approvalId) {
-              try {
-                screenSession.resolveReview?.(
-                  active.id,
-                  approvalId,
-                  outcome,
-                  outcome === 'cancelled' ? { handControlToPerson: true } : undefined,
-                )
-              } catch (error) {
-                this.ctx.logger.warn('screen host bridge: failed to resolve review state', error)
-              }
-            }
-          }
+    }, { prepend: true }))
+
+    const questionBus = this.ctx as Context & UserQuestionsWaterfallContext
+    this.cleanups.push(questionBus.on('user-questions/request', async (request, next) => {
+      if (this.disposed || request.replayed === true || request.signal?.aborted === true) {
+        return next()
+      }
+      const screenSession = this.resolveScreenSession()
+      const targetSessionId = request.agent?.id ?? request.agent?.session?.id
+      const active = this.findMatchingScreenSession(screenSession, targetSessionId, request.sourceSessionId)
+      if (screenSession === undefined || active === undefined || active.state.kind === 'finished') {
+        return next()
+      }
+      this.ensureSessionWorkingForReview(screenSession, active)
+      const questionId = request.requestId
+        ?? (request.wait?.callId !== undefined ? `question:${request.wait.callId}` : `question:${randomUUID()}`)
+
+      const claimAbort = new AbortController()
+      if (request.wait?.timed === true && request.agent !== undefined) {
+        this.holdQuestionWaitClaim(request.agent, request.wait.callId, claimAbort.signal)
+      }
+
+      let entry = this.reviewQueue.get(questionId)
+      if (entry === undefined || entry.kind !== 'question') {
+        const sourceId = request.sourceSessionId ?? targetSessionId ?? active.spec.session
+        const created: Extract<QueuedReviewEntry, { readonly kind: 'question' }> = {
+          id: questionId,
+          kind: 'question',
+          screenSessionId: active.id,
+          sessionId: active.spec.session,
+          sourceSessionId: sourceId,
+          ...(request.wait?.callId === undefined ? {} : { callId: request.wait.callId }),
+          ...(request.actorName === undefined ? {} : { actorName: request.actorName }),
+          isDelegated: sourceId !== active.spec.session,
+          questions: request.questions,
+          barDecision: Promise.withResolvers<QuestionAnswerBatchLike>(),
         }
+        this.reviewQueue.set(questionId, created)
+        entry = created
+      }
+      // Prevent unhandled rejection when a downstream UI answers instead of barDecision.
+      void entry.barDecision.promise.catch(() => undefined)
+      this.syncReviewQueue(screenSession, active.id)
+
+      const onAbort = (): void => {
+        const settled = readSettledQuestionAnswer(request.signal?.reason)
+        this.settleQueuedQuestion(questionId, settled, request.signal?.reason)
+      }
+      request.signal?.addEventListener('abort', onAbort, { once: true })
+
+      try {
+        try {
+          const downstream = await next()
+          const answer = entry.settledAnswer ?? downstream
+          this.settleQueuedQuestion(questionId, answer)
+          return answer
+        } catch (error) {
+          if (entry.settledAnswer !== undefined) return entry.settledAnswer
+          const settledFromReason = readSettledQuestionAnswer(request.signal?.reason)
+          if (settledFromReason !== undefined) {
+            this.settleQueuedQuestion(questionId, settledFromReason)
+            return settledFromReason
+          }
+          if (errorCodeOf(error) === 'NO_PROVIDER' && !this.isDisposed() && !isAborted(request.signal)) {
+            return await entry.barDecision.promise
+          }
+          this.settleQueuedQuestion(questionId, undefined, error)
+          throw error
+        }
+      } finally {
+        claimAbort.abort()
+        request.signal?.removeEventListener('abort', onAbort)
+        this.settleQueuedQuestion(questionId, entry.settledAnswer)
       }
     }, { prepend: true }))
 
@@ -506,9 +903,16 @@ export class DesktopScreenHostBridge {
       if (this.disposed || !isRecord(raw)) return
       const screenSession = this.resolveScreenSession()
       const active = typeof raw.sessionId === 'string'
-        ? screenSession?.list().find(item => item.spec.session === raw.sessionId)
+        ? this.findSessionSnapshot(screenSession, raw.sessionId)
         : screenSession?.list()[0]
-      if (active === undefined || active.state.kind === 'finished') return
+      if (screenSession === undefined || active === undefined || active.state.kind === 'finished') return
+      if (active.state.kind === 'ready') {
+        try {
+          screenSession.startWorking(active.id)
+        } catch (error) {
+          this.ctx.logger.warn('screen host bridge: failed to transition ready session on cua/activity', error)
+        }
+      }
       const kind = overlayKindFromMethod(raw.method)
       const hasPoint = typeof raw.x === 'number' && Number.isFinite(raw.x)
         && typeof raw.y === 'number' && Number.isFinite(raw.y)
@@ -552,17 +956,19 @@ export class DesktopScreenHostBridge {
         },
       })
       const operation = operationFromActivity(raw)
-      const stepLabel = active.state.kind === 'working' && screenSession?.updateStep !== undefined ? label : undefined
+      const refreshed = this.findSessionSnapshot(screenSession, active.spec.session) ?? active
+      const stepLabel = refreshed.state.kind === 'working' && screenSession.updateStep !== undefined ? label : undefined
       if (operation !== undefined) {
         this.updateLive(active.spec.session, ({ picture: _picture, ...live }) => ({ ...live, operation }),
           { publish: stepLabel === undefined })
       }
       // updateStep emits screen/state, which publishes the operation recorded above.
-      if (stepLabel !== undefined) screenSession?.updateStep?.(active.id, { label: stepLabel })
+      if (stepLabel !== undefined) screenSession.updateStep?.(active.id, { label: stepLabel })
     }))
 
     this.cleanups.push(rootBus.on('screen/reveal', (raw) => {
       if (this.disposed || !isRecord(raw) || typeof raw.id !== 'string') return
+      this.noteBarOpened()
       const active = this.resolveScreenSession()?.list().find(item => item.id === raw.id)
       if (active === undefined) return
       this.publishState({
@@ -591,8 +997,452 @@ export class DesktopScreenHostBridge {
         ...(typeof raw.enabled === 'boolean' ? { enabled: raw.enabled } : {}),
       })
     }))
+
+    this.cleanups.push(rootBus.on('settings/document-updated', () => {
+      if (this.disposed) return
+      this.refreshLocaleAndSpeech()
+    }))
+
+    this.cleanups.push(rootBus.on('loader/volatile-update', () => {
+      if (this.disposed) return
+      this.refreshLocaleAndSpeech()
+    }))
+
+    this.ensureSpeechReadinessSubscribed()
     // Settings sent before this bridge listened are lost; the listener sends them again.
     rootBus.emit('screen/shell-attached', {})
+  }
+
+  private resolveLocale(): ScreenBarLocale {
+    const language = this.ctx.get('interfaceLanguage' as string) as InterfaceLanguageLike | undefined
+    return language?.current() ?? this.fallbackLocale
+  }
+
+  private refreshLocaleAndSpeech(): void {
+    this.ensureSpeechReadinessSubscribed()
+    const nextLocale = this.resolveLocale()
+    if (nextLocale === this.lastLocale) return
+    this.lastLocale = nextLocale
+    const screen = this.resolveScreenSession()
+    if (screen === undefined) return
+    for (const item of screen.list()) {
+      if (item.state.kind === 'review') {
+        this.syncReviewQueue(screen, item.id)
+      }
+    }
+  }
+
+  private ensureSpeechReadinessSubscribed(): void {
+    const speech = this.resolveSpeechToText()
+    if (speech === undefined || (typeof speech.snapshot !== 'function' && typeof speech.follow !== 'function')) {
+      return
+    }
+    this.refreshSpeechReadinessOnce(speech)
+    if (this.speechFollowRunning || typeof speech.follow !== 'function') return
+    this.speechFollowRunning = true
+    const follow = speech.follow.bind(speech)
+    void (async () => {
+      try {
+        for await (const snapshot of follow(this.speechAbort.signal)) {
+          if (this.disposed || this.speechAbort.signal.aborted) break
+          this.observeSpeechSnapshot(snapshot)
+        }
+      } catch (_error) {
+        // Service disposal or abort ends the readiness stream cleanly.
+      } finally {
+        this.speechFollowRunning = false
+      }
+    })()
+  }
+
+  private refreshSpeechReadinessOnce(speech: ScreenBarSpeechServiceFacade): void {
+    if (typeof speech.snapshot !== 'function') return
+    const snapshot = speech.snapshot()
+    this.observeSpeechSnapshot(snapshot)
+  }
+
+  /**
+   * Apply the readiness of the streaming provider chosen from a speech snapshot.
+   * @param snapshot - providers and the selected provider id reported by the speech service.
+   */
+  private observeSpeechSnapshot(snapshot: {
+    readonly providers: readonly ScreenBarSpeechProviderSnapshot[]
+    readonly selection: { readonly providerId: string }
+  }): void {
+    const selected = this.selectStreamingProviderFromSnapshot(snapshot.providers, snapshot.selection.providerId)
+    const meta: ScreenBarSpeechProviderMeta | undefined = selected === undefined
+      ? undefined
+      : { id: selected.id, name: selected.name, location: selected.location }
+    this.applySpeechObservation(selected?.id, mapProviderToReadiness(selected), meta)
+  }
+
+  private selectStreamingProviderFromSnapshot(
+    providers: readonly ScreenBarSpeechProviderSnapshot[],
+    defaultProviderId: string,
+  ): ScreenBarSpeechProviderSnapshot | undefined {
+    if (this.speechProviderId !== undefined) {
+      return providers.find(provider => provider.id === this.speechProviderId && provider.streaming !== false)
+    }
+    return providers.find(provider => provider.id === defaultProviderId && provider.streaming === true)
+      ?? providers.find(provider => provider.streaming === true)
+  }
+
+  private applySpeechObservation(
+    providerId: string | undefined,
+    readiness: ScreenBarVoiceReadinessEvent,
+    provider: ScreenBarSpeechProviderMeta | undefined,
+  ): void {
+    this.resolvedStreamingProviderId = providerId
+    if (readiness.phase !== 'standby') {
+      this.standbyPreparedFor = undefined
+    }
+    const providerChanged = provider !== undefined && (
+      this.voiceProvider?.id !== provider.id
+      || this.voiceProvider.name !== provider.name
+      || this.voiceProvider.location !== provider.location
+    )
+    if (provider !== undefined) {
+      this.voiceProvider = provider
+    } else if (readiness.phase === 'unavailable') {
+      this.voiceProvider = undefined
+    }
+    if (providerChanged) {
+      this.send({ type: 'screen.voice', event: { kind: 'provider', provider } })
+    }
+    if (!readinessEquals(this.speechReadiness, readiness)) {
+      this.speechReadiness = readiness
+      this.send({ type: 'screen.voice', event: readiness })
+    }
+    if (this.barOpen && readiness.phase === 'standby' && providerId !== undefined) {
+      this.autoPrepareStandbySpeech(providerId)
+    }
+  }
+
+  private noteBarOpened(): void {
+    this.barOpen = true
+    this.ensureSpeechReadinessSubscribed()
+    if (this.speechReadiness?.phase === 'standby' && this.resolvedStreamingProviderId !== undefined) {
+      this.autoPrepareStandbySpeech(this.resolvedStreamingProviderId)
+    }
+  }
+
+  private autoPrepareStandbySpeech(providerId: string): void {
+    if (this.standbyPreparedFor === providerId) return
+    const speech = this.resolveSpeechToText()
+    if (speech?.prepare === undefined) return
+    this.standbyPreparedFor = providerId
+    try {
+      speech.prepare(providerId)
+    } catch (error) {
+      this.ctx.logger.warn('screen host bridge: standby speech load failed', error)
+    }
+  }
+
+  private async syncTurnStarted(sessionId: string): Promise<void> {
+    if (this.disposed || !this.activeTurns.has(sessionId)) return
+    const screen = this.resolveScreenSession()
+    if (screen === undefined) return
+    const active = this.findSessionSnapshot(screen, sessionId)
+    if (active === undefined || this.closingSessionIds.has(active.id)) return
+    if (active.state.kind === 'ready' || active.state.kind === 'teaching') {
+      try {
+        screen.setHidden(active.id, false)
+        screen.startWorking(active.id)
+      } catch (error) {
+        this.ctx.logger.warn('screen host bridge: failed starting screen session on turn/start', error)
+      }
+      return
+    }
+    if (active.state.kind === 'finished') {
+      const reopened = await this.openOrReuseSession(screen, sessionId)
+      if (reopened === undefined || this.isDisposed() || !this.activeTurns.has(sessionId)) return
+      if (reopened.state.kind === 'ready' || reopened.state.kind === 'teaching') {
+        try {
+          screen.setHidden(reopened.id, false)
+          screen.startWorking(reopened.id)
+        } catch (error) {
+          this.ctx.logger.warn('screen host bridge: failed restarting finished screen session on turn/start', error)
+        }
+      }
+    }
+  }
+
+  private findSessionSnapshot(
+    screenSession: ScreenSessionServiceLike | undefined,
+    sessionId: string | undefined,
+  ): ScreenSessionSnapshotLike | undefined {
+    if (screenSession === undefined || sessionId === undefined) return undefined
+    return screenSession.findBySession?.(sessionId)
+      ?? screenSession.list().find(item => item.spec.session === sessionId)
+  }
+
+  private findMatchingScreenSession(
+    screenSession: ScreenSessionServiceLike | undefined,
+    targetSessionId: string | undefined,
+    sourceSessionId: string | undefined,
+  ): ScreenSessionSnapshotLike | undefined {
+    if (screenSession === undefined) return undefined
+    return this.findSessionSnapshot(screenSession, targetSessionId)
+      ?? this.findSessionSnapshot(screenSession, sourceSessionId)
+  }
+
+  private ensureSessionWorkingForReview(
+    screenSession: ScreenSessionServiceLike,
+    active: ScreenSessionSnapshotLike,
+  ): void {
+    if (active.state.kind === 'ready' || active.state.kind === 'teaching') {
+      try {
+        screenSession.startWorking(active.id)
+      } catch (error) {
+        this.ctx.logger.warn('screen host bridge: failed entering working before review', error)
+      }
+    }
+  }
+
+  private holdQuestionWaitClaim(agent: unknown, callId: string, signal: AbortSignal): void {
+    const userQuestions = this.resolveUserQuestions()
+    if (typeof userQuestions?.attachWait !== 'function') return
+    const attachWait = userQuestions.attachWait.bind(userQuestions)
+    void (async () => {
+      try {
+        for await (const _snapshot of attachWait(agent, callId, signal)) {
+          if (signal.aborted || this.disposed) break
+        }
+      } catch (_error) {
+        // Abort or call completion releases the bar's timed-wait claim cleanly.
+      }
+    })()
+  }
+
+  private loadApprovalCropImage(entry: Extract<QueuedReviewEntry, { readonly kind: 'approval' }>): void {
+    const attachmentId = entry.request.computerAct?.cropAttachmentId
+    if (typeof attachmentId !== 'string' || attachmentId.trim().length === 0) return
+    const store = this.ctx.get('attachments' as string) as Partial<StepPictureStore> | undefined
+    if (store?.findImage === undefined || store.readImageRequest === undefined) return
+    const { findImage, readImageRequest } = store
+    void findImage.call(store, attachmentId).then(found => readImageRequest.call(store, found.ref, REVIEW_CROP_PICTURE)).then((image) => {
+      if (this.disposed || this.reviewQueue.get(entry.id) !== entry) return
+      entry.cropImageUrl = `data:${image.mediaType};base64,${Buffer.from(image.data).toString('base64')}`
+      const screen = this.resolveScreenSession()
+      if (screen !== undefined) this.syncReviewQueue(screen, entry.screenSessionId)
+    }).catch((error: unknown) => {
+      this.ctx.logger.warn('screen host bridge: review crop picture unavailable', error)
+    })
+  }
+
+  private queueForScreenSession(screenSessionId: string): QueuedReviewEntry[] {
+    const items: QueuedReviewEntry[] = []
+    for (const entry of this.reviewQueue.values()) {
+      if (entry.screenSessionId === screenSessionId) items.push(entry)
+    }
+    return items
+  }
+
+  private buildCardForEntry(
+    entry: QueuedReviewEntry,
+    index: number,
+    total: number,
+  ): ScreenBarReviewCardData {
+    const locale = this.resolveLocale()
+    this.lastLocale = locale
+    const queue = { index, total }
+    if (entry.kind === 'approval') {
+      const toolArgs = entry.callId !== undefined
+        ? (this.toolCallsByKey.get(`${entry.sourceSessionId}:${entry.callId}`)?.args
+          ?? this.toolCallsByKey.get(`${entry.sessionId}:${entry.callId}`)?.args)
+        : undefined
+      return buildApprovalReviewCard({
+        id: entry.id,
+        request: entry.request,
+        locale,
+        queue,
+        ...(toolArgs === undefined ? {} : { toolArgs }),
+        ...(entry.cropImageUrl === undefined ? {} : { cropImageUrl: entry.cropImageUrl }),
+      })
+    }
+    return buildQuestionReviewCard({
+      id: entry.id,
+      questions: entry.questions,
+      locale,
+      queue,
+      ...(entry.actorName === undefined ? {} : { actorName: entry.actorName }),
+      isDelegated: entry.isDelegated,
+    })
+  }
+
+  private rebuildActiveReviewCard(approvalId: string): void {
+    const entry = this.reviewQueue.get(approvalId)
+    if (entry === undefined) {
+      this.review = undefined
+      return
+    }
+    const items = this.queueForScreenSession(entry.screenSessionId)
+    const idx = items.findIndex(item => item.id === approvalId)
+    this.review = this.buildCardForEntry(entry, idx >= 0 ? idx + 1 : 1, Math.max(1, items.length))
+  }
+
+  private syncReviewQueue(
+    screenSession: ScreenSessionServiceLike,
+    screenSessionId: string,
+    settled?: { readonly id: string; readonly outcome: ApprovalOutcome },
+  ): void {
+    if (this.disposed) return
+    const current = screenSession.list().find(item => item.id === screenSessionId)
+    if (current === undefined || current.state.kind === 'finished') {
+      this.review = undefined
+      return
+    }
+    const queue = this.queueForScreenSession(screenSessionId)
+    const head = queue[0]
+    if (head === undefined) {
+      this.review = undefined
+      if (current.state.kind === 'review') {
+        const activeApproval = typeof current.state.approval === 'string'
+          ? current.state.approval
+          : settled?.id
+        const outcome = settled?.outcome ?? 'allowed-once'
+        if (activeApproval !== undefined && screenSession.resolveReview !== undefined) {
+          try {
+            screenSession.resolveReview(
+              current.id,
+              activeApproval,
+              outcome,
+              outcome === 'cancelled' ? { handControlToPerson: true } : undefined,
+            )
+          } catch (error) {
+            this.ctx.logger.warn('screen host bridge: failed to resolve review state', error)
+          }
+        }
+      }
+      const after = screenSession.list().find(item => item.id === screenSessionId)
+      if (after !== undefined) {
+        this.publishState({
+          sessionId: after.spec.session,
+          state: after.state,
+          hidden: after.hidden,
+          stopHint: after.stopHint === true,
+        })
+        if (settled?.outcome === 'allowed-once' && after.state.kind === 'paused') {
+          this.report('paused-after-approval')
+        }
+      }
+      return
+    }
+
+    this.review = this.buildCardForEntry(head, 1, queue.length)
+    if (current.state.kind !== 'review' || current.state.approval !== head.id) {
+      if (screenSession.enterReview !== undefined
+        && (current.state.kind === 'working' || current.state.kind === 'paused' || current.state.kind === 'review')) {
+        try {
+          screenSession.enterReview(current.id, head.id)
+        } catch (error) {
+          this.ctx.logger.warn('screen host bridge: failed to enter review state', error)
+        }
+      }
+    }
+    screenSession.setHidden(current.id, false)
+    this.noteBarOpened()
+    this.send({
+      type: 'screen.state',
+      sessionId: current.spec.session,
+      state: { kind: 'review', approval: head.id, review: this.review },
+      barVisible: true,
+      orbMode: false,
+      agentName: head.actorName ?? this.defaultAgentName,
+    })
+  }
+
+  private isApprovalStillPending(sessionId: string, approvalId: string): boolean {
+    const service = this.resolveApproval()
+    if (service === undefined) return false
+    return service.listPending(sessionId).some(item => item.requestId === approvalId)
+  }
+
+  private settleQueuedApproval(approvalId: string, outcome: ApprovalOutcome): void {
+    const entry = this.reviewQueue.get(approvalId)
+    if (entry === undefined || entry.kind !== 'approval') return
+    entry.settledOutcome = outcome
+    this.reviewQueue.delete(approvalId)
+    if (outcome === 'allowed-once') {
+      this.postApprovalBySession.set(entry.sessionId, {
+        at: Date.now(),
+        ...(entry.callId === undefined ? {} : { callId: entry.callId }),
+      })
+    }
+    entry.barDecision.resolve(outcome)
+    const screen = this.resolveScreenSession()
+    if (screen !== undefined) {
+      this.syncReviewQueue(screen, entry.screenSessionId, { id: approvalId, outcome })
+    }
+  }
+
+  private settleQueuedQuestion(
+    questionId: string,
+    answer: QuestionAnswerBatchLike | undefined,
+    rejection?: unknown,
+  ): void {
+    const entry = this.reviewQueue.get(questionId)
+    if (entry === undefined || entry.kind !== 'question') return
+    this.reviewQueue.delete(questionId)
+    if (answer !== undefined) {
+      entry.settledAnswer = answer
+      entry.barDecision.resolve(answer)
+    } else {
+      entry.barDecision.reject(
+        rejection instanceof Error
+          ? rejection
+          : Object.assign(new Error('Question closed without an answer'), { code: 'NO_PROVIDER' }),
+      )
+    }
+    const outcome: ApprovalOutcome = answer !== undefined ? 'allowed-once' : 'rejected'
+    if (answer !== undefined) {
+      this.postApprovalBySession.set(entry.sessionId, {
+        at: Date.now(),
+        ...(entry.callId === undefined ? {} : { callId: entry.callId }),
+      })
+    }
+    const screen = this.resolveScreenSession()
+    if (screen !== undefined) {
+      this.syncReviewQueue(screen, entry.screenSessionId, { id: questionId, outcome })
+    }
+  }
+
+  private clearSessionReviews(screenSessionId: string, sessionId: string): void {
+    for (const entry of [...this.reviewQueue.values()]) {
+      if (entry.screenSessionId !== screenSessionId && entry.sessionId !== sessionId) continue
+      this.reviewQueue.delete(entry.id)
+      if (entry.kind === 'approval') {
+        entry.barDecision.resolve('unavailable')
+      } else {
+        entry.barDecision.reject(Object.assign(new Error('Turn ended before question was answered'), { code: 'NO_PROVIDER' }))
+      }
+    }
+    if (this.review !== undefined && !this.reviewQueue.has(this.review.id)) {
+      this.review = undefined
+    }
+  }
+
+  private inspectPostApprovalToolResult(
+    sessionId: string,
+    toolCallId: string | undefined,
+    data: Record<string, unknown>,
+    message: Record<string, unknown>,
+  ): void {
+    const watch = this.postApprovalBySession.get(sessionId)
+    if (watch === undefined) return
+    if (Date.now() - watch.at > POST_APPROVAL_WATCH_MS) {
+      this.postApprovalBySession.delete(sessionId)
+      return
+    }
+    if (watch.callId !== undefined && toolCallId !== undefined && watch.callId !== toolCallId) return
+    this.postApprovalBySession.delete(sessionId)
+    const outcome = extractToolResultError(data, message)
+    if (!outcome.isError) return
+    if (outcome.targetChanged) {
+      this.report('target-changed', undefined, outcome.detail)
+      return
+    }
+    this.report('dispatch-failed', undefined, outcome.detail)
   }
 
   private async handleIncoming(message: unknown): Promise<void> {
@@ -626,6 +1476,7 @@ export class DesktopScreenHostBridge {
     const active = this.findLiveSession(screenSession)
     if (message.id === 'toggle-bar') {
       if (active === undefined) {
+        this.noteBarOpened()
         const target = await this.openOrReuseSession(screenSession, undefined)
         if (target !== undefined) {
           screenSession.setHidden(target.id, false)
@@ -642,6 +1493,7 @@ export class DesktopScreenHostBridge {
         await this.handleCommand({ action: 'hide' })
       } else if (active.state.kind !== 'review') {
         const nextHidden = !active.hidden
+        if (!nextHidden) this.noteBarOpened()
         screenSession.setHidden(active.id, nextHidden)
         this.send({
           type: 'screen.state',
@@ -674,6 +1526,16 @@ export class DesktopScreenHostBridge {
   private async handleCommand(command: Record<string, unknown>): Promise<void> {
     const action = command.action
     if (typeof action !== 'string') return
+
+    if (action === 'prepareSpeech') {
+      this.handlePrepareSpeech()
+      return
+    }
+    if (action === 'cancelSpeechPreparation') {
+      await this.handleCancelSpeechPreparation()
+      return
+    }
+
     // Only a command that asks for the agent waits for screen control; closing what is not there does nothing.
     const wanted = action === 'open' || action === 'show' || action === 'send' || action === 'newTask'
     const screenSession = wanted
@@ -686,24 +1548,30 @@ export class DesktopScreenHostBridge {
     switch (action) {
       case 'open':
       case 'show': {
+        this.noteBarOpened()
         const requestedSession = typeof command.sessionId === 'string' ? command.sessionId : undefined
         const target = await this.openOrReuseSession(screenSession, requestedSession)
         if (target !== undefined) {
           screenSession.setHidden(target.id, false)
-          this.send({
-            type: 'screen.state',
-            sessionId: target.spec.session,
-            state: target.state,
-            barVisible: true,
-            orbMode: false,
-            agentName: this.defaultAgentName,
-          })
+          if (target.state.kind === 'review') {
+            this.syncReviewQueue(screenSession, target.id)
+          } else {
+            this.send({
+              type: 'screen.state',
+              sessionId: target.spec.session,
+              state: target.state,
+              barVisible: true,
+              orbMode: false,
+              agentName: this.defaultAgentName,
+            })
+          }
         }
         return
       }
       case 'hide': {
         if (active === undefined) return
         if (active.state.kind === 'ready' || active.state.kind === 'finished') {
+          this.barOpen = false
           await this.closeSessionQuietly(screenSession, active.id)
           this.send({
             type: 'screen.state',
@@ -718,7 +1586,7 @@ export class DesktopScreenHostBridge {
             type: 'screen.state',
             sessionId: active.spec.session,
             state: active.state,
-            barVisible: ORB_KINDS.has(active.state.kind),
+            barVisible: ORB_KINDS.has(active.state.kind) || active.state.kind === 'review',
             orbMode: ORB_KINDS.has(active.state.kind),
             agentName: this.defaultAgentName,
           })
@@ -729,6 +1597,7 @@ export class DesktopScreenHostBridge {
         if (typeof command.text !== 'string') return
         const text = command.text.trim()
         if (!text) return
+        this.noteBarOpened()
         let target = this.findLiveSession(screenSession)
         try {
           target ??= await this.openOrReuseSession(screenSession, undefined)
@@ -771,10 +1640,36 @@ export class DesktopScreenHostBridge {
       case 'pin': {
         if (active === undefined || typeof command.pinned !== 'boolean') return
         if (active.state.kind === 'review' && command.pinned && typeof active.state.approval === 'string') {
-          this.decide(active, active.state.approval, 'cancelled')
+          const headId = active.state.approval
+          const entry = this.reviewQueue.get(headId)
+          if (entry?.kind === 'question') {
+            this.settleQueuedQuestion(
+              headId,
+              undefined,
+              Object.assign(new Error('Person took over screen control'), { code: 'HAND_CONTROL_TO_PERSON' }),
+            )
+            try {
+              screenSession.pin(active.id, true)
+            } catch (_error) {
+              // ScreenSession already transitioned when resolveReview handed control to person.
+            }
+            return
+          }
+          this.decideApproval(screenSession, headId, 'cancelled')
           return
         }
         screenSession.pin(active.id, command.pinned)
+        return
+      }
+      case 'continueNow': {
+        if (active === undefined) return
+        if (active.state.kind === 'paused') {
+          screenSession.pin(active.id, false)
+        }
+        return
+      }
+      case 'askAgain': {
+        await this.handleAskAgain(active)
         return
       }
       case 'stop': {
@@ -788,9 +1683,11 @@ export class DesktopScreenHostBridge {
           })
           return
         }
+        this.clearSessionReviews(active.id, active.spec.session)
         if (active.state.kind !== 'ready' && active.state.kind !== 'finished') this.cancelTurn(active)
         // A hidden running bar stops like a shown one: its result stays until the person closes it.
         if (active.state.kind === 'ready') {
+          this.barOpen = false
           await this.closeSessionQuietly(screenSession, active.id)
           this.send({
             type: 'screen.state',
@@ -812,13 +1709,42 @@ export class DesktopScreenHostBridge {
           }
           if (active.state.kind !== 'finished') return
         }
+        this.noteBarOpened()
         await this.openOrReuseSession(screenSession, undefined)
         return
       }
       case 'approve':
       case 'deny': {
         if (typeof command.approvalId !== 'string' || command.approvalId.length === 0) return
-        this.decide(active, command.approvalId, action === 'approve' ? 'allowed-once' : 'rejected')
+        const scope: ScreenBarReviewScope | undefined = command.scope === 'once'
+          || command.scope === 'session'
+          || command.scope === 'always'
+          ? command.scope
+          : undefined
+        this.decideApproval(
+          screenSession,
+          command.approvalId,
+          action === 'approve' ? 'allowed-once' : 'rejected',
+          scope,
+        )
+        return
+      }
+      case 'answerQuestion': {
+        if (typeof command.questionId !== 'string' || command.questionId.length === 0 || !Array.isArray(command.answers)) {
+          return
+        }
+        const answers: ScreenBarQuestionItemAnswer[] = []
+        for (const item of command.answers) {
+          if (!isRecord(item) || typeof item.id !== 'string' || !Array.isArray(item.selected)) return
+          if (!item.selected.every((s): s is string => typeof s === 'string')) return
+          if (item.custom !== undefined && typeof item.custom !== 'string') return
+          answers.push({
+            id: item.id,
+            selected: item.selected,
+            ...(item.custom === undefined ? {} : { custom: item.custom }),
+          })
+        }
+        this.decideQuestion(screenSession, command.questionId, { answers })
         return
       }
       case 'openConversation': {
@@ -835,16 +1761,62 @@ export class DesktopScreenHostBridge {
     }
   }
 
+  private handlePrepareSpeech(): void {
+    const speech = this.resolveSpeechToText()
+    this.ensureSpeechReadinessSubscribed()
+    if (speech === undefined || this.resolvedStreamingProviderId === undefined || typeof speech.prepare !== 'function') {
+      this.applySpeechObservation(undefined, { kind: 'readiness', phase: 'unavailable' }, undefined)
+      return
+    }
+    try {
+      speech.prepare(this.resolvedStreamingProviderId)
+      this.refreshSpeechReadinessOnce(speech)
+    } catch (error) {
+      this.applySpeechObservation(
+        this.resolvedStreamingProviderId,
+        {
+          kind: 'readiness',
+          phase: 'failed',
+          message: error instanceof Error ? error.message : String(error),
+        },
+        this.voiceProvider,
+      )
+    }
+  }
+
+  private async handleCancelSpeechPreparation(): Promise<void> {
+    const speech = this.resolveSpeechToText()
+    if (speech === undefined || this.resolvedStreamingProviderId === undefined || typeof speech.cancelPreparation !== 'function') {
+      return
+    }
+    try {
+      await speech.cancelPreparation(this.resolvedStreamingProviderId)
+      this.refreshSpeechReadinessOnce(speech)
+    } catch (error) {
+      this.ctx.logger.warn('screen host bridge: failed cancelling speech preparation', error)
+    }
+  }
+
+  private async handleAskAgain(active: ScreenSessionSnapshotLike | undefined): Promise<void> {
+    await this.handleCommand({
+      action: 'send',
+      text: translateHostReview(this.resolveLocale(), 'host.askAgainPrompt'),
+      ...(active === undefined ? {} : { sessionId: active.spec.session }),
+    })
+  }
+
   private handleAudioBase64(dataBase64: string): void {
     const speech = this.resolveSpeechToText()
     if (speech === undefined) {
       this.report('speech-stream-unavailable')
       return
     }
+    this.ensureSpeechReadinessSubscribed()
+    const effectiveProviderId = this.speechProviderId ?? this.resolvedStreamingProviderId
     if (this.voiceBridge === undefined) {
       this.voiceBridge = new ScreenVoiceStreamBridge({
         speechToText: speech,
-        ...(this.speechProviderId === undefined ? {} : { providerId: this.speechProviderId }),
+        ...(effectiveProviderId === undefined ? {} : { providerId: effectiveProviderId }),
         onVoiceEvent: (event: ScreenBarVoiceEvent) => {
           this.send({ type: 'screen.voice', event })
         },
@@ -866,7 +1838,10 @@ export class DesktopScreenHostBridge {
   private async closeSessionQuietly(screenSession: ScreenSessionServiceLike, id: string): Promise<void> {
     this.admission?.abort()
     const closing = screenSession.list().find(item => item.id === id)
-    if (closing !== undefined) this.liveBySession.delete(closing.spec.session)
+    if (closing !== undefined) {
+      this.liveBySession.delete(closing.spec.session)
+      this.clearSessionReviews(closing.id, closing.spec.session)
+    }
     this.closingSessionIds.add(id)
     try {
       await screenSession.close(id)
@@ -945,7 +1920,8 @@ export class DesktopScreenHostBridge {
       await this.closeSessionQuietly(screenSession, opened.id)
       return undefined
     }
-    this.ownedSession = preferredSessionId === undefined && (existing === undefined || session === this.ownedSession)
+    this.ownedSession = (preferredSessionId === undefined || preferredSessionId === this.ownedSession)
+      && (existing === undefined || session === this.ownedSession)
       ? session : undefined
     const work = this.ownedSession === undefined ? undefined : store?.get(this.ownedSession)
     this.ownedWork = work === undefined ? undefined : new WeakRef(work)
@@ -1044,17 +2020,90 @@ export class DesktopScreenHostBridge {
     }
   }
 
-  private decide(active: ScreenSessionSnapshotLike | undefined, id: string, outcome: 'allowed-once' | 'rejected' | 'cancelled'): void {
-    if (!active || active.state.kind !== 'review' || active.state.approval !== id || !this.review?.canDecide
-      || this.review.approvalId !== id) {
+  /**
+   * Find the queued review a person's decision refers to, reporting `review-unavailable` when it cannot be decided.
+   * When no queued review of this kind has the id, the first screen session in review is synced again.
+   * @param screenSession - service listing the screen sessions.
+   * @param id - approval or question request id.
+   * @param kind - kind of review being decided.
+   * @returns the queued entry, or `undefined` when a failure was reported.
+   */
+  private takeDecidableReview<Kind extends QueuedReviewEntry['kind']>(
+    screenSession: ScreenSessionServiceLike,
+    id: string,
+    kind: Kind,
+  ): Extract<QueuedReviewEntry, { readonly kind: Kind }> | undefined {
+    const entry = this.reviewQueue.get(id)
+    if (entry === undefined || !isReviewOfKind(entry, kind)) {
+      const fallbackActive = screenSession.list()[0]
+      if (fallbackActive?.state.kind === 'review') {
+        this.syncReviewQueue(screenSession, fallbackActive.id)
+      }
+      this.report('review-unavailable')
+      return undefined
+    }
+    const active = screenSession.list().find(item => item.id === entry.screenSessionId)
+    if (active === undefined || active.state.kind !== 'review' || active.state.approval !== id) {
+      this.report('review-unavailable')
+      return undefined
+    }
+    return entry
+  }
+
+  private decideApproval(
+    screenSession: ScreenSessionServiceLike,
+    id: string,
+    outcome: 'allowed-once' | 'rejected' | 'cancelled',
+    scope?: ScreenBarReviewScope,
+  ): void {
+    const entry = this.takeDecidableReview(screenSession, id, 'approval')
+    if (entry === undefined) return
+    const service = this.resolveApproval()
+    const live = service?.listPending(entry.sessionId).find(item => item.requestId === id)
+      ?? service?.listPending(entry.sourceSessionId).find(item => item.requestId === id)
+    if (live === undefined || service === undefined) {
+      this.settleQueuedApproval(id, 'unavailable')
       this.report('review-unavailable')
       return
     }
-    const service = this.resolveApproval()
-    const live = service?.listPending(active.spec.session).find(item => item.sessionId === active.spec.session
-      && item.requestId === id)
-    this.review = undefined
-    if (!live || !service?.resolvePending(live.requestId, outcome)) this.report('review-unavailable')
+    const origin: ApprovalDecisionOriginLike = {
+      source: 'inline',
+      ...(scope === undefined ? {} : { scope }),
+    }
+    const resolved = service.resolvePending(live.requestId, outcome, origin, scope)
+    if (!resolved) {
+      if (!this.isApprovalStillPending(entry.sessionId, id)) {
+        this.settleQueuedApproval(id, 'unavailable')
+      }
+      this.report('review-unavailable')
+      return
+    }
+    this.settleQueuedApproval(id, outcome)
+  }
+
+  private decideQuestion(
+    screenSession: ScreenSessionServiceLike,
+    questionId: string,
+    answer: QuestionAnswerBatchLike,
+  ): void {
+    const entry = this.takeDecidableReview(screenSession, questionId, 'question')
+    if (entry === undefined) return
+    const userQuestions = this.resolveUserQuestions()
+    if (typeof userQuestions?.resolvePending === 'function') {
+      try {
+        const resolved = userQuestions.resolvePending(questionId, answer)
+        if (!resolved) {
+          const stillPending = userQuestions.listPending?.(entry.sessionId).some(item => item.requestId === questionId) === true
+          if (!stillPending) this.settleQueuedQuestion(questionId, undefined)
+          this.report('review-unavailable')
+          return
+        }
+      } catch (_error) {
+        this.report('review-unavailable')
+        return
+      }
+    }
+    this.settleQueuedQuestion(questionId, answer)
   }
 
   /**
@@ -1075,7 +2124,7 @@ export class DesktopScreenHostBridge {
       type: 'screen.state',
       ...(snapshot.sessionId === undefined ? {} : { sessionId: snapshot.sessionId }),
       state: snapshot.state,
-      barVisible: collapsed || (!hidden && kind !== 'idle'),
+      barVisible: collapsed || (!hidden && kind !== 'idle') || RUNNING_KINDS.has(kind),
       orbMode: collapsed,
       agentName: this.defaultAgentName,
       ...(snapshot.stopHint ? { stopHint: true } : {}),
@@ -1093,7 +2142,7 @@ export class DesktopScreenHostBridge {
     change: (live: ScreenBarLiveActivity) => ScreenBarLiveActivity,
     options: { readonly publish?: boolean } = {},
   ): void {
-    const active = this.resolveScreenSession()?.findBySession?.(sessionId)
+    const active = this.findSessionSnapshot(this.resolveScreenSession(), sessionId)
     if (active === undefined || !RUNNING_KINDS.has(active.state.kind) || this.closingSessionIds.has(active.id)) return
     this.liveBySession.set(sessionId, change(this.liveBySession.get(sessionId) ?? {}))
     if (options.publish === false) return
@@ -1110,7 +2159,7 @@ export class DesktopScreenHostBridge {
     const ref = imageOfToolResult(message)
     const store = this.ctx.get('attachments' as string) as Partial<StepPictureStore> | undefined
     if (ref === undefined || store?.readImageRequest === undefined
-      || this.resolveScreenSession()?.findBySession?.(sessionId) === undefined) return
+      || this.findSessionSnapshot(this.resolveScreenSession(), sessionId) === undefined) return
     void store.readImageRequest(ref, STEP_PICTURE).then((image) => {
       if (this.disposed) return
       const picture = { id: String(ref.attachmentId), url: `data:${image.mediaType};base64,${Buffer.from(image.data).toString('base64')}` }
@@ -1122,15 +2171,26 @@ export class DesktopScreenHostBridge {
 
   private send(message: unknown): void {
     if (this.disposed || this.channel === undefined) return
-    if (this.review && isRecord(message) && message.type === 'screen.state' && isRecord(message.state)
-      && message.state.kind === 'review' && message.state.approval === this.review.approvalId) {
-      message = { ...message, state: { ...message.state, review: this.review } }
+    let payload: unknown = message
+    if (isRecord(payload) && payload.type === 'screen.state') {
+      let stateMessage: Record<string, unknown> = payload
+      if (this.review !== undefined && isRecord(stateMessage.state)
+        && stateMessage.state.kind === 'review' && stateMessage.state.approval === this.review.id) {
+        stateMessage = { ...stateMessage, state: { ...stateMessage.state, review: this.review } }
+      }
+      if (typeof stateMessage.sessionId === 'string') {
+        const live = this.liveBySession.get(stateMessage.sessionId)
+        if (live !== undefined) stateMessage = { ...stateMessage, live }
+      }
+      if (this.voiceProvider !== undefined && stateMessage.voiceProvider === undefined) {
+        stateMessage = { ...stateMessage, voiceProvider: this.voiceProvider }
+      }
+      if (this.speechReadiness !== undefined && stateMessage.speechReadiness === undefined) {
+        stateMessage = { ...stateMessage, speechReadiness: this.speechReadiness }
+      }
+      payload = stateMessage
     }
-    if (isRecord(message) && message.type === 'screen.state' && typeof message.sessionId === 'string') {
-      const live = this.liveBySession.get(message.sessionId)
-      if (live !== undefined) message = { ...message, live }
-    }
-    this.channel.send(message, (error) => {
+    this.channel.send(payload, (error) => {
       if (error !== null && !this.disposed) {
         this.ctx.logger.warn('screen host bridge: IPC send failed', { error: error.message })
       }
@@ -1163,5 +2223,15 @@ export class DesktopScreenHostBridge {
   private resolveApproval(): ApprovalResolverLike | undefined {
     const candidate: unknown = this.ctx.get('approval' as string)
     return typeof candidate === 'object' && candidate !== null ? candidate as ApprovalResolverLike : undefined
+  }
+
+  /** Read the flag now: the bridge can be disposed while an answer is awaited. */
+  private isDisposed(): boolean {
+    return this.disposed
+  }
+
+  private resolveUserQuestions(): UserQuestionsServiceLike | undefined {
+    const candidate: unknown = this.ctx.get('userQuestions' as string)
+    return typeof candidate === 'object' && candidate !== null ? candidate : undefined
   }
 }

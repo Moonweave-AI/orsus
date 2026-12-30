@@ -51,7 +51,11 @@ describe('UserQuestionService', () => {
     const result = await ctx.userQuestions.ask({ questions })
 
     expect(result).toEqual({ answers: [{ id: 'confirm', selected: ['yes'] }] })
-    expect(p.seen).toEqual([{ questions }])
+    expect(p.seen).toEqual([{
+      questions,
+      requestId: expect.any(String) as string,
+      signal: expect.any(AbortSignal) as AbortSignal,
+    }])
   })
 
   it('rejects ask requests when no provider is registered', async () => {
@@ -927,6 +931,63 @@ describe('late replies', () => {
     expect(ctx.sessionProjections.stateOf(agent.session, 'userQuestions')?.questions).toEqual({ active: [], settled: [] })
     expect(ctx.userQuestions.answer(agent, timedCallId, { answers: [{ id: 'scope', selected: [] }] })).toBe(false)
     expect(agent.steer).not.toHaveBeenCalled()
+    await ctx.fiber.dispose()
+  })
+
+  it('lists pending asks (including child agents) and aborts competing answerers when resolvePending or the waterfall settles', async () => {
+    const ctx = await timedContext()
+    const root = liveAgent('pending-q-root')
+    const childSession = Session.create(SessionId('pending-q-child'), [], {
+      ...root.session.header,
+      id: SessionId('pending-q-child'),
+      parentSession: root.id,
+      origin: 'subagent',
+    })
+    const child = Object.assign(stubAgent('pending-q-child', 1), { session: childSession })
+    ctx.agents.enter(root, undefined)
+    ctx.agents.enter(child, root)
+
+    const seenSignals: AbortSignal[] = []
+    let resolveWindow!: (answer: AskUserQuestionAnswer) => void
+    ctx.on('user-questions/request', (req) => {
+      if (req.signal !== undefined) seenSignals.push(req.signal)
+      return new Promise<AskUserQuestionAnswer>((resolve) => { resolveWindow = resolve })
+    })
+
+    // 1. Dock resolvePending settles child ask() and aborts the window answerer's signal.
+    const ask1 = ctx.userQuestions.ask({
+      agent: child,
+      questions: [{ id: 'q-child', question: 'Which folder?', options: [{ label: 'Docs' }, { label: 'Desktop' }] }],
+    })
+    await vi.waitFor(() => { expect(ctx.userQuestions.listPending(root)).toHaveLength(1) })
+    const [pending1] = ctx.userQuestions.listPending(root.id)
+    expect(pending1).toMatchObject({
+      sessionId: child.id,
+      rootSessionId: root.id,
+      questions: [{ id: 'q-child', question: 'Which folder?' }],
+    })
+    expect(() => ctx.userQuestions.resolvePending(pending1!.requestId, { answers: [] }))
+      .toThrow(expect.objectContaining({ code: 'BAD_ANSWER' }))
+    expect(ctx.userQuestions.resolvePending(pending1!.requestId, {
+      answers: [{ id: 'q-child', selected: ['Docs'] }],
+    })).toBe(true)
+    expect(ctx.userQuestions.resolvePending(pending1!.requestId, {
+      answers: [{ id: 'q-child', selected: ['Desktop'] }],
+    })).toBe(false)
+    expect(seenSignals[0]?.aborted).toBe(true)
+    await expect(ask1).resolves.toEqual({ answers: [{ id: 'q-child', selected: ['Docs'] }] })
+    expect(ctx.userQuestions.listPending(root)).toEqual([])
+
+    // 2. Window answerer resolving settles ask(), clears listPending, and aborts dispatch signal for other listeners.
+    const ask2 = ctx.userQuestions.ask({
+      agent: root,
+      questions: [{ id: 'q-root', question: 'Continue?', options: [{ label: 'Yes' }] }],
+    })
+    await vi.waitFor(() => { expect(ctx.userQuestions.listPending(root)).toHaveLength(1) })
+    resolveWindow({ answers: [{ id: 'q-root', selected: ['Yes'] }] })
+    await expect(ask2).resolves.toEqual({ answers: [{ id: 'q-root', selected: ['Yes'] }] })
+    expect(seenSignals[1]?.aborted).toBe(true)
+    expect(ctx.userQuestions.listPending(root)).toEqual([])
     await ctx.fiber.dispose()
   })
 })

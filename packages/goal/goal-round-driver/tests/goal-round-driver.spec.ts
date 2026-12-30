@@ -696,6 +696,9 @@ describe('same-session goal driving', () => {
     expect(goal).toMatchObject({ phase: 'active', roundsStarted: 0 })
     expect(test.adapter.requests).toHaveLength(0)
     expect(test.agent.inbox.nextTurn).toHaveLength(0)
+    // The failed turn returned the round to the queue; a resumed goal reserves its own.
+    await test.agent.whenIdle()
+    expect(test.agent.inbox.nextStep).toHaveLength(0)
   })
 
   it('a retry turn on a non-goal failure leaves the goal reservation untouched', async () => {

@@ -112,6 +112,7 @@ Check this table before writing a control in a feature package. A plugin cannot 
 | `MarkdownText`, `MarkdownDelegateProvider`, `CodeBlock` | Untrusted GFM with TeX math, owner-delegated HTTP(S) navigation, and highlighted code. `CodeBlock` accepts opt-in `lineNumbers`; copied source excludes the gutter, and `contentRef` exposes its stable source wrapper to an owner that uses it as a scrollport. Set `showHeader={false}` when the owner supplies its own language and copy toolbar. |
 | `renderTexToReact` | Render TeX directly for editable inline or display equations; uses the same KaTeX parsing, error rendering, and theme styles as Markdown. |
 | `relativeTimeFormat` | Create the formatter behind phrases such as "2 days ago" for a language and unit length; Chinese phrases get a space between the number and the word after it. |
+| `formatReadTime`, `folderNameOfTrimmed` | Show when a folder listing was read, as a time today or a day and time, and the last name of a POSIX or Windows folder path. |
 | `UserTextRun`, `ReferenceChip` | Uninterpreted inline text and business-resolved reference labels or activation buttons. |
 | `CommandText` | Selectable command or argument text; only horizontal overflow adds a named keyboard focus target. |
 | `TerminalBlock`, `ReadBlock`, `DiffBlock`, `SearchBlock`, `WebBlock` | The agent-output card matching each tool-result intent. |

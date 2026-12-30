@@ -177,4 +177,62 @@ describe('concurrent git status requests', () => {
     await controller.gitStatus({ workspaceId }, signal)
     expect(specs).toHaveLength(2)
   })
+
+  it('runs remote Workspace git status via workspaceLocationResolver without Host subprocess and isolates same-path hosts', async () => {
+    const { controller, specs: hostSpecs } = await harness({ exitCode: 0, stdout: PORCELAIN })
+    const rootCtx = roots.at(-1)!
+    const remoteCalls: Array<{ readonly profileId: string; readonly cwd: string }> = []
+    const released: string[] = []
+    const holdA = Promise.withResolvers<undefined>()
+
+    rootCtx.provide('workspaceLocationResolver', {
+      resolve: async (location) => {
+        if (location.kind !== 'ssh') throw new Error('expected ssh location')
+        const branch = location.profileId === 'server-a' ? 'feat/server-a' : 'feat/server-b'
+        return {
+          fs: {} as never,
+          platform: 'linux',
+          defaultRootPath: '/home/dev',
+          release: async () => { released.push(location.profileId) },
+          subprocess: {
+            resolveExecutable: async () => '/usr/bin/git',
+            spawn: (spec: SubprocessSpawnSpec): SubprocessHandle => {
+              remoteCalls.push({ profileId: location.profileId, cwd: spec.cwd ?? '' })
+              const done = (async () => {
+                if (location.profileId === 'server-a') await holdA.promise
+                return { exitCode: 0 }
+              })()
+              return {
+                collected: { stdout: { readFrom: () => ({ text: `# branch.head ${branch}\0`, lossy: false }) } },
+                done,
+              } as never
+            },
+          } as never,
+        }
+      },
+    })
+
+    const wsA = await controller.create({
+      path: '/workspace/app',
+      location: { kind: 'ssh', profileId: 'server-a' },
+    })
+    const wsB = await controller.create({
+      path: '/workspace/app',
+      location: { kind: 'ssh', profileId: 'server-b' },
+    })
+
+    const signal = new AbortController().signal
+    const statusA = controller.gitStatus({ workspaceId: wsA.workspace.workspaceId }, signal)
+    const statusB = await controller.gitStatus({ workspaceId: wsB.workspace.workspaceId }, signal)
+    expect(statusB).toMatchObject({ repository: true, branch: 'feat/server-b' })
+    holdA.resolve(undefined)
+    await expect(statusA).resolves.toMatchObject({ repository: true, branch: 'feat/server-a' })
+
+    expect(hostSpecs).toHaveLength(0)
+    expect(remoteCalls).toEqual([
+      { profileId: 'server-a', cwd: '/workspace/app' },
+      { profileId: 'server-b', cwd: '/workspace/app' },
+    ])
+    expect(released.sort()).toEqual(['server-a', 'server-b'])
+  })
 })

@@ -194,7 +194,7 @@ describe('WorkspaceFiles CRUD and containment', () => {
       // Bound SSH session reads and lists from the remote SSH filesystem!
       const sshPage = await wf.read(sshScope, 'remote.txt', { sessionId: sshSessionId }, signal())
       expect(sshPage.text).toBe('from-remote-ssh')
-      const sshListing = await wf.list(sshScope, '.', signal())
+      const sshListing = await wf.list(sshScope, '.', undefined, signal())
       expect(sshListing.entries.map(e => e.name)).toContain('remote.txt')
 
       // Mutations on the SSH session write exclusively to the remote filesystem!

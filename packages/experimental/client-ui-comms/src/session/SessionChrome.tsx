@@ -239,7 +239,6 @@ export function SessionChrome(props: SessionChromeProps): ReactNode {
     ),
     [sessionsById, sessionId, workSession?.title, t],
   )
-  const branchCount = Math.max(1, branches.length)
   const worktreeState = (props.useWorktrees ?? noWorktrees)(states => states.get(sessionId))
   const worktreeBranch = worktreeState?.ok === true ? worktreeState.current?.branch : undefined
   const { refreshWorktree, runWorktree } = props
@@ -337,7 +336,7 @@ export function SessionChrome(props: SessionChromeProps): ReactNode {
       >
         <IconBranchOutlineMedium size={14} />
         <span className={css.branchLabel}>{projectRef ?? t('branch')}</span>
-        {projectRef === undefined && <span className={css.branchCount}>{branchCount}</span>}
+        {projectRef === undefined && branches.length > 1 && <span className={css.branchCount}>{branches.length}</span>}
       </Button>
       {branchOpen && createPortal(
         <div

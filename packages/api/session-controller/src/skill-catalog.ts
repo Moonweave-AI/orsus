@@ -35,19 +35,35 @@ export class SessionSkillCatalog extends TypertRemoteService {
   @Remote
   async list(request: SkillListRequest, signal: AbortSignal): Promise<SkillListValue> {
     const { sessionId } = request
-    let cwd: string
+    let cwd: string | undefined
     let agentPreset: string | undefined
+    let isRemote = false
     try {
       using observation = await this.ctx.sessionQuery.observeSession(sessionId)
       if (observation.projections === undefined) {
         throw new Error('skill catalog requires a projected Session observation')
       }
-      cwd = observation.projections.values.workingDirectory
-        ?? observation.header.cwd
-        ?? this.ctx.workingDirectory.defaultDirectory
+      const projectedLocation = observation.projections.values.workspaceLocation?.location
+      if (projectedLocation !== undefined && projectedLocation.kind !== 'host') {
+        isRemote = true
+      } else {
+        const registry = this.ctx.get('workspaceRegistry' as string) as {
+          readonly locationOfSession?: (id: typeof sessionId, headerCwd?: string) => { readonly kind: string } | undefined
+        } | undefined
+        const workspaceLoc = registry?.locationOfSession?.(sessionId, observation.header.cwd)
+        if (workspaceLoc !== undefined && workspaceLoc.kind !== 'host') isRemote = true
+      }
       agentPreset = observation.projections.values.agentPreset ?? undefined
       const live = this.ctx.agents.get(sessionId)
-      if (live !== undefined) cwd = await this.ctx.workingDirectory.ensure(live, signal)
+      if (!isRemote && live !== undefined && typeof this.ctx.workingDirectory.location === 'function') {
+        if (this.ctx.workingDirectory.location(live.session).kind !== 'host') isRemote = true
+      }
+      if (!isRemote) {
+        cwd = observation.projections.values.workingDirectory
+          ?? observation.header.cwd
+          ?? this.ctx.workingDirectory.defaultDirectory
+        if (live !== undefined) cwd = await this.ctx.workingDirectory.ensure(live, signal)
+      }
     } catch (error: unknown) {
       if (error instanceof SessionQueryError
         && error.code === 'SESSION_QUERY_SESSION_NOT_FOUND') {
@@ -75,7 +91,7 @@ export class SessionSkillCatalog extends TypertRemoteService {
     await using lease = live === undefined ? await this.scopeFor(agentPreset) : undefined
     const scope = live ?? lease?.key
     try {
-      const skills = (await skillRegistry.list({ cwd, scope })).filter(isUserInvocable)
+      const skills = (await skillRegistry.list(cwd === undefined ? { scope } : { cwd, scope })).filter(isUserInvocable)
       return {
         skills: skills.map(skill => ({
           name: skill.name,

@@ -210,3 +210,36 @@ export function timeoutOf(x: AbortSignal | { reason?: unknown }, code?: string):
   if (!(reason instanceof TimeoutReason)) return undefined
   return code === undefined || reason.code === code ? reason : undefined
 }
+
+/** The two errors {@link untilAborted} raises, worded by its caller. */
+export interface AbortableErrors {
+  /** Error for an abort, built from the signal's reason. */
+  readonly aborted: (reason: unknown) => Error
+  /** Error for a rejection of the work, built from the rejected value. */
+  readonly failed: (error: unknown) => Error
+}
+
+/**
+ * Wait for `work` until `signal` aborts. The work itself is not stopped: the caller owns the mechanism that ends it.
+ * @param work - operation that may outlive the caller's interest.
+ * @param signal - ends the wait; an already aborted signal rejects at once.
+ * @param errors - wording of the abort and of a rejection.
+ * @returns the value of `work`; rejects with one of `errors` otherwise.
+ */
+export function untilAborted<T>(work: PromiseLike<T>, signal: AbortSignal, errors: AbortableErrors): Promise<T> {
+  if (signal.aborted) return Promise.reject(errors.aborted(signal.reason))
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => { reject(errors.aborted(signal.reason)) }
+    signal.addEventListener('abort', onAbort, { once: true })
+    Promise.resolve(work).then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', onAbort)
+        reject(errors.failed(error))
+      },
+    )
+  })
+}

@@ -18,7 +18,7 @@ interface Stored {
   readonly cwd: string
   readonly preset?: string
   readonly model?: string
-  readonly events?: readonly { type: string }[]
+  readonly events?: readonly { type: string; data?: unknown }[]
   readonly running?: boolean
   /** Last event the saved summary has folded, and the last one the log holds. */
   readonly recorded?: number
@@ -74,6 +74,32 @@ describe('a stored conversation that cannot continue as it is', () => {
 
   it('leaves the folder of a conversation bound to another machine alone', async () => {
     await expect(read({ cwd: '/remote/only', events: [{ type: 'environment/bound' }] })).resolves.toBeNull()
+  })
+
+  it('keeps a legacy SSH conversation clear of false folder issues after a same-world Host overwrite, but flags an orphan Host-bound path', async () => {
+    await expect(read({
+      cwd: '/mnt/data2/webapp',
+      events: [
+        {
+          type: 'environment/bound',
+          data: { provider: 'ssh', isolation: 'remote', workspacePath: '/mnt/data2/webapp', owner: { kind: 'ssh-profile', id: 'gpu-1' } },
+        },
+        {
+          type: 'environment/bound',
+          data: { provider: 'host', isolation: 'same-world', workspacePath: '/mnt/data2/webapp', owner: { kind: 'project', id: '@host' } },
+        },
+      ],
+    })).resolves.toBeNull()
+
+    await expect(read({
+      cwd: '/mnt/data2/orphan',
+      events: [
+        {
+          type: 'environment/bound',
+          data: { provider: 'host', isolation: 'same-world', workspacePath: '/mnt/data2/orphan', owner: { kind: 'project', id: '@host' } },
+        },
+      ],
+    })).resolves.toEqual({ kind: 'folder', name: 'orphan' })
   })
 
   it('reports a removed agent before anything else, then a model no provider offers', async () => {

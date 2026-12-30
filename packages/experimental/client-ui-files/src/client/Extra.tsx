@@ -568,20 +568,25 @@ export function useMountFolder(onMounted?: () => void): () => Promise<boolean> {
       try {
         const mounted = await rt.mountLocalFolder()
         if (mounted !== null) {
+          const isHost = (mounted.location?.kind ?? 'host') === 'host'
           if (mounted.secondary) {
             setFsState({ linkedFolder: mounted })
-          } else {
+          } else if (isHost && rt.workingFolder === undefined) {
             setFsState({ noDirectory: false, mountedFolder: mounted, linkedFolder: null })
             if (!mounted.refreshFailed) requestOpenEntity('folder', '')
+          } else if (isHost) {
+            setFsState({ noDirectory: false, linkedFolder: null })
           }
           rt.openFilesPage()
           onMounted?.()
           const name = mounted.title && !/^[a-f0-9-]{36}$/iu.test(mounted.title) ? mounted.title : t('localFiles')
-          push(mounted.alreadyLinked
-            ? { v: 'info', title: t('folderAlreadyLinked', { name }) }
-            : mounted.refreshFailed
-              ? { v: 'warning', title: t('folderRefreshWarning', { name }) }
-              : { v: 'success', title: t('folderMounted', { name }) })
+          push(mounted.openedNewConversation
+            ? { v: 'info', title: t('openedNewConversationInFolder', { name }) }
+            : mounted.alreadyLinked
+              ? { v: 'info', title: t('folderAlreadyLinked', { name }) }
+              : mounted.refreshFailed
+                ? { v: 'warning', title: t('folderRefreshWarning', { name }) }
+                : { v: 'success', title: t('folderMounted', { name }) })
           return true
         }
         return false

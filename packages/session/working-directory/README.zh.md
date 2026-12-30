@@ -39,7 +39,7 @@ kind: "package-reference"
 <details>
 <summary>实现细节 — 点击展开</summary>
 
-Session 投影拥有当前目录，并通过 Session observation 暴露它，因此冷态读取方无需激活 Agent 即可使用；header 继续标识原始项目。每个 Session 的变更串行执行，通过文件系统 provider 验证，并检查取消状态与 Agent 生命周期，提交事件后排入用户上下文通知。若提交后通知入队失败，操作仍返回已提交的目录并记录警告；下一次请求或恢复仍会收到必需的目录上下文。提示词组装在发布必需的上下文条目前验证当前目录。已有进程与沙箱授权继续由各自的服务拥有。[服务实现](src/index.ts) 定义 API。
+Session 投影（`workingDirectory` 与 `workspaceLocation`）拥有当前目录与执行位置（`host`、`ssh` 或 `environment`），并通过 Session observation 暴露它们，因此冷态读取方无需激活 Agent 即可读取 `{ location, path }`；header 继续标识原始项目。`relocate(agent, { location, path })` 在单个 `working-directory/change` 事件中同步提交位置与目录，对远端目标不执行宿主文件系统 I/O。每个 Session 的变更串行执行，检查取消状态与 Agent 生命周期，提交事件后排入用户上下文通知；宿主会话通过宿主文件系统 provider 验证，非宿主会话将 `ensure` 与 `set` 委托给已注册的 `WorkingDirectoryRealm`，绝不触碰宿主磁盘或回退到本机。未记录位置的旧版 Session 在检查宿主磁盘前通过已注册来源（`registerLocationSource`）一次性修复位置，若文件夹不在本机上则抛出 `WorkingDirectoryNotOnHostError`。若提交后通知入队失败，操作仍返回已提交的目录并记录警告；下一次请求或恢复仍会收到必需的目录上下文。提示词组装在发布必需的上下文条目前验证当前目录。已有进程与沙箱授权继续由各自的服务拥有。[服务实现](src/index.ts) 定义 API。
 
 不发布 `./invariant` 伴生模块，因为服务从 Session 投影读取唯一的目录状态，并在使用时检查文件系统有效性。
 
@@ -77,7 +77,7 @@ Session 投影拥有当前目录，并通过 Session observation 暴露它，因
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **原始项目缺失** — 当前目录与原始项目均不可用时，提示词组装会拒绝每个模型轮次，包括纯聊天轮次。服务不会另选或重建仓库。请先恢复原始目录，或通过 SDK 的 `setWorkingDirectory`（Python 中为 `set_working_directory`）或 `ctx.workingDirectory.set` 选择现有的绝对目录，再重试。已有 shell 保留各自进程的目录。
+- **原始项目缺失** — 宿主或未定位 Session 的当前目录与原始项目在本机上均不可用时，提示词组装会以 `WorkingDirectoryNotOnHostError` 拒绝每个模型轮次，包括纯聊天轮次。服务不会另选或重建仓库，非宿主 Session 也绝不会回退到宿主磁盘。请先恢复原始目录，或通过 `ctx.workingDirectory.relocate`、SDK 的 `setWorkingDirectory`（Python 中为 `set_working_directory`）或 `ctx.workingDirectory.set` 选择有效的目标目录，再重试。已有 shell 保留各自进程的目录。
 
 <a id="dev-note"></a>
 ### 开发备注

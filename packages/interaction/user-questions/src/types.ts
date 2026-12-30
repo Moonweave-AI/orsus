@@ -3,7 +3,7 @@
 import type { Scoped } from '@moonweaveai/orsus-scope'
 import type { Agent } from '@moonweaveai/orsus-agent/types'
 import type { ToolCallId } from '@moonweaveai/orsus-llm/brand'
-import type {} from '@moonweaveai/orsus-session/types'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type {} from '@moonweaveai/orsus-session-projection/types'
 
 /** One selectable answer offered to the user. */
@@ -145,6 +145,10 @@ export interface AskUserQuestionRequestEvent {
   questions: AskUserQuestionItem[]
   /** Agent identity projected to the corresponding Client Context in transit. */
   agent?: Agent
+  /** Service-issued identifier for this pending question ask. */
+  requestId?: string
+  /** Originating child Session id when routed up the `parentSession` chain to a root Agent. */
+  sourceSessionId?: SessionId
   /** Cancellation lifetime of the pending request. */
   signal?: AbortSignal
   /**
@@ -157,6 +161,47 @@ export interface AskUserQuestionRequestEvent {
     /** True for a foreground wait that requires a Client claim; absent for indefinite waits. */
     timed?: boolean
   }
+}
+
+/** Detached snapshot of one live in-flight `UserQuestionService.ask()` call. */
+export interface PendingUserQuestionRequestSnapshot {
+  /** Service-issued identifier for this pending question ask. */
+  readonly requestId: string
+  /** Originating Session whose tool call or consent check is waiting. */
+  readonly sessionId: SessionId
+  /** Live root Session that owns the interactive conversation surface. */
+  readonly rootSessionId: SessionId
+  /** Questions presented in this ask batch. */
+  readonly questions: readonly AskUserQuestionItem[]
+  /** Optional foreground tool call correlation when supplied by `askTimed` or a tool caller. */
+  readonly wait?: {
+    readonly callId: ToolCallId
+    readonly timed?: boolean
+  }
+}
+
+/** Abort reason stamped onto `AskUserQuestionRequestEvent.signal` when settled via an answerer or `resolvePending`. */
+export interface UserQuestionSettledSignalReason {
+  readonly kind: 'question-settled'
+  readonly requestId: string
+  readonly answer: AskUserQuestionAnswer
+}
+
+/**
+ * Extract the settled answer when an `AskUserQuestionRequestEvent.signal` aborted because the question was answered.
+ * Returns `undefined` when the abort was a timeout or caller cancellation rather than an accepted answer.
+ * @param reason - `AbortSignal.reason` read from `AskUserQuestionRequestEvent.signal`.
+ * @returns settled answer batch, or `undefined` when not settled with an answer.
+ */
+export function settledUserQuestionAnswerOf(reason: unknown): AskUserQuestionAnswer | undefined {
+  if (typeof reason !== 'object' || reason === null || !('kind' in reason) || reason.kind !== 'question-settled') {
+    return undefined
+  }
+  const answer = 'answer' in reason ? reason.answer : undefined
+  if (typeof answer !== 'object' || answer === null || !('answers' in answer) || !Array.isArray(answer.answers)) {
+    return undefined
+  }
+  return answer as AskUserQuestionAnswer
 }
 
 declare module '@moonweaveai/cordis' {

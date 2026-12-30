@@ -266,7 +266,7 @@ describe('ScreenBarWindow CU-14 permissions, first-use & CU-15 MessagePort OAF1 
       onFirstUseChange: (next) => { firstUseChanges.push(next) },
       permissions: {
         systemPreferences: {
-          getMediaAccessStatus: media => (media === 'screen' ? (granted ? 'granted' : 'denied') : 'granted'),
+          getMediaAccessStatus: (media: string): 'granted' | 'denied' => (media === 'screen' ? (granted ? 'granted' : 'denied') : 'granted'),
           askForMediaAccess: async () => true,
           isTrustedAccessibilityClient: () => true,
         },
@@ -395,7 +395,8 @@ describe('ScreenBarWindow CU-14 permissions, first-use & CU-15 MessagePort OAF1 
       },
     })
     shell.start()
-    expect(bar.setContentProtection).toHaveBeenCalledWith(true)
+    // The person may take pictures of the bar; only a capture of the agent hides it for its duration.
+    expect(bar.setContentProtection).not.toHaveBeenCalled()
     expect(overlay.setContentProtection).toHaveBeenCalledWith(true)
     const owned = { sender: bar.webContents, senderFrame: bar.webContents.mainFrame }
     for (const url of ['file:///unrelated.html', 'orsus-app://screen-overlay/index.html', 'orsus-app://screen-bar/other.html']) {
@@ -432,9 +433,6 @@ describe('ScreenBarWindow CU-14 permissions, first-use & CU-15 MessagePort OAF1 
     expect(ipc.invoke(SCREEN_BAR_IPC.stateGet, owned)).toMatchObject({ stopHint: true })
     shell.handleHostMessage(working)
     expect(ipc.invoke(SCREEN_BAR_IPC.stateGet, owned)).not.toHaveProperty('stopHint')
-    ipc.invoke(SCREEN_BAR_IPC.command, owned, { action: 'stop' })
-    expect(shell.inspect()).toMatchObject({ escapeRegistered: true, state: { kind: 'working' } })
-    expect(bar.sentMessages.at(-1)?.args[0]).toMatchObject({ kind: 'error', code: 'stop-failed' })
     ipc.invoke(SCREEN_BAR_IPC.command, owned, { action: 'send', text: 'Open calendar' })
     // The instruction waits for the Host, so it is not handed back to the text field.
     expect(bar.sentMessages.at(-1)).toEqual(unavailable)
@@ -444,9 +442,30 @@ describe('ScreenBarWindow CU-14 permissions, first-use & CU-15 MessagePort OAF1 
     expect(bar.sentMessages.at(-1)).toEqual(unavailable)
     shell.handleHostMessage({ type: 'screen.overlay', activity: { kind: 'click', displayId: 1, point: { x: 2, y: 3 } } })
     expect(overlay.isVisible()).toBe(true)
+    // Stop works locally first even when the Host does not answer, reports stop-failed, and confirms on hostReady.
+    ipc.invoke(SCREEN_BAR_IPC.command, owned, { action: 'stop' })
+    expect(shell.inspect()).toMatchObject({
+      escapeRegistered: false,
+      stopRegistered: false,
+      bar: { visible: true },
+      state: { kind: 'finished', outcome: 'stopped' },
+    })
+    expect(overlay.isVisible()).toBe(false)
+    expect(bar.sentMessages.at(-1)?.args[0]).toMatchObject({ kind: 'error', code: 'stop-failed', sessionId: 's1' })
+    shell.handleHostMessage(working)
     shell.stopFromTray()
-    expect(shell.inspect()).toMatchObject({ bar: { visible: true }, state: { kind: 'working' } })
-    expect(bar.sentMessages.at(-1)?.args[0]).toMatchObject({ kind: 'error', code: 'stop-failed' })
+    expect(shell.inspect()).toMatchObject({
+      escapeRegistered: false,
+      stopRegistered: false,
+      bar: { visible: true },
+      state: { kind: 'finished', outcome: 'stopped' },
+    })
+    expect(bar.sentMessages.at(-1)?.args[0]).toMatchObject({ kind: 'error', code: 'stop-failed', sessionId: 's1' })
+    reachable = true
+    sent.length = 0
+    shell.hostReady()
+    expect(sent).toContainEqual(expect.objectContaining({ type: 'screen.command', command: { action: 'stop' } }))
+    reachable = false
     shell.handleHostMessage({ type: 'screen.voice', event: { kind: 'error', code: 'prompt-failed', message: 'prompt-failed' } })
     expect(bar.sentMessages.at(-1)?.args[0]).toMatchObject({ kind: 'error', code: 'prompt-failed' })
     shell.handleHostMessage({ type: 'screen.state', state: { kind: 'finished', outcome: 'stopped' } })

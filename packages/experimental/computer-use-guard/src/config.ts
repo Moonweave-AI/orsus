@@ -62,6 +62,8 @@ export interface Config {
   matchCurrentProcessPid: boolean
   /** Fallback autonomy stance when no resident charter or custom resolver is present (`false` = Ask). */
   defaultFullAutonomy: boolean
+  /** Logical points of surroundings shown above and below the target in the approval picture; the sides show three times as much. */
+  cropMarginPoints: number
 }
 
 /** Partial configuration as written in `cordis.yml`; absent fields receive validated defaults. */
@@ -90,6 +92,7 @@ export interface ResolvedGuardConfig {
   readonly untrustedRecipientReason: string
   readonly matchCurrentProcessPid: boolean
   readonly defaultFullAutonomy: boolean
+  readonly cropMarginPoints: number
   /** Schema version of the shipped default app-rules bundle. */
   readonly appRulesVersion: number
   /** Active Orsus process PID when `matchCurrentProcessPid` is enabled, or `undefined` when disabled. */
@@ -301,6 +304,7 @@ const KNOWN_TOP_KEYS: ReadonlySet<string> = new Set([
   'untrustedRecipientReason',
   'matchCurrentProcessPid',
   'defaultFullAutonomy',
+  'cropMarginPoints',
 ])
 
 const KNOWN_RULE_KEYS: ReadonlySet<string> = new Set([
@@ -434,6 +438,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   untrustedRecipientReason: z.string().min(1).default(DEFAULT_UNTRUSTED_RECIPIENT_REASON),
   matchCurrentProcessPid: z.boolean().default(true),
   defaultFullAutonomy: z.boolean().default(false),
+  cropMarginPoints: z.number().min(0).default(48),
 })
 
 /**
@@ -515,6 +520,7 @@ export function resolveConfig(
     untrustedRecipientReason: parsed.untrustedRecipientReason,
     matchCurrentProcessPid: parsed.matchCurrentProcessPid,
     defaultFullAutonomy: parsed.defaultFullAutonomy,
+    cropMarginPoints: parsed.cropMarginPoints,
     appRulesVersion: shipped.version,
     currentProcessPid,
   })

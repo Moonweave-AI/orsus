@@ -1,7 +1,7 @@
 /** Remote contribution, tab type, locale, and body registration of the Environment tab. @module */
 import type { Context } from '@moonweaveai/cordis'
 import type { ComputerStep, ExecutionTargetKind } from '../types.ts'
-import type {} from '@moonweaveai/orsus-api-remotes/client'
+import type { WorkspaceLocation } from '@moonweaveai/orsus-api-remotes/client'
 import type {} from '@moonweaveai/orsus-client-locale/client'
 import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
@@ -142,152 +142,6 @@ interface OptionalServices {
 /** The one part of the `uiSession` service this module reads: the request each Session waits for. */
 interface OptionalSessionStatusService {
   readonly sessionStatus?: ReadableSource<ReadonlyMap<SessionId, { readonly pendingInteraction?: { readonly kind: string } | undefined }>>
-}
-
-interface RemoteEnvironmentBoundView {
-  readonly environmentId: string
-  readonly provider: string
-  readonly isolation: string
-  readonly workspacePath: string
-  readonly image: string
-  readonly owner: { readonly kind: string; readonly id: string }
-}
-
-interface OptionalWorkspacesService {
-  readonly list?: ReadableSource<{
-    readonly items: readonly {
-      readonly workspaceId: string
-      readonly path: string
-      readonly sessionIds: readonly SessionId[]
-      readonly location?: { readonly kind: string } | undefined
-    }[]
-  }> | undefined
-  create?(input: {
-    readonly path: string
-    readonly location:
-      | { readonly kind: 'ssh'; readonly profileId: string; readonly hostLabel?: string }
-      | { readonly kind: 'environment'; readonly environmentId: string; readonly label?: string }
-  }): Promise<{ readonly workspaceId: string; readonly sessionIds: readonly SessionId[] }>
-}
-
-interface OptionalUiWorkspaceOpener {
-  readonly spaceScope?: ReadableSource<{ readonly activeSpaceId: string | null; readonly defaultWorkspaceId: string | null }> | undefined
-  openWorkspace?(workspaceId: string, beforeOpen?: (nextSessionId: SessionId) => void): Promise<unknown>
-}
-
-interface OptionalSessionAgentStore {
-  load?(kind: 'session' | 'file'): Promise<void>
-  refetch?(kind: 'file'): Promise<void>
-  all?(kind: 'session'): readonly { readonly id: string; readonly sessionId?: string; readonly agent?: string }[]
-  act?(action: 'bindSessionAgent', input: { readonly sessionId: SessionId; readonly agent: string }): Promise<{ readonly ok: boolean }>
-  act?(action: 'syncFiles', input: Record<string, never>): Promise<{ readonly ok: boolean }>
-}
-
-interface OptionalSpaceFilesRemote {
-  snapshot?(req: { readonly spaceId: string; readonly actorId: string }): Promise<
-    | {
-      readonly ok: true
-      readonly value: {
-        readonly mounts: readonly { readonly id: string; readonly status?: string; readonly directoryWorkspaceId: string }[]
-      }
-    }
-    | { readonly ok: false }
-  >
-  attachMount?(req: { readonly spaceId: string; readonly directoryWorkspaceId: string; readonly label: string | null }): Promise<
-    | { readonly ok: true; readonly value: { readonly mount: { readonly id: string } } }
-    | { readonly ok: false }
-  >
-  setPrimaryMount?(req: { readonly spaceId: string; readonly mountId: string; readonly actorId: string }): Promise<{ readonly ok: boolean }>
-  setMount?(req: { readonly spaceId: string; readonly mountWorkspaceId: string }): Promise<{ readonly ok: boolean }>
-}
-
-interface OptionalSpaceMembersSource {
-  getSnapshot(): {
-    readonly spaceId?: string
-    readonly members?: readonly { readonly principalId: string; readonly self?: boolean; readonly role?: string }[]
-  } | undefined
-  mountWorkspace?(directoryWorkspaceId: string, label: string | null, makePrimary?: boolean): Promise<boolean>
-  refresh?(): Promise<void>
-}
-
-function matchesTargetId(binding: RemoteEnvironmentBoundView, targetId: string): boolean {
-  if (targetId.startsWith('ssh:')) {
-    const alias = targetId.slice(4)
-    if (binding.provider !== 'ssh') return false
-    return binding.image.startsWith(`ssh/${alias}@`) || binding.owner.id === alias || alias === ''
-  }
-  if (binding.provider === 'ssh') return false
-  return targetId === 'auto' || targetId === 'container:auto' || targetId === 'container:own'
-    || targetId === 'container:new' || binding.environmentId === targetId
-}
-
-async function linkWorkspaceToSpaceFiles(
-  scope: Context,
-  workspaceId: string,
-  label: string | null,
-  attachIfMissing: boolean,
-): Promise<void> {
-  try {
-    const members = scope.get('uiSpaceMembers' as string) as OptionalSpaceMembersSource | undefined
-    if (attachIfMissing && typeof members?.mountWorkspace === 'function') {
-      const mounted = await members.mountWorkspace(workspaceId, label, true)
-      if (mounted) {
-        const store = scope.get('workspaceStore' as string) as OptionalSessionAgentStore | undefined
-        await store?.act?.('syncFiles', {}).catch(() => undefined)
-        if (typeof store?.refetch === 'function') await store.refetch('file').catch(() => undefined)
-        else await store?.load?.('file').catch(() => undefined)
-        return
-      }
-    }
-    const directory = members?.getSnapshot()
-    const spaceId = directory?.spaceId
-    const self = directory?.members?.find(entry => entry.self)
-    const actorId = self?.principalId
-    if (!spaceId || !actorId || (self?.role !== 'owner' && self?.role !== 'admin')) return
-    const spaceApi = scope.get('remote.space' as string) as OptionalSpaceFilesRemote | undefined
-    if (spaceApi?.snapshot === undefined) return
-    const snap = await spaceApi.snapshot({ spaceId, actorId })
-    if (!snap.ok) return
-    let mountId = snap.value.mounts.find(item => item.status === 'active' && item.directoryWorkspaceId === workspaceId)?.id
-    if (mountId === undefined) {
-      if (!attachIfMissing || spaceApi.attachMount === undefined) return
-      const attached = await spaceApi.attachMount({ spaceId, directoryWorkspaceId: workspaceId, label })
-      if (!attached.ok) return
-      mountId = attached.value.mount.id
-    }
-    if (spaceApi.setPrimaryMount !== undefined) {
-      await spaceApi.setPrimaryMount({ spaceId, mountId, actorId })
-    } else if (spaceApi.setMount !== undefined) {
-      await spaceApi.setMount({ spaceId, mountWorkspaceId: workspaceId })
-    }
-    await members?.refresh?.().catch(() => undefined)
-    const store = scope.get('workspaceStore' as string) as OptionalSessionAgentStore | undefined
-    await store?.act?.('syncFiles', {}).catch(() => undefined)
-    if (typeof store?.refetch === 'function') await store.refetch('file').catch(() => undefined)
-    else await store?.load?.('file').catch(() => undefined)
-  } catch (_error: unknown) {
-    // Linking Space Files is best-effort and must never block opening the remote Workspace.
-  }
-}
-
-function readRemoteBinding(view: unknown): RemoteEnvironmentBoundView | null {
-  if (!isRecord(view)) return null
-  const current = view['current']
-  if (!isRecord(current)) return null
-  const environmentId = readOptionalString(current, 'environmentId')
-  const provider = readOptionalString(current, 'provider')
-  const isolation = readOptionalString(current, 'isolation')
-  const workspacePath = readOptionalString(current, 'workspacePath')
-  const image = readOptionalString(current, 'image')
-  const owner = current['owner']
-  if (
-    environmentId === undefined || provider === undefined || isolation === undefined
-    || workspacePath === undefined || image === undefined || !isRecord(owner)
-  ) return null
-  const ownerKind = readOptionalString(owner, 'kind')
-  const ownerId = readOptionalString(owner, 'id')
-  if (ownerKind === undefined || ownerId === undefined || isolation === 'same-world') return null
-  return { environmentId, provider, isolation, workspacePath, image, owner: { kind: ownerKind, id: ownerId } }
 }
 
 interface OptionalSessionsService {
@@ -1022,164 +876,54 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
         inject(key: never, callback: () => () => void): () => void
         register(options: never, component: typeof EnvironmentTargetPill): () => void
       }
-      const readWorkbenchRemoteBinding = async (
-        sessionId: SessionId,
-        targetId: string,
-      ): Promise<RemoteEnvironmentBoundView | null> => {
-        try {
-          const response = await fetch(`/api/workbench.environment?sessionId=${encodeURIComponent(sessionId)}`, {
-            credentials: 'same-origin',
-            headers: { Accept: 'application/json' },
-          })
-          if (!response.ok) return null
-          const body: unknown = await response.json()
-          if (!isRecord(body) || body['ok'] !== true || !isRecord(body['environment'])) return null
-          const env = body['environment']
-          const environmentId = readOptionalString(env, 'environmentId')
-          const provider = readOptionalString(env, 'provider')
-          const workspacePath = readOptionalString(env, 'workspacePath')
-          if (environmentId === undefined || provider === undefined || workspacePath === undefined || provider === 'host') {
-            return null
-          }
-          const alias = targetId.startsWith('ssh:') ? targetId.slice(4) : ''
-          return {
-            environmentId,
-            provider,
-            isolation: provider === 'ssh' ? 'remote' : 'container',
-            workspacePath,
-            image: provider === 'ssh' && alias !== '' ? `ssh/${alias}@remote` : provider,
-            owner: { kind: provider === 'ssh' ? 'ssh-profile' : 'resident', id: alias || environmentId },
-          }
-        } catch (_error: unknown) {
-          return null
-        }
-      }
-      const waitForRemoteBinding = async (
-        sessionId: SessionId,
-        targetId: string,
-        timeoutMs = 5000,
-      ): Promise<RemoteEnvironmentBoundView | null> => {
-        const face = optionalService(scope, 'sessions')?.binding?.(sessionId)?.session.projections.faceOf?.('environmentBinding')
-        if (face !== undefined) {
-          const immediate = readRemoteBinding(face.getSnapshot())
-          if (immediate !== null && matchesTargetId(immediate, targetId)) return immediate
-          const projected = await new Promise<RemoteEnvironmentBoundView | null>((resolve) => {
-            let settled = false
-            const finish = (value: RemoteEnvironmentBoundView | null): void => {
-              if (settled) return
-              settled = true
-              clearTimeout(timer)
-              clearInterval(poll)
-              unsubscribe()
-              resolve(value)
-            }
-            const check = (): void => {
-              const next = readRemoteBinding(face.getSnapshot())
-              if (next !== null && matchesTargetId(next, targetId)) finish(next)
-            }
-            const unsubscribe = face.subscribe(check)
-            const poll = setInterval(check, 100)
-            const timer = setTimeout(() => { finish(readRemoteBinding(face.getSnapshot())) }, Math.min(timeoutMs, 2000))
-            check()
-          })
-          if (projected !== null && matchesTargetId(projected, targetId)) return projected
-        }
-        return await readWorkbenchRemoteBinding(sessionId, targetId)
-      }
-      const openWorkspaceKeepingAgent = async (
-        sessionId: SessionId,
-        workspaceId: string,
-        remoteBind?: { readonly targetId: string; readonly workspacePath: string },
-      ): Promise<void> => {
-        const uiWorkspace = scope.get('uiWorkspace' as string) as OptionalUiWorkspaceOpener | undefined
-        if (typeof uiWorkspace?.openWorkspace !== 'function') return
-        const store = scope.get('workspaceStore' as string) as OptionalSessionAgentStore | undefined
-        await store?.load?.('session').catch(() => undefined)
-        const agent = store?.all?.('session').find(row => row.sessionId === sessionId || row.id === sessionId)?.agent
-        let openedSessionId: SessionId | undefined
-        await uiWorkspace.openWorkspace(workspaceId, (nextId) => {
-          openedSessionId = nextId
-        })
-        if (store?.act !== undefined && agent !== undefined && openedSessionId !== undefined && openedSessionId !== sessionId) {
-          await store.act('bindSessionAgent', { sessionId: openedSessionId, agent }).catch(() => undefined)
-        }
-        if (remoteBind !== undefined && openedSessionId !== undefined && openedSessionId !== sessionId) {
-          const envRemote = scope.remote.environmentView as {
-            readonly selectTargetDirectory?: (id: SessionId, target: string, path: string, signal: AbortSignal) => Promise<unknown>
-            readonly switchTarget?: (id: SessionId, target: string, signal: AbortSignal) => Promise<unknown>
-          }
-          const signal = new AbortController().signal
-          if (typeof envRemote.selectTargetDirectory === 'function') {
-            await envRemote
-              .selectTargetDirectory(openedSessionId, remoteBind.targetId, remoteBind.workspacePath, signal)
-              .catch(() => undefined)
-          } else if (typeof envRemote.switchTarget === 'function') {
-            await envRemote.switchTarget(openedSessionId, remoteBind.targetId, signal).catch(() => undefined)
-          }
-        }
-      }
-      const injectTargetPill = (sessionId: SessionId): EnvironmentTargetPillInjected => ({
-        ...injectPicker(sessionId),
-        sessionStarted: sessionStartedFlag(scope, sessionId),
-        setSshModalOpen: (next: boolean) => { sshModalOpen.set(next) },
-        onTargetActivated: async (targetId: string) => {
-          if (sessionStartedFlag(scope, sessionId).getSnapshot()) return
-          try {
-            const workspaces = scope.get('workspaces' as string) as OptionalWorkspacesService | undefined
-            const uiWorkspace = scope.get('uiWorkspace' as string) as OptionalUiWorkspaceOpener | undefined
-            if (targetId === 'host') {
-              const items = workspaces?.list?.getSnapshot().items ?? []
-              const currentWs = items.find(item => item.sessionIds.includes(sessionId))
-              if (currentWs?.location !== undefined && currentWs.location.kind !== 'host') {
-                const defaultId = uiWorkspace?.spaceScope?.getSnapshot().defaultWorkspaceId
-                const hostWs = (defaultId != null ? items.find(item => item.workspaceId === defaultId && (item.location === undefined || item.location.kind === 'host')) : undefined)
-                  ?? items.find(item => item.location === undefined || item.location.kind === 'host')
-                if (hostWs !== undefined) {
-                  await openWorkspaceKeepingAgent(sessionId, hostWs.workspaceId)
-                  await linkWorkspaceToSpaceFiles(scope, hostWs.workspaceId, null, false)
+      const injectTargetPill = (sessionId: SessionId): EnvironmentTargetPillInjected => {
+        const uiWorkspace = scope.uiWorkspace as Partial<Context['uiWorkspace']> | undefined
+        const sessionFolder = typeof uiWorkspace?.locationOf === 'function'
+          ? uiWorkspace.locationOf(sessionId)
+          : undefined
+        const directoryTargets = uiWorkspace?.directoryTargets
+        const onOpenDeviceMenu = typeof uiWorkspace?.listDirectoryTargets === 'function'
+          ? () => { void uiWorkspace.listDirectoryTargets?.().catch(() => undefined) }
+          : undefined
+        const rawSelectLocation = uiWorkspace?.selectLocation
+        const onSelectLocation = typeof rawSelectLocation === 'function'
+          ? async (location: WorkspaceLocation): Promise<void> => {
+            await rawSelectLocation.call(uiWorkspace, { location, sessionId })
+            const after = uiWorkspace?.currentFolder?.getSnapshot()
+              ?? uiWorkspace?.locationOf?.(sessionId).getSnapshot()
+            if (after !== undefined && after.path === undefined) {
+              const picker = (scope as {
+                get?(name: string): {
+                  readonly pick: (options?: {
+                    readonly initialLocation?: WorkspaceLocation
+                  }) => Promise<string | { readonly path: string; readonly location?: WorkspaceLocation } | null>
+                } | undefined
+              }).get?.('directoryBrowserPicker')
+              if (picker !== undefined) {
+                const picked = await picker.pick({ initialLocation: after.location })
+                if (picked !== null) {
+                  const pickedPath = typeof picked === 'string' ? picked : picked.path
+                  const pickedLoc = typeof picked === 'string' ? after.location : (picked.location ?? after.location)
+                  await rawSelectLocation.call(uiWorkspace, { location: pickedLoc, path: pickedPath, sessionId })
                 }
               }
-              return
             }
-            const binding = await waitForRemoteBinding(sessionId, targetId)
-            if (binding === null || binding.isolation === 'same-world' || binding.workspacePath === '') return
-            if (typeof workspaces?.create !== 'function' || typeof uiWorkspace?.openWorkspace !== 'function') return
-            const location = binding.provider === 'ssh'
-              ? (() => {
-                const imageMatch = /^ssh\/([^@]+)/.exec(binding.image)
-                const alias = imageMatch?.[1] ?? (targetId.startsWith('ssh:') ? targetId.slice(4) : targetId)
-                const profileId = binding.owner.kind === 'ssh-profile' ? binding.owner.id : alias
-                return { kind: 'ssh' as const, profileId, hostLabel: alias }
-              })()
-              : (() => {
-                const deskLabel = getOrCreateModel(sessionId).state.getSnapshot().desks?.desks
-                  .find(desk => desk.environmentId === binding.environmentId)?.label
-                return {
-                  kind: 'environment' as const,
-                  environmentId: binding.environmentId,
-                  ...(deskLabel !== undefined && deskLabel !== '' ? { label: deskLabel } : {}),
-                }
-              })()
-            const created = await workspaces.create({ path: binding.workspacePath, location })
-            const folderTail = binding.workspacePath.split('/').filter(Boolean).at(-1) ?? binding.workspacePath
-            const mountLabel = location.kind === 'ssh'
-              ? `${location.hostLabel ?? location.profileId}:${folderTail}`
-              : `${location.label ?? folderTail}`
-            await linkWorkspaceToSpaceFiles(scope, created.workspaceId, mountLabel, true)
-            if (created.sessionIds.includes(sessionId)) return
-            const bindTargetId = location.kind === 'ssh'
-              ? `ssh:${location.hostLabel ?? location.profileId}`
-              : location.environmentId
-            await openWorkspaceKeepingAgent(sessionId, created.workspaceId, {
-              targetId: bindTargetId,
-              workspacePath: binding.workspacePath,
-            })
-          } catch (error: unknown) {
-            scope.logger.debug(`Remote workspace activation skipped for '${sessionId}': ${String(error)}`)
           }
-        },
-        hooks: { view: getOrCreateModel(sessionId).state, sshModalOpen },
-      })
+          : undefined
+        return {
+          ...injectPicker(sessionId),
+          sessionStarted: sessionStartedFlag(scope, sessionId),
+          setSshModalOpen: (next: boolean) => { sshModalOpen.set(next) },
+          ...(onSelectLocation === undefined ? {} : { onSelectLocation }),
+          ...(onOpenDeviceMenu === undefined ? {} : { onOpenDeviceMenu }),
+          hooks: {
+            view: getOrCreateModel(sessionId).state,
+            sshModalOpen,
+            ...(sessionFolder === undefined ? {} : { sessionFolder }),
+            ...(directoryTargets === undefined ? {} : { directoryTargets }),
+          },
+        }
+      }
       const offDevice = dynamicSlots.inject('conversation.composer.location' as never, () => dynamicSlots.register({
         name: 'conversation.composer.location',
         id: 'environment-target-pill',

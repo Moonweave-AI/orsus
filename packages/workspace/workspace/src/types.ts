@@ -9,7 +9,8 @@ import type { Branded } from '@moonweaveai/orsus-brand'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { TypertResource } from '@moonweaveai/orsus-typert-protocol'
 
-/** Identifies one workspace record. A generated uuid, never the path: path
+/**
+ * Identifies one workspace record. A generated uuid, never the path: path
  * normalization rewrites paths, and a reference anchor must stay stable.
  */
 export type WorkspaceId = Branded<'WorkspaceId'>

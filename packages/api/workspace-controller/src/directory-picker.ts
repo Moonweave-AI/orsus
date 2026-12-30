@@ -3,6 +3,7 @@
  * stable wire failure vocabulary over the `ctx.directoryPicker` seam.
  */
 
+import { homedir } from 'node:os'
 import { Context } from '@moonweaveai/cordis'
 import { z } from 'zod'
 import { DirectoryPickerError } from '@moonweaveai/orsus-host-directory-picker'
@@ -11,7 +12,7 @@ import type {
 } from '@moonweaveai/orsus-host-directory-picker'
 // The seam owns the listing declaration; the generator requires the reference
 // site to name that package rather than this package's re-export of it.
-import type { DirectoryListing, DirectoryPickerTarget } from '@moonweaveai/orsus-host-directory-picker/types'
+import type { DirectoryListing, DirectoryListOptions, DirectoryPickerTarget } from '@moonweaveai/orsus-host-directory-picker/types'
 import type { WorkspaceLocation } from '@moonweaveai/orsus-workspace/types'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/orsus-typert-protocol'
 import type { RemoteErrorCode } from '@moonweaveai/orsus-typert-protocol'
@@ -63,15 +64,21 @@ export class DirectoryPickerController extends TypertRemoteService {
   }
 
   /**
-   * List available browse targets (`This Computer`, SSH hosts, Agent Computers) for a Remote caller.
+   * List available browse targets (`This Computer`, SSH hosts, Agent Computers) from memory for a Remote caller.
    * @param signal - caller lifetime; abort stops target discovery.
-   * @returns ordered target descriptors.
+   * @returns ordered target descriptors with `defaultPath` and `connection`.
    */
   @Remote('listTargets')
   async listTargets(signal: AbortSignal): Promise<readonly DirectoryPickerTarget[]> {
     const capability = this.requireCapability('browse', 'listTargets')
     if (capability.listTargets === undefined) {
-      return [{ location: { kind: 'host' }, label: 'This Computer', online: true }]
+      return [{
+        location: { kind: 'host' },
+        label: 'This Computer',
+        online: true,
+        defaultPath: homedir(),
+        connection: 'ready',
+      }]
     }
     try {
       return await capability.listTargets(signal)
@@ -81,18 +88,60 @@ export class DirectoryPickerController extends TypertRemoteService {
   }
 
   /**
+   * Stream target updates whenever available devices, background overlay probes, or connection states change.
+   * @param signal - cancels the subscription.
+   * @returns initial memory snapshot followed by updated target snapshots on each change.
+   */
+  @Remote({ mode: 'stream' })
+  async *followTargets(signal: AbortSignal): AsyncIterable<readonly DirectoryPickerTarget[]> {
+    const capability = this.requireCapability('browse', 'followTargets')
+    let pendingChange = false
+    const hasPendingChange = (): boolean => pendingChange
+    let wake: (() => void) | undefined
+    const unsubscribe = capability.onTargetsChanged?.(() => {
+      pendingChange = true
+      wake?.()
+    })
+    const onAbort = (): void => {
+      wake?.()
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+    try {
+      yield await this.listTargets(signal)
+      while (!signal.aborted) {
+        if (hasPendingChange()) {
+          pendingChange = false
+          yield await this.listTargets(signal)
+          continue
+        }
+        await new Promise<void>((resolve) => { wake = resolve })
+        wake = undefined
+      }
+    } finally {
+      signal.removeEventListener('abort', onAbort)
+      unsubscribe?.()
+    }
+  }
+
+  /**
    * List one directory level for a Remote caller's in-app browser.
    * @param path - absolute directory to list; absent lists the target's home/default root directory.
    * @param location - optional target location (Host, SSH host, or Agent Computer).
+   * @param options - optional `{ fresh?: boolean }` flag bypassing kept listings when `fresh === true`.
    * @param signal - caller lifetime; abort stops the backend's scan instead of
    *   letting it outlive a disconnected caller.
-   * @returns the level's listing with its ancestry.
+   * @returns the level's listing with its ancestry and kept-listing freshness metadata.
    */
   @Remote('list')
-  async list(path: string | undefined, location: WorkspaceLocation | undefined, signal: AbortSignal): Promise<DirectoryListing> {
+  async list(
+    path: string | undefined,
+    location: WorkspaceLocation | undefined,
+    options: DirectoryListOptions | undefined,
+    signal: AbortSignal,
+  ): Promise<DirectoryListing> {
     const capability = this.requireCapability('browse', 'list')
     try {
-      return await capability.list(path, signal, location)
+      return await capability.list(path, signal, location, options)
     } catch (error: unknown) {
       throw cancellableFailure(error, signal, 'directory listing was aborted')
     }

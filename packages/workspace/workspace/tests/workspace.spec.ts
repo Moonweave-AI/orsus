@@ -1569,6 +1569,83 @@ describe('first-use Workspace preparation', () => {
   })
 })
 
+describe('location-aware remote Workspaces', () => {
+  it('creates an SSH Workspace immediately without awaiting workspaceLocationResolver network I/O', async () => {
+    const h = await harness({ sessionStore: true })
+    onTestFinished(() => h.ctx.fiber.dispose())
+    const resolve = vi.fn(() => new Promise<never>(() => {}))
+    h.ctx.provide('workspaceLocationResolver', { resolve })
+    const sshLocation = { kind: 'ssh' as const, profileId: 'prof-gpu', hostLabel: 'gpu-1' }
+
+    const first = await h.registry.createOrResolve('/mnt/data2/webapp/', undefined, sshLocation)
+    expect(first.created).toBe(true)
+    expect(first.workspace.path).toBe('/mnt/data2/webapp')
+    expect(first.workspace.location).toEqual(sshLocation)
+    expect(first.workspace.title).toBe('webapp')
+    expect(resolve).not.toHaveBeenCalled()
+
+    const duplicate = await h.registry.createOrResolve('/mnt/data2/webapp', undefined, sshLocation)
+    expect(duplicate.created).toBe(false)
+    expect(duplicate.workspace.id).toBe(first.workspace.id)
+    expect(resolve).not.toHaveBeenCalled()
+  })
+
+  it('keeps an SSH Session in its SSH Workspace across a simulated win32 restart and never in a Host Workspace', async () => {
+    const hostDir = await makeDir('host-project')
+    const sshLocation = { kind: 'ssh' as const, profileId: 'prof-gpu', hostLabel: 'gpu-1' }
+    const remotePath = '/mnt/data2/webapp'
+    const sshWsId = WorkspaceId('ws-ssh-1')
+    const hostWsId = WorkspaceId('ws-host-1')
+    const pool = storedPool(
+      [
+        [sshWsId, {
+          path: remotePath,
+          title: 'webapp',
+          location: sshLocation,
+          sessionIds: [SessionId('sess-ssh')],
+          createdAt: '2026-12-01T00:00:00.000Z',
+          updatedAt: '2026-12-01T00:00:00.000Z',
+        }],
+        [hostWsId, {
+          path: hostDir,
+          title: 'host-project',
+          location: { kind: 'host' },
+          sessionIds: [SessionId('sess-host')],
+          createdAt: '2026-12-01T00:00:00.000Z',
+          updatedAt: '2026-12-01T00:00:00.000Z',
+        }],
+      ],
+      { initialized: true, workspaceIds: [sshWsId, hostWsId] },
+    )
+
+    const originalPlatform = process.platform
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    try {
+      const restarted = await harness({
+        pool,
+        sessions: [
+          header('sess-ssh', remotePath, 200),
+          header('sess-host', hostDir, 100),
+        ],
+      })
+      onTestFinished(() => restarted.ctx.fiber.dispose())
+
+      const sshWs = restarted.registry.get(sshWsId)!
+      const hostWs = restarted.registry.get(hostWsId)!
+      expect(sshWs.sessionIds).toEqual([SessionId('sess-ssh')])
+      expect(hostWs.sessionIds).toEqual(
+        fullyQualifiedWorkspacePath(hostDir, 'win32') ? [SessionId('sess-host')] : [],
+      )
+      expect(hostWs.sessionIds).not.toContain(SessionId('sess-ssh'))
+      expect(restarted.registry.locationOfSession(SessionId('sess-ssh'), remotePath)).toEqual(sshLocation)
+      expect(restarted.registry.locationOfSession(SessionId('sess-ssh'), '/mnt/data2/other')).toBeUndefined()
+      await expect(hostWs.attachSession(SessionId('sess-ssh'))).rejects.toThrow()
+    } finally {
+      Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true })
+    }
+  })
+})
+
 // The registry knows no family: the providers merge theirs, and this suite merges its own.
 declare module '@moonweaveai/orsus-workspace/types' {
   interface SessionActivityKindMap {

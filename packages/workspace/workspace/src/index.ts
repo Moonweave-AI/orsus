@@ -42,7 +42,15 @@ export type {
   WorkspaceLocation,
   WorkspaceLocationTarget,
 } from './types.ts'
-export type { ResolvedWorkspaceLocation, WorkspaceLocationResolver } from './location.ts'
+export type {
+  ListedWorkspaceLocationTarget,
+  ResolvedWorkspaceLocation,
+  WorkspaceLocationDirectoryEntry,
+  WorkspaceLocationDirectoryListing,
+  WorkspaceLocationListDirectoryOptions,
+  WorkspaceLocationResolver,
+  WorkspaceLocationTargetConnection,
+} from './location.ts'
 export { DEFAULT_HOST_LOCATION, workspaceDomainState, workspaceLocation, workspaceRecord, workspaceDomainSpec } from './spec.ts'
 export type { WorkspaceDomainState, WorkspaceRecord } from './spec.ts'
 export {
@@ -212,16 +220,25 @@ export class WorkspaceRegistry extends Service {
   private readonly entities = new Map<WorkspaceId, WorkspaceEntity>()
   private readonly headers = new Map<SessionId, SessionHeader>()
   private readonly sessionPaths = new Map<SessionId, string>()
+  private readonly remoteSessionLocations = new Map<SessionId, { readonly location: WorkspaceLocation; readonly path: string }>()
   private readonly missingSessionPaths = new Set<SessionId>()
   private readonly invalidSessionPaths = new Map<SessionId, string>()
   private operationTail: Promise<void> = Promise.resolve()
 
   private readonly host: WorkspaceEntityHost = {
     table: () => this.requireTable(),
-    candidateMatches: (id, path) => this.sessionPaths.get(id) === path || this.missingSessionPaths.has(id),
+    candidateMatches: (id, path, location) => this.matchesWorkspaceCandidate(id, path, location),
+    sessionExplicitLocation: id => this.readExplicitSessionLocation(id),
     readSessionHeader: id => this.readSessionHeader(id),
     rememberSessionPath: (id, path) => {
       this.sessionPaths.set(id, path)
+      this.remoteSessionLocations.delete(id)
+      this.missingSessionPaths.delete(id)
+      this.invalidSessionPaths.delete(id)
+    },
+    rememberSessionLocation: (id, path, location) => {
+      this.remoteSessionLocations.set(id, { location, path })
+      this.sessionPaths.delete(id)
       this.missingSessionPaths.delete(id)
       this.invalidSessionPaths.delete(id)
     },
@@ -268,26 +285,45 @@ export class WorkspaceRegistry extends Service {
     this.validateStoredState(this.requireState())
     this.rebuildEntities()
     this.reportFilteredCandidates()
+    const dynamicCtx = this.ctx as Context & {
+      inject(
+        deps: readonly string[],
+        callback: (child: Context & {
+          readonly workingDirectory: {
+            registerLocationSource(
+              source: (session: { readonly id: SessionId; readonly header: SessionHeader }) => WorkspaceLocation | undefined,
+              options?: { readonly prepend?: boolean },
+            ): () => void
+          }
+        }) => void,
+      ): void
+    }
+    dynamicCtx.inject(['workingDirectory'], (child) => {
+      child.effect(
+        () => child.workingDirectory.registerLocationSource(
+          session => this.locationOfSession(session.id, session.header.cwd),
+          { prepend: true },
+        ),
+        'workspace.locationSource',
+      )
+    })
   }
 
   /**
-   * Create or reuse a workspace for an existing directory. The fully qualified
-   * path is canonicalized through `fs.realpath`; a relative, nonexistent, or
-   * non-directory path rejects. Repeated calls for the same canonical path
-   * return the existing entity without changing its title.
-   * A newly created workspace is prepended to the durable registry order.
-   * Different canonical paths may share a display title.
-   * @param path - Existing directory to own, in a fully qualified path spelling.
+   * Create or reuse a workspace for a directory, returning whether this call newly created the record.
+   * For Host workspaces, the fully qualified path is canonicalized through `fs.realpath` and verified as a directory;
+   * for non-Host workspaces (`ssh` or `environment`), validation checks path syntax synchronously without waiting for
+   * a remote connection, and availability is inspected lazily through `workspace.status()`.
+   * @param path - Directory to own, in a fully qualified path spelling for `location`.
    * @param title - Display title used only when a new record is created.
    * @param location - Execution location owning the directory (defaults to host).
-   * @returns the existing or newly durable workspace.
+   * @returns the existing or newly durable workspace and whether this call created it.
    */
-  // TODO: `title` lost its last production caller when the gateway's
-  // create-by-name branch was deleted
-  // (.agents/notes/archived/simplification/2026-07-31-one-route-to-add-a-workspace.md);
-  // drop the parameter with its @param clause and the `create(path, title?)`
-  // lines in this package's README pair.
-  async create(path: string, title?: string, location: WorkspaceLocation = DEFAULT_HOST_LOCATION): Promise<Workspace> {
+  async createOrResolve(
+    path: string,
+    title?: string,
+    location: WorkspaceLocation = DEFAULT_HOST_LOCATION,
+  ): Promise<{ readonly workspace: Workspace; readonly created: boolean }> {
     if (location.kind === 'host') {
       const canonical = await realpathNormalize(path)
       if (!(await stat(canonical)).isDirectory()) {
@@ -299,22 +335,56 @@ export class WorkspaceRegistry extends Service {
     if (!fullyQualifiedWorkspacePath(path, targetPlatform)) {
       throw new TypeError(`Workspace path is not fully qualified: '${path}'`)
     }
-    let canonical = normalizeWorkspacePath(path, location)
-    const resolver = this.ctx.get('workspaceLocationResolver')
-    if (resolver !== undefined) {
-      const resolved = await resolver.resolve(location)
-      try {
-        const target = await resolved.fs.resolve(canonical)
-        const info = await resolved.fs.stat(target)
-        if (info?.type !== 'directory') {
-          throw new Error(`cannot create a workspace at '${canonical}': path is not a directory`)
-        }
-        canonical = normalizeWorkspacePath(resolved.fs.processPath(target), location)
-      } finally {
-        await resolved.release?.().catch(() => undefined)
-      }
-    }
+    const canonical = normalizeWorkspacePath(path, location)
     return await this.enqueueOperation(() => this.createCanonical(canonical, title, false, location))
+  }
+
+  /**
+   * Create or reuse a workspace for a directory. For Host locations, the fully qualified
+   * path is canonicalized through `fs.realpath`; a relative, nonexistent, or
+   * non-directory Host path rejects. For remote locations (`ssh` or `environment`),
+   * fully qualified POSIX path syntax is validated synchronously without blocking on network I/O.
+   * Repeated calls for the same `(location, canonicalPath)` pair return the existing entity without changing its title.
+   * A newly created workspace is prepended to the durable registry order.
+   * Different canonical paths may share a display title.
+   * @param path - Directory to own, in a fully qualified path spelling for `location`.
+   * @param title - Display title used only when a new record is created.
+   * @param location - Execution location owning the directory (defaults to host).
+   * @returns the existing or newly durable workspace.
+   */
+  // TODO: `title` lost its last production caller when the gateway's
+  // create-by-name branch was deleted
+  // (.agents/notes/archived/simplification/2026-07-31-one-route-to-add-a-workspace.md);
+  // drop the parameter with its @param clause and the `create(path, title?)`
+  // lines in this package's README pair.
+  async create(path: string, title?: string, location: WorkspaceLocation = DEFAULT_HOST_LOCATION): Promise<Workspace> {
+    const { workspace } = await this.createOrResolve(path, title, location)
+    return workspace
+  }
+
+  /**
+   * Find the durable non-Host Workspace location whose raw candidate account owns `sessionId`
+   * and matches its normalized header directory.
+   * @param sessionId - Session identity to locate.
+   * @param headerCwd - optional header `cwd` to match; falls back to the indexed or live header.
+   * @returns the owning non-Host {@link WorkspaceLocation}, or `undefined` when none matches.
+   */
+  locationOfSession(sessionId: SessionId, headerCwd?: string): WorkspaceLocation | undefined {
+    const table = this.requireTable()
+    const cwd = headerCwd
+      ?? this.headers.get(sessionId)?.cwd
+      ?? this.ctx.get('sessions')?.get(sessionId)?.header.cwd
+    for (const [, record] of table.entries()) {
+      const location = record.location
+      if (location.kind === 'host') continue
+      if (!record.sessionIds.includes(sessionId)) continue
+      if (cwd !== undefined) {
+        if (!fullyQualifiedWorkspacePath(cwd, platformForLocation(location))) continue
+        if (normalizeWorkspacePath(cwd, location) !== record.path) continue
+      }
+      return location
+    }
+    return undefined
   }
 
   /**
@@ -344,7 +414,7 @@ export class WorkspaceRegistry extends Service {
       const canonical = await realpathNormalize(path)
       // A Session can start outside the registry queue while directory preparation awaits I/O.
       if ((await this.listStoredHeaders()).length > 0 || sessions.list().length > 0) return undefined
-      return this.createCanonical(canonical, defaultWorkspaceTitle(path), true)
+      return (await this.createCanonical(canonical, defaultWorkspaceTitle(path), true)).workspace
     })
   }
 
@@ -606,10 +676,12 @@ export class WorkspaceRegistry extends Service {
     title?: string,
     firstUse = false,
     location: WorkspaceLocation = DEFAULT_HOST_LOCATION,
-  ): Promise<WorkspaceEntity> {
+  ): Promise<{ readonly workspace: WorkspaceEntity; readonly created: boolean }> {
     const wantedKey = workspaceLocationKey(canonical, location)
     for (const entity of this.entities.values()) {
-      if (workspaceLocationKey(entity.path, entity.location) === wantedKey) return entity
+      if (workspaceLocationKey(entity.path, entity.location) === wantedKey) {
+        return { workspace: entity, created: false }
+      }
     }
 
     const workspaceName = title ?? defaultWorkspaceTitle(canonical, platformForLocation(location))
@@ -680,7 +752,7 @@ export class WorkspaceRegistry extends Service {
       }
       throw error
     }
-    return entity
+    return { workspace: entity, created: true }
   }
 
   private async deleteKnown(id: WorkspaceId): Promise<boolean> {
@@ -769,7 +841,7 @@ export class WorkspaceRegistry extends Service {
     const byPath = new Map<string, WorkspaceId>()
     const accounted = new Map<SessionId, WorkspaceId>()
     for (const [id, record] of table.entries()) {
-      byPath.set(record.path, id)
+      if (record.location.kind === 'host') byPath.set(record.path, id)
       for (const sessionId of record.sessionIds) accounted.set(sessionId, id)
     }
 
@@ -898,6 +970,7 @@ export class WorkspaceRegistry extends Service {
   private async replaceHeaderIndex(headers: readonly SessionHeader[]): Promise<void> {
     this.headers.clear()
     this.sessionPaths.clear()
+    this.remoteSessionLocations.clear()
     this.missingSessionPaths.clear()
     this.invalidSessionPaths.clear()
     await this.indexHeaders(headers)
@@ -907,12 +980,73 @@ export class WorkspaceRegistry extends Service {
     for (const header of headers) await this.indexHeader(header)
   }
 
+  private readRawRemoteAccountLocation(id: SessionId): WorkspaceLocation | undefined {
+    if (this.table === undefined) return undefined
+    for (const [, record] of this.table.entries()) {
+      const location = record.location
+      if (location.kind !== 'host' && record.sessionIds.includes(id)) return location
+    }
+    return undefined
+  }
+
+  private readExplicitSessionLocation(id: SessionId): WorkspaceLocation | undefined {
+    const live = this.ctx.get('sessions')?.get(id)
+    if (live !== undefined) {
+      const projections = (this.ctx as { get(key: string): unknown }).get('sessionProjections') as {
+        readonly stateOf?: (session: unknown, key: string) => unknown
+      } | undefined
+      const wdState = projections?.stateOf?.(live, 'workingDirectory') as {
+        readonly location?: WorkspaceLocation | null
+      } | undefined
+      if (wdState?.location !== undefined && wdState.location !== null) return wdState.location
+    }
+    return undefined
+  }
+
+  private matchesWorkspaceCandidate(id: SessionId, path: string, location: WorkspaceLocation): boolean {
+    const explicit = this.readExplicitSessionLocation(id)
+    if (location.kind !== 'host') {
+      if (explicit !== undefined && workspaceLocationKey(path, explicit) !== workspaceLocationKey(path, location)) {
+        return false
+      }
+      const indexedRemote = this.remoteSessionLocations.get(id)
+      if (indexedRemote !== undefined) {
+        return workspaceLocationKey(indexedRemote.path, indexedRemote.location) === workspaceLocationKey(path, location)
+      }
+      const header = this.headers.get(id)
+      if (header?.cwd === undefined) return false
+      if (!fullyQualifiedWorkspacePath(header.cwd, platformForLocation(location))) return false
+      return normalizeWorkspacePath(header.cwd, location) === path
+    }
+    if (this.remoteSessionLocations.has(id)) return false
+    if (explicit !== undefined && explicit.kind !== 'host') return false
+    if (this.readRawRemoteAccountLocation(id) !== undefined) return false
+    return this.sessionPaths.get(id) === path || this.missingSessionPaths.has(id)
+  }
+
   private async indexHeader(header: SessionHeader): Promise<void> {
     this.headers.set(header.id, header)
     this.sessionPaths.delete(header.id)
+    this.remoteSessionLocations.delete(header.id)
     this.missingSessionPaths.delete(header.id)
     if (header.cwd === undefined) {
       this.invalidSessionPaths.set(header.id, 'header has no cwd')
+      return
+    }
+    const explicit = this.readExplicitSessionLocation(header.id)
+    const remoteLocation = (explicit !== undefined && explicit.kind !== 'host' ? explicit : undefined)
+      ?? this.readRawRemoteAccountLocation(header.id)
+    if (remoteLocation !== undefined && remoteLocation.kind !== 'host') {
+      const remotePlatform = platformForLocation(remoteLocation)
+      if (!fullyQualifiedWorkspacePath(header.cwd, remotePlatform)) {
+        this.invalidSessionPaths.set(header.id, `cwd '${header.cwd}' is not a fully qualified remote path`)
+        return
+      }
+      this.remoteSessionLocations.set(header.id, {
+        location: remoteLocation,
+        path: normalizeWorkspacePath(header.cwd, remoteLocation),
+      })
+      this.invalidSessionPaths.delete(header.id)
       return
     }
     try {
@@ -948,8 +1082,11 @@ export class WorkspaceRegistry extends Service {
     for (const entity of this.entities.values()) {
       const record = this.requireTable().get(entity.id) as WorkspaceRecord
       for (const sessionId of record.sessionIds) {
-        if (this.host.candidateMatches(sessionId, record.path)) continue
-        const path = this.sessionPaths.get(sessionId)
+        const location = record.location
+        if (this.host.candidateMatches(sessionId, record.path, location)) continue
+        const path = location.kind === 'host'
+          ? this.sessionPaths.get(sessionId)
+          : this.remoteSessionLocations.get(sessionId)?.path
         const reason = this.invalidSessionPaths.get(sessionId)
           ?? (this.headers.has(sessionId)
             ? `canonical cwd '${path}' differs from workspace path '${record.path}'`

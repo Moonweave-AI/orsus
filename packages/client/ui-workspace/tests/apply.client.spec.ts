@@ -91,8 +91,28 @@ async function bench() {
   }))
   const renameSession = vi.fn(async (title: string) => ({ ok: true, value: { title, seq: 1 } }))
   const history = createSnapshotStore<Pick<SessionSnapshot, 'openState' | 'subagent'>>({ openState: 'open', subagent: null })
-  const session = { rename: renameSession, getSnapshot: () => history.getSnapshot() }
-  const binding = vi.fn((_id: string) => ({ session }))
+  const emptyProjection = { getSnapshot: () => undefined, subscribe: () => () => {} }
+  const session = {
+    rename: renameSession,
+    subscribe: (listener: () => void) => history.subscribe(listener),
+    getSnapshot: () => ({
+      ...history.getSnapshot(),
+      blank: true,
+      running: false,
+      awaitingFirstTurn: false,
+    }),
+    projections: { faceOf: () => emptyProjection },
+  }
+  const eventSource = {
+    getSnapshot: () => ({ entries: [], hasMore: false, revision: 0, change: { kind: 'reset' } }),
+    subscribe: () => () => {},
+  }
+  const binding = vi.fn((id: string) => ({
+    sessionId: sid(id),
+    session,
+    eventSource,
+    ctx: { effect: () => () => {} },
+  }))
   const retainedIds = new Map<string, number>()
   const scope = vi.fn((id: string) => retainedIds.has(id) ? ctx : undefined)
   const sessionOf = vi.fn((owner: Context) => owner === ctx ? session : undefined)
@@ -401,7 +421,8 @@ describe('ui-workspace apply', () => {
     expect(b.slots.entries('workspace.toast').map(row => row.options.key)).toEqual([
       'archiveFailed', 'unarchiveFailed', 'undoDeleteFailed', 'restorePinFailed', 'returnFailed', 'deleted',
       'sessionIdCopied', 'sessionIdCopyFailed', 'pinFailed', 'unpinFailed',
-      'defaultWorkspaceFailed', 'shortcutForkFailed', 'createFailed', 'forkRequiresOpen', 'archived', 'stoppedAndArchived',
+      'defaultWorkspaceFailed', 'shortcutForkFailed', 'createFailed', 'locationFailed', 'forkRequiresOpen',
+      'archived', 'stoppedAndArchived',
     ])
     for (const registration of b.slots.entries('workspace.toast')) {
       expect(registration.locale).toBe('workspace')

@@ -17,7 +17,7 @@ describe('Files without a Space member identity', () => {
     ctx.provide('layout', { selectPanel: () => {} } as never)
     ctx.provide('breadcrumbs', { register: () => () => {} } as never)
     ctx.provide('workspaceStore', { view: () => ({ items: [] }), load: () => Promise.resolve() } as never)
-    ctx.provide('remote', { workspace: {} } as never)
+    ctx.provide('remote', { $on: () => () => {}, workspace: {} } as never)
     ctx.provide('remote.workspace', {} as never)
     ctx.provide('uiSpaceMemberAccess', { getSnapshot: () => snapshot, subscribe: () => () => {} } as never)
     ctx.provide('uiSpaceMembers', { openSignIn: members, subscribe: () => () => {}, getSnapshot: () => ({ spaceId: null }) } as never)

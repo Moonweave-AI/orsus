@@ -554,6 +554,12 @@ test('invites, promotes, and signs in a Space administrator who removes a guest'
   try {
     const space = await host.space.createSpace('Membership review')
     const observer = await host.space.inviteMember(space.id, null, 'Former observer', 'guest', 'fixture-observer')
+    const name = 'New administrator'
+    const password = 'fixture-invite'
+    const replacement = 'fixture-chosen-password'
+    const email = 'administrator@example.invalid'
+    // The invitation form sets no password, so the administrator who signs in holds a Host-issued temporary one.
+    const invited = await host.space.inviteMember(space.id, null, name, 'guest', password, email)
     const invite = vi.fn(host.api.inviteMember)
     const login = vi.fn(host.api.login)
     const verifyInvitation = vi.fn(host.api.verifyInvitation)
@@ -577,37 +583,43 @@ test('invites, promotes, and signs in a Space administrator who removes a guest'
     fireEvent.click(await web.findByRole('button', { name: en['space.inviteMember'] }, { timeout: 5000 }))
     const fields = within(await menus.findByRole('dialog', { name: en['space.inviteMember'] }, { timeout: 5000 }))
     const inviteButton = fields.getByRole('button', { name: en['member.invite'] })
-    expect(inviteButton).toHaveProperty('disabled', true)
+    // Email and name are optional and the form asks for no password.
+    expect(inviteButton).toHaveProperty('disabled', false)
+    expect(fields.queryByLabelText(en['space.inviteTemporary'])).toBeNull()
 
-    const name = 'New administrator'
-    const password = 'fixture-invite'
-    const replacement = 'fixture-chosen-password'
-    const email = 'administrator@example.invalid'
-    fireEvent.change(fields.getByRole('textbox', { name: en['member.name'] }), { target: { value: name } })
-    fireEvent.change(fields.getByRole('textbox', { name: en['space.inviteEmail'] }), { target: { value: email } })
-    fireEvent.change(fields.getByLabelText(en['space.inviteTemporary']), { target: { value: password } })
+    const teammate = 'New teammate'
+    const teammateEmail = 'teammate@example.invalid'
+    fireEvent.change(fields.getByRole('textbox', { name: en['member.name'] }), { target: { value: teammate } })
+    fireEvent.change(fields.getByRole('textbox', { name: en['space.inviteEmail'] }), { target: { value: teammateEmail } })
     fireEvent.click(fields.getByRole('button', { name: en['member.role'] }))
     fireEvent.click(await menus.findByRole('menuitem', { name: en['role.guest'] }, { timeout: 5000 }))
     fireEvent.click(inviteButton)
     const receipt = within(await menus.findByRole('dialog', { name: en['space.inviteReady'] }, { timeout: 5000 }))
+    const added = host.space.snapshot(space.id).principals.find(principal => principal.displayName === teammate)
+    if (added === undefined) throw new Error('The invite did not create a principal')
+    const token = host.space.snapshot(space.id).credentials.find(item => item.principalId === added.id)?.inviteToken
+    if (token === undefined) throw new Error('The invite did not issue an invite code')
+    expect(receipt.getByText(token, { exact: true })).toBeDefined()
+    expect(receipt.getByText(`orsus://join/${token}`, { exact: true })).toBeDefined()
     fireEvent.click(receipt.getByRole('button', { name: en['space.inviteDone'] }))
+    await web.findByText(teammate, { exact: true }, { timeout: 5000 })
+    expect(host.space.snapshot(space.id).members.find(item => item.principalId === added.id)?.role).toBe('guest')
+    expect(invite).toHaveBeenCalledExactlyOnceWith(
+      { spaceId: space.id, actorId: null, name: teammate, email: teammateEmail, password: '', role: 'guest' })
+
     const member = await web.findByText(name, { exact: true }, { timeout: 5000 })
     const row = member.closest('tr')
     if (row === null) throw new Error('The invited member did not render a member row')
-    const invited = host.space.snapshot(space.id).principals.find(principal => principal.displayName === name)
-    if (invited === undefined) throw new Error('The invite did not create a principal')
-    expect(host.space.snapshot(space.id).members.find(item => item.principalId === invited.id)?.role).toBe('guest')
-    expect(invite).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, actorId: null, name, email, password, role: 'guest' })
 
     const role = within(row).getByRole('button', { name: en['member.role'] })
     expect(role.textContent).toContain(en['role.guest'])
     fireEvent.click(role)
     fireEvent.click(await menus.findByRole('menuitem', { name: en['role.admin'] }, { timeout: 5000 }))
     await expect.poll(() => role.textContent, { timeout: 5000 }).toContain(en['role.admin'])
-    expect(setRole).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, actorId: 'owner', principalId: invited.id, role: 'admin' })
-    expect(host.space.snapshot(space.id).members.find(item => item.principalId === invited.id)?.role).toBe('admin')
+    expect(setRole).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, actorId: 'owner', principalId: invited.principalId, role: 'admin' })
+    expect(host.space.snapshot(space.id).members.find(item => item.principalId === invited.principalId)?.role).toBe('admin')
 
-    fireEvent.click(web.getByRole('button', { name: en['space.loginSwitchMember'] }))
+    client.ctx.uiSpaceMembers.openSignIn()
     const signIn = within(await menus.findByRole('dialog', { name: en['space.loginTitle'].replace('{space}', space.title) }, { timeout: 5000 }))
     expect(signIn.getByRole('textbox', { name: en['space.joinLoginName'] })).toBeDefined()
     fireEvent.click(signIn.getByRole('button', { name: en['space.joinUseInvitation'] }))
@@ -620,7 +632,7 @@ test('invites, promotes, and signs in a Space administrator who removes a guest'
     fireEvent.change(changePassword.getByLabelText(en['space.joinNewPassword'], { exact: true }), { target: { value: replacement } })
     fireEvent.change(changePassword.getByLabelText(en['space.joinRepeat'], { exact: true }), { target: { value: replacement } })
     fireEvent.click(changePassword.getByRole('button', { name: en['space.joinEnter'] }))
-    await web.findByRole('region', { name: en['space.homeQuick'] }, { timeout: 5000 })
+    await expect.poll(() => menus.queryByRole('dialog', { name: en['space.joinChoose'] }), { timeout: 5000 }).toBeNull()
     const signedSidebar = await openSpaceTree(web)
     await openMembers(within(signedSidebar), web)
     await menus.findByText(en['member.signed'].replace('{name}', name), {}, { timeout: 5000 })
@@ -634,7 +646,7 @@ test('invites, promotes, and signs in a Space administrator who removes a guest'
     expect(host.space.snapshot(space.id).members.find(item => item.principalId === observer.principalId)?.status).toBe('active')
     fireEvent.click(removal.getByRole('button', { name: en['member.remove'] }))
     await expect.poll(() => web.queryByRole('button', { name: memberActions }), { timeout: 5000 }).toBeNull()
-    expect(remove).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, actorId: invited.id, principalId: observer.principalId })
+    expect(remove).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, actorId: invited.principalId, principalId: observer.principalId })
     expect(host.space.snapshot(space.id).members.find(item => item.principalId === observer.principalId)?.status).toBe('removed')
   } finally {
     await host.dispose()

@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This optional Host plugin exposes message runtime management through the authenticated Typert Gateway. It requires the message runtime and does not register model tools. The [browser plugin](../client-ui-messages/README.md) owns the corresponding settings controls.
+This optional Host plugin exposes message runtime management through the authenticated Typert Gateway. It requires the message runtime and does not register model tools. The [browser plugin](../client-ui-customize/README.md) owns the corresponding settings controls.
 
 ## Table of Contents
 

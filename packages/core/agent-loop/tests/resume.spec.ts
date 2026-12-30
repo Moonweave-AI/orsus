@@ -1045,11 +1045,12 @@ describe('the session-persistence Agent Note: AgentLoop factory create/resume', 
     // Lifecycle 1: run one full turn, persisting it.
     const adapter1 = new MockAdapter([textResponse('first answer')])
     const { ctx: ctx1, root } = await persistentHarness(adapter1)
-    const h1 = await ctx1.agents.create({ sessionId: SessionId('sess-resume'), meta: { cwd: '/w' } })
+    const h1 = await ctx1.agents.create({ sessionId: SessionId('sess-resume'), meta: { cwd: '/w' }, agentOptions: { provider: 'mock', model: 'mock' } })
     const a1 = h1.agent
     a1.followup(createUserMessage({ content: [{ type: 'text', text: 'first question' }], source: { kind: 'user' } }))
     await waitForIdle(ctx1, a1)
     const events1 = a1.session.snapshotEvents()
+    expect(events1.at(-1)).toMatchObject({ type: 'turn/end', data: { reason: { kind: 'completed' } } })
     const seqs1 = events1.map(e => e.seq)
     expect(seqs1).toEqual([...seqs1].sort((x, y) => x - y)) // contiguous
     await h1.dispose()
@@ -1075,6 +1076,28 @@ describe('the session-persistence Agent Note: AgentLoop factory create/resume', 
     expect(allSeqs).toEqual(allSeqs.map((_, i) => i)) // 0..N contiguous, no duplicates
     const turnStarts = a2.session.snapshotEvents().filter(e => e.type === 'turn/start')
     expect(turnStarts.map(e => e.type === 'turn/start' && e.data.turn)).toEqual([1, 2])
+    await ctx2.fiber.dispose()
+  })
+
+  it('keeps a message whose turn failed before it was logged across disposal, and sends it with the next one', async () => {
+    const { ctx: ctx1, root } = await persistentHarness(new MockAdapter([]))
+    ctx1.on('agent/pre-step', () => { throw new Error('device not reachable') })
+    const options = { provider: 'mock', model: 'mock' }
+    const h1 = await ctx1.agents.create({ sessionId: SessionId('sess-unsent'), meta: { cwd: '/w' }, agentOptions: options })
+    h1.agent.followup(createUserMessage({ content: [{ type: 'text', text: 'unsent question' }], source: { kind: 'user' } }))
+    await waitForIdle(ctx1, h1.agent)
+    await h1.dispose()
+    await ctx1.fiber.dispose()
+
+    const adapter2 = new MockAdapter([textResponse('answer')])
+    const ctx2 = await mountPersistentHarness(root, adapter2)
+    const { agent } = await ctx2.agents.resume({ resumeSessionId: SessionId('sess-unsent'), agentOptions: options })
+    expect(agent.inbox.nextStep.map(message => message.content)).toEqual([[{ type: 'text', text: 'unsent question' }]])
+    agent.followup(createUserMessage({ content: [{ type: 'text', text: 'continue' }], source: { kind: 'user' } }))
+    await waitForIdle(ctx2, agent)
+    const sent = JSON.stringify(adapter2.requests[0]?.messages)
+    expect(sent.indexOf('unsent question')).toBeGreaterThan(-1)
+    expect(sent.indexOf('continue')).toBeGreaterThan(sent.indexOf('unsent question'))
     await ctx2.fiber.dispose()
   })
 

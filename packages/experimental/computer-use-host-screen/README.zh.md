@@ -58,6 +58,10 @@ kind: "package-reference"
 | `maxCachedFrames` | `2` | 内存中保留用于免重新截屏局部裁剪的全分辨率帧上限。 |
 | `helperRestartLimit` | `1` | 助手崩溃后停止活跃屏幕会话前的最大自动重启次数。 |
 | `orsusProcessPids` | 省略 | 可选显式指定截屏时需要排除的 Orsus Electron 进程树 PID 列表。 |
+| `textChunkSize` | `16` | Windows `typeText` 每次可取消分块发送的 UTF-16 代码单元数（`1`..`256`，保留代理对完整）。 |
+| `pointerNoisePx` | `2` | Windows 接管轮询忽略纯光标抖动的物理像素阈值（`0`..`50`）。 |
+| `windowChangeWaitMs` | `400` | Windows 输入后观察窗口变化的等待上限毫秒数（`0`..`5000`，`0` 表示禁用观察）。 |
+| `windowChangeCheckpointsMs` | `[40, 80, 160]` | Windows 在 `windowChangeWaitMs` 上限前用于检测稳定变化并提前结束等待的递增检查点毫秒列表（`1`..`5000`）。 |
 | `requestTimeoutMs` | `15000` | 单次原生助手请求的超时毫秒数。 |
 | `graceMs` | `3000` | 优雅关闭与取消确认的等待毫秒数。 |
 | `helperPath` | 省略 | 可选绝对路径，用于覆盖预置的 macOS Swift 助手可执行文件。 |
@@ -91,7 +95,7 @@ kind: "package-reference"
 
 macOS 在首次主动操作时才准备 Swift 助手，优先使用指定路径或可用的预编译文件。准备失败或取消后可重试。打开屏幕会话前调用 `prepareDisplays()` 刷新显示器，空闲时只订阅显示变更不会启动助手或轮询。同一显示器上的会话分别保留自己的截图，直至缓存淘汰。
 
-隔离环境缺少可执行的提供方时，工具返回 `COMPUTER_ENV_UNSUPPORTED`，不会操作主机。屏幕会话处于工作或暂停状态时才监听人工输入。无坐标输入会在审查前读取驱动可提供的焦点信息。采集或审查期间的显示变化会使原坐标失效，需要重新截图。
+隔离环境缺少可执行的提供方时，工具返回 `COMPUTER_ENV_UNSUPPORTED`，不会操作主机。屏幕会话处于工作或暂停状态时才监听人工输入。无坐标输入会在审查前读取驱动可提供的焦点信息；输入时刻焦点落在 Orsus 操作栏时，驱动会在原目标窗口仍属同一进程时将其重新前置，否则返回 `WINDOW_CHANGED` / `ORSUS_WINDOW`。每条助手回复维护独立的意图令牌：`inbox.nextStep` 中的用户插话（steer）、暂停、人工接管或停止会使此前决定的所有输入动作立即失效（尚未进入驱动时返回未发送的 `INPUT_SUPERSEDED`，派发中途中断时诚实标记可能部分发送并保证执行一次 `releaseHeldInputs()`，绝不重复发送）。审批绑定至所检查的窗口、控件与内容，在人工批准或等待超过一秒后重新检查，若目标已变化则以 `ACTION_TARGET_CHANGED` / `TARGET_CHANGED` 拒绝派发。采集或审查期间的显示变化会使原坐标失效，需要重新截图。
 
 **宿主作用域优先级与应用级共存。** `computer-use-host-screen` 以 `scope: 'host'` 和默认 `priority: 10` 注册到 `ctx.computerUse`，即使 `orsus-cua`（优先级 `0`）先占用工具槽位，宿主智能体的 `cua` 调用仍会路由到本包。显示器级操作（`screenshot`、`click`、`drag`、`scroll`、`hover`、`typeText`、`pressKey`、`annotate`、`getCapabilities`）直接由 `HostScreenDriver` 处理，而应用级操作（`getApp`、`getState` 或携带 `appHandle` 的调用）会委托给同作用域中优先级较低的宿主提供方（如 `orsus-cua`）。
 
@@ -129,7 +133,7 @@ macOS 在首次主动操作时才准备 Swift 助手，优先使用指定路径�
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Windows 10 2004 及以上版本。** 使用 Win32 枚举显示器和 DPI，GDI 按需截图。Windows 只允许窗口所属进程设置截图保护，因此驱动请 Desktop 设置（最多等待 `windowProtectionWaitMs`，默认 600），仍然可见的 Orsus 窗口会被涂掉，可点击穿透的浮层除外；智能体不会向 Orsus 窗口发送任何输入。只向按所在显示器 DPI 绘制的经典 Win32 和 Windows Forms 控件投递消息。其他窗口（浏览器、WinUI、WPF、Qt、终端）在元素支持时使用 UI Automation `Invoke`，否则先把窗口带到前台再用 `SendInput`；Windows 拒绝时不会输入任何内容。启用 `preserveUserFocus` 时会放回指针；用户原来的窗口在不遮住结果时也会放回前台。窗口在 `windowChangeWaitMs`（默认 400，`0` 表示不检查）后没有任何变化时会告知模型。UI Automation 提供密码框检查。接管通过 `GetLastInputInfo` 的活动时间判断，不读取按键内容。停止请使用操作栏或桌面快捷键。
+- **Windows 10 2004 及以上版本。** 使用 Win32 枚举显示器和 DPI，GDI 按需截图。Windows 只允许窗口所属进程设置截图保护，因此驱动请 Desktop 设置（最多等待 `windowProtectionWaitMs`，默认 600），仍然可见的 Orsus 窗口会被涂掉，可点击穿透的浮层除外；智能体不会向 Orsus 窗口发送任何输入。只向按所在显示器 DPI 绘制的经典 Win32 和 Windows Forms 控件投递消息。其他窗口（浏览器、WinUI、WPF、Qt、终端）在元素支持时使用 UI Automation `Invoke`，否则先把窗口带到前台再用 `SendInput`；Windows 拒绝时不会输入任何内容，长文本按 `textChunkSize` 分块可取消地发送。启用 `preserveUserFocus` 时会放回指针；用户原来的窗口在不遮住结果时也会放回前台。输入后观察仅截取目标窗口矩形，按 `windowChangeCheckpointsMs` 直至 `windowChangeWaitMs`（默认 400，`0` 表示不检查）采样，在检测到非 Orsus 稳定变化时立即提前返回（忽略纯 Z 序前置与 Orsus 自身窗口）并在无变化时提示模型。UI Automation 提供密码框检查。接管通过 `GetLastInputInfo` 的活动时间判断，不读取按键内容，忽略 Orsus 操作栏上的活动及 `pointerNoisePx` 内的微小指针抖动，读取失败时保持安全侧触发接管。停止请使用操作栏或桌面快捷键。
 - **Windows 的各部分单独失败。** 读不出的显示器或窗口会被跳过，锁定状态未知不再阻止操作，没有 UI Automation 时截图和指针输入照常。模型看不了图片的任务会在本轮内借用另一个能看图的已配置模型；没有这样的模型时，Windows 上 `screenshot` 返回前台窗口的编号文字。`selfTest()` 在不发送输入的情况下逐项试验。
 - **Linux X11。** 需要 `xrandr`、ImageMagick `import`、`xdotool` 和 Python 3 的 AT-SPI 绑定。输入和显示变化监听还需 `xinput` 与 `xev`。驱动在可见窗口中通过 AT-SPI 定位控件，检查密码框，在已聚焦的可编辑控件中插入 Unicode 文本。部分工具包会忽略合成窗口消息，因此已聚焦的窗口使用 XTest 发送按键。未检测到桌面会话时跳过主机屏幕注册。
 - **Linux Wayland。** 需要 Python 3 PyGObject（Gio、GLib、Atspi、Gst 1.0，可选 Gdk 3.0）及 GStreamer 的 `pipewiresrc`、`videoconvert`、`pngenc`、`appsink`。每个授权会话保持原 D-Bus 连接，通过 `OpenPipeWireRemote` 截图。远程输入仅用于同一会话内选定的屏幕与已授权设备。拒绝或撤销授权后停止，不能自动监听人工接管。

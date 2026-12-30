@@ -812,49 +812,124 @@
           "const": "scroll"
         },
         "params": {
-          "type": "object",
-          "properties": {
-            "appHandle": {
-              "type": "string",
-              "minLength": 1
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "appHandle": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "snapshotId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "elementIndex": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "deltaLinesX": {
+                  "description": "Horizontal scroll lines (negative = left, positive = right). Defaults to 0.",
+                  "type": "integer",
+                  "minimum": -50,
+                  "maximum": 50
+                },
+                "deltaLinesY": {
+                  "description": "Vertical scroll lines (negative = down, positive = up). Defaults to -3 when both deltas are omitted.",
+                  "type": "integer",
+                  "minimum": -50,
+                  "maximum": 50
+                }
+              },
+              "required": [
+                "appHandle",
+                "snapshotId",
+                "elementIndex"
+              ],
+              "additionalProperties": false
             },
-            "windowId": {
-              "type": "integer",
-              "exclusiveMinimum": 0,
-              "maximum": 4294967295
+            {
+              "type": "object",
+              "properties": {
+                "appHandle": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "windowId": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 4294967295
+                },
+                "snapshotId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "x": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "y": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "deltaLinesX": {
+                  "description": "Horizontal scroll lines (negative = left, positive = right). Defaults to 0.",
+                  "type": "integer",
+                  "minimum": -50,
+                  "maximum": 50
+                },
+                "deltaLinesY": {
+                  "description": "Vertical scroll lines (negative = down, positive = up). Defaults to -3 when both deltas are omitted.",
+                  "type": "integer",
+                  "minimum": -50,
+                  "maximum": 50
+                }
+              },
+              "required": [
+                "appHandle",
+                "windowId",
+                "x",
+                "y"
+              ],
+              "additionalProperties": false
             },
-            "snapshotId": {
-              "type": "string",
-              "minLength": 1
-            },
-            "x": {
-              "type": "number",
-              "minimum": 0
-            },
-            "y": {
-              "type": "number",
-              "minimum": 0
-            },
-            "deltaLinesX": {
-              "type": "integer",
-              "minimum": -10,
-              "maximum": 10
-            },
-            "deltaLinesY": {
-              "type": "integer",
-              "minimum": -10,
-              "maximum": 10
+            {
+              "type": "object",
+              "properties": {
+                "appHandle": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "windowId": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 4294967295
+                },
+                "snapshotId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "deltaLinesX": {
+                  "description": "Horizontal scroll lines (negative = left, positive = right). Defaults to 0.",
+                  "type": "integer",
+                  "minimum": -50,
+                  "maximum": 50
+                },
+                "deltaLinesY": {
+                  "description": "Vertical scroll lines (negative = down, positive = up). Defaults to -3 when both deltas are omitted.",
+                  "type": "integer",
+                  "minimum": -50,
+                  "maximum": 50
+                }
+              },
+              "required": [
+                "appHandle",
+                "windowId"
+              ],
+              "additionalProperties": false
             }
-          },
-          "required": [
-            "appHandle",
-            "windowId",
-            "x",
-            "y",
-            "deltaLinesX",
-            "deltaLinesY"
-          ],
-          "additionalProperties": false
+          ]
         }
       },
       "required": [
@@ -1347,13 +1422,13 @@
             },
             "deltaLinesX": {
               "type": "integer",
-              "minimum": -10,
-              "maximum": 10
+              "minimum": -50,
+              "maximum": 50
             },
             "deltaLinesY": {
               "type": "integer",
-              "minimum": -10,
-              "maximum": 10
+              "minimum": -50,
+              "maximum": 50
             },
             "text": {
               "type": "string"

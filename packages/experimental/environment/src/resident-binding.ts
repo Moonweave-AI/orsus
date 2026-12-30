@@ -17,6 +17,7 @@ export type ResidentBindingTarget = Pick<EnvironmentBindings, 'decline' | 'curre
   readonly [K in 'bind' | 'rebind']: (...args: Parameters<EnvironmentBindings[K]>) => Promise<unknown>
 } & {
   readonly attachResident?: (agent: Agent, residentId: string) => void
+  readonly hasLoggedUserChoice?: (agent: Agent, residentId: string) => boolean
 }
 
 const DEFAULT_WORKSPACE_VOLUME: EnvironmentVolumeSpec = {
@@ -86,7 +87,10 @@ export async function bindResidentEnvironment(bindings: ResidentBindingTarget, a
   let applied = key()
   const apply = async (initial: boolean): Promise<void> => {
     const current = bindings.current(agent)
-    if (initial && current !== undefined && current.data.source === 'command') {
+    if (initial && (
+      (current !== undefined && current.data.source === 'command')
+      || bindings.hasLoggedUserChoice?.(agent, residentId) === true
+    )) {
       bindings.attachResident?.(agent, residentId)
       return
     }

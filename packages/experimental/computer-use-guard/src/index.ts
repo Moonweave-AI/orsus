@@ -2,8 +2,7 @@
  * Cordis plugin mounting the computer-use guard on `cua/before-action`: enforces all seven
  * never-operate rules unconditionally, classifies sensitive steps against declared intent,
  * localized vocabularies, app rules, pop-ups, and recipient plan-pinning, escalates tainted
- * turns, synchronizes `ctx.screenSession` review state, and forwards `computerAct` payloads
- * to `ctx.approval`.
+ * turns, and forwards target-fingerprinted `computerAct` payloads to `ctx.approval`.
  * @module @moonweaveai/orsus-experimental-computer-use-guard
  */
 

@@ -1,6 +1,7 @@
 /** Local single-file bookmarks and secondary Space mounts. */
+import type { WorkspaceLocation } from '@moonweaveai/orsus-api-remotes/client'
 import { ArchiveRestore, ChevronRight, Copy, Ellipsis, FilePlus2, FileSymlink, Folder, FolderInput, FolderOpen, FolderPlus, FolderSearch, FolderSymlink, Link2, Lock, LockOpen, MessageSquarePlus, Plus, TriangleAlert, Unlink, Upload } from 'lucide-react'
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { kindOf } from './data.ts'
 import { ConfirmDialog } from './dialogs.tsx'
 import { extractTransferEntries, hasExternalFiles, type ImportEntry } from './Extra.tsx'
@@ -8,14 +9,45 @@ import { alreadyOpen, forgetBookmark, rememberBookmark, useOpenOriginal } from '
 import { FIcon } from './parts.tsx'
 import { folderSessionFailure } from './folder-session.ts'
 import { FolderReadError, reasonKey } from './read-failure.ts'
-import { setFsState } from './store.ts'
+import { setFsState, useFs } from './store.ts'
 import { k } from './cx.ts'
-import { Button, ContextMenu, IconButton, Menu, type MenuEntry } from './kit.ts'
-import { runtime, useToasts, type LinkedDirectory, type MountedLocalFolder } from './runtime.tsx'
+import { Button, ContextMenu, IconButton, Menu, SkeletonRows, type MenuEntry } from './kit.ts'
+import { runtime, useToasts, type LinkedDirectory, type MountedLocalFolder, type WorkingDirectoryListing } from './runtime.tsx'
+import {
+  deviceIconOf,
+  deviceLabelOf,
+  joinFolderPath,
+  locationKeyOf,
+  normalizeComparablePath,
+  offlineStatusText,
+  plainDirectoryErrorText,
+  useWorkingFolder,
+} from './working-folder.tsx'
 
 type Selection = { scope: string; handle: FileSystemFileHandle }
 type Bookmark = Selection & { key: number }
 type Picker = { showOpenFilePicker?: (options: { multiple: boolean }) => Promise<FileSystemFileHandle[]> }
+
+/**
+ * Turn a working-folder listing into the folder listing that the tree renders.
+ * @param res - listing of the folder's absolute path.
+ * @param path - the folder's path below the listed root, empty for the root.
+ * @returns entries with paths relative to the root, and the listing's read facts.
+ */
+function listingOf(res: WorkingDirectoryListing, path: string) {
+  return {
+    entries: res.entries.map(entry => ({
+      name: entry.name,
+      relativePath: path ? `${path}/${entry.name}` : entry.name,
+      kind: entry.kind,
+      ...(entry.problem === undefined ? {} : { problem: entry.problem }),
+    })),
+    truncated: res.truncated,
+    stale: res.stale,
+    fetchedAt: res.fetchedAt,
+    offline: res.offline,
+  }
+}
 
 // The permission prompt requires the bookmark click's transient activation.
 async function restoreRead(handle: FileSystemFileHandle & {
@@ -164,20 +196,33 @@ function useFolderMenu(options: {
   missing?: boolean | undefined
   access?: 'read' | 'write' | 'unknown' | undefined
   readOnly: boolean
+  startedConversation?: boolean | undefined
   onOpened?: (() => void) | undefined
   onRequestRemove?: (() => void) | undefined
   onRelocate?: (() => void) | undefined
   onToggleAccess?: ((next: 'read' | 'write') => void) | undefined
+  onUseAsWorkingFolder?: (() => void) | undefined
   onMakePrimary?: (() => void) | undefined
 }): MenuEntry[] {
   const {
-    workspace, mountId, managedRoot, secondary, missing, access, readOnly,
-    onOpened, onRequestRemove, onRelocate, onToggleAccess, onMakePrimary,
+    workspace, mountId, managedRoot, secondary, missing, access, readOnly, startedConversation,
+    onOpened, onRequestRemove, onRelocate, onToggleAccess, onUseAsWorkingFolder, onMakePrimary,
   } = options
-  const { t, startFolderSession, openFolderSettings, unmountFolder, relocateFolder, setFolderAccess, setPrimaryFolder } = runtime()
+  const {
+    t, startFolderSession, openFolderSettings, unmountFolder, relocateFolder, setFolderAccess,
+    setPrimaryFolder, selectWorkingFolder,
+  } = runtime()
   const { push } = useToasts()
   const pending = useRef(false)
   const items: MenuEntry[] = []
+  if (secondary && !managedRoot && !missing && selectWorkingFolder !== undefined && onUseAsWorkingFolder !== undefined) {
+    items.push({
+      id: 'useWorkingFolder',
+      icon: FolderInput,
+      label: t(startedConversation === true ? 'useAsWorkingFolderNewSession' : 'useAsWorkingFolder'),
+      onSelect: onUseAsWorkingFolder,
+    })
+  }
   if (workspace && startFolderSession && !readOnly && !missing) {
     items.push({ id: 'session', icon: MessageSquarePlus, label: t('folderSession'), onSelect: () => {
       if (pending.current) return
@@ -187,7 +232,7 @@ function useFolderMenu(options: {
         .finally(() => { pending.current = false })
     } })
   }
-  if (secondary && !managedRoot && mountId && setPrimaryFolder && onMakePrimary && !missing) {
+  if (secondary && !managedRoot && mountId && selectWorkingFolder === undefined && setPrimaryFolder && onMakePrimary && !missing) {
     items.push({
       id: 'makeMain',
       icon: FolderInput,
@@ -259,13 +304,26 @@ function Branch({ dir, scope, path, name, readOnly, selected, onOpened, openOrig
   selected?: MountedLocalFolder | undefined
   onChanged?: (() => void) | undefined
 }) {
+  const rt = runtime()
   const {
-    browseLinked, readLinked, unmountFolder, relocateFolder, setFolderAccess, setPrimaryFolder, importLinkedEntries,
-    t, memberScope,
-  } = runtime()
+    browseLinked, readLinked, unmountFolder, relocateFolder, setFolderAccess, setPrimaryFolder,
+    selectWorkingFolder, listWorkingDirectory, peekWorkingDirectory, importLinkedEntries, t, memberScope,
+  } = rt
+  const workingFolder = useWorkingFolder()
   const { push } = useToasts()
+  const dirLoc = dir.location ?? { kind: 'host' as const }
+  const targetAbsPath = dir.path !== undefined ? joinFolderPath(dir.path, path, dirLoc) : undefined
+  const initialKept = targetAbsPath !== undefined ? peekWorkingDirectory?.(dirLoc, targetAbsPath) : undefined
   const [open, setOpen] = useState(Boolean(selected) || Boolean(dir.missing && !path))
-  const [listing, setListing] = useState<Awaited<ReturnType<NonNullable<typeof browseLinked>>>>()
+  const [listing, setListing] = useState<Awaited<ReturnType<NonNullable<typeof browseLinked>>> | undefined>(() => (
+    initialKept === undefined
+      ? undefined
+      : listingOf(initialKept, path)
+  ))
+  const [refreshing, setRefreshing] = useState(false)
+  const [offlineAt, setOfflineAt] = useState<number | undefined>(
+    initialKept?.offline === true ? (initialKept.fetchedAt ?? Number.NaN) : undefined,
+  )
   const [failure, setFailure] = useState<{ readonly text: string; readonly gone: boolean }>()
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [browseTick, setBrowseTick] = useState(0)
@@ -277,23 +335,61 @@ function Branch({ dir, scope, path, name, readOnly, selected, onOpened, openOrig
     setOpen(true)
     header.current?.scrollIntoView({ block: 'nearest' })
   }, [selected])
+  const isCatalogOnly = dir.id.startsWith('workspace:')
+  const canBrowse = (!isCatalogOnly && browseLinked !== undefined)
+    || (listWorkingDirectory !== undefined && targetAbsPath !== undefined)
   useEffect(() => {
-    if (!open || dir.missing || !browseLinked || memberScope?.() !== scope) return
+    const scopeOk = () => (memberScope?.() ?? 'working-folder') === scope
+    if (!open || dir.missing || !canBrowse || !scopeOk()) return
     let active = true
+    const readDir = async (fresh?: boolean) => {
+      if (!isCatalogOnly && browseLinked !== undefined) {
+        return fresh === true ? browseLinked(dir.id, path, { fresh: true }) : browseLinked(dir.id, path)
+      }
+      if (listWorkingDirectory === undefined || targetAbsPath === undefined) {
+        throw new FolderReadError('readNoAnswer', t('cannotReadFolderPlain'))
+      }
+      const res = await listWorkingDirectory(dirLoc, targetAbsPath, fresh === true ? { fresh: true } : undefined)
+      return listingOf(res, path)
+    }
+    if (initialKept !== undefined) setRefreshing(initialKept.offline !== true)
     // The last listing stays on screen until a new one replaces it.
-    void browseLinked(dir.id, path).then((value) => {
-      if (!active || memberScope() !== scope) return
+    void readDir().then((value) => {
+      if (!active || !scopeOk()) return
       setFailure(undefined)
       setListing(value)
+      const needsFresh = value.stale === true && value.offline !== true
+      setRefreshing(needsFresh)
+      setOfflineAt(value.offline === true ? (value.fetchedAt ?? Number.NaN) : undefined)
+      if (needsFresh) {
+        void readDir(true).then((freshValue) => {
+          if (!active || !scopeOk()) return
+          setListing(freshValue)
+          setRefreshing(false)
+          setOfflineAt(freshValue.offline === true ? (freshValue.fetchedAt ?? value.fetchedAt ?? Number.NaN) : undefined)
+        }, () => {
+          if (!active || !scopeOk()) return
+          setRefreshing(false)
+          setOfflineAt(value.fetchedAt ?? Number.NaN)
+        })
+      }
     }, (error: unknown) => {
-      if (!active || memberScope() !== scope) return
+      if (!active || !scopeOk()) return
+      setRefreshing(false)
+      if (initialKept !== undefined) {
+        setOfflineAt(initialKept.fetchedAt ?? Number.NaN)
+        return
+      }
       setFailure({
-        text: error instanceof Error && error.message !== '' ? error.message : t('refreshFailed'),
-        gone: !(error instanceof FolderReadError) || error.key === 'readMissing',
+        text: plainDirectoryErrorText(error, t),
+        gone: error instanceof FolderReadError && error.key === 'readMissing',
       })
     })
     return () => { active = false }
-  }, [dir.id, dir.missing, scope, path, open, browseLinked, memberScope, selected, browseTick])
+  }, [
+    dir.id, dir.missing, scope, path, open, canBrowse, isCatalogOnly,
+    browseLinked, listWorkingDirectory, targetAbsPath, memberScope, selected, browseTick,
+  ])
   const effectiveReadOnly = readOnly || localAccess === 'read'
   const isMissing = !path && (dir.missing || failure?.gone === true && listing === undefined)
   const access = dir.managedRoot ? t('managedFiles')
@@ -320,6 +416,17 @@ function Branch({ dir, scope, path, name, readOnly, selected, onOpened, openOrig
       }
     }, () => { push({ v: 'warning', title: t('folderChangeFailed') }) })
   }
+  const handleUseAsWorkingFolder = () => {
+    if (!selectWorkingFolder || dir.path === undefined) return
+    void selectWorkingFolder({ location: dirLoc, path: dir.path }).then((res) => {
+      push(res.openedNewConversation
+        ? { v: 'info', title: t('openedNewConversationInFolder', { name }) }
+        : { v: 'success', title: t('workingFolderChanged', { name }) })
+      onOpened?.()
+    }, () => {
+      push({ v: 'warning', title: t('folderChangeFailed') })
+    })
+  }
   const handleMakePrimary = () => {
     if (!setPrimaryFolder) return
     void setPrimaryFolder(dir.id).then((ok) => {
@@ -333,17 +440,19 @@ function Branch({ dir, scope, path, name, readOnly, selected, onOpened, openOrig
   }
   const items = useFolderMenu({
     workspace: dir.workspaceId,
-    mountId: dir.id,
+    mountId: isCatalogOnly ? undefined : dir.id,
     managedRoot: dir.managedRoot,
     secondary: !path,
     missing: isMissing,
     access: localAccess,
     readOnly: effectiveReadOnly,
+    startedConversation: workingFolder?.started === true,
     onOpened,
-    onRequestRemove: unmountFolder ? () => { setConfirmRemove(true) } : undefined,
-    onRelocate: relocateFolder ? handleRelocate : undefined,
-    onMakePrimary: setPrimaryFolder ? handleMakePrimary : undefined,
-    onToggleAccess: setFolderAccess ? (next) => {
+    onRequestRemove: !isCatalogOnly && unmountFolder ? () => { setConfirmRemove(true) } : undefined,
+    onRelocate: !isCatalogOnly && relocateFolder ? handleRelocate : undefined,
+    onUseAsWorkingFolder: selectWorkingFolder && dir.path !== undefined ? handleUseAsWorkingFolder : undefined,
+    onMakePrimary: !isCatalogOnly && setPrimaryFolder ? handleMakePrimary : undefined,
+    onToggleAccess: !isCatalogOnly && setFolderAccess ? (next) => {
       const prevAccess = localAccess
       setLocalAccess(next)
       void Promise.resolve(setFolderAccess(dir.id, next)).then((ok) => {
@@ -405,18 +514,47 @@ function Branch({ dir, scope, path, name, readOnly, selected, onOpened, openOrig
       />
     )}
     {!isMissing && open && <div className={k('linkBranch')}>
-      {!browseLinked && <span role="alert">{t('refreshFailed')}</span>}
-      {failure && <span role="alert">{failure.text} <Button size="xs" variant="ghost" onClick={() => { setBrowseTick(n => n + 1) }}>{t('retry')}</Button></span>}
-      {!listing ? browseLinked && !failure && t('loading') : <>
+      {!canBrowse && <span role="alert">{t('cannotReadFolderPlain')}</span>}
+      {refreshing && <div className={k('fl-wf-status')} data-linked-status="refreshing">{t('status.refreshing')}</div>}
+      {!refreshing && offlineAt !== undefined && (
+        <div className={k('fl-wf-status')} data-linked-status="offline">
+          {offlineStatusText(t, Number.isFinite(offlineAt) ? offlineAt : undefined)}
+        </div>
+      )}
+      {failure && (
+        <div className={k('fl-wf-err')} role="alert">
+          <span className={k('fl-wf-err-msg')}>{failure.text}</span>
+          <Button size="xs" variant="ghost" onClick={() => { setBrowseTick(n => n + 1) }}>{t('retry')}</Button>
+        </div>
+      )}
+      {!listing ? canBrowse && !failure && (
+        <div className={k('fl-wf-skel')} aria-busy="true">
+          <SkeletonRows rows={2} delayMs={0} label={t('loading')} />
+        </div>
+      ) : <>
         {foldersFirst(listing.entries).map(entry => entry.kind === 'directory'
           ? <Branch key={entry.relativePath} dir={dir} scope={scope} readOnly={effectiveReadOnly}
             name={entry.name} path={entry.relativePath} onOpened={onOpened} openOriginal={openOriginal} />
-          : <OriginalRow name={entry.name} key={entry.relativePath} disabled={!readLinked || entry.kind !== 'file' || entry.problem !== undefined}
+          : <OriginalRow name={entry.name} key={entry.relativePath} disabled={(!readLinked && !rt.readWorkingFile) || entry.kind !== 'file' || entry.problem !== undefined}
             note={entry.problem === undefined ? undefined : t('entryUnreadable', { name: entry.name, reason: t(reasonKey(entry.problem)) })} open={(pin) => {
-              if (memberScope?.() !== scope) return
-              openOriginal({
-                kind: 'mount', scope, mountId: dir.id, relativePath: entry.relativePath, name: entry.name, folder: dir.name, readOnly: effectiveReadOnly,
-              }, pin)
+              if ((memberScope?.() ?? 'working-folder') !== scope) return
+              if (isCatalogOnly && dir.path !== undefined && rt.readWorkingFile !== undefined) {
+                openOriginal({
+                  kind: 'working',
+                  scope,
+                  location: dirLoc,
+                  locationKey: locationKeyOf(dirLoc),
+                  absolutePath: joinFolderPath(dir.path, entry.relativePath, dirLoc),
+                  relativePath: entry.relativePath,
+                  name: entry.name,
+                  folder: dir.name,
+                  readOnly: effectiveReadOnly,
+                }, pin)
+              } else {
+                openOriginal({
+                  kind: 'mount', scope, mountId: dir.id, relativePath: entry.relativePath, name: entry.name, folder: dir.name, readOnly: effectiveReadOnly,
+                }, pin)
+              }
               onOpened?.()
             }} />)}
         {listing.truncated && t('truncated')}
@@ -760,10 +898,81 @@ export function OriginalFolder({ folder, readOnly, expanded = true, onToggle, on
   </>
 }
 
+function OtherDeviceGroup({
+  deviceKey,
+  location,
+  dirs,
+  scope,
+  readOnly,
+  selectedId,
+  selected,
+  openOriginal,
+  onOpened,
+  onChanged,
+}: {
+  readonly deviceKey: string
+  readonly location: WorkspaceLocation
+  readonly dirs: readonly LinkedDirectory[]
+  readonly scope: string
+  readonly readOnly: boolean
+  readonly selectedId: string | undefined
+  readonly selected: MountedLocalFolder | null | undefined
+  readonly openOriginal: ReturnType<typeof useOpenOriginal>
+  readonly onOpened?: (() => void) | undefined
+  readonly onChanged: () => void
+}) {
+  const { t } = runtime()
+  const hasSelectedInside = selectedId !== undefined && dirs.some(d => d.id === selectedId)
+  const [open, setOpen] = useState(hasSelectedInside)
+  useEffect(() => {
+    if (hasSelectedInside) setOpen(true)
+  }, [hasSelectedInside])
+  const DeviceIcon = deviceIconOf(location)
+  const label = deviceLabelOf(location, t)
+  return (
+    <div data-other-device-group={deviceKey}>
+      <button
+        type="button"
+        className={k('tree-row linkRow fl-device-group')}
+        title={label}
+        aria-expanded={open}
+        data-device-group-header={deviceKey}
+        data-device-kind={location.kind}
+        onClick={() => { setOpen(v => !v) }}
+      >
+        <ChevronRight size={12} className={k('tree-chev-ic')} data-open={open} />
+        <DeviceIcon size={14} data-device-icon={location.kind} />
+        <span className={k('grow trunc')}>{label}</span>
+        <span className={k('fl-device-count tnum')}>{dirs.length}</span>
+      </button>
+      {open && (
+        <div className={k('linkBranch')} data-device-group-body={deviceKey}>
+          {dirs.map(dir => (
+            <div key={dir.id}>
+              <Branch
+                openOriginal={openOriginal}
+                dir={dir}
+                name={dir.name}
+                scope={scope}
+                path=""
+                readOnly={readOnly || dir.access === 'read'}
+                onOpened={onOpened}
+                onChanged={onChanged}
+                selected={selectedId === dir.id ? selected ?? undefined : undefined}
+              />
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 /**
- * Keep linked originals separate from files managed by workspace actions.
+ * Keep linked originals separate from files managed by workspace actions, showing current-device folders first
+ * and grouping folders of other devices into closed per-device groups.
  * @param props - member scope, access and latest link selection.
- * @returns secondary folders and individual bookmarks.
+ * @returns secondary folders partitioned by device and individual bookmarks.
  */
 export function LinkedFiles({ scope, readOnly, selected, panelActive, onOpened }: Opened & {
   panelActive: boolean
@@ -772,13 +981,15 @@ export function LinkedFiles({ scope, readOnly, selected, panelActive, onOpened }
   selected: MountedLocalFolder | null | undefined
 }) {
   const { t, linkedDirectories } = runtime()
+  const workingFolder = useWorkingFolder()
+  const s = useFs()
   const [dirs, setDirs] = useState<LinkedDirectory[]>([])
   const [files, setFiles] = useState<Bookmark[]>([])
   const [reloadSeq, setReloadSeq] = useState(0)
   const openOriginal = useOpenOriginal()
   const { push } = useToasts()
-  const fail = (error?: unknown) => {
-    push({ v: 'warning', title: error instanceof Error && error.message !== '' ? error.message : t('refreshFailed') })
+  const fail = () => {
+    push({ v: 'warning', title: t('refreshFailed') })
   }
   useEffect(() => {
     const visible = files.filter(file => file.scope === scope)
@@ -800,19 +1011,75 @@ export function LinkedFiles({ scope, readOnly, selected, panelActive, onOpened }
   }, [scope])
   useEffect(() => {
     let active = true
+    const checkScope = () => (runtime().memberScope?.() ?? 'working-folder') === scope
     void linkedDirectories?.().then((list) => {
-      if (active && runtime().memberScope?.() === scope) setDirs(list)
-    }, (error: unknown) => { if (active) fail(error) })
+      if (active && checkScope()) setDirs(list)
+    }, () => { if (active) fail() })
     return () => { active = false }
-  }, [linkedDirectories, selected, panelActive, scope, reloadSeq])
+  }, [linkedDirectories, selected, panelActive, scope, reloadSeq, workingFolder?.location, workingFolder?.path])
+
+  const activeLocation = workingFolder?.location ?? s.mountedFolder?.location
+  const currentDeviceKey = locationKeyOf(activeLocation)
+
+  const { currentDeviceDirs, otherDeviceGroups } = useMemo(() => {
+    const filtered = dirs.filter((dir) => {
+      if (workingFolder?.path === undefined) return true
+      if (locationKeyOf(dir.location) !== currentDeviceKey) return true
+      if (workingFolder.workspaceId !== undefined && dir.workspaceId === workingFolder.workspaceId) return false
+      if (dir.path !== undefined && normalizeComparablePath(dir.path) === normalizeComparablePath(workingFolder.path)) {
+        return false
+      }
+      return true
+    })
+    const current: LinkedDirectory[] = []
+    const byDevice = new Map<string, {
+      readonly deviceKey: string
+      readonly location: WorkspaceLocation
+      readonly dirs: LinkedDirectory[]
+    }>()
+    for (const dir of filtered) {
+      const loc = dir.location ?? { kind: 'host' as const }
+      const devKey = locationKeyOf(loc)
+      if (devKey === currentDeviceKey) {
+        current.push(dir)
+      } else {
+        const existing = byDevice.get(devKey)
+        if (existing !== undefined) {
+          existing.dirs.push(dir)
+        } else {
+          byDevice.set(devKey, { deviceKey: devKey, location: loc, dirs: [dir] })
+        }
+      }
+    }
+    return {
+      currentDeviceDirs: current,
+      otherDeviceGroups: [...byDevice.values()],
+    }
+  }, [dirs, workingFolder?.path, workingFolder?.workspaceId, currentDeviceKey])
+
   const selectedId = selected?.secondary ? selected.mountId ?? dirs.find(dir => dir.workspaceId === selected.id)?.id : undefined
   return <>
-    {dirs.map(dir => <div key={dir.id}>
+    {currentDeviceDirs.map(dir => <div key={dir.id} data-current-device-folder={dir.id}>
       <Branch openOriginal={openOriginal} dir={dir} name={dir.name} scope={scope} path=""
         readOnly={readOnly || dir.access === 'read'} onOpened={onOpened}
         onChanged={() => { setReloadSeq(v => v + 1) }}
         selected={selectedId === dir.id ? selected ?? undefined : undefined} />
     </div>)}
+    {otherDeviceGroups.map(group => (
+      <OtherDeviceGroup
+        key={group.deviceKey}
+        deviceKey={group.deviceKey}
+        location={group.location}
+        dirs={group.dirs}
+        scope={scope}
+        readOnly={readOnly}
+        selectedId={selectedId}
+        selected={selected}
+        openOriginal={openOriginal}
+        onOpened={onOpened}
+        onChanged={() => { setReloadSeq(v => v + 1) }}
+      />
+    ))}
     {files.filter(file => file.scope === scope).map(({ key, handle }) => <ContextMenu key={key}
       items={[{ id: 'unlink', icon: Unlink, label: t('removeLink'), onSelect: () => {
         if (runtime().memberScope?.() !== scope) return

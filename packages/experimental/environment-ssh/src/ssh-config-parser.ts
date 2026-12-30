@@ -5,7 +5,7 @@
  * @module @moonweaveai/orsus-experimental-environment-ssh/ssh-config-parser
  */
 
-import { readdir, readFile } from 'node:fs/promises'
+import { readdir, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import { SSH_ALIAS_PATTERN } from './alias.ts'
@@ -369,11 +369,15 @@ function errorCodeOf(error: unknown): unknown {
 }
 
 /** Existing paths an `Include` pattern names, in the order OpenSSH reads them. */
-async function includedPaths(pattern: string): Promise<string[]> {
+async function includedPaths(
+  pattern: string,
+  observedDirectories?: Set<string>,
+): Promise<string[]> {
   if (!/[*?]/u.test(pattern)) return [pattern]
   const name = basename(pattern)
   const paths: string[] = []
-  for (const directory of await includedPaths(dirname(pattern))) {
+  for (const directory of await includedPaths(dirname(pattern), observedDirectories)) {
+    observedDirectories?.add(directory)
     let entries: string[]
     try {
       entries = await readdir(directory)
@@ -398,6 +402,8 @@ async function expandIncludes(
   outer: string,
   depth: number,
   warnings: SshConfigWarning[],
+  observedFiles?: Set<string>,
+  observedDirectories?: Set<string>,
 ): Promise<string[]> {
   const lines: string[] = []
   let block = outer
@@ -414,7 +420,8 @@ async function expandIncludes(
       const expanded = expandTilde(token, homeDir)
       // Relative paths of a user config are under `~/.ssh`.
       const pattern = isAbsolute(expanded) ? expanded : join(homeDir, '.ssh', expanded)
-      for (const path of depth < MAX_INCLUDE_DEPTH ? await includedPaths(pattern) : []) {
+      for (const path of depth < MAX_INCLUDE_DEPTH ? await includedPaths(pattern, observedDirectories) : []) {
+        observedFiles?.add(path)
         let content: string
         try {
           content = await readFile(path, 'utf8')
@@ -424,11 +431,118 @@ async function expandIncludes(
           }
           continue
         }
-        lines.push(...await expandIncludes(content, homeDir, block, depth + 1, warnings), block)
+        lines.push(...await expandIncludes(content, homeDir, block, depth + 1, warnings, observedFiles, observedDirectories), block)
       }
     }
   }
   return lines
+}
+
+interface WatchedPathStamp {
+  readonly path: string
+  readonly mtimeMs: number | null
+  readonly size: number | null
+}
+
+async function stampPath(path: string): Promise<WatchedPathStamp> {
+  try {
+    const info = await stat(path)
+    return { path, mtimeMs: info.mtimeMs, size: info.size }
+  } catch (_missingOrUnreadable: unknown) {
+    // Missing or unreadable config/include path stamps as null so later creation invalidates the cache.
+    return { path, mtimeMs: null, size: null }
+  }
+}
+
+async function readLocalSshConfigWithStamps(
+  options: LocalSshConfigOptions = {},
+): Promise<{ readonly result: LocalSshConfigReadResult; readonly stamps: readonly WatchedPathStamp[] }> {
+  const homeDir = options.homeDir ?? homedir()
+  const sourcePath = options.configPath ?? join(homeDir, '.ssh', 'config')
+  const observedFiles = new Set<string>([sourcePath])
+  const observedDirectories = new Set<string>()
+  let result: LocalSshConfigReadResult
+  try {
+    const content = await readFile(sourcePath, 'utf8')
+    const includeWarnings: SshConfigWarning[] = []
+    // Directives outside any block belong to no listed host, which `Match none` keeps so after an include.
+    const lines = await expandIncludes(content, homeDir, 'Match none', 0, includeWarnings, observedFiles, observedDirectories)
+    const parsed = parseSshConfigWithWarnings(lines.join('\n'), homeDir)
+    const warnings = [...includeWarnings, ...parsed.warnings]
+    result = {
+      sourcePath,
+      entries: parsed.entries,
+      ...(warnings.length === 0 ? {} : { warnings }),
+    }
+  } catch (error) {
+    if (errorCodeOf(error) !== 'ENOENT') throw error
+    result = { sourcePath, entries: [] }
+  }
+  const allPaths = [...observedFiles, ...observedDirectories]
+  const stamps = await Promise.all(allPaths.map(stampPath))
+  return { result, stamps }
+}
+
+/**
+ * Instance-owned `~/.ssh/config` reader that caches parsed entries by the modification time
+ * and byte size of the main config file, every included file, and every wildcard include directory.
+ */
+export class SshConfigCache {
+  private cached:
+    | {
+      readonly sourcePath: string
+      readonly homeDir: string
+      readonly result: LocalSshConfigReadResult
+      readonly stamps: readonly WatchedPathStamp[]
+    }
+    | undefined
+
+  private inFlight: Promise<LocalSshConfigReadResult> | undefined
+
+  /**
+   * Return the last parsed config snapshot in memory without touching the filesystem.
+   * @returns cached result, or `undefined` before the first read finishes.
+   */
+  peek(): LocalSshConfigReadResult | undefined {
+    return this.cached?.result
+  }
+
+  /**
+   * Clear the cached config snapshot.
+   */
+  clear(): void {
+    this.cached = undefined
+  }
+
+  /**
+   * Read the parsed config, reusing the cached result whenever file and include mtimes match.
+   * @param options - optional config path and home directory overrides.
+   * @returns parsed config entries and warnings.
+   */
+  async read(options: LocalSshConfigOptions = {}): Promise<LocalSshConfigReadResult> {
+    const homeDir = options.homeDir ?? homedir()
+    const sourcePath = options.configPath ?? join(homeDir, '.ssh', 'config')
+    const current = this.cached
+    if (current !== undefined && current.sourcePath === sourcePath && current.homeDir === homeDir) {
+      const checks = await Promise.all(current.stamps.map(stamp => stampPath(stamp.path)))
+      const unchanged = checks.length === current.stamps.length && checks.every((now, index) => {
+        const before = current.stamps[index]
+        return before !== undefined && now.mtimeMs === before.mtimeMs && now.size === before.size
+      })
+      if (unchanged) return current.result
+    }
+    if (this.inFlight !== undefined && current?.sourcePath === sourcePath && current.homeDir === homeDir) {
+      return this.inFlight
+    }
+    const loadTask = readLocalSshConfigWithStamps({ configPath: sourcePath, homeDir }).then(({ result, stamps }) => {
+      this.cached = { sourcePath, homeDir, result, stamps }
+      return result
+    }).finally(() => {
+      if (this.inFlight === loadTask) this.inFlight = undefined
+    })
+    this.inFlight = loadTask
+    return loadTask
+  }
 }
 
 /**
@@ -438,26 +552,8 @@ async function expandIncludes(
  * @returns the resolved source path, parsed concrete host entries, and any warnings.
  */
 export async function importLocalSshConfig(options: LocalSshConfigOptions = {}): Promise<LocalSshConfigReadResult> {
-  const homeDir = options.homeDir ?? homedir()
-  const sourcePath = options.configPath ?? join(homeDir, '.ssh', 'config')
-  try {
-    const content = await readFile(sourcePath, 'utf8')
-    const includeWarnings: SshConfigWarning[] = []
-    // Directives outside any block belong to no listed host, which `Match none` keeps so after an include.
-    const lines = await expandIncludes(content, homeDir, 'Match none', 0, includeWarnings)
-    const parsed = parseSshConfigWithWarnings(lines.join('\n'), homeDir)
-    const warnings = [...includeWarnings, ...parsed.warnings]
-    return {
-      sourcePath,
-      entries: parsed.entries,
-      ...(warnings.length === 0 ? {} : { warnings }),
-    }
-  } catch (error) {
-    if (errorCodeOf(error) === 'ENOENT') {
-      return { sourcePath, entries: [] }
-    }
-    throw error
-  }
+  const { result } = await readLocalSshConfigWithStamps(options)
+  return result
 }
 
 const VALID_HOST_CHARS = /^[a-zA-Z0-9][a-zA-Z0-9_.:[\]-]*$/u

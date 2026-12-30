@@ -34,14 +34,16 @@
  * the crumbs name where the walk ended, and Open's fallback target follows
  * them.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { ErrorBar,
   EmptyState, Button, IconCheckOutlineRegular, IconChevronRightOutlineRegular,
   IconFolderCloseRegular, IconFolderOpenRegular, IconPlusOutlineRegular, isComposingKey, Modal,
+  folderNameOfTrimmed, formatReadTime,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { DirectoryEntry, DirectoryListing, DirectoryPickerTarget, WorkspaceLocation } from '@moonweaveai/orsus-api-remotes/client'
 import type { Translate } from '@moonweaveai/orsus-client-locale/client'
+import type { DeviceFolderItem } from './flow.ts'
 import css from './DirectoryBrowser.module.css'
 
 /** Owner-supplied browser props: browse calls, pick semantics, and copy. */
@@ -56,17 +58,22 @@ export interface DirectoryBrowserProps {
   listTargets?: ((signal?: AbortSignal) => Promise<readonly DirectoryPickerTarget[]>) | undefined
   /**
    * List one directory level (absent path = the target's home directory); the
-   * signal aborts a superseded scan on the wire. A rejection may carry
-   * `{ rpcError: { message: string } }`; the dialog prefers that Host
-   * business message over the ordinary Error text.
+   * signal aborts a superseded scan on the wire.
    */
-  listDirectory: (path?: string, signal?: AbortSignal, location?: WorkspaceLocation) => Promise<DirectoryListing>
+  listDirectory: (
+    path?: string,
+    signal?: AbortSignal,
+    location?: WorkspaceLocation,
+    options?: { readonly fresh?: boolean },
+  ) => Promise<DirectoryListing>
   /**
-   * Create one child directory under an existing parent. A rejection may
-   * carry `{ rpcError: { message: string } }`; the dialog prefers that Host
-   * business message over the ordinary Error text.
+   * Create one child directory under an existing parent.
    */
   createDirectory: (path: string, name: string, location?: WorkspaceLocation) => Promise<string>
+  /** Synchronously inspect a kept directory listing in memory for immediate same-frame opening. */
+  peekListing?: ((path: string | undefined, location?: WorkspaceLocation) => DirectoryListing | undefined) | undefined
+  /** Known folders belonging strictly to the chosen device, from memory. */
+  foldersOf?: ((location: WorkspaceLocation) => readonly DeviceFolderItem[]) | undefined
   /** The operator confirmed a directory (the selection, else the listed level) and optional remote location. */
   onOpen: (path: string, location?: WorkspaceLocation) => void
   /** Close without picking (mask, Escape, Cancel). */
@@ -79,14 +86,52 @@ export interface DirectoryBrowserProps {
 
 const HOST_LOCATION: WorkspaceLocation = { kind: 'host' }
 
-/** Failure text from the injected directory operation. */
-function failureText(error: unknown): string {
-  if (error !== null && typeof error === 'object' && 'rpcError' in error) {
-    const rpcError = error.rpcError
-    if (rpcError !== null && typeof rpcError === 'object' && 'message' in rpcError
-      && typeof rpcError.message === 'string') return rpcError.message
+function sameDevice(a: WorkspaceLocation | undefined, b: WorkspaceLocation | undefined): boolean {
+  const kindA = a?.kind ?? 'host'
+  const kindB = b?.kind ?? 'host'
+  if (kindA !== kindB) return false
+  if (kindA === 'ssh' && a?.kind === 'ssh' && b?.kind === 'ssh') return a.profileId === b.profileId
+  if (kindA === 'environment' && a?.kind === 'environment' && b?.kind === 'environment') {
+    return a.environmentId === b.environmentId
   }
-  return error instanceof Error ? error.message : String(error)
+  return true
+}
+
+function errorCodeOf(error: unknown): string | undefined {
+  if (error !== null && typeof error === 'object') {
+    if ('rpcError' in error) {
+      const rpcError = (error as { readonly rpcError?: unknown }).rpcError
+      if (rpcError !== null && typeof rpcError === 'object' && 'code' in rpcError && typeof rpcError.code === 'string') {
+        return rpcError.code
+      }
+    }
+    if ('code' in error && typeof (error as { readonly code?: unknown }).code === 'string') {
+      return (error as { readonly code: string }).code
+    }
+  }
+  return undefined
+}
+
+/** Map a directory operation failure to one plain localized sentence, never exposing raw messages. */
+function plainFailureSentence(error: unknown, t: Translate, mode: 'browse' | 'create'): string {
+  switch (errorCodeOf(error)) {
+    case 'directory-picker/exists':
+    case 'directory-exists':
+      return t('browser.error.exists')
+    case 'directory-picker/create-failed':
+    case 'directory-create-failed':
+      return t('browser.error.createFailed')
+    case 'directory-picker/unreadable':
+    case 'directory-unreadable':
+      return t('browser.error.unreadable')
+    default:
+      return t(mode === 'create' ? 'browser.error.createFailed' : 'browser.error.unavailable')
+  }
+}
+
+function offlineStatusText(t: Translate, fetchedAt: number | null): string {
+  if (fetchedAt === null || !Number.isFinite(fetchedAt)) return t('browser.offlineNoTime')
+  return t('browser.offline', { time: formatReadTime(fetchedAt) })
 }
 
 /**
@@ -298,17 +343,27 @@ function LevelColumn({ entries, selectedPath, busy, onPick, showHidden, filterPr
  * @returns the dialog element (null while closed, via Modal).
  */
 export function DirectoryBrowser({
-  open, initialLocation, initialPath, listTargets: _listTargets, listDirectory, createDirectory, onOpen, onClose, busy, t,
+  open, initialLocation, initialPath, listTargets: _listTargets, listDirectory, createDirectory,
+  peekListing, foldersOf, onOpen, onClose, busy, t,
 }: DirectoryBrowserProps) {
   // Strictly scoped to the opening device (defaults to the local Host).
-  const [selectedLocation, setSelectedLocation] = useState<WorkspaceLocation>(HOST_LOCATION)
-  const locationRef = useRef<WorkspaceLocation>(HOST_LOCATION)
+  const [selectedLocation, setSelectedLocation] = useState<WorkspaceLocation>(initialLocation ?? HOST_LOCATION)
+  const locationRef = useRef<WorkspaceLocation>(initialLocation ?? HOST_LOCATION)
+  const [openSynced, setOpenSynced] = useState(false)
   // Miller state: the listed level, the selected row in it, and the selected
   // folder's own listing (the right column; null while nothing is selected).
   const [parent, setParent] = useState<DirectoryListing | null>(null)
   const [selected, setSelected] = useState<DirectoryEntry | null>(null)
   const [child, setChild] = useState<DirectoryListing | null>(null)
   const [loading, setLoading] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+  const [offlineKnown, setOfflineKnown] = useState(false)
+  const [offlineAt, setOfflineAt] = useState<number | null>(null)
+  const [retryAction, setRetryAction] = useState<
+    | { readonly kind: 'navigate'; readonly path: string | undefined; readonly location?: WorkspaceLocation }
+    | { readonly kind: 'select'; readonly entry: DirectoryEntry }
+    | null
+  >(null)
   // Derived from `loading` and `scanWindow` by the slow-scan effect below:
   // true only once the current listing call has been in flight for
   // SLOW_SCAN_DELAY_MS, so fast listings never render the indicator at all.
@@ -356,6 +411,7 @@ export function DirectoryBrowser({
   const supersede = useCallback((): number => {
     scanController.current?.abort()
     scanController.current = null
+    setRefreshing(false)
     return ++requestSeq.current
   }, [])
 
@@ -365,35 +421,48 @@ export function DirectoryBrowser({
     setScanWindow(value => value + 1)
   }, [])
 
+  const invokeList = useCallback((
+    path: string | undefined,
+    signal: AbortSignal,
+    loc: WorkspaceLocation,
+    options?: { readonly fresh?: boolean },
+  ): Promise<DirectoryListing> => {
+    if (options !== undefined) return listDirectory(path, signal, loc, options)
+    return loc.kind === 'host'
+      ? listDirectory(path, signal)
+      : listDirectory(path, signal, loc)
+  }, [listDirectory])
+
   /** Launch one listing under a fresh controller so a later supersession can abort it. */
   const launchListing = useCallback((
     path: string | undefined,
     locationOverride?: WorkspaceLocation,
+    options?: { readonly fresh?: boolean },
   ): { seq: number; scan: Promise<DirectoryListing> } => {
     const seq = supersede()
     const controller = new AbortController()
     scanController.current = controller
     restartSlowScanWindow()
     const loc = locationOverride ?? locationRef.current
-    const scan = loc.kind === 'host'
-      ? listDirectory(path, controller.signal)
-      : listDirectory(path, controller.signal, loc)
+    const scan = invokeList(path, controller.signal, loc, options)
     return { seq, scan }
-  }, [supersede, restartSlowScanWindow, listDirectory])
+  }, [supersede, restartSlowScanWindow, invokeList])
 
   /**
    * Launch a follow-up listing under the CURRENT supersession seq: a newer
    * intent aborts it like the leg it continues, and it supersedes nothing.
    */
-  const continueScan = useCallback((path: string, locationOverride?: WorkspaceLocation): Promise<DirectoryListing> => {
+  const continueScan = useCallback((
+    path: string | undefined,
+    locationOverride?: WorkspaceLocation,
+    options?: { readonly fresh?: boolean },
+  ): Promise<DirectoryListing> => {
     const controller = new AbortController()
     scanController.current = controller
     restartSlowScanWindow()
     const loc = locationOverride ?? locationRef.current
-    return loc.kind === 'host'
-      ? listDirectory(path, controller.signal)
-      : listDirectory(path, controller.signal, loc)
-  }, [restartSlowScanWindow, listDirectory])
+    return invokeList(path, controller.signal, loc, options)
+  }, [restartSlowScanWindow, invokeList])
 
   /**
    * Enter owns the view from submission until its navigation lands, so the
@@ -451,15 +520,68 @@ export function DirectoryBrowser({
    * bounds the wait for the parent leg; `announce` surfaces a failure as the
    * dialog's alert.
    */
+  const applyFreshness = useCallback((
+    seq: number,
+    target: DirectoryListing,
+    loc: WorkspaceLocation | undefined,
+    updateTarget: (fresh: DirectoryListing) => void,
+  ): void => {
+    if (target.offline === true) {
+      setRefreshing(false)
+      setOfflineKnown(true)
+      setOfflineAt(target.fetchedAt ?? null)
+      return
+    }
+    if (target.stale === true) {
+      setRefreshing(true)
+      setOfflineKnown(false)
+      setOfflineAt(null)
+      continueScan(target.path, loc, { fresh: true }).then((fresh) => {
+        if (seq !== requestSeq.current) return
+        updateTarget(fresh)
+        setRefreshing(false)
+        setOfflineKnown(fresh.offline === true)
+        setOfflineAt(fresh.offline === true ? (fresh.fetchedAt ?? target.fetchedAt ?? null) : null)
+      }, () => {
+        if (seq !== requestSeq.current) return
+        setRefreshing(false)
+        setOfflineKnown(true)
+        setOfflineAt(target.fetchedAt ?? null)
+      })
+      return
+    }
+    setRefreshing(false)
+    setOfflineKnown(false)
+    setOfflineAt(null)
+  }, [continueScan])
+
   const land = useCallback((
     path: string | undefined,
-    options: { closeEditor: boolean; announce: boolean; location?: WorkspaceLocation },
+    options: { closeEditor: boolean; announce: boolean; location?: WorkspaceLocation; seededKept?: DirectoryListing },
   ) => {
-    const { seq, scan } = launchListing(path, options.location)
-    setLoading(true)
-    if (options.announce) setError(null)
-    // What every landing does once its panes are committed, whichever shape
-    // committed them.
+    const seeded = options.seededKept
+    const { seq, scan } = launchListing(
+      path,
+      options.location,
+      seeded === undefined ? undefined : { fresh: true },
+    )
+    if (seeded !== undefined) {
+      setParent(seeded)
+      setSelected(null)
+      setChild(null)
+      setLoading(false)
+      setRefreshing(seeded.offline !== true)
+      setOfflineKnown(seeded.offline === true)
+      setOfflineAt(seeded.offline === true ? (seeded.fetchedAt ?? null) : null)
+    } else {
+      setLoading(true)
+      setOfflineKnown(false)
+      setOfflineAt(null)
+    }
+    if (options.announce) {
+      setError(null)
+      setRetryAction(null)
+    }
     const settle = (): void => {
       setLoading(false)
       if (options.closeEditor) {
@@ -467,18 +589,14 @@ export function DirectoryBrowser({
         return
       }
       setError(null)
+      setRetryAction(null)
       refocusPathInput.current = true
     }
     scan.then((target) => {
       if (seq !== requestSeq.current) return
-      // The level the panes will present as current answers this exact
-      // directory text, however the host respelled it (`..`, a Windows
-      // forward slash): the tail filters, and the same text asks for no
-      // second scan.
       if (!options.closeEditor && path !== undefined) scanned.current = { directory: path, landed: target.path }
-      // The single-pane landing; `landed` makes it first-commit-only, while
-      // the two-pane commit below may still upgrade an already-landed view.
       let landed = false
+      let landedTwoPane = false
       const landSingle = (): void => {
         if (landed || seq !== requestSeq.current) return
         landed = true
@@ -486,47 +604,60 @@ export function DirectoryBrowser({
         setSelected(null)
         setChild(null)
         settle()
+        applyFreshness(seq, target, options.location, (fresh) => {
+          if (landedTwoPane) setChild(fresh)
+          else setParent(fresh)
+        })
       }
-      // Arity is label-independent: filesystem root and home land single-pane.
       if (isSinglePaneLanding(target)) { landSingle(); return }
       const parentCrumb = target.crumbs.at(-2)
       /* v8 ignore next -- narrowing: a two-deep display chain implies a parent crumb (root-to-target inclusive). */
       if (parentCrumb === undefined) { landSingle(); return }
       continueScan(parentCrumb.path, options.location).then((parentLevel) => {
         if (seq !== requestSeq.current) return
-        // Windows resolves a typed path preserving its case; anchor on the
-        // parent level's actual entry so selection comparisons hold.
         const sep = separatorOf(parentLevel)
         const fold = (value: string): string => (sep === '\\' ? value.toLowerCase() : value)
         const match = parentLevel.entries.find(entry => fold(entry.path) === fold(target.path))
         if (match === undefined) { landSingle(); return }
         landed = true
+        landedTwoPane = true
         setParent(parentLevel)
         setSelected(match)
         setChild(target)
-        // Idempotent on a late upgrade of a timed-out landing: reopening the
-        // editor or starting a newer scan supersedes this seq, so reaching
-        // here means the settlement is still this landing's own.
         settle()
+        applyFreshness(seq, target, options.location, (fresh) => { setChild(fresh) })
       }, () => {
-        // The parent-leg failure (its abort included) never surfaces: the
-        // target listed fine, and nobody asked to see the parent level.
         landSingle()
       })
-      // Only a submitted navigation is bounded: the walk waits both legs out
-      // (see the contract above), and a keystroke aborts it if the operator
-      // moves on first.
       if (options.closeEditor) window.setTimeout(landSingle, PARENT_LEG_WAIT_MS)
     }, (reason: unknown) => {
       if (seq !== requestSeq.current) return
       setLoading(false)
-      if (options.announce) setError(failureText(reason))
+      if (seeded !== undefined) {
+        setRefreshing(false)
+        setOfflineKnown(true)
+        setOfflineAt(seeded.fetchedAt ?? null)
+        return
+      }
+      if (options.announce) {
+        setError(plainFailureSentence(reason, t, 'browse'))
+        setRetryAction({
+          kind: 'navigate',
+          path,
+          ...(options.location === undefined ? {} : { location: options.location }),
+        })
+      }
     })
-  }, [launchListing, continueScan])
+  }, [launchListing, continueScan, applyFreshness, t])
 
   /** Commit a submitted path (Enter, a crumb, the initial home listing): the editor closes, failures surface. */
-  const navigate = useCallback((path?: string, location?: WorkspaceLocation) => {
-    land(path, { closeEditor: true, announce: true, ...(location === undefined ? {} : { location }) })
+  const navigate = useCallback((path?: string, location?: WorkspaceLocation, seededKept?: DirectoryListing) => {
+    land(path, {
+      closeEditor: true,
+      announce: true,
+      ...(location === undefined ? {} : { location }),
+      ...(seededKept === undefined ? {} : { seededKept }),
+    })
   }, [land])
 
   // Editor-close focus parking (consumed by the refocus effect below the
@@ -548,33 +679,49 @@ export function DirectoryBrowser({
    * click but the swap itself.
    */
   const select = useCallback((entry: DirectoryEntry) => {
-    const { seq, scan } = launchListing(entry.path)
-    // A pick while the path editor is open adopts the (filtered) row and
-    // closes the editor — the draft served its purpose. Focus re-parks on
-    // the selection after commit (see the refocus effect below).
+    const cachedChild = peekListing?.(entry.path, locationRef.current)
+    const { seq, scan } = launchListing(
+      entry.path,
+      undefined,
+      cachedChild === undefined ? undefined : { fresh: true },
+    )
     if (pathDraft !== null) refocusPick.current = true
     setPathDraft(null)
     setSelected(entry)
-    setChild(null)
-    setLoading(true)
+    if (cachedChild !== undefined) {
+      setChild(cachedChild)
+      setLoading(false)
+      setRefreshing(cachedChild.offline !== true)
+      setOfflineKnown(cachedChild.offline === true)
+      setOfflineAt(cachedChild.offline === true ? (cachedChild.fetchedAt ?? null) : null)
+    } else {
+      setChild(null)
+      setLoading(true)
+      setOfflineKnown(false)
+      setOfflineAt(null)
+    }
     setError(null)
+    setRetryAction(null)
     scan.then((next) => {
       if (seq !== requestSeq.current) return
       setChild(next)
       setLoading(false)
+      applyFreshness(seq, next, locationRef.current, (fresh) => { setChild(fresh) })
     }, (reason: unknown) => {
       if (seq !== requestSeq.current) return
       setLoading(false)
-      setError(failureText(reason))
-      // An unreadable selection cannot be the committing target while the
-      // breadcrumb still names the level: fall back to the single pane.
+      if (cachedChild !== undefined) {
+        setRefreshing(false)
+        setOfflineKnown(true)
+        setOfflineAt(cachedChild.fetchedAt ?? null)
+        return
+      }
+      setError(plainFailureSentence(reason, t, 'browse'))
+      setRetryAction({ kind: 'select', entry })
       setSelected(null)
-      // Clearing the selection can unmount the very row the pick parked
-      // focus on (a dot-revealed hidden row re-hides); the refocus effect
-      // re-parks on the edit zone only if focus actually fell to body.
       refocusEditZone.current = true
     })
-  }, [launchListing, pathDraft])
+  }, [launchListing, pathDraft, peekListing, applyFreshness, t])
 
   /**
    * Walk the panes to the directory the draft addresses, WITHOUT closing the
@@ -596,6 +743,7 @@ export function DirectoryBrowser({
     setLoading(false)
     setPathDraft(null)
     setError(null)
+    setRetryAction(null)
     // Editing may have superseded the selection's preview request; a
     // selection with no preview would render a half-empty two-pane view, so
     // cancel falls back to the single-pane level.
@@ -623,36 +771,47 @@ export function DirectoryBrowser({
       const startLocation = initialLocation ?? HOST_LOCATION
       locationRef.current = startLocation
       setSelectedLocation(startLocation)
-      setParent(null)
+      setOpenSynced(true)
+      const cached = peekListing?.(initialPath, startLocation)
+      setParent(cached ?? null)
       setSelected(null)
       setChild(null)
       setCreatingFolder(false)
       setShowHidden(false)
-      navigate(initialPath, startLocation)
+      navigate(initialPath, startLocation, cached)
       return
     }
     supersede()
+    setOpenSynced(false)
     locationRef.current = HOST_LOCATION
     setSelectedLocation(HOST_LOCATION)
-    // Closing mid-scan leaves nothing to load: without this edge the
-    // slow-scan effect keeps arming while hidden and the reopened dialog
-    // would show the indicator on its first frame instead of waiting out a
-    // fresh silence window (reopen's navigate() produces no loading edge).
     setLoading(false)
+    setRefreshing(false)
+    setOfflineKnown(false)
+    setOfflineAt(null)
     setError(null)
+    setRetryAction(null)
     setPathDraft(null)
     setFolderDraft(null)
     setCreateError(null)
-    // A close mid-flight (failed Enter, then Cancel) may leave refocus
-    // flags armed; retire them so a later render cannot consume them.
     refocusPick.current = false
     refocusEditZone.current = false
-  }, [open, initialLocation, initialPath, navigate, supersede])
+  }, [open, initialLocation, initialPath, navigate, supersede, peekListing])
+
+  const activeLocation = open && !openSynced ? (initialLocation ?? HOST_LOCATION) : selectedLocation
+  const optimisticKept = open && parent === null && pathDraft === null && error === null
+    ? (peekListing?.(initialPath, activeLocation) ?? null)
+    : null
+  const shownParent = parent ?? optimisticKept
+  const deviceFolders = useMemo(
+    () => (foldersOf?.(activeLocation) ?? []).filter(item => sameDevice(item.location, activeLocation)),
+    [foldersOf, activeLocation],
+  )
 
   /** The folder a create or Open acts on: the selection, else the listed level. */
-  const targetPath = selected?.path ?? parent?.path ?? null
+  const targetPath = selected?.path ?? shownParent?.path ?? null
   const targetName = selected?.name
-    ?? (parent === null ? '' : (displayCrumbs(parent).at(-1)?.name ?? parent.path))
+    ?? (shownParent === null ? '' : (displayCrumbs(shownParent).at(-1)?.name ?? shownParent.path))
 
   const confirmCreate = (): void => {
     /* v8 ignore next -- reentry fence: the nested dialog only renders with a target and disables while creating. */
@@ -683,6 +842,7 @@ export function DirectoryBrowser({
       // failure text (and keeps the floating indicator's corner the only
       // occupant of the content's right edge while it shows).
       setError(null)
+      setRetryAction(null)
       scan.then((level) => {
         /* v8 ignore next -- same fence as navigate/select; the modal blocks superseding input */
         if (seq !== requestSeq.current) return
@@ -693,12 +853,13 @@ export function DirectoryBrowser({
         /* v8 ignore next -- same fence as navigate/select; the modal blocks superseding input */
         if (seq !== requestSeq.current) return
         setLoading(false)
-        setError(failureText(reason))
+        setError(plainFailureSentence(reason, t, 'browse'))
+        setRetryAction({ kind: 'navigate', path: targetPath })
       })
     }, (reason: unknown) => {
       if (generation !== openGeneration.current) return
       setCreatingFolder(false)
-      setCreateError(failureText(reason))
+      setCreateError(plainFailureSentence(reason, t, 'create'))
     })
   }
 
@@ -740,12 +901,7 @@ export function DirectoryBrowser({
   }, [pathDraft, previewDraftLevel])
 
   // After the hooks: a closed dialog renders nothing and evaluates no copy.
-  const crumbSource = child ?? parent
-  // The draft's tail filters the level it names, which by the pane invariant
-  // is the LAST pane — never a pane the draft has already walked away from.
-  // Narrowing that stale pane would move the view twice for one keystroke:
-  // once as it narrows, again as its landing replaces it. It holds still
-  // instead, and the filter arrives with the level it belongs to.
+  const crumbSource = child ?? shownParent
   const typedPrefix = crumbSource === null || pathDraft === null
     ? null
     : readDraft(crumbSource, pathDraft, scanned.current).tail
@@ -764,7 +920,7 @@ export function DirectoryBrowser({
       onOpen(pickedPath)
     }, (reason: unknown) => {
       if (generation !== openGeneration.current) return
-      setError(failureText(reason))
+      setError(plainFailureSentence(reason, t, 'browse'))
     })
   }
   const crumbTail = crumbs.at(-1)?.path
@@ -887,15 +1043,15 @@ export function DirectoryBrowser({
           <div className={css.titleRow}>
             <div className={css.titleGroup}>
               <h2 className={css.title}>{t('browser.title')}</h2>
-              {selectedLocation.kind !== 'host' && (
-                <span className={css.deviceBadge} data-device-kind={selectedLocation.kind}>
-                  {selectedLocation.kind === 'ssh'
-                    ? `${t('browser.target.ssh')} · ${selectedLocation.hostLabel ?? selectedLocation.profileId}`
-                    : (selectedLocation.label ?? t('browser.target.environment'))}
+              {activeLocation.kind !== 'host' && (
+                <span className={css.deviceBadge} data-device-kind={activeLocation.kind}>
+                  {activeLocation.kind === 'ssh'
+                    ? `${t('browser.target.ssh')} · ${activeLocation.hostLabel ?? activeLocation.profileId}`
+                    : (activeLocation.label ?? t('browser.target.environment'))}
                 </span>
               )}
             </div>
-            {selectedLocation.kind === 'host' && nativePicker !== undefined && (
+            {activeLocation.kind === 'host' && nativePicker !== undefined && (
               <Button
                 variant="secondary"
                 size="sm"
@@ -906,6 +1062,26 @@ export function DirectoryBrowser({
               </Button>
             )}
           </div>
+          {deviceFolders.length > 0 && (
+            <div className={css.deviceFoldersRow} data-device-folders>
+              <span className={css.deviceFoldersLabel}>{t('browser.recentFolders')}</span>
+              {deviceFolders.map((item) => {
+                const isActive = targetPath === item.path
+                return (
+                  <button
+                    key={item.path}
+                    type="button"
+                    className={clsx(css.deviceFolderChip, isActive && css.deviceFolderChipActive)}
+                    title={item.path}
+                    disabled={parentInert}
+                    onClick={() => { navigate(item.path, activeLocation, peekListing?.(item.path, activeLocation)) }}
+                  >
+                    {folderNameOfTrimmed(item.path.trim())}
+                  </button>
+                )
+              })}
+            </div>
+          )}
           {crumbs.length > 0 && (
             <div className={css.crumbRow}>
               <span className={css.crumbTrail} role="navigation" ref={crumbTrailRef}>
@@ -975,9 +1151,9 @@ export function DirectoryBrowser({
         </div>
         <div className={css.content}>
           <div className={css.millerRow} ref={millerRowRef}>
-            {parent !== null && (
+            {shownParent !== null && (
               <LevelColumn
-                entries={parent.entries}
+                entries={shownParent.entries}
                 selectedPath={selected?.path ?? null}
                 busy={parentInert}
                 onPick={select}
@@ -1003,21 +1179,40 @@ export function DirectoryBrowser({
           </div>
           {loading && slowScan
           && <div className={clsx(css.status, css.loadingFloat)} role="status">{t('browser.loading')}</div>}
-          {/* The backend bounds a level at its complete-result limit; say so
-          * whenever a visible pane was cut instead of letting the tail of a
-          * huge directory go silently missing. The note describes the panes
-          * on screen, so an in-flight scan leaves it alone — hiding it while
-          * the stale view still shows the cut level would shift the columns
-          * on every navigation away from it. */}
-          {(parent?.truncated === true || child?.truncated === true)
+          {!loading && (refreshing || optimisticKept !== null) && !offlineKnown && (
+            <div className={css.quietStatus} role="status" data-picker-status="refreshing">{t('browser.refreshing')}</div>
+          )}
+          {!loading && !refreshing && offlineKnown && (
+            <div className={css.quietStatus} role="status" data-picker-status="offline">
+              {offlineStatusText(t, offlineAt)}
+            </div>
+          )}
+          {(shownParent?.truncated === true || child?.truncated === true)
           && <div className={css.status} role="status">{t('browser.truncated')}</div>}
-          {error !== null && <ErrorBar>{error}</ErrorBar>}
+          {error !== null && (
+            <div className={css.errorRow}>
+              <ErrorBar>{error}</ErrorBar>
+              {retryAction !== null && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={parentInert}
+                  onClick={() => {
+                    if (retryAction.kind === 'navigate') navigate(retryAction.path, retryAction.location)
+                    else select(retryAction.entry)
+                  }}
+                >
+                  {t('browser.retry')}
+                </Button>
+              )}
+            </div>
+          )}
         </div>
         <div className={css.footerBar}>
           <Button
             variant="secondary"
             icon={<IconPlusOutlineRegular size={14} />}
-            disabled={parent === null || loading || parentInert || draftPending}
+            disabled={shownParent === null || loading || parentInert || draftPending}
             onClick={() => {
               setFolderDraft('')
               setCreateError(null)
@@ -1030,16 +1225,10 @@ export function DirectoryBrowser({
             className={clsx(css.showHiddenToggle, showHidden && css.showHiddenToggleActive)}
             aria-pressed={showHidden}
             disabled={parentInert}
-            // The toggle composes with the path editor (dot-led prefixes and
-            // this filter interleave): while editing, don't steal focus, so
-            // toggling never blur-cancels a draft mid-thought. Outside editing
-            // it keeps native focus behavior.
             onMouseDown={draftPending ? (event) => { event.preventDefault() } : undefined}
             onClick={() => { setShowHidden(prev => !prev) }}
           >
             {t('browser.showHidden')}
-            {/* Trailing check (Menu's selected vocabulary): the label never
-              * shifts when the pressed state toggles. */}
             {showHidden && <IconCheckOutlineRegular size={14} />}
           </Button>
           <span className={css.footerGap} />
@@ -1047,12 +1236,12 @@ export function DirectoryBrowser({
           <Button
             variant="primary"
             className={clsx(css.footerAction)}
-            disabled={targetPath === null || loading || parentInert || draftPending}
+            disabled={targetPath === null || (loading && optimisticKept === null) || parentInert || draftPending}
             /* v8 ignore next -- narrowing guard: Open disables while no target exists. */
             onClick={() => {
               if (targetPath === null) return
-              if (selectedLocation.kind === 'host') onOpen(targetPath)
-              else onOpen(targetPath, selectedLocation)
+              if (activeLocation.kind === 'host') onOpen(targetPath)
+              else onOpen(targetPath, activeLocation)
             }}
           >
             {t('browser.open')}

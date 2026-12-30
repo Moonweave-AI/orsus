@@ -18,7 +18,12 @@ import {
   DirectoryPicker, DirectoryPickerError,
 } from '@moonweaveai/orsus-host-directory-picker'
 import type {
-  DirectoryEntry, DirectoryListing, DirectoryPickerCapability, DirectoryPickerTarget, WorkspaceLocation,
+  DirectoryEntry,
+  DirectoryListing,
+  DirectoryListOptions,
+  DirectoryPickerCapability,
+  DirectoryPickerTarget,
+  WorkspaceLocation,
 } from '@moonweaveai/orsus-host-directory-picker'
 import type {} from '@moonweaveai/orsus-workspace'
 
@@ -201,7 +206,8 @@ export default class BrowseDirectoryPicker extends DirectoryPicker {
   private readonly browseCapability: DirectoryPickerCapability = {
     kind: 'browse',
     listTargets: signal => this.listTargets(signal),
-    list: (path, signal, location) => this.list(path, signal, location),
+    onTargetsChanged: listener => this.onTargetsChanged(listener),
+    list: (path, signal, location, options) => this.list(path, signal, location, options),
     createDirectory: (path, name, location) => this.createDirectory(path, name, location),
   }
 
@@ -217,12 +223,22 @@ export default class BrowseDirectoryPicker extends DirectoryPicker {
     return this.browseCapability
   }
 
+  private onTargetsChanged(listener: () => void): () => void {
+    const resolver = this.ctx.get('workspaceLocationResolver')
+    if (resolver?.onTargetsChanged !== undefined) {
+      return resolver.onTargetsChanged(listener)
+    }
+    return () => {}
+  }
+
   private async listTargets(signal?: AbortSignal): Promise<readonly DirectoryPickerTarget[]> {
     signal?.throwIfAborted()
     const hostTarget: DirectoryPickerTarget = {
       location: { kind: 'host' },
       label: 'This Computer',
       online: true,
+      defaultPath: homedir(),
+      connection: 'ready',
     }
     const resolver = this.ctx.get('workspaceLocationResolver')
     if (resolver?.listTargets === undefined) return [hostTarget]
@@ -230,9 +246,14 @@ export default class BrowseDirectoryPicker extends DirectoryPicker {
     return [hostTarget, ...remoteTargets]
   }
 
-  private async list(path?: string, signal?: AbortSignal, location?: WorkspaceLocation): Promise<DirectoryListing> {
+  private async list(
+    path?: string,
+    signal?: AbortSignal,
+    location?: WorkspaceLocation,
+    options?: DirectoryListOptions,
+  ): Promise<DirectoryListing> {
     if (location !== undefined && location.kind !== 'host') {
-      return this.listRemote(location, path, signal)
+      return this.listRemote(location, path, signal, options)
     }
     const home = homedir()
     // The seam contract takes fully qualified paths only; resolve() would
@@ -319,6 +340,7 @@ export default class BrowseDirectoryPicker extends DirectoryPicker {
     location: WorkspaceLocation,
     path?: string,
     signal?: AbortSignal,
+    options?: DirectoryListOptions,
   ): Promise<DirectoryListing> {
     signal?.throwIfAborted()
     const resolver = this.ctx.get('workspaceLocationResolver')
@@ -328,6 +350,46 @@ export default class BrowseDirectoryPicker extends DirectoryPicker {
         path ?? '/',
         'Remote directory browsing requires a mounted workspaceLocationResolver service.',
       )
+    }
+    if (typeof resolver.listDirectory === 'function') {
+      try {
+        const listed = await resolver.listDirectory(location, path, {
+          fresh: options?.fresh,
+          signal,
+        })
+        const targetPlatform = listed.platform ?? 'linux'
+        const home = listed.home ?? listed.path
+        const entries: DirectoryEntry[] = []
+        let truncated = listed.truncated === true
+        for (const child of listed.entries) {
+          if (child.type !== 'directory') continue
+          if (entries.length === this.config.maxEntries) {
+            truncated = true
+            break
+          }
+          entries.push({
+            name: child.name,
+            path: child.path,
+            hidden: child.name.startsWith('.'),
+          })
+        }
+        return {
+          path: listed.path,
+          home,
+          crumbs: ancestryCrumbs(listed.path, targetPlatform),
+          entries,
+          truncated,
+          location,
+          stale: listed.stale,
+          fetchedAt: listed.fetchedAt,
+          ...(listed.offline === true ? { offline: true } : {}),
+        }
+      } catch (error: unknown) {
+        signal?.throwIfAborted()
+        if (error instanceof DirectoryPickerError) throw error
+        const fallbackPath = path ?? '/'
+        throw new DirectoryPickerError('directory-unreadable', fallbackPath, `cannot list ${fallbackPath}: ${messageOf(error)}`)
+      }
     }
     const resolved = await resolver.resolve(location, signal)
     try {
@@ -392,6 +454,7 @@ export default class BrowseDirectoryPicker extends DirectoryPicker {
       // Non-recursive: the parent is the directory the browser is showing, so
       // a missing parent is a real failure, not a level to invent.
       await mkdir(target)
+      this.ctx.get('workspaceLocationResolver')?.invalidateDirectory?.({ kind: 'host' }, [parent, target])
       return target
     } catch (error: unknown) {
       if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'EEXIST') {
@@ -436,7 +499,9 @@ export default class BrowseDirectoryPicker extends DirectoryPicker {
       }
       const target = await resolved.fs.resolve(targetPath)
       const created = await fs.createDirectory(target, { recursive: false })
-      return resolved.fs.processPath(created)
+      const createdPath = resolved.fs.processPath(created)
+      resolver.invalidateDirectory?.(location, [path, createdPath])
+      return createdPath
     } catch (error: unknown) {
       if (error instanceof DirectoryPickerError) throw error
       throw new DirectoryPickerError('directory-create-failed', path, `cannot create under ${path}: ${messageOf(error)}`)

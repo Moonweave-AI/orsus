@@ -1,13 +1,16 @@
 # Orsus 协调服务中心（Coordination Hub）
 
+[English](README.md) | 中文
+
 可独立部署的自建 Orsus 协调服务，提供账号认证、跨设备 Space 成员同步与邀请管理。服务仅依赖 Node 22.19+ / 24+ 内置的 `node:http` 与 `node:sqlite`（`DatabaseSync`），零外部运行时依赖。
 
 ## 快速启动（Node）
 
+复制示例文件后，编辑 `.env` 并设置强随机的 `TICKET_KEY`。
+
 ```bash
 cd services/coordination-hub
 cp .env.example .env
-# 编辑 .env 并设置强随机 TICKET_KEY
 TICKET_KEY=change-me node src/server.mjs
 ```
 

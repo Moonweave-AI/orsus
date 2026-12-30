@@ -14,10 +14,40 @@ import type {
   ScreenBarVoiceEvent,
 } from './types.ts'
 
-/** Minimal Host `ctx.speechToText` surface consumed by {@link ScreenVoiceStreamBridge}. */
+/** Structural preparation state snapshot reported by `ctx.speechToText.snapshot()` and `follow()`. */
+export interface ScreenBarSpeechPreparationSnapshot {
+  readonly phase: string
+  readonly completedBytes?: number
+  readonly totalBytes?: number
+  readonly message?: string
+}
+
+/** Structural provider view reported inside `ctx.speechToText.snapshot()`. */
+export interface ScreenBarSpeechProviderSnapshot extends ScreenBarSpeechProviderMeta {
+  readonly streaming?: boolean
+  readonly setupEstimate?: {
+    readonly recommendedDiskBytes?: number
+  }
+  readonly preparation: ScreenBarSpeechPreparationSnapshot
+}
+
+/** Structural roster and selection snapshot reported by `ctx.speechToText.snapshot()` and `follow()`. */
+export interface ScreenBarSpeechSnapshot {
+  readonly providers: readonly ScreenBarSpeechProviderSnapshot[]
+  readonly selection: {
+    readonly providerId: string
+    readonly language: string
+  }
+}
+
+/** Minimal Host `ctx.speechToText` surface consumed by {@link ScreenVoiceStreamBridge} and `DesktopScreenHostBridge`. */
 export interface ScreenBarSpeechServiceFacade {
   resolveStream(request: ScreenBarSpeechStreamRequest): ScreenBarSpeechStreamSpec
   openStream(specOrRequest: ScreenBarSpeechStreamSpec | ScreenBarSpeechStreamRequest, signal?: AbortSignal): ScreenBarSpeechStream
+  snapshot?(): ScreenBarSpeechSnapshot
+  follow?(signal: AbortSignal): AsyncIterable<ScreenBarSpeechSnapshot>
+  prepare?(providerId: string): void
+  cancelPreparation?(providerId: string): Promise<void>
 }
 
 /** Options configuring {@link ScreenVoiceStreamBridge}. */
@@ -80,6 +110,7 @@ export class ScreenVoiceStreamBridge {
   private readonly onVoiceEvent: (event: ScreenBarVoiceEvent) => void
   private readonly decoder = new Oaf1StreamDecoder()
   private active: ActiveVoiceStream | undefined
+  private failedStreamId: number | undefined
   private disposed = false
 
   /** @param options - Host speech service, optional selection overrides, and bar event sink. */
@@ -128,6 +159,7 @@ export class ScreenVoiceStreamBridge {
    * @returns Completion once underlying stream disposal settles.
    */
   async stopActiveStream(): Promise<void> {
+    this.failedStreamId = undefined
     const current = this.active
     this.active = undefined
     if (current === undefined) return
@@ -147,6 +179,13 @@ export class ScreenVoiceStreamBridge {
   }
 
   private handleFrame(frame: Oaf1Frame): void {
+    if (this.failedStreamId !== undefined && this.failedStreamId !== frame.streamId) {
+      this.failedStreamId = undefined
+    }
+    if (this.failedStreamId === frame.streamId) {
+      if (frame.endOfStream) this.failedStreamId = undefined
+      return
+    }
     if (this.active !== undefined && this.active.streamId !== frame.streamId) {
       const previous = this.active
       this.active = undefined
@@ -156,7 +195,10 @@ export class ScreenVoiceStreamBridge {
     if (this.active === undefined) {
       if (frame.endOfStream && frame.pcm.length === 0) return
       const opened = this.openStreamForFrame(frame)
-      if (opened === undefined) return
+      if (opened === undefined) {
+        if (!frame.endOfStream) this.failedStreamId = frame.streamId
+        return
+      }
       this.active = opened
       this.emit({ kind: 'provider', provider: opened.provider })
     }

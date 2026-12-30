@@ -4,7 +4,6 @@ import './control-row-dom.ts'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
-import { useState } from 'react'
 import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
 import type { ISession } from '@moonweaveai/orsus-api-session-controller/client'
 import type { PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
@@ -12,7 +11,7 @@ import {
   RemoteError, SlotTestRuntime, usePinnedBrowserLanguages, stubConfigForm,
 } from '@moonweaveai/orsus-client-test-runtime'
 import { InputHub } from '../src/client/input/hub.ts'
-import { apply, inject, type EmptyWorkspaceOwnerProps } from '@moonweaveai/orsus-client-ui-conversation/client'
+import { apply, inject } from '@moonweaveai/orsus-client-ui-conversation/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { WorkspaceId } from '@moonweaveai/orsus-workspace/types'
 
@@ -53,7 +52,7 @@ const LAYOUT_CHILDREN = {
   'main': { kind: 'keyed', scope: 'root' },
 } as const
 
-function provideWorkspaceNavigation(runtime: SlotTestRuntime): (id: SessionId) => void {
+function provideWorkspaceNavigation(runtime: SlotTestRuntime, selectLocation = vi.fn(async () => {})): (id: SessionId) => void {
   let mainReference: ReturnType<typeof runtime.sessions.retain> | undefined
   const openSession = (id: SessionId): void => {
     const next = runtime.sessions.retain(id, { source: 'mainView' })
@@ -66,17 +65,9 @@ function provideWorkspaceNavigation(runtime: SlotTestRuntime): (id: SessionId) =
       openSession(SID)
     }),
     openSession,
+    selectLocation,
   } as never)
   return openSession
-}
-
-function WorkspaceProbe({ open }: EmptyWorkspaceOwnerProps) {
-  const [count, setCount] = useState(0)
-  return (
-    <button data-testid="workspace-probe" onClick={() => { setCount(value => value + 1) }}>
-      {String(open)}:{count}
-    </button>
-  )
 }
 
 async function bench(opts?: { blank?: boolean }) {
@@ -104,28 +95,30 @@ async function bench(opts?: { blank?: boolean }) {
 describe('resident composer', () => {
   it('renders the locked view state while no session exists at all', async () => {
     const runtime = await SlotTestRuntime.create()
-    provideWorkspaceNavigation(runtime)
+    const selectLocation = vi.fn(async () => {})
+    provideWorkspaceNavigation(runtime, selectLocation)
+    const location = { kind: 'ssh', profileId: 'build-server' }
+    const pick = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({ path: '/srv/app', location }).mockResolvedValue('/work/app')
+    runtime.ctx.provide('directoryBrowserPicker' as never, { pick } as never)
     runtime.ctx.provide('configForms', { developerTools: { enabled: createSnapshotStore(true) }, get: () => stubConfigForm().scope } as never)
     const locale = new LocaleRuntime(runtime.ctx)
     runtime.ctx.provide('locale', locale)
     runtime.slots.installLocale(locale)
     await runtime.root.declare(LAYOUT_CHILDREN, AppRoot)
     await runtime.mount({ inject: [...inject], apply })
-    runtime.slots.register({ name: 'conversation.hero.workspace' }, WorkspaceProbe)
     const view = runtime.renderRoot()
     const textarea = view.container.querySelector<HTMLDivElement>('[data-composer-input]')
     expect(textarea).not.toBeNull()
     expect(textarea!.getAttribute('aria-disabled')).not.toBe('true')
     expect(textarea!.getAttribute('contenteditable')).not.toBe('true')
-    expect(textarea!.getAttribute('aria-haspopup')).toBe('menu')
-    expect(view.getByTestId('workspace-probe').textContent).toBe('false:0')
+    // Closing the picker changes nothing; a choice opens the first conversation on its device.
     fireEvent.click(textarea!)
-    expect(view.getByTestId('workspace-probe').textContent).toBe('true:0')
-    expect(textarea!.getAttribute('aria-expanded')).toBe('true')
-    fireEvent.click(view.getByRole('button', { name: '选择工作区' }))
+    await vi.waitFor(() => { expect(pick).toHaveBeenCalledOnce() })
+    expect(selectLocation).not.toHaveBeenCalled()
+    fireEvent.click(textarea!)
+    await vi.waitFor(() => { expect(selectLocation).toHaveBeenLastCalledWith({ location, path: '/srv/app' }) })
     fireEvent.keyDown(textarea!, { key: 'Enter' })
-    expect(view.getByTestId('workspace-probe').textContent).toBe('true:0')
-    expect(view.getByRole('button', { name: '选择工作区' })).toBeTruthy()
+    await vi.waitFor(() => { expect(selectLocation).toHaveBeenLastCalledWith({ location: { kind: 'host' }, path: '/work/app' }) })
     await runtime.dispose()
   })
 
@@ -141,21 +134,14 @@ describe('resident composer', () => {
     })
     await runtime.root.declare(LAYOUT_CHILDREN, AppRoot)
     await runtime.mount({ inject: [...inject], apply })
-    runtime.slots.register({ name: 'conversation.hero.workspace' }, WorkspaceProbe)
     const view = runtime.renderRoot()
 
     const root = view.container.querySelector('[data-phase="hero"]')!
     const scrollBody = view.container.querySelector('[data-conversation-scroll]')!
     const composerSeat = view.container.querySelector('[data-composer-seat]')!
     const textarea = view.container.querySelector<HTMLDivElement>('[data-composer-input]')!
-    const workspaceChip = view.getByRole('button', { name: '选择工作区' })
-    const workspaceProbe = view.getByTestId('workspace-probe')
     expect(textarea.getAttribute('aria-disabled')).not.toBe('true')
     expect(textarea.getAttribute('contenteditable')).not.toBe('true')
-
-    fireEvent.click(workspaceChip)
-    fireEvent.click(workspaceProbe)
-    expect(workspaceProbe.textContent).toBe('true:1')
 
     await runtime.sessions.add({
       id: SID,
@@ -169,9 +155,6 @@ describe('resident composer', () => {
     expect(view.container.querySelector('[data-conversation-scroll]')).toBe(scrollBody)
     expect(view.container.querySelector('[data-composer-seat]')).toBe(composerSeat)
     expect(view.container.querySelector<HTMLDivElement>('[data-composer-input]')).toBe(textarea)
-    expect(view.getByRole('button', { name: '选择工作区' })).toBe(workspaceChip)
-    expect(view.getByTestId('workspace-probe')).toBe(workspaceProbe)
-    expect(workspaceProbe.textContent).toBe('true:1')
     expect(textarea.getAttribute('aria-disabled')).not.toBe('true')
     expect(textarea.getAttribute('contenteditable')).toBe('true')
     await runtime.dispose()

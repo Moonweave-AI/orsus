@@ -45,7 +45,7 @@ import { sshSessionKey, sshTargetOf } from './profile-target.ts'
 import { isOwnedSecretRef, isSecretRefOf, isUnboundSecretRef, newSecretRef, secretTargetOf } from './secret-binding.ts'
 import { OverlayPeerDiscovery } from './overlay-discovery.ts'
 import type { SshEnvironmentProvider } from './provider.ts'
-import { importLocalSshConfig } from './ssh-config-parser.ts'
+import { SshConfigCache } from './ssh-config-parser.ts'
 import type {
   SshAdHocOptions,
   SshBrowseDirectoriesInput,
@@ -55,6 +55,8 @@ import type {
   SshOverlayCandidate,
   SshProfile,
   SshProfileHealth,
+  SshProfilesChangeEvent,
+  SshProfilesFollowFrame,
   SshProfileUpsertInput,
   SshProfileView,
   SshRemoteDirectoryEntry,
@@ -68,6 +70,16 @@ declare module '@moonweaveai/cordis' {
   interface Context {
     /** Dynamic SSH connection profile manager and Typert Remote controller. */
     sshProfiles: SshProfilesService
+  }
+
+  interface Events {
+    /**
+     * Emitted whenever saved SSH profiles, parsed config hosts, overlay peer metadata,
+     * connection states, or health probe results change in memory.
+     * @param event - structured description of the SSH profile or discovery change.
+     * @mode emit
+     */
+    'ssh-profiles/changed'(event: SshProfilesChangeEvent): void
   }
 }
 
@@ -169,8 +181,12 @@ export class SshProfilesService extends TypertRemoteService {
   private readonly sessions: SshSessionPool | undefined
   /** Set when commands run through the system client, so that the real network can be examined. */
   private readonly live: boolean
+  /** Whether background overlay peer refresh is enabled on `listProfiles`. */
+  private readonly backgroundOverlayEnabled: boolean
   private readonly reach: typeof reachSshServer
   private readonly overlayDiscovery: OverlayPeerDiscovery
+  private readonly configCache = new SshConfigCache()
+  private readonly changeListeners = new Set<(event: SshProfilesChangeEvent) => void>()
   private checking: Promise<{ readonly checked: number }> | undefined
   private opening: Promise<void> | undefined
   private loaded = false
@@ -192,11 +208,53 @@ export class SshProfilesService extends TypertRemoteService {
     this.platform = options.platform
     this.executor = options.executor ?? execSshCommand
     this.live = options.probe === undefined && options.executor === undefined
+    this.backgroundOverlayEnabled = this.live || options.overlayDiscovery !== undefined
     this.sessions = this.live ? options.sessions : undefined
     this.reach = options.reach ?? reachSshServer
     this.overlayDiscovery = options.overlayDiscovery ?? new OverlayPeerDiscovery()
     this.probeFn = options.probe ?? ((target, signal) => probeHost(target, signal, this.executor))
-    ctx.effect(() => () => this.store.close(), 'environment-ssh.profiles-store')
+    const offOverlay = this.overlayDiscovery.onChanged(() => {
+      this.emitChanged({ kind: 'overlay' })
+    })
+    ctx.effect(() => () => {
+      offOverlay()
+      this.overlayDiscovery.dispose()
+      this.changeListeners.clear()
+      return this.store.close()
+    }, 'environment-ssh.profiles-store')
+  }
+
+  /**
+   * Subscribe to in-memory SSH profile, config-host, health, connection, and overlay discovery changes.
+   * @param listener - callback invoked after each state change.
+   * @returns disposer removing `listener`.
+   */
+  onChanged(listener: (event: SshProfilesChangeEvent) => void): () => void {
+    this.changeListeners.add(listener)
+    return () => { this.changeListeners.delete(listener) }
+  }
+
+  /**
+   * Notify followers that an SSH alias's live connection state or setup progress changed.
+   * @param alias - SSH alias whose link state changed.
+   */
+  notifyConnectionChanged(alias: string): void {
+    this.emitChanged({ kind: 'connection', alias })
+  }
+
+  private emitChanged(event: SshProfilesChangeEvent): void {
+    for (const listener of [...this.changeListeners]) {
+      try {
+        listener(event)
+      } catch (error: unknown) {
+        this.ctx.logger.warn('environment-ssh: sshProfiles change listener failed', error)
+      }
+    }
+    try {
+      this.ctx.emit('ssh-profiles/changed', event)
+    } catch (error: unknown) {
+      this.ctx.logger.warn('environment-ssh: ssh-profiles/changed listener failed', error)
+    }
   }
 
   /**
@@ -270,6 +328,8 @@ export class SshProfilesService extends TypertRemoteService {
 
   /**
    * List all saved SSH profiles with credential-presence and live connection-state metadata.
+   * Answers immediately from the last known overlay peer state and refreshes overlay discovery
+   * in the background when stale, notifying followers when discovered peers change.
    * Never returns raw secret values.
    * @param signal - optional cancellation signal.
    * @returns sorted sanitized profile views.
@@ -278,11 +338,46 @@ export class SshProfilesService extends TypertRemoteService {
   async listProfiles(signal?: AbortSignal): Promise<readonly SshProfileView[]> {
     signal?.throwIfAborted()
     await this.ensureLoaded()
-    if (this.live) {
-      await this.overlayDiscovery.discover({}, signal).catch(() => undefined)
+    if (this.backgroundOverlayEnabled && this.overlayDiscovery.isStale()) {
+      void this.overlayDiscovery.refreshInBackground().catch(() => undefined)
     }
     const profiles = this.store.list()
     return Promise.all(profiles.map(profile => this.toView(profile)))
+  }
+
+  /**
+   * Stream SSH profile, config-host, health, connection, and background overlay discovery updates.
+   * @param signal - cancels the subscription.
+   * @returns `ready` once subscribed, followed by `changed` frames whenever state updates.
+   */
+  @Remote({ mode: 'stream' })
+  async *follow(signal: AbortSignal): AsyncIterable<SshProfilesFollowFrame> {
+    signal.throwIfAborted()
+    const queue: SshProfilesChangeEvent[] = []
+    let wake: (() => void) | undefined
+    const unsubscribe = this.onChanged((event) => {
+      queue.push(event)
+      wake?.()
+    })
+    const onAbort = (): void => {
+      wake?.()
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+    try {
+      yield { kind: 'ready' }
+      while (!signal.aborted) {
+        const next = queue.shift()
+        if (next !== undefined) {
+          yield { kind: 'changed', change: next }
+          continue
+        }
+        await new Promise<void>((resolve) => { wake = resolve })
+        wake = undefined
+      }
+    } finally {
+      signal.removeEventListener('abort', onAbort)
+      unsubscribe()
+    }
   }
 
   /**
@@ -473,7 +568,9 @@ export class SshProfilesService extends TypertRemoteService {
       if (existing.credentialRef !== saved.credentialRef) await this.dropManagedSecret(existing.credentialRef)
     }
     this.syncProfileToProvider(saved)
-    return this.toView(saved)
+    const view = await this.toView(saved)
+    this.emitChanged({ kind: 'upserted', profileId: saved.id, alias: saved.alias })
+    return view
   }
 
   /**
@@ -498,6 +595,7 @@ export class SshProfilesService extends TypertRemoteService {
       }
       this.sessions?.drop(`${id}\n`)
       await this.dropManagedSecret(existing.credentialRef)
+      this.emitChanged({ kind: 'deleted', profileId: existing.id, alias: existing.alias })
     }
     return { deleted }
   }
@@ -603,7 +701,7 @@ export class SshProfilesService extends TypertRemoteService {
   }
 
   private async configEntries() {
-    return (await importLocalSshConfig({ configPath: this.defaultSshConfigPath, homeDir: this.homeDir })).entries
+    return (await this.configCache.read({ configPath: this.defaultSshConfigPath, homeDir: this.homeDir })).entries
   }
 
   /**
@@ -650,6 +748,7 @@ export class SshProfilesService extends TypertRemoteService {
     this.sessions?.drop(`${entry.id}\n`)
     if (!this.provider?.hasStaticAlias(entry.alias)) await this.provider?.forgetProfile(entry.alias, entry.id)
     await this.dropManagedSecret(ref)
+    this.emitChanged({ kind: 'removed', profileId: entry.id, alias: entry.alias })
     return { removed: true, hidden: true }
   }
 
@@ -666,7 +765,9 @@ export class SshProfilesService extends TypertRemoteService {
     const entry = this.store.find(nameOrId)
     if (entry?.hidden !== true) return { restored: false }
     const { hidden: _hidden, ...shown } = entry
-    this.syncProfileToProvider(await this.store.put({ ...shown, updatedAt: Date.now() }))
+    const saved = await this.store.put({ ...shown, updatedAt: Date.now() })
+    this.syncProfileToProvider(saved)
+    this.emitChanged({ kind: 'restored', profileId: saved.id, alias: saved.alias })
     return { restored: true }
   }
 
@@ -685,6 +786,7 @@ export class SshProfilesService extends TypertRemoteService {
     const name = label.trim().slice(0, LABEL_LIMIT)
     const { label: _label, ...unnamed } = entry
     await this.store.put({ ...unnamed, ...(name === '' ? {} : { label: name }), updatedAt: Date.now() })
+    this.emitChanged({ kind: 'renamed', profileId: entry.id, alias: entry.alias })
     return { renamed: true }
   }
 
@@ -727,6 +829,7 @@ export class SshProfilesService extends TypertRemoteService {
       }
     }
     await Promise.all(Array.from({ length: CHECKS_AT_ONCE }, worker))
+    if (checked > 0) this.emitChanged({ kind: 'health' })
     return { checked }
   }
 
@@ -764,7 +867,7 @@ export class SshProfilesService extends TypertRemoteService {
     signal?.throwIfAborted()
     await this.ensureLoaded()
     const opts = options ?? {}
-    const read = await importLocalSshConfig({
+    const read = await this.configCache.read({
       configPath: opts.configPath ?? this.defaultSshConfigPath,
       homeDir: this.homeDir,
     })
@@ -953,6 +1056,7 @@ export class SshProfilesService extends TypertRemoteService {
     }
     if (savedProfile !== undefined) {
       await this.store.updateHealth(savedProfile.id, health, savedProfile)
+      this.emitChanged({ kind: 'health', profileId: savedProfile.id, alias: savedProfile.alias })
     }
     return hostKey === undefined ? health : { ...health, hostKey }
   }
@@ -1074,6 +1178,23 @@ export class SshProfilesService extends TypertRemoteService {
     profileIdOrAlias: string,
     signal?: AbortSignal,
   ): Promise<SshSessionBindingResult> {
+    return this.bindSessionToSshAtPath(agent, profileIdOrAlias, undefined, signal)
+  }
+
+  /**
+   * Bind an active Session's Agent to an SSH profile together with its chosen remote `workspacePath` in a single step.
+   * @param agent - target Session's Agent.
+   * @param profileIdOrAlias - durable profile id or alias to bind.
+   * @param workspacePath - optional absolute remote directory path inside the SSH host.
+   * @param signal - optional cancellation signal.
+   * @returns binding outcome (`'applied'` immediately when idle, or `'queued'` for the next turn boundary).
+   */
+  async bindSessionToSshAtPath(
+    agent: Agent,
+    profileIdOrAlias: string,
+    workspacePath: string | undefined,
+    signal?: AbortSignal,
+  ): Promise<SshSessionBindingResult> {
     signal?.throwIfAborted()
     await this.ensureLoaded()
     const profile = this.store.find(profileIdOrAlias)
@@ -1104,10 +1225,14 @@ export class SshProfilesService extends TypertRemoteService {
       },
     }
     const current = bindings.current(agent)
+    const effectivePath = workspacePath !== undefined && workspacePath !== ''
+      ? workspacePath
+      : profile.remoteWorkdir
     const options = {
       source: 'command' as const,
       residentId: current?.residentId,
       owner: { kind: 'ssh-profile' as const, id: profile.id },
+      ...(effectivePath === undefined ? {} : { workspacePath: effectivePath }),
     }
     const connecting = async <T>(operation: Promise<T>): Promise<T> => {
       try {

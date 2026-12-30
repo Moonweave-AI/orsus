@@ -150,6 +150,8 @@
 /* The pane tab sizes its title icons at 15px; the disclosure arrow stays 12px. */
 .titlePickerButton > svg:last-child { width: 12px; height: 12px; }
 .targetPillLabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.targetPillStatus { flex: none; color: var(--dsw-text-3); font-size: var(--dsw-font-size-11); white-space: nowrap; }
+.targetPillStartedNote { margin: 0 5px 4px; padding: 6px 9px; border-radius: var(--dsw-radius-8); background: var(--dsw-state-hover); color: var(--dsw-text-2); font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); }
 .targetPillMenu { position: fixed; z-index: 70; width: 264px; max-width: calc(100vw - 24px); padding: 6px; border-radius: var(--dsw-radius-12); overflow: visible; -webkit-app-region: no-drag; }
 .deviceMain, .deviceList { display: flex; flex-direction: column; max-height: calc(100dvh - 32px); overflow-y: auto; overscroll-behavior: contain; }
 .deviceList[data-side] { position: fixed; z-index: 1; width: 228px; padding: 6px; border-radius: var(--dsw-radius-12); background: var(--dsw-bg-float); box-shadow: var(--dsw-shadow-popover); }

@@ -69,9 +69,10 @@ export interface SpaceRootSpacePort {
 }
 
 interface OptionalWorkspaceRegistry {
-  get?(id: string): WorkspaceRecordFields | undefined
-  list?(): readonly WorkspaceRecordFields[]
+  get?(id: string): (WorkspaceRecordFields & { readonly location?: { readonly kind?: unknown } | undefined }) | undefined
+  list?(): readonly (WorkspaceRecordFields & { readonly location?: { readonly kind?: unknown } | undefined })[]
   create?(path: string, title?: string): Promise<WorkspaceRecordFields>
+  locationOfSession?(sessionId: string, headerCwd?: string): { readonly kind?: unknown } | undefined
 }
 
 interface OptionalFsService {
@@ -80,6 +81,7 @@ interface OptionalFsService {
 
 interface OptionalWorkingDirectoryService {
   get?(session: unknown): string | null | undefined
+  location?(session: unknown): { readonly kind?: unknown } | undefined
 }
 
 interface SpaceRootEventBus {
@@ -159,6 +161,38 @@ function readWorkspaceRegistry(ctx: Context): OptionalWorkspaceRegistry | undefi
   return typeof raw === 'object' && raw !== null ? raw : undefined
 }
 
+function isNonHostLocation(location: unknown): boolean {
+  if (typeof location !== 'object' || location === null) return false
+  const kind = (location as { readonly kind?: unknown }).kind
+  return typeof kind === 'string' && kind !== 'host'
+}
+
+function isRemoteWorkspaceRecord(record: unknown): boolean {
+  if (typeof record !== 'object' || record === null) return false
+  return isNonHostLocation((record as { readonly location?: unknown }).location)
+}
+
+function isNonHostSession(ctx: Context, session: unknown): boolean {
+  if (typeof session !== 'object' || session === null) return false
+  const wdLocation = readWorkingDirectory(ctx)?.location?.(session)
+  if (isNonHostLocation(wdLocation)) return true
+  const projections = readContextService(ctx, 'sessionProjections') as {
+    readonly stateOf?: (target: unknown, key: string) => unknown
+  } | undefined
+  const projected = projections?.stateOf?.(session, 'workspaceLocation') as {
+    readonly location?: unknown
+  } | null | undefined
+  if (projected !== null && projected !== undefined && isNonHostLocation(projected.location)) return true
+  const rec = session as { readonly id?: unknown; readonly header?: { readonly id?: unknown; readonly cwd?: unknown } }
+  const sessionId = typeof rec.id === 'string' ? rec.id : typeof rec.header?.id === 'string' ? rec.header.id : undefined
+  if (sessionId !== undefined) {
+    const headerCwd = typeof rec.header?.cwd === 'string' ? rec.header.cwd : undefined
+    const registryLoc = readWorkspaceRegistry(ctx)?.locationOfSession?.(sessionId, headerCwd)
+    if (isNonHostLocation(registryLoc)) return true
+  }
+  return false
+}
+
 /**
  * Strip Windows Win32 extended-length (`\\?\`, `\\?\UNC\`) device namespace prefixes before path comparison.
  * @param rawPath - Windows path that may begin with `\\?\` or `\\?\UNC\`.
@@ -202,7 +236,9 @@ export async function isManagedSpaceDirectory(
   workspaceId: string,
   platform: NodeJS.Platform = process.platform,
 ): Promise<boolean> {
-  const path = workspaceRecordPath(readWorkspaceRegistry(ctx)?.get?.(workspaceId))
+  const mounted = readWorkspaceRegistry(ctx)?.get?.(workspaceId)
+  if (isRemoteWorkspaceRecord(mounted)) return false
+  const path = workspaceRecordPath(mounted)
   if (path === undefined || sanitizeSpaceRootSegment(spaceId) !== spaceId) return false
   try {
     const home = defaultOrsusHome()
@@ -330,6 +366,7 @@ export class SpaceRootService {
       if (resRec?.isError === true) return
       if (typeof execRec.toolName !== 'string' || !SHELL_TOOL_NAMES.has(execRec.toolName)) return
       const session = execRec.agent?.session
+      if (session !== undefined && isNonHostSession(this.ctx, session)) return
       const wd = session === undefined ? undefined : readWorkingDirectory(this.ctx)?.get?.(session)
       const headerCwd = typeof session?.header?.cwd === 'string' ? session.header.cwd : undefined
       const cwd = typeof wd === 'string' && wd.trim() !== '' ? wd.trim() : headerCwd
@@ -493,6 +530,9 @@ export class SpaceRootService {
     if (typeof mountId === 'string' && mountId.trim() !== '') {
       const registry = readWorkspaceRegistry(this.ctx)
       const mounted = registry?.get?.(mountId) ?? registry?.list?.().find(item => workspaceRecordId(item) === mountId)
+      if (isRemoteWorkspaceRecord(mounted)) {
+        return this.ensuredRoots.get(spaceId)
+      }
       const mountedPath = workspaceRecordPath(mounted)
       if (mountedPath !== undefined) {
         const rootDir = canonicalSyncBestEffort(mountedPath)
@@ -624,7 +664,9 @@ export class SpaceRootService {
       return (this.spaces.listMounts?.(space.id) ?? []).flatMap((mount) => {
         if (mount.status !== 'active') return []
         const id = mount.directoryWorkspaceId
-        const path = workspaceRecordPath(registry?.get?.(id) ?? registry?.list?.().find(item => workspaceRecordId(item) === id))
+        const record = registry?.get?.(id) ?? registry?.list?.().find(item => workspaceRecordId(item) === id)
+        if (isRemoteWorkspaceRecord(record)) return []
+        const path = workspaceRecordPath(record)
         if (path === undefined) return []
         const resolved = isWin && process.platform !== 'win32'
           ? win32.resolve(stripWin32NamespacePrefix(path))
@@ -822,6 +864,7 @@ export class SpaceRootService {
         return
       }
     }
+    if (isNonHostSession(this.ctx, session)) return
     const cwd = typeof record.header?.cwd === 'string' && record.header.cwd.trim() !== ''
       ? record.header.cwd
       : undefined

@@ -53,7 +53,7 @@ Client 列表行和驻留 Session 使用当前 `sessionListMetadata` 投影纠�
 
 从文件页打开已挂载项目时，传入 `workspaceId` 和 `mountedProject: { spaceId, mountId }`，不指定会话编号。Gateway 为每次请求提供调用者身份。没有调用方身份的直接调用不能打开挂载项目。Host 要求目录已存在，创建 Agent 前核验当前成员和写入主机，并在关联工作区前将新会话绑定到空间。权限变化后，请重新打开该项目。普通本地启动和系统调用不传 `mountedProject`。
 
-`session.create` 返回一个用于新对话的 Session，响应指明实际使用的 Session。如果空白 Session 记录的 preset 锁定选择，则仅在请求明确指定同一 preset 时复用。请求指明的 `sessionId` 在满足以下条件时被复用：仍为空白（尚未开始任何轮次，也未接受过任何人类撰写的消息）、属于请求的目录、是请求的工作区中未归档的成员，且未被其他写者占用；活动 Session 原地复用，持久化 Session 被恢复并持续持有其写锁。被复用的 Session 运行请求的 `agentPreset`，请求未指明时运行配置的默认 preset：不解析它记录的 preset，变更在 Agent 发布前记录为 `agent-preset/selected`。指明的 Session 若已开始、不满足工作区归属，或被其他写者占用，则保持不变，改为新建 Session。没有对应已存储 Session 的 `sessionId` 成为新 Session 的标识。指明其他目录中的 Session 返回 `session/conflict`，指明由 subagent 路由拥有的 Session 返回 `session/agent-busy`；这两项检查先于 preset 解析。指明同一标识的创建请求按到达顺序执行，preset 解析也包含在内，每个响应报告其自身请求完成时该 Session 运行的 preset。`session.list` 根据缓存元数据列出持久化空白会话，不打开冷日志正文。
+`session.create` 返回一个用于新对话的 Session，响应指明实际使用的 Session；当 `workspaceId` 指向 `ssh` 或 `environment` 工作区时，setup 在 `agent/created` 之前记录 `working-directory/change` `{ cwd, location }` 并立即返回，不触碰宿主磁盘也不等待远端连接（未带 `workspaceId` 的 `cwd` 必须是完整的宿主绝对路径）。如果空白 Session 记录的 preset 锁定选择，则仅在请求明确指定同一 preset 时复用。请求指明的 `sessionId` 在满足以下条件时被复用：仍为空白（尚未开始任何轮次，也未接受过任何人类撰写的消息）、属于请求的目录与执行位置、是请求的工作区中未归档的成员，且未被其他写者占用；活动 Session 原地复用，持久化 Session 被恢复并持续持有其写锁。被复用的 Session 运行请求的 `agentPreset`，请求未指明时运行配置的默认 preset：不解析它记录的 preset，变更在 Agent 发布前记录为 `agent-preset/selected`。指明的 Session 若已开始、不满足工作区归属，或被其他写者占用，则保持不变，改为新建 Session。没有对应已存储 Session 的 `sessionId` 成为新 Session 的标识。指明其他目录或不同执行位置中的 Session 返回 `session/conflict`，指明由 subagent 路由拥有的 Session 返回 `session/agent-busy`；这两项检查先于 preset 解析。指明同一标识的创建请求按到达顺序执行，preset 解析也包含在内，每个响应报告其自身请求完成时该 Session 运行的 preset。`session.list` 根据缓存元数据列出持久化空白会话，不打开冷日志正文。
 
 Client 列表刷新保留未变化的行对象，并在顺序和值均相同时复用条目数组。每行的 `retainedBy` 包含正数的本地引用来源计数，Host 元数据刷新不能覆盖它们。缓存成员检查使用每次刷新构建的 ID 集合，因此对账成本随当前列表和保留缓存的规模线性增长。 Host 摘要更新会替换运行状态与 Agent 可用性；本地 create/fork 响应只补充已有行缺失的元数据。普通 Session 被移除后，仅在目录仍有子项时保留其投影 store。
 
@@ -94,7 +94,7 @@ Client 的首次 `follow`、重连首屏与 `loadOlder()` 至少请求 50 条以
 
 管理自身 Agent 生命周期的 Host 插件可调用 `createOwnedSession(owner, signal)`。它使用控制器的默认工作目录及 Agent 设置创建新的 Session。返回的句柄释放该 Agent，信号可取消创建。
 
-`session.forWork` 返回任务、目标、自动化、电脑任务、旁聊或 CLI 工作代理的唯一会话，首次使用时创建。`session.openIssue` 说明已存会话缺少的文件夹、代理预设或模型，或其日志末尾已丢失（`shortened`，不妨碍继续会话），`session.repair` 替换缺少的文件夹或预设。
+`session.forWork` 返回任务、目标、自动化、电脑任务、旁聊或 CLI 工作代理的唯一会话，首次使用时创建。`session.openIssue` 说明已存会话缺少的文件夹、代理预设或模型（对非宿主或可修复的旧版远端会话跳过宿主磁盘检查，对无法解析的孤立路径报告 `{ kind: 'folder' }`），或其日志末尾已丢失（`shortened`，不妨碍继续会话），`session.repair` 替换缺少的文件夹（接受可选 `location`，经 `workingDirectory.relocate` 迁移，且仅在宿主位置授予 `allowWritableFolder`）或预设。
 
 <a id="client-references"></a>
 ## Client 引用

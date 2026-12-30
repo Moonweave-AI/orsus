@@ -114,6 +114,8 @@ Workspace 和 Session 的启动基线均就绪后，空安装环境调用 `works
 
 本包注入 Client `remoteAccess` 服务，并提供根作用域标准 Hook `useWorkspaceAccess(workspaceId, action)`，回答当前 Peer 能否在某个 Workspace 资源上调用 `action`；其快照语义归 [`orsus-api-remote-access`](../../api/remote-access/README.zh.md#client-face)。
 
+`uiWorkspace` 服务同时持有当前工作文件夹状态（`{ location, path }`）：`currentFolder` 与 `locationOf(sessionId)` 发布当前屏幕或指定 Session 的文件夹及其 `ready`、`pending`、`failed` 阶段与 `started` 锁定标记，`foldersOf(location)` 从内存按最近使用顺序返回该设备的文件夹，`selectLocation({ location, path?, sessionId? })` 则同步写入待定覆盖值、复用或创建匹配的 Workspace，在当前对话已开始时改为开启新 Session，并在 Host 拒绝该选择时先恢复原先的设备与路径组合再发出本地化提示。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 

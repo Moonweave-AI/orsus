@@ -129,7 +129,7 @@ describe('ctx.egress service', () => {
   })
 
   it('opens Host connections for relay sockets that the proxy and the gateway answer like Unix-socket connections', async () => {
-    const harness = await boot({ config: { dnsForwarderEnabled: true } })
+    const harness = await boot({ config: { dnsForwarderEnabled: true, balancedAllowGeneralHttps: false } })
     const attachment = await harness.ctx.egress.attach({ environmentId: ENV, networkName: 'n', policy: balanced, agentId: 'a' })
     const [proxy, gateway, dns] = ['p.sock', 'g.sock', 'd.sock'].map(file => attachment.relays.find(relay => relay.socket.endsWith(file))!.socket)
     const exchange = async (socketPath: string, request: string): Promise<string> => {
@@ -208,7 +208,7 @@ describe('ctx.egress service', () => {
   it('refuses names that resolve to internal addresses and honors abort while resolving', async () => {
     const answers: Record<string, string[]> = { 'good.test': ['93.184.216.34'], 'rebind.test': ['10.0.0.8'] }
     const harness = await boot({
-      config: { balancedAllowDomains: ['good.test', 'rebind.test'] },
+      config: { balancedAllowDomains: ['good.test', 'rebind.test'], balancedAllowGeneralHttps: false },
       dnsResolver: async host => answers[host] ?? [],
     })
     await harness.ctx.egress.attach({ environmentId: ENV, networkName: 'n', policy: balanced, agentId: 'a' }).then((attachment) => { cleanups.push(() => attachment.release()) })

@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { posix } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   Config,
@@ -59,6 +59,7 @@ describe('docker provider configuration', () => {
       workspacePath: '/workspace',
       workspaceVolume: true,
       workspaceVolumePath: '/workspace',
+      agentVolumes: true,
       helperPath: '/opt/orsus/helper',
       helperIntegrityPath: '/opt/orsus/helper.sha256',
       bridgeRuntime: 'node',
@@ -76,9 +77,9 @@ describe('docker provider configuration', () => {
       pullTimeoutMs: 600_000,
       wsl: { distribution: 'orsus-computer', source: 'Ubuntu-24.04', setupTimeoutMs: 1_800_000, pipePath: expect.stringMatching(/^\\\\\.\\pipe\\orsus-engine-[0-9a-f]{8}$/u) as string },
       computer: {
-        imagePinFile: '', cacheDirectory: join('/home/orsus', '.orsus', 'computer', 'images'), downloadAttempts: 5,
-        markerFile: join('/home/orsus', '.orsus', 'computer', 'engine-state'),
-        linuxSocket: join('/home/orsus', '.orsus', 'computer', 'engine.sock'), startTimeoutMs: 60_000,
+        imagePinFile: '', cacheDirectory: posix.join('/home/orsus', '.orsus', 'computer', 'images'), downloadAttempts: 5,
+        markerFile: posix.join('/home/orsus', '.orsus', 'computer', 'engine-state'),
+        linuxSocket: posix.join('/home/orsus', '.orsus', 'computer', 'engine.sock'), startTimeoutMs: 60_000,
       },
       dataStreamsAuto: true,
       stopTimeoutSeconds: 10,
@@ -99,6 +100,20 @@ describe('docker provider configuration', () => {
     expect(resolve({}, { ...HOST, platform: 'win32' }).dataStreams).toBe('admin-only')
     expect(resolve({ dataStreams: 'admin-only' }).dataStreams).toBe('admin-only')
     expect(resolve({ dataStreams: 'sockets' }, { ...HOST, platform: 'darwin' }).dataStreams).toBe('sockets')
+  })
+
+  it('resolves and validates Host paths using the Host platform syntax regardless of the runner OS', () => {
+    const winHost: HostFacts = { dockerHost: undefined, homeDir: 'C:\\Users\\orsus', platform: 'win32', arch: 'x64' }
+    const winSpec = resolve({ socketPath: '', dataStreams: 'admin-only', computerImagePin: 'C:\\Program Files\\Orsus\\computer-image.json' }, winHost)
+    expect(winSpec.socketRoot).toBe('C:\\Users\\orsus\\.orsus\\environment-sockets')
+    expect(winSpec.computer).toMatchObject({
+      imagePinFile: 'C:\\Program Files\\Orsus\\computer-image.json',
+      cacheDirectory: 'C:\\Users\\orsus\\.orsus\\computer\\images',
+      markerFile: 'C:\\Users\\orsus\\.orsus\\computer\\engine-state',
+      linuxSocket: 'C:\\Users\\orsus\\.orsus\\computer\\engine.sock',
+    })
+    expect(() => resolve({ socketRoot: 'C:\\', dataStreams: 'admin-only' }, winHost)).toThrow('`socketRoot` must not be a filesystem root')
+    expect(() => resolve({ socketRoot: 'relative\\sockets', dataStreams: 'admin-only' }, winHost)).toThrow('`socketRoot` must be an absolute path')
   })
 
   it('negotiates the API version unless one is configured and keeps a configured one', () => {

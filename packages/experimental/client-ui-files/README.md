@@ -27,7 +27,7 @@ This package renders the Files page and the Files section of the sidebar for the
 
 Link local folder keeps files in place. Click a file in the list, grid or linked tree to open it in Orsus. Use the checkbox to select multiple items. Opening a system app requires an explicit action. Writes change the originals. Clients with file handles can also link one file without granting access to its directory. Saving UTF-8 text requests write access and checks for external changes. Conflicts preserve the draft. Unlinking leaves the file intact.
 
-The sidebar shows the folder tree and the link-folder control. Right-click a root or press Shift+F10 to start a session there. Hover over the root to check access. The File actions menu includes file linking, creation, copy import and trash.
+The sidebar and the Files page follow the active conversation's working folder (`uiWorkspace.currentFolder`) in the same frame it changes, displaying a single-line `<folder> · <device>` header with hover path disclosure, kept directory rows (with quiet `Refreshing` or `Offline, last read <time>` status) or a skeleton while connecting, current-device folders first, and other devices in closed per-device groups. Linking a folder or choosing **Use as working folder** calls `uiWorkspace.selectLocation` (opening and announcing a new conversation when the current conversation has already started) without mutating the Space primary mount or reconciling remote devices on the Host disk. Right-click a root or press Shift+F10 to start a session there; the File actions menu includes file linking, creation, copy import and trash.
 
 Click a file once for a replaceable preview tab. Double-click or edit to keep it open. The main folder, linked folders and individual files share the same editor groups. Split views of a linked file share a draft. Closing its last tab prompts to save or discard changes. Linked originals and their drafts stay on this device. Save before quitting.
 
@@ -69,6 +69,7 @@ A folder that cannot be read states why (refused, held by another program, gone,
 | [`src/client/kinds.ts`](src/client/kinds.ts) | Entity types of `file`, `tab`, and `notice` |
 | [`src/client/Files.tsx`](src/client/Files.tsx), [`Group.tsx`](src/client/Group.tsx), [`Editor.tsx`](src/client/Editor.tsx), [`FolderView.tsx`](src/client/FolderView.tsx) | The workbench |
 | [`src/client/Explorer.tsx`](src/client/Explorer.tsx), [`FilesSidebar.tsx`](src/client/FilesSidebar.tsx) | The sidebar tree |
+| [`src/client/working-folder.tsx`](src/client/working-folder.tsx) | Conversation working-folder synchronization, kept listings, and device grouping helpers |
 | [`src/client/Extra.tsx`](src/client/Extra.tsx), [`dialogs.tsx`](src/client/dialogs.tsx) | Search, upload, review, trash, and dialogs |
 | [`src/client/locales.ts`](src/client/locales.ts) | English and Chinese copy |
 

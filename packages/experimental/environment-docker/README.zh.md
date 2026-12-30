@@ -57,6 +57,7 @@ kind: "package-reference"
 | `user` | `1000:1000` | 容器的非 root 用户及可选的组；`0` 与 `root` 会被拒绝。 |
 | `workspacePath` | `/workspace` | 工作目录及上报的工作区路径。 |
 | `workspaceVolume`、`workspaceVolumePath` | `true`、`/workspace` | 在 `workspaceVolumePath` 挂载一个默认命名卷，使工作区在只读根文件系统之上可写。针对该挂载路径或名为 `workspace-default` 的请求卷会取代它。该卷与环境的其他对象使用同样的标签，挂起时保留，随环境删除（`keepVolumes` 时除外）。`workspaceVolumePath` 必须是规范化的绝对路径，且不在辅助进程保留目录内。 |
+| `agentVolumes` | `true` | 在 `/home/agent` 与 `/cache`（电脑镜像中智能体的主目录和 `uv`/`pixi` 下载目录）挂载命名卷，使设置与下载内容在只读根文件系统之上得以保留。针对任一路径或名为 `home-default`、`cache-default` 的请求卷会取代对应的卷。标签、挂起与删除规则与工作区卷相同。 |
 | `helperPath`、`helperIntegrityPath` | `/opt/orsus/helper`、`/opt/orsus/helper.sha256` | 镜像内的辅助程序及保存其 SHA-256 的文件。 |
 | `bridgeRuntime` | `node` | 仅 `admin-only`：运行内置数据流桥接脚本的 Node 程序（镜像 `PATH` 上的程序名或规范化绝对路径）。为空则运行辅助程序自带的 `stream-bridge` 模式，它在 CPU 争用下启动慢数倍。 |
 | `streamLingerMs` | `3000` | 仅 `admin-only`：Host 结束输入流或控制流后，桥接程序等待辅助程序关闭其套接字的毫秒数。数据流关闭后，Host 最多等待其两倍时长让桥接 exec 停止，然后通过容器结束仍然残存的桥接进程。 |

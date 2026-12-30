@@ -75,6 +75,8 @@ describe('local attachment service', () => {
       ))
       const ref = await service.saveImage({ data, mediaType: 'image/png' })
       await expect(service.readImage(ref)).resolves.toEqual({ ref, data })
+      await expect(service.findImage(ref.attachmentId)).resolves.toEqual({ ref, data })
+      await expect(service.findImage(AttachmentId(`sha256:${'0'.repeat(64)}`))).rejects.toMatchObject({ code: 'ATTACHMENT_NOT_FOUND' })
       const hostPath = service.imageHostPath(ref)
       expect(hostPath).toBe(join(
         orsusHome,

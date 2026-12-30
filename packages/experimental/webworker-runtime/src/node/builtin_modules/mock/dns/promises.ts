@@ -10,6 +10,12 @@ const MODULE = 'node:dns/promises'
 /** DNS lookup (unavailable in the worker host). */
 export const lookup: typeof import('node:dns/promises').lookup = notImplementedFail(MODULE, 'lookup')
 
+/** Read the default address order (unavailable in the worker host). */
+export const getDefaultResultOrder: typeof import('node:dns/promises').getDefaultResultOrder = notImplementedFail(MODULE, 'getDefaultResultOrder')
+
+/** Choose the default address order (unavailable in the worker host). */
+export const setDefaultResultOrder: typeof import('node:dns/promises').setDefaultResultOrder = notImplementedFail(MODULE, 'setDefaultResultOrder')
+
 /** CommonJS interop marker: the worker loader hands `default` to default imports. */
 export const __esModule = true
 
@@ -17,4 +23,4 @@ export const __esModule = true
 type NodeFace = Partial<typeof import('node:dns/promises')>
 
 /** CommonJS default export: the members `require()` hands a caller of this module. */
-export default { lookup } satisfies NodeFace
+export default { lookup, getDefaultResultOrder, setDefaultResultOrder } satisfies NodeFace

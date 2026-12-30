@@ -55,6 +55,7 @@ describe('S8-3 secret and egress adversarial cases through container-side relays
         strictAllowDomains: ['docs.allowed.test'],
         balancedAllowDomains: ['docs.allowed.test'],
         balancedAllowGeneralHttpRead: extra.general === true,
+        balancedAllowGeneralHttps: false,
         services: {
           vault: {
             upstream: 'https://docs.allowed.test/vault',

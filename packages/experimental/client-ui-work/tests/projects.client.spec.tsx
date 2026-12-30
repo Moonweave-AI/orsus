@@ -73,8 +73,9 @@ describe('Projects & tasks page', () => {
     expect(failed.refetch).toHaveBeenCalled()
     const empty = containerProps({ project: ready([project()]), task: ready([]), label: ready([]), view: ready([]), milestone: ready([]) })
     view.rerender(<ProjectsContainer {...empty} />)
-    expect(screen.getByRole('heading', { name: 'No tasks yet' }).parentElement?.textContent).toBe('No tasks yet')
-    expect(screen.getAllByRole('button', { name: /New task/ })).toHaveLength(1)
+    expect(screen.getByRole('heading', { name: 'No tasks yet' })).toBeTruthy()
+    expect(screen.getByText('Break work into tasks and assign them to members or agents.')).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: /New task/ })).toHaveLength(2)
     expect(props.load).toHaveBeenCalled()
   })
 

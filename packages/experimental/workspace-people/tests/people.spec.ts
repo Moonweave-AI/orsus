@@ -479,6 +479,7 @@ describe('profile fields', () => {
     await expect(act('updateMember', { id: member, patch: { email: 'nope' } }, human(owner))).resolves.toMatchObject({ status: 'invalid' })
     await act('updateMember', { id: member, patch: { email: 'bo@example.com' } }, human(owner))
     await expect(act('updateMember', { id: member, patch: { email: '' } }, human(owner))).resolves.toMatchObject({ ok: true })
+    await expect(act('updateMember', { id: member, patch: { avatar: 'x'.repeat(65537) } }, human(owner))).resolves.toMatchObject({ status: 'invalid' })
   })
 
   it('accepts and preserves current avatar references for agents and members', async () => {

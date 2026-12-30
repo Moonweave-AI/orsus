@@ -11,6 +11,7 @@ import z from '@moonweaveai/schemastery'
 import { z as zod } from 'zod'
 import { SSH_ALIAS_PATTERN, type SshAliasConfig } from './alias.ts'
 import { createProfileSshLinkFactory, sshConnectionLinks, type SshHelperLinkFactory, type SshProfileLinkFactory } from './link.ts'
+import { OverlayPeerDiscovery } from './overlay-discovery.ts'
 import { SshProfileStore } from './profile-store.ts'
 import { SshProfilesService, type SshProfilesServiceOptions } from './profiles-service.ts'
 import { SshEnvironmentProvider } from './provider.ts'
@@ -58,6 +59,10 @@ export interface Config {
   sshConfigPath?: string | undefined
   /** Seconds a released connection stays open for the next use of the same host; `0` closes it at once. Defaults to 300. */
   idleConnectionSeconds?: number | undefined
+  /** Milliseconds discovered Tailscale/NetBird overlay peer snapshots stay fresh before background refresh. */
+  overlayCacheTtlMs?: number | undefined
+  /** Per-CLI timeout in milliseconds when refreshing Tailscale/NetBird overlay peer snapshots in the background. */
+  overlayTimeoutMs?: number | undefined
 }
 
 /** Config as written in `cordis.yml`; `aliases` may be omitted, `{}`, or `[]`. */
@@ -95,6 +100,8 @@ export const Config: z<ConfigInput, Config> = z.object({
   aliases: z.union([z.dict(aliasConfig), z.array(aliasEntryConfig)]).default({}),
   knownHostsFile: z.union([z.string().min(1), z.const(undefined)]),
   idleConnectionSeconds: z.union([z.natural().max(86_400), z.const(undefined)]),
+  overlayCacheTtlMs: z.union([z.natural().max(3_600_000), z.const(undefined)]),
+  overlayTimeoutMs: z.union([z.natural().min(100).max(60_000), z.const(undefined)]),
   profilesJsonPath: z.union([z.string().min(1), z.const(undefined)]),
   sshConfigPath: z.union([z.string().min(1), z.const(undefined)]),
 })
@@ -127,7 +134,15 @@ export interface EnvironmentSshPlugin {
 }
 
 const HEX_64 = /^[0-9a-f]{64}$/
-const KNOWN_CONFIG_KEYS = new Set(['aliases', 'profilesJsonPath', 'sshConfigPath', 'knownHostsFile', 'idleConnectionSeconds'])
+const KNOWN_CONFIG_KEYS = new Set([
+  'aliases',
+  'profilesJsonPath',
+  'sshConfigPath',
+  'knownHostsFile',
+  'idleConnectionSeconds',
+  'overlayCacheTtlMs',
+  'overlayTimeoutMs',
+])
 
 /*
  * Mirrors the field checks `SshConnection` applies when it constructs, so an alias that would fail on
@@ -244,6 +259,9 @@ function start(ctx: Context, config: ConfigInput, options: EnvironmentSshPluginO
     loadProfiles: (): Promise<void> => profilesService.ensureLoaded(),
     profileLinks,
     platform,
+    onConnectionStateChange: (alias) => {
+      profilesService.notifyConnectionChanged(alias)
+    },
   })
 
   hydrateProviderRecords(ctx.environments.list({ provider: provider.kind }), provider)
@@ -252,6 +270,14 @@ function start(ctx: Context, config: ConfigInput, options: EnvironmentSshPluginO
     storageDomain: config.profilesJsonPath !== undefined ? undefined : ctx.get('storageDomain'),
     jsonPath: config.profilesJsonPath,
   })
+  const overlayDiscovery = options.profiles?.overlayDiscovery ?? (
+    config.overlayCacheTtlMs !== undefined || config.overlayTimeoutMs !== undefined
+      ? new OverlayPeerDiscovery({
+        cacheTtlMs: config.overlayCacheTtlMs,
+        timeoutMs: config.overlayTimeoutMs,
+      })
+      : undefined
+  )
   const profilesService: SshProfilesService = new SshProfilesService(ctx, {
     store,
     provider,
@@ -262,6 +288,7 @@ function start(ctx: Context, config: ConfigInput, options: EnvironmentSshPluginO
     probe: options.profiles?.probe,
     executor: options.profiles?.executor,
     platform: options.profiles?.platform,
+    overlayDiscovery,
   })
   // Hydrate stored dynamic profiles in the background without blocking synchronous registration.
   void profilesService.ensureLoaded().catch((error: unknown) => {

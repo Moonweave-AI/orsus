@@ -20,7 +20,8 @@ export async function removeRoot(root: string): Promise<void> {
 }
 
 export function dockerSpec(socketPath: string, socketRoot: string, overrides: ConfigInput = {}): DockerSpec {
-  return resolveDockerSpec(Config({ socketPath, socketRoot, dataStreams: 'sockets', requestTimeoutMs: 2000, ...overrides }), HOST)
+  // One default volume keeps the volume lists of the lifecycle tests short; `containers.spec.ts` covers `agentVolumes`.
+  return resolveDockerSpec(Config({ socketPath, socketRoot, dataStreams: 'sockets', requestTimeoutMs: 2000, agentVolumes: false, ...overrides }), HOST)
 }
 
 export function specFor(overrides: Partial<EnvironmentSpec> = {}): EnvironmentSpec {

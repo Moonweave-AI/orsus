@@ -2,6 +2,7 @@
 
 import { Context, Service } from '@moonweaveai/cordis'
 import { admitEncodedFile as admitFileInput, admitEncodedImages } from './admission.ts'
+import type { AttachmentId } from './brand.ts'
 import { AttachmentError, isAttachmentError as matchesAttachmentError } from './error.ts'
 import type {
   AdmittedPromptContentPart,
@@ -166,6 +167,22 @@ export abstract class AttachmentStore extends Service {
    * @throws the signal reason when aborted, or a storage error when verification fails.
    */
   abstract readImage(ref: ImageAttachmentRef, signal?: AbortSignal): Promise<StoredImageAttachment>
+
+  /**
+   * Read one image of which only the id is known, for example the picture named by a pending approval.
+   * The caller first makes sure that the reader may see it. Backends without lookup by id keep this default rejection.
+   * @param attachmentId - id returned by {@link saveImage}.
+   * @param signal - optional cancellation for backend read and verification work.
+   * @returns the verified bytes and the complete reference.
+   */
+  findImage(attachmentId: AttachmentId, signal?: AbortSignal): Promise<StoredImageAttachment> {
+    void attachmentId
+    void signal
+    return Promise.reject(new AttachmentError(
+      'The mounted attachment provider cannot find an image by its id.',
+      'ATTACHMENT_LOOKUP_UNSUPPORTED',
+    ))
+  }
 
   /**
    * Locate the provider-owned normalized object in the harness host filesystem.

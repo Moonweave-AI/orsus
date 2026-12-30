@@ -13,14 +13,25 @@ describe('locale host', () => {
     const ctx = new Context()
     const configuration = await liveConfig(ctx, { Config, apply })
     const { fiber } = configuration
-    expect(plainConfig(configuration.fiber.config)).toEqual({})
+    expect(configuration.fiber.config).toMatchObject({ systemLanguage: expect.any(String) as string })
     await configuration.update({ preference: 'en' })
-    expect(plainConfig(configuration.fiber.config)).toEqual({ preference: 'en' })
+    expect(plainConfig(configuration.fiber.config)).toMatchObject({ preference: 'en' })
     await configuration.update({ preference: 'pt-BR' })
-    expect(plainConfig(configuration.fiber.config)).toEqual({ preference: 'pt-BR' })
+    expect(plainConfig(configuration.fiber.config)).toMatchObject({ preference: 'pt-BR' })
     await expect(configuration.update({ preference: 'bad locale' })).rejects.toThrow()
     await expect(configuration.update({ preference: '123' })).rejects.toThrow()
     await fiber.dispose()
+  })
+
+  it('tells the Host which language its sentences use, following a change at once', async () => {
+    const ctx = new Context()
+    const chinese = await liveConfig(ctx, { Config, apply }, { systemLanguage: 'zh-CN' })
+    expect(ctx.interfaceLanguage.current()).toBe('zh')
+    await chinese.update({ preference: 'en' })
+    expect(ctx.interfaceLanguage.current()).toBe('en')
+    await chinese.update({ preference: 'zh' })
+    expect(ctx.interfaceLanguage.current()).toBe('zh')
+    await chinese.fiber.dispose()
   })
 })
 

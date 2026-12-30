@@ -14,6 +14,7 @@ import {
   deriveScreenTakeoverBudgets,
   median,
   requireAtMost,
+  SCREEN_ENGINE_SUBCASE_ITERATIONS,
   SCREEN_TAKEOVER_BUDGETS,
   SCREEN_TAKEOVER_EXPECTATIONS,
   SCREEN_TAKEOVER_ITERATIONS,
@@ -32,6 +33,24 @@ const CASE: BenchmarkCase = {
   id: 'screen-takeover/host-pause',
   measures: `${SCREEN_TAKEOVER_ITERATIONS} host person-input takeover cycles per sample (mouse crossing thresholdPx, button press, keyboard press) from monitor arrival to pause, host InputLease handoff, Tier-3 gate cancellation, and releaseHeldInputs() completion.`,
   affects: 'How quickly full-screen computer use yields the mouse and keyboard back to the person when they move or press a key.',
+}
+
+const STEER_CASE: BenchmarkCase = {
+  id: 'screen-takeover/steer-to-block',
+  measures: `${SCREEN_ENGINE_SUBCASE_ITERATIONS} user steer insertions into inbox.nextStep per sample while a display CUA input action is pending, measuring latency until the superseded action aborts with zero driver dispatches.`,
+  affects: 'How quickly a new instruction from the person invalidates an in-flight computer-use action before any OS input is sent.',
+}
+
+const APPROVAL_CASE: BenchmarkCase = {
+  id: 'screen-takeover/approval-to-first-input',
+  measures: `${SCREEN_ENGINE_SUBCASE_ITERATIONS} approved CUA input cycles per sample from allowed-once settlement through target re-inspection and dispatch guard acquisition to first driver input completion.`,
+  affects: 'How quickly the agent executes an approved screen action once the person clicks Allow while blocking swapped targets.',
+}
+
+const OBSERVATION_CASE: BenchmarkCase = {
+  id: 'screen-takeover/observation-wait',
+  measures: `${SCREEN_ENGINE_SUBCASE_ITERATIONS} Windows post-input region observation cycles per sample under virtual-clock [40, 80, 160, 400] ms checkpoints when a change settles by 80 ms.`,
+  affects: 'Post-input observation overhead and early-exit responsiveness on Windows desktop actions.',
 }
 
 async function sampleWorker(): Promise<ScreenTakeoverWorkerReport> {
@@ -77,6 +96,20 @@ describe('host screen takeover latency (PF-1)', () => {
         takeoverEventsLogged: expectedTakeoverEvents,
       })
       expect(report.mouseCrossings + report.buttonPresses + report.keyPresses).toBe(SCREEN_TAKEOVER_ITERATIONS)
+      expect(report.steerToBlock).toMatchObject({
+        iterations: SCREEN_ENGINE_SUBCASE_ITERATIONS,
+        postSteerDispatches: 0,
+      })
+      expect(report.approvalToFirstInput).toMatchObject({
+        iterations: SCREEN_ENGINE_SUBCASE_ITERATIONS,
+        targetChangedBlocked: 1,
+      })
+      expect(report.observationWait).toMatchObject({
+        iterations: SCREEN_ENGINE_SUBCASE_ITERATIONS,
+        earlyExitVirtualMs: SCREEN_TAKEOVER_BUDGETS.earlySettleVirtualMs,
+        fullCapVirtualMs: SCREEN_TAKEOVER_BUDGETS.fullCapVirtualMs,
+        regionCapturesOnly: true,
+      })
     }
 
     const p50Values = reports.map(report => report.latencyMs.p50)
@@ -96,6 +129,21 @@ describe('host screen takeover latency (PF-1)', () => {
     const growthMedian = median(growthValues)
     const peakRssMb = Math.max(...reports.map(report => report.peakRssMb))
 
+    const steerP95Values = reports.map(report => report.steerToBlock.latencyMs.p95)
+    const steerWallValues = reports.map(report => report.steerToBlock.totalWallMs)
+    const steerCpuValues = reports.map(report => report.steerToBlock.totalCpuMs)
+    const steerP95MedianMs = median(steerP95Values)
+
+    const approvalP95Values = reports.map(report => report.approvalToFirstInput.latencyMs.p95)
+    const approvalWallValues = reports.map(report => report.approvalToFirstInput.totalWallMs)
+    const approvalCpuValues = reports.map(report => report.approvalToFirstInput.totalCpuMs)
+    const approvalP95MedianMs = median(approvalP95Values)
+
+    const observeP95Values = reports.map(report => report.observationWait.latencyMs.p95)
+    const observeWallValues = reports.map(report => report.observationWait.totalWallMs)
+    const observeCpuValues = reports.map(report => report.observationWait.totalCpuMs)
+    const observeP95MedianMs = median(observeP95Values)
+
     console.log(JSON.stringify({
       benchmark: CASE.id,
       samples: SCREEN_TAKEOVER_SAMPLES,
@@ -106,6 +154,9 @@ describe('host screen takeover latency (PF-1)', () => {
       batchWallMs: { median: batchWallMedianMs, values: batchWallValues },
       batchCpuMs: { median: batchCpuMedianMs, values: batchCpuValues },
       growthTailOverHead: { median: growthMedian, values: growthValues },
+      steerToBlockP95: { median: steerP95MedianMs, values: steerP95Values },
+      approvalToFirstInputP95: { median: approvalP95MedianMs, values: approvalP95Values },
+      observationWaitP95: { median: observeP95MedianMs, values: observeP95Values },
       peakRssMb,
       expectations: SCREEN_TAKEOVER_EXPECTATIONS,
       budgets: SCREEN_TAKEOVER_BUDGETS,
@@ -120,11 +171,32 @@ describe('host screen takeover latency (PF-1)', () => {
       'p50 per takeover': SCREEN_TAKEOVER_BUDGETS.p50Ms,
       'p95 per takeover': SCREEN_TAKEOVER_BUDGETS.p95Ms,
     })
+    recordTimings(STEER_CASE, {
+      'p95 steer to block': { ms: steerP95MedianMs, ioShare: 0 },
+      '50 steers total': { ms: median(steerWallValues), cpuMs: median(steerCpuValues) },
+    }, {
+      'p95 steer to block': SCREEN_TAKEOVER_BUDGETS.steerToBlockP95Ms,
+    })
+    recordTimings(APPROVAL_CASE, {
+      'p95 approval to first input': { ms: approvalP95MedianMs, ioShare: 0 },
+      '50 approvals total': { ms: median(approvalWallValues), cpuMs: median(approvalCpuValues) },
+    }, {
+      'p95 approval to first input': SCREEN_TAKEOVER_BUDGETS.approvalToFirstInputP95Ms,
+    })
+    recordTimings(OBSERVATION_CASE, {
+      'p95 observation check': { ms: observeP95MedianMs, ioShare: 0 },
+      '50 observation checks total': { ms: median(observeWallValues), cpuMs: median(observeCpuValues) },
+    }, {
+      'p95 observation check': SCREEN_TAKEOVER_BUDGETS.observationWaitP95Ms,
+    })
     recordPeakMemory(CASE, { peakRssMb })
 
     requireAtMost('screen-takeover p50 (ms)', p50MedianMs, SCREEN_TAKEOVER_BUDGETS.p50Ms)
     requireAtMost('screen-takeover p95 (ms)', p95MedianMs, SCREEN_TAKEOVER_BUDGETS.p95Ms)
     requireAtMost('screen-takeover tail/head median ratio', growthMedian, SCREEN_TAKEOVER_BUDGETS.maxGrowthRatio)
+    requireAtMost('steer-to-block p95 (ms)', steerP95MedianMs, SCREEN_TAKEOVER_BUDGETS.steerToBlockP95Ms)
+    requireAtMost('approval-to-first-input p95 (ms)', approvalP95MedianMs, SCREEN_TAKEOVER_BUDGETS.approvalToFirstInputP95Ms)
+    requireAtMost('observation-wait p95 (ms)', observeP95MedianMs, SCREEN_TAKEOVER_BUDGETS.observationWaitP95Ms)
   })
 })
 
@@ -142,6 +214,10 @@ describe('screen-takeover benchmark budgets', () => {
     rejectWithCode(() => deriveScreenTakeoverBudgets(patch({ p95Ms: Number.NaN })), 'invalid-budget')
     rejectWithCode(() => deriveScreenTakeoverBudgets(patch({ p50Ms: 30, p95Ms: 20 })), 'invalid-budget')
     rejectWithCode(() => deriveScreenTakeoverBudgets(patch({ maxGrowthRatio: 0.5 })), 'invalid-budget')
+    rejectWithCode(() => deriveScreenTakeoverBudgets(patch({ steerToBlockP95Ms: 0 })), 'invalid-budget')
+    rejectWithCode(() => deriveScreenTakeoverBudgets(patch({ approvalToFirstInputP95Ms: -1 })), 'invalid-budget')
+    rejectWithCode(() => deriveScreenTakeoverBudgets(patch({ observationWaitP95Ms: 0 })), 'invalid-budget')
+    rejectWithCode(() => deriveScreenTakeoverBudgets(patch({ earlySettleVirtualMs: 400, fullCapVirtualMs: 400 })), 'invalid-budget')
 
     requireAtMost('p95', 50, SCREEN_TAKEOVER_BUDGETS.p95Ms)
     rejectWithCode(() => requireAtMost('p95', 50.1, SCREEN_TAKEOVER_BUDGETS.p95Ms), 'budget-exceeded')

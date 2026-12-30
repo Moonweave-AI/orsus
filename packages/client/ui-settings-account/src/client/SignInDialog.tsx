@@ -114,7 +114,7 @@ export function SignInDialog({
   useEffect(() => {
     if (activeInviteToken === '' || resolvedInviteSpace !== undefined || typeof window === 'undefined' || typeof fetch !== 'function') return
     const controller = new AbortController()
-    void fetch(`/api/space-peer.invite?token=${encodeURIComponent(activeInviteToken)}`, {
+    void fetch(`api/space-peer.invite?token=${encodeURIComponent(activeInviteToken)}`, {
       cache: 'no-store',
       signal: controller.signal,
     }).then(async (res) => {
@@ -242,7 +242,7 @@ export function SignInDialog({
     if (!completed) return
     if (activeInviteToken !== '' && !inviteJoinedRef.current && typeof fetch === 'function') {
       inviteJoinedRef.current = true
-      void fetch('/api/space-peer.join', {
+      void fetch('api/space-peer.join', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ token: activeInviteToken }),

@@ -24,7 +24,7 @@ import {
 import type { NativeChannel, NativeChannelFactory } from '@moonweaveai/orsus-cua/native-client'
 import * as ScreenSessionPlugin from '@moonweaveai/orsus-experimental-screen-session'
 import { DisplayId, type PersonInput } from '@moonweaveai/orsus-experimental-screen-session/types'
-import { LlmAdapter, ToolCallId, type LlmResolvedModelInfo, type StreamChunk } from '@moonweaveai/orsus-llm'
+import { createUserMessage, LlmAdapter, ToolCallId, type LlmResolvedModelInfo, type StreamChunk } from '@moonweaveai/orsus-llm'
 import { SessionId } from '@moonweaveai/orsus-session'
 import Subprocess from '@moonweaveai/orsus-subprocess'
 import UserQuestions from '@moonweaveai/orsus-user-questions'
@@ -69,9 +69,14 @@ function createFakeJsonlChannel(
       buffer = buffer.slice(idx + 1)
       if (!line) continue
       const msg = JSON.parse(line) as { id?: string; method?: string; params?: Record<string, unknown> }
-      const result = onMessage(msg)
-      if (result !== undefined) {
-        stdout.write(`${JSON.stringify({ id: msg.id, result })}\n`)
+      try {
+        const result = onMessage(msg)
+        if (result !== undefined) {
+          stdout.write(`${JSON.stringify({ id: msg.id, result })}\n`)
+        }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err)
+        stdout.write(`${JSON.stringify({ id: msg.id, error: { code: 'NATIVE_RPC_ERROR', message } })}\n`)
       }
     }
   })
@@ -975,5 +980,265 @@ describe('CU-3 config validation, macOS IPC driver, and platform placeholders', 
 
     await expect(driver.listDisplays(aborted.signal)).rejects.toThrow()
     expect(rpcCalls).toEqual(['checkScreenPermissions', 'listDisplays', 'checkScreenPermissions'])
+  })
+
+  it('restores the remembered target app on macOS when focus is on Orsus bar and throws WINDOW_CHANGED when closed', async () => {
+    const orsusPid = 4001
+    let currentFocusedPid = 88
+    let currentFocusedBundle = 'com.apple.Safari'
+    let safariAlive = true
+    const rpcCalls: Array<{ method: string; params: Record<string, unknown> }> = []
+
+    const createChannel: NativeChannelFactory = (): NativeChannel => createFakeJsonlChannel((msg) => {
+      if (msg.method === undefined) return undefined
+      rpcCalls.push({ method: msg.method, params: msg.params ?? {} })
+      switch (msg.method) {
+        case 'inspectDisplayTarget':
+          return {
+            app: { pid: currentFocusedPid, bundleId: currentFocusedBundle, name: currentFocusedPid === orsusPid ? 'Orsus' : 'Safari' },
+            role: 'AXTextField',
+            subrole: null,
+            title: 'Address',
+            identifier: null,
+            bounds: { x: 10, y: 10, width: 200, height: 24 },
+            isSecureField: false,
+          }
+        case 'getApp':
+          if (!safariAlive) throw new Error('Application not running')
+          return { appHandle: 'app-safari', pid: 88 }
+        case 'activate':
+          currentFocusedPid = 88
+          currentFocusedBundle = 'com.apple.Safari'
+          return { activated: true }
+        case 'dispatchDisplayInput':
+          return { dispatched: true, verified: false, tier: 3 }
+        default:
+          return {}
+      }
+    })
+
+    const driver = await createMacosHostScreenDriver({
+      subprocess: { spawn: () => { throw new Error('unused in channel test') } },
+      config: resolveConfig({ helperPath: '/fixture/orsus-cua-native', orsusProcessPids: [orsusPid] }),
+      createChannel,
+    })
+    onTestFinished(() => driver.dispose())
+
+    // 1. Focus on Orsus with no remembered target -> ORSUS_WINDOW.
+    currentFocusedPid = orsusPid
+    currentFocusedBundle = 'ai.moonweave.orsus'
+    await expect(driver.dispatchInput(DisplayId('1'), { kind: 'typeText', text: 'hi' })).rejects.toMatchObject({
+      code: 'ORSUS_WINDOW',
+    })
+
+    // 2. Inspect Safari, then focus moves to Orsus bar during approval -> dispatch restores Safari and sends.
+    currentFocusedPid = 88
+    currentFocusedBundle = 'com.apple.Safari'
+    await driver.inspectFocusedTarget?.(DisplayId('1'))
+    currentFocusedPid = orsusPid
+    currentFocusedBundle = 'ai.moonweave.orsus'
+    const receipt = await driver.dispatchInput(DisplayId('1'), { kind: 'typeText', text: 'example.com' })
+    expect(receipt).toEqual({ dispatched: true, verified: false, tier: 3 })
+    expect(rpcCalls.some(c => c.method === 'activate' && c.params.appHandle === 'app-safari')).toBe(true)
+
+    // 3. Safari closes while Orsus bar holds focus -> WINDOW_CHANGED, nothing sent.
+    currentFocusedPid = orsusPid
+    currentFocusedBundle = 'ai.moonweave.orsus'
+    safariAlive = false
+    const dispatchesBefore = rpcCalls.filter(c => c.method === 'dispatchDisplayInput').length
+    await expect(driver.dispatchInput(DisplayId('1'), { kind: 'pressKey', key: 'Return' })).rejects.toMatchObject({
+      code: 'WINDOW_CHANGED',
+    })
+    expect(rpcCalls.filter(c => c.method === 'dispatchDisplayInput')).toHaveLength(dispatchesBefore)
+  })
+})
+
+describe('reply intent invalidation, target-bound approvals, and debug timings', () => {
+  it('invalidates remaining reply actions on user steer (mid-reply, during approval, and pre-stream) while allowing next-turn follow-ups', async () => {
+    const h = await setupHarness({ withAttachments: true })
+    const emitter = h.ctx as Context & { emit(name: string, payload: unknown): void }
+    expect((await h.execute('screenshot', {})).isError).toBe(false)
+
+    // (a) Reply with two clicks; user steer inserted after the first -> second never reaches driver and reports not sent.
+    const holdTurn = Promise.withResolvers<undefined>()
+    const activeActivity = h.agent.runMaintenance(() => holdTurn.promise)
+    try {
+      emitter.emit('agent/assistant-stream', { agent: h.agent, frame: { type: 'start' } })
+      const first = await h.execute('click', { x: 20, y: 20 })
+      expect(first.isError).toBe(false)
+      expect(h.driver.dispatchedInputs).toHaveLength(1)
+
+      h.agent.steer(createUserMessage({
+        content: [{ type: 'text', text: 'Stop, click Cancel instead' }],
+        source: { kind: 'user' },
+      }))
+      const second = await h.execute('click', { x: 40, y: 40 })
+      expect(second.isError).toBe(true)
+      expect(JSON.stringify(second.content)).toContain('dispatched: false')
+      expect(h.driver.dispatchedInputs).toHaveLength(1)
+      h.agent.inbox.clear()
+
+      // (b) Steer arrives while approval is pending, then approval resolves allowed-once -> zero dispatches.
+      let resolveApproval: ((outcome: 'allowed-once') => void) | undefined
+      h.ctx.provide('approval' as never, {
+        request: () => new Promise<'allowed-once'>((resolve) => { resolveApproval = resolve }),
+      } as never)
+      const disposeAsk = h.ctx.on('cua/before-action', async (_action, next) => {
+        await next()
+        return { kind: 'ask', approval: { reason: 'Review required', riskTier: 2 } }
+      })
+      emitter.emit('agent/assistant-stream', { agent: h.agent, frame: { type: 'start' } })
+      expect((await h.execute('screenshot', {})).isError).toBe(false)
+      const pendingApprovedClick = h.execute('click', { x: 30, y: 30, intent: 'submit' })
+      await vi.waitFor(() => { expect(resolveApproval).toBeDefined() })
+      h.agent.steer(createUserMessage({
+        content: [{ type: 'text', text: 'Wait, wrong recipient' }],
+        source: { kind: 'user' },
+      }))
+      resolveApproval?.('allowed-once')
+      const steeredApprovalRes = await pendingApprovedClick
+      expect(steeredApprovalRes.isError).toBe(true)
+      expect(JSON.stringify(steeredApprovalRes.content)).toContain('dispatched: false')
+      expect(h.driver.dispatchedInputs).toHaveLength(1)
+      disposeAsk()
+      h.agent.inbox.clear()
+
+      // (d) Steer arriving between request claim and stream start invalidates the reply immediately.
+      expect((await h.execute('screenshot', {})).isError).toBe(false)
+      h.agent.steer(createUserMessage({
+        content: [{ type: 'text', text: 'Pre-stream steer' }],
+        source: { kind: 'user' },
+      }))
+      emitter.emit('agent/assistant-stream', { agent: h.agent, frame: { type: 'start' } })
+      const preStreamRes = await h.execute('click', { x: 25, y: 25 })
+      expect(preStreamRes.isError).toBe(true)
+      expect(JSON.stringify(preStreamRes.content)).toContain('dispatched: false')
+      expect(h.driver.dispatchedInputs).toHaveLength(1)
+      h.agent.inbox.clear()
+
+      // (e) A queued next-turn follow-up (inbox.nextTurn) invalidates nothing.
+      emitter.emit('agent/assistant-stream', { agent: h.agent, frame: { type: 'start' } })
+      expect((await h.execute('screenshot', {})).isError).toBe(false)
+      h.agent.followup(createUserMessage({
+        content: [{ type: 'text', text: 'After you finish, summarize it' }],
+        source: { kind: 'user' },
+      }))
+      const withFollowup = await h.execute('click', { x: 25, y: 25 })
+      expect(withFollowup.isError).toBe(false)
+      expect(h.driver.dispatchedInputs).toHaveLength(2)
+      h.agent.inbox.clear()
+    } finally {
+      h.agent.inbox.clear()
+      holdTurn.resolve(undefined)
+      await activeActivity
+    }
+  })
+
+  it('rejects a reply action across pause-then-resume and lets the next reply act after re-observing', async () => {
+    const h = await setupHarness({ withAttachments: true, withScreenSession: true })
+    const emitter = h.ctx as Context & { emit(name: string, payload: unknown): void }
+    const spec = h.ctx.screenSession.resolve({ session: h.agent.id })
+    const screenHandle = await h.ctx.screenSession.open(spec, { kind: 'human', id: 'person-1' })
+    h.ctx.screenSession.startWorking(screenHandle.id, { label: 'Working' })
+
+    expect((await h.execute('screenshot', {})).isError).toBe(false)
+    emitter.emit('agent/assistant-stream', { agent: h.agent, frame: { type: 'start' } })
+
+    // Person pauses the screen session before the reply's pending click acquires the dispatch guard.
+    h.driver.emitRawMonitorEvent({ kind: 'pointer-move', dx: 55, dy: 0 }, '0x0')
+    expect(h.ctx.screenSession.get(screenHandle.id)?.state.kind).toBe('paused')
+
+    let settled = false
+    const pendingClick = h.execute('click', { x: 30, y: 30 }).then((res) => {
+      settled = true
+      return res
+    })
+    await h.clock.advance(2499)
+    expect(settled).toBe(false)
+    expect(h.driver.dispatchedInputs).toHaveLength(0)
+
+    // Stillness resumes working at 2500 ms, and the old reply's click is rejected as INPUT_SUPERSEDED (not sent).
+    await h.clock.advance(1)
+    const oldRes = await pendingClick
+    expect(oldRes.isError).toBe(true)
+    expect(JSON.stringify(oldRes.content)).toContain('dispatched: false')
+    expect(h.driver.dispatchedInputs).toHaveLength(0)
+
+    // A fresh reply starts, re-observes, and its click dispatches cleanly.
+    emitter.emit('agent/assistant-stream', { agent: h.agent, frame: { type: 'start' } })
+    expect((await h.execute('screenshot', {})).isError).toBe(false)
+    const freshRes = await h.execute('click', { x: 30, y: 30 })
+    expect(freshRes.isError).toBe(false)
+    expect(h.driver.dispatchedInputs).toHaveLength(1)
+  })
+
+  it('binds approval to the inspected window, control, and content and logs stage debug timings', async () => {
+    const h = await setupHarness({ withAttachments: true })
+    const debugSpy = vi.spyOn(h.ctx.logger, 'debug')
+    expect((await h.execute('screenshot', {})).isError).toBe(false)
+
+    h.driver.setTargets([{
+      bounds: { x: 0, y: 0, width: 100, height: 100 },
+      supportsTier1AX: true,
+      inspection: {
+        app: { pid: 501, bundleId: 'com.apple.Mail', name: 'Mail' },
+        windowId: 10,
+        windowTitle: 'Draft — Alice',
+        role: 'AXButton',
+        title: 'Send',
+        value: 'Hello Alice',
+        isSecureField: false,
+      },
+    }])
+
+    const duringApproval: { swap?: () => void } = {}
+    h.ctx.provide('approval' as never, {
+      request: async () => {
+        await h.clock.advance(1200)
+        duringApproval.swap?.()
+        return 'allowed-once'
+      },
+    } as never)
+    h.ctx.on('cua/before-action', async (_action, next) => {
+      await next()
+      return { kind: 'ask', approval: { reason: 'External send', riskTier: 3 } }
+    })
+
+    // Unchanged target after approval dispatches once and logs debug timings.
+    const okRes = await h.execute('click', { x: 30, y: 30, intent: 'send' })
+    expect(okRes.isError).toBe(false)
+    expect(h.driver.dispatchedInputs).toHaveLength(1)
+    expect(debugSpy).toHaveBeenCalledWith(
+      '[host-screen] timings',
+      expect.objectContaining({
+        method: 'click',
+        inspectMs: expect.any(Number) as number,
+        approvalMs: expect.any(Number) as number,
+        guardWaitMs: expect.any(Number) as number,
+        dispatchMs: expect.any(Number) as number,
+        totalMs: expect.any(Number) as number,
+      }),
+    )
+
+    // Swapping window title / recipient content during approval refuses ACTION_TARGET_CHANGED with zero dispatches.
+    duringApproval.swap = () => {
+      h.driver.setTargets([{
+        bounds: { x: 0, y: 0, width: 100, height: 100 },
+        supportsTier1AX: true,
+        inspection: {
+          app: { pid: 501, bundleId: 'com.apple.Mail', name: 'Mail' },
+          windowId: 10,
+          windowTitle: 'Draft — Mallory',
+          role: 'AXButton',
+          title: 'Send',
+          value: 'Hello Mallory',
+          isSecureField: false,
+        },
+      }])
+    }
+    const swappedRes = await h.execute('click', { x: 30, y: 30, intent: 'send' })
+    expect(swappedRes.isError).toBe(true)
+    expect(JSON.stringify(swappedRes.content)).toContain('The window changed after you approved, so nothing was sent.')
+    expect(h.driver.dispatchedInputs).toHaveLength(1)
   })
 })

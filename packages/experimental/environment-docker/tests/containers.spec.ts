@@ -73,6 +73,19 @@ describe('default workspace volume', () => {
     const other = specFor({ volumes: [{ name: 'cache', mountPath: '/cache', readOnly: false }] })
     expect(effectiveVolumes(docker, other).map(volume => volume.mountPath)).toEqual(['/workspace', '/cache'])
   })
+
+  it('adds writable volumes for the home and tool downloads of the agent, each replaced by a specification volume', () => {
+    const agent = { ...docker, agentVolumes: true }
+    expect(effectiveVolumes(agent, none)).toEqual([
+      { name: 'workspace-default', mountPath: '/workspace', readOnly: false },
+      { name: 'home-default', mountPath: '/home/agent', readOnly: false },
+      { name: 'cache-default', mountPath: '/cache', readOnly: false },
+    ])
+    const shared = specFor({ volumes: [{ name: 'orsus-cache', mountPath: '/cache', readOnly: false, scope: 'owner' }] })
+    expect(effectiveVolumes(agent, shared).map(volume => volume.name)).toEqual(['workspace-default', 'home-default', 'orsus-cache'])
+    expect(effectiveVolumes({ ...agent, workspaceVolume: false }, none).map(volume => volume.mountPath)).toEqual(['/home/agent', '/cache'])
+    expect(effectiveVolumes(docker, none).map(volume => volume.mountPath)).toEqual(['/workspace'])
+  })
 })
 
 describe('container create document', () => {

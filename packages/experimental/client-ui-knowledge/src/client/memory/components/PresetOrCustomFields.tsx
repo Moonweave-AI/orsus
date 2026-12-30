@@ -5,13 +5,103 @@
 
 import { Button, Input, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { useEffect, useState } from 'react'
-import type { ReactElement } from 'react'
+import type { ComponentProps, ReactElement, ReactNode } from 'react'
 import css from './MemoryWorkspace.module.css'
 
 /** One quick-pick preset button rendered above a custom input. */
 export interface PresetOption<T extends number | string> {
   readonly value: T
   readonly label: string
+}
+
+/** Quick-pick buttons of one field; choosing the current value changes nothing. */
+interface PresetPillsProps<T extends number | string> {
+  readonly label: string
+  readonly value: number | string
+  readonly presets: readonly PresetOption<T>[]
+  readonly keyOf: (value: T) => string
+  readonly disabled: boolean
+  readonly onChange: (next: T) => void
+}
+
+/**
+ * Render the row of preset buttons above a custom input.
+ * @param props - group label, current value, presets, button keys, and change handler.
+ * @returns grouped toggle buttons.
+ */
+function PresetPills<T extends number | string>({
+  label, value, presets, keyOf, disabled, onChange,
+}: PresetPillsProps<T>): ReactElement {
+  return (
+    <div className={css.presetPillRow} role="group" aria-label={label}>
+      {presets.map((preset) => {
+        const active = value === preset.value
+        return (
+          <button
+            key={keyOf(preset.value)}
+            type="button"
+            className={css.presetPill}
+            data-active={active || undefined}
+            aria-pressed={active}
+            disabled={disabled}
+            onClick={() => {
+              if (!disabled && value !== preset.value) onChange(preset.value)
+            }}
+          >
+            {preset.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** A custom input with its Apply button. */
+interface CustomInputRowProps {
+  /** Attributes that differ between the input kinds. */
+  readonly input: ComponentProps<typeof Input>
+  readonly disabled: boolean
+  readonly dirty: boolean
+  readonly applyLabel: string
+  readonly onDraft: (draft: string) => void
+  readonly commit: () => void
+  /** Content between the input and the button. */
+  readonly children?: ReactNode
+}
+
+/**
+ * Render an input that applies on Enter, followed by the Apply button.
+ * @param props - input attributes, edit state, and draft and apply handlers.
+ * @returns the input row.
+ */
+function CustomInputRow({
+  input, disabled, dirty, applyLabel, onDraft, commit, children,
+}: CustomInputRowProps): ReactElement {
+  return (
+    <div className={css.customInputRow}>
+      <Input
+        {...input}
+        className={css.customNumberInput}
+        disabled={disabled}
+        onChange={(e) => { onDraft(e.target.value) }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            commit()
+          }
+        }}
+      />
+      {children}
+      <Button
+        size="sm"
+        variant="secondary"
+        disabled={disabled || !dirty}
+        onClick={commit}
+      >
+        {applyLabel}
+      </Button>
+    </div>
+  )
 }
 
 /** Props for {@link PresetOrCustomNumberField}. */
@@ -68,63 +158,31 @@ export function PresetOrCustomNumberField<T extends number | string = number>({
   const dirty = valid && parsed !== value
 
   const commit = (): void => {
-    if (disabled || !valid || parsed === undefined || parsed === value) return
+    if (disabled || !valid || parsed === value) return
     onChange(parsed)
   }
 
   return (
     <div className={css.presetField} data-preset-field={id}>
       <label className={css.filterLabel} htmlFor={id}>{label}</label>
-      <div className={css.presetPillRow} role="group" aria-label={label}>
-        {presets.map((preset) => {
-          const active = value === preset.value
-          return (
-            <button
-              key={String(preset.value)}
-              type="button"
-              className={css.presetPill}
-              data-active={active || undefined}
-              aria-pressed={active}
-              disabled={disabled}
-              onClick={() => {
-                if (!disabled && value !== preset.value) onChange(preset.value)
-              }}
-            >
-              {preset.label}
-            </button>
-          )
-        })}
-      </div>
-      <div className={css.customInputRow}>
-        <Input
-          id={id}
-          type="number"
-          min={min}
-          max={max}
-          step={step}
-          className={css.customNumberInput}
-          value={draft}
-          placeholder={placeholder}
-          aria-invalid={invalid}
-          disabled={disabled}
-          onChange={(e) => { setDraft(e.target.value) }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              commit()
-            }
-          }}
-        />
+      <PresetPills
+        label={label}
+        value={value}
+        presets={presets}
+        keyOf={preset => String(preset)}
+        disabled={disabled}
+        onChange={onChange}
+      />
+      <CustomInputRow
+        input={{ id, type: 'number', min, max, step, value: draft, placeholder, 'aria-invalid': invalid }}
+        disabled={disabled}
+        dirty={dirty}
+        applyLabel={applyLabel}
+        onDraft={setDraft}
+        commit={commit}
+      >
         {unit !== undefined && <span className={css.inputUnit}>{unit}</span>}
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={disabled || !dirty}
-          onClick={commit}
-        >
-          {applyLabel}
-        </Button>
-      </div>
+      </CustomInputRow>
       {hint !== undefined && <span className={css.inspSub}>{hint}</span>}
     </div>
   )
@@ -200,33 +258,21 @@ export function PresetOrCustomModelField({
         options={options}
         onChange={onChange}
       />
-      <div className={css.customInputRow}>
-        <Input
-          id={id}
-          type="text"
-          className={css.customNumberInput}
-          value={draft}
-          placeholder={customPlaceholder}
-          aria-label={`${label} (${customPlaceholder})`}
-          aria-invalid={invalid}
-          disabled={disabled}
-          onChange={(e) => { setDraft(e.target.value) }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              commit()
-            }
-          }}
-        />
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={disabled || !dirty}
-          onClick={commit}
-        >
-          {applyLabel}
-        </Button>
-      </div>
+      <CustomInputRow
+        input={{
+          id,
+          type: 'text',
+          value: draft,
+          placeholder: customPlaceholder,
+          'aria-label': `${label} (${customPlaceholder})`,
+          'aria-invalid': invalid,
+        }}
+        disabled={disabled}
+        dirty={dirty}
+        applyLabel={applyLabel}
+        onDraft={setDraft}
+        commit={commit}
+      />
     </div>
   )
 }
@@ -277,51 +323,22 @@ export function PresetOrCustomTextField({
   return (
     <div className={css.presetField} data-preset-text-field={id}>
       <label className={css.filterLabel} htmlFor={id}>{label}</label>
-      <div className={css.presetPillRow} role="group" aria-label={label}>
-        {presets.map((preset) => {
-          const active = value === preset.value
-          return (
-            <button
-              key={preset.value || '__default'}
-              type="button"
-              className={css.presetPill}
-              data-active={active || undefined}
-              aria-pressed={active}
-              disabled={disabled}
-              onClick={() => {
-                if (!disabled && value !== preset.value) onChange(preset.value)
-              }}
-            >
-              {preset.label}
-            </button>
-          )
-        })}
-      </div>
-      <div className={css.customInputRow}>
-        <Input
-          id={id}
-          type="text"
-          className={css.customNumberInput}
-          value={draft}
-          placeholder={placeholder}
-          disabled={disabled}
-          onChange={(e) => { setDraft(e.target.value) }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              commit()
-            }
-          }}
-        />
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={disabled || !dirty}
-          onClick={commit}
-        >
-          {applyLabel}
-        </Button>
-      </div>
+      <PresetPills
+        label={label}
+        value={value}
+        presets={presets}
+        keyOf={preset => preset || '__default'}
+        disabled={disabled}
+        onChange={onChange}
+      />
+      <CustomInputRow
+        input={{ id, type: 'text', value: draft, placeholder }}
+        disabled={disabled}
+        dirty={dirty}
+        applyLabel={applyLabel}
+        onDraft={setDraft}
+        commit={commit}
+      />
       {hint !== undefined && <span className={css.inspSub}>{hint}</span>}
     </div>
   )

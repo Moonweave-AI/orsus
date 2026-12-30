@@ -127,6 +127,8 @@ interface ActiveScreenSession {
   hidden: boolean
   lastStep: StepCaption | undefined
   pointerTravelPx: number
+  lastPointerMoveAt: number | undefined
+  reviewGraceUntil: number | undefined
   activeTakeover: ActiveHostTakeover | undefined
   escTimer: TimerHandle | undefined
   stopHintExpiresAt: number | undefined
@@ -644,6 +646,8 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
       hidden: false,
       lastStep: undefined,
       pointerTravelPx: 0,
+      lastPointerMoveAt: undefined,
+      reviewGraceUntil: undefined,
       activeTakeover: undefined,
       escTimer: undefined,
       stopHintExpiresAt: undefined,
@@ -928,6 +932,8 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
     }
     if (entry.state.kind !== 'working') {
       entry.pointerTravelPx = 0
+      entry.lastPointerMoveAt = undefined
+      entry.reviewGraceUntil = undefined
     }
     const nextStep = step === undefined ? undefined : { ...step }
     entry.lastStep = nextStep
@@ -986,9 +992,21 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
         }
         const distance = Math.hypot(input.dx, input.dy)
         if (entry.state.kind === 'working') {
+          const now = this.clock.now().getTime()
+          if (entry.reviewGraceUntil !== undefined) {
+            if (now < entry.reviewGraceUntil) return
+            entry.reviewGraceUntil = undefined
+          }
+          if (this.config.takeover.travelResetMs > 0
+            && entry.lastPointerMoveAt !== undefined
+            && now - entry.lastPointerMoveAt >= this.config.takeover.travelResetMs) {
+            entry.pointerTravelPx = 0
+          }
+          if (distance > 0) entry.lastPointerMoveAt = now
           entry.pointerTravelPx += distance
           if (entry.pointerTravelPx >= entry.spec.takeover.thresholdPx) {
             entry.pointerTravelPx = 0
+            entry.lastPointerMoveAt = undefined
             this.enterPaused(entry, 'mouse', false)
           }
         } else if (entry.state.kind === 'paused' && !entry.state.pinned && distance > 0) {
@@ -1000,6 +1018,8 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
         if (entry.state.kind === 'working') {
           if (!input.pressed) return
           entry.pointerTravelPx = 0
+          entry.lastPointerMoveAt = undefined
+          entry.reviewGraceUntil = undefined
           this.enterPaused(entry, 'mouse', false)
         } else if (entry.state.kind === 'paused' && !entry.state.pinned) {
           this.renewActiveTakeover(entry)
@@ -1011,6 +1031,8 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
         if (entry.state.kind === 'working') {
           if (!input.pressed) return
           entry.pointerTravelPx = 0
+          entry.lastPointerMoveAt = undefined
+          entry.reviewGraceUntil = undefined
           this.enterPaused(entry, 'keyboard', false)
         } else if (entry.state.kind === 'paused' && !entry.state.pinned) {
           this.renewActiveTakeover(entry)
@@ -1165,9 +1187,11 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
       case 'working':
       case 'paused':
         break
+      case 'review':
+        if (entry.state.approval === approval) return
+        break
       case 'ready':
       case 'teaching':
-      case 'review':
       case 'finished':
         throw new ScreenSessionError(
           `Cannot enter "review" from state "${entry.state.kind}".`,
@@ -1180,6 +1204,9 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
     }
     this.clearEscHint(entry)
     this.clearTeachMarkTimer(entry)
+    entry.pointerTravelPx = 0
+    entry.lastPointerMoveAt = undefined
+    entry.reviewGraceUntil = undefined
     entry.state = { kind: 'review', approval }
     this.emitState(entry)
   }
@@ -1224,6 +1251,10 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
     } else if (hold) {
       this.enterPaused(entry, 'manual', true)
     } else {
+      entry.reviewGraceUntil = this.config.takeover.afterReviewGraceMs > 0
+        ? this.clock.now().getTime() + this.config.takeover.afterReviewGraceMs
+        : undefined
+      entry.lastPointerMoveAt = undefined
       this.resumeWorking(entry)
     }
   }

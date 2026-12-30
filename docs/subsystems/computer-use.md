@@ -581,6 +581,12 @@ resolveReview( id: ScreenSessionId, approval: ApprovalId, outcome: ApprovalOutco
 setHidden(id: ScreenSessionId, hidden: boolean): void
 
 /**
+ * Reveal the floating bar for an open screen session even if it was previously hidden or collapsed.
+ * @param id - open screen session identifier.
+ */
+reveal(id: ScreenSessionId): void
+
+/**
  * Mark an open screen session completed or failed, logging `screen/closed` once.
  * @param id - open screen session identifier.
  * @param outcome - terminal non-stop outcome (`'done'` or `'failed'`).
@@ -655,6 +661,23 @@ A screen picture or action is about to meet an Orsus window that this process ca
 ```
 
 Source: [`packages/experimental/computer-use-host-screen/src/index.ts`](../../packages/experimental/computer-use-host-screen/src/index.ts)
+
+<a id="screenreveal--emit"></a>
+
+#### `screen/reveal` — emit
+
+Root-bus request to reveal the floating bar for an already-open screen session.
+
+```ts cordis-catalog
+/**
+ * Root-bus request to reveal the floating bar for an already-open screen session.
+ * @param event - screen session id and bound work Session identifier to reveal.
+ * @mode emit
+ */
+'screen/reveal'(event: ScreenRevealEvent): void
+```
+
+Source: [`packages/experimental/screen-session/src/events.ts`](../../packages/experimental/screen-session/src/events.ts)
 
 <a id="screenstate--emit"></a>
 

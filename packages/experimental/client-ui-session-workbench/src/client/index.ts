@@ -16,7 +16,7 @@ import type {} from '@moonweaveai/orsus-api-remotes/client'
 import type { SessionListState, SessionReference } from '@moonweaveai/orsus-api-session-controller/client'
 import type { ModelSelectionProjection } from '@moonweaveai/orsus-api-session-controller/types'
 import type {} from '@moonweaveai/orsus-api-workspace-controller/client'
-import type { WorkspaceView } from '@moonweaveai/orsus-api-workspace-controller/types'
+import type { WorkspaceLocation } from '@moonweaveai/orsus-api-workspace-controller/types'
 import type {} from '@moonweaveai/orsus-api-workspace-files/client'
 import type {} from '@moonweaveai/orsus-api-workspace-files/remote'
 import type {} from '@moonweaveai/orsus-client-locale/client'
@@ -51,9 +51,9 @@ import {
 } from './SideChatTab.tsx'
 import {
   ProjectSeat,
-  type ProjectSeatCurrentTarget,
-  type ProjectSeatEnvironmentBinding,
+  type ProjectSeatCurrentFolder,
   type ProjectSeatInjected,
+  type ProjectSeatWorkspaceCopy,
 } from './ProjectSeat.tsx'
 import { StartGuide, type StartGuideInjected } from './StartGuide.tsx'
 import {
@@ -290,227 +290,81 @@ export function apply(ctx: Context): void {
     }),
   }, StartGuide)), 'session-workbench: start guide')
 
-  const environmentBindingOf = (sessionId: SessionId): ObservableSnapshot<ProjectSeatEnvironmentBinding | undefined> | undefined => {
-    const face = (ctx.sessions.binding(sessionId)?.session.projections as {
-      faceOf?(key: string): ObservableSnapshot<ProjectSeatEnvironmentBinding | undefined> | undefined
-    } | undefined)?.faceOf?.('environmentBinding')
-    return face
-  }
-
-  const sessionStartedOf = (sessionId: SessionId): ObservableSnapshot<boolean> | undefined => {
-    const binding = ctx.sessions.binding(sessionId)
-    if (binding === undefined) return undefined
-    const { session, eventSource } = binding
-    const read = (): boolean => {
-      if (typeof session.getSnapshot === 'function' && session.getSnapshot().running === true) return true
-      if (eventSource !== undefined && typeof eventSource.getSnapshot === 'function') {
-        return eventSource.getSnapshot().entries.some(({ event }) => event.type === 'user/message')
+  const tWorkspace = ctx.locale.bind('workspace')
+  // The same object until the language changes: a new one on every read would render the control without end.
+  let shownCopy: ProjectSeatWorkspaceCopy = { chooseFolder: '', startedFolderNote: '' }
+  const workspaceCopy: ObservableSnapshot<ProjectSeatWorkspaceCopy> = {
+    getSnapshot: () => {
+      const chooseKey = 'location.chooseFolder' as const
+      const startedKey = 'location.startedFolderNote' as const
+      const choose = tWorkspace(chooseKey)
+      const started = tWorkspace(startedKey)
+      const chooseFolder = choose === chooseKey ? '' : choose
+      const startedFolderNote = started === startedKey ? '' : started
+      if (shownCopy.chooseFolder !== chooseFolder || shownCopy.startedFolderNote !== startedFolderNote) {
+        shownCopy = { chooseFolder, startedFolderNote }
       }
-      return false
-    }
-    return {
-      getSnapshot: read,
-      subscribe: (listener) => {
-        const offSession = typeof session.subscribe === 'function' ? session.subscribe(listener) : undefined
-        const offEvents = eventSource !== undefined && typeof eventSource.subscribe === 'function'
-          ? eventSource.subscribe(listener)
-          : undefined
-        return () => {
-          offEvents?.()
-          offSession?.()
-        }
-      },
-    }
+      return shownCopy
+    },
+    subscribe: listener => typeof ctx.locale.subscribe === 'function' ? ctx.locale.subscribe(listener) : () => undefined,
   }
 
-  const openWorkspacePreservingAgent = async (
-    sessionId: SessionId,
-    workspaceId: WorkspaceView['workspaceId'],
-  ): Promise<SessionId | undefined> => {
-    const store = ctx.get('workspaceStore') as SessionAgentStore | undefined
-    await store?.load('session').catch(() => undefined)
-    const agent = store?.all('session').find(row => row.sessionId === sessionId || row.id === sessionId)?.agent
-    let openedSessionId: SessionId | undefined
-    await ctx.uiWorkspace.openWorkspace(workspaceId, (nextSessionId) => {
-      openedSessionId = nextSessionId
-    })
-    if (store !== undefined && agent !== undefined && openedSessionId !== undefined && openedSessionId !== sessionId) {
-      await store.act('bindSessionAgent', { sessionId: openedSessionId, agent }).catch(() => undefined)
-    }
-    return openedSessionId
-  }
+  const sessionFolderOf = (sessionId: SessionId) =>
+    typeof ctx.uiWorkspace.locationOf === 'function' ? ctx.uiWorkspace.locationOf(sessionId) : undefined
 
-  const bindRemoteDirectory = async (sessionId: SessionId, targetId: string, path: string): Promise<void> => {
-    const envView = (ctx as {
-      get?(name: string): {
-        readonly selectTargetDirectory?: (id: SessionId, target: string, workspacePath: string) => Promise<unknown>
-        readonly switchTarget?: (id: SessionId, target: string) => Promise<unknown>
-      } | undefined
-    }).get?.('remote.environmentView')
-    if (envView?.selectTargetDirectory !== undefined) {
-      await envView.selectTargetDirectory(sessionId, targetId, path)
-    } else if (envView?.switchTarget !== undefined) {
-      await envView.switchTarget(sessionId, targetId)
+  const selectFolder = typeof ctx.uiWorkspace.selectLocation === 'function'
+    ? async (sessionId: SessionId, location: WorkspaceLocation, path: string): Promise<void> => {
+      await ctx.uiWorkspace.selectLocation({ location, path, sessionId })
     }
-  }
+    : undefined
 
-  const linkWorkspaceToSpaceFiles = async (
-    workspaceId: WorkspaceView['workspaceId'],
-    label: string | null,
-    attachIfMissing: boolean,
-  ): Promise<void> => {
-    try {
-      const members = ctx.get('uiSpaceMembers' as string) as {
-        readonly getSnapshot?: () => {
-          readonly spaceId?: string
-          readonly members?: readonly { readonly principalId: string; readonly self?: boolean; readonly role?: string }[]
+  const pickFolder = typeof ctx.uiWorkspace.selectLocation === 'function'
+    ? async (sessionId: SessionId, current: ProjectSeatCurrentFolder): Promise<void> => {
+      const browserPicker = (ctx as {
+        get?(name: string): {
+          readonly pick: (options?: {
+            readonly initialLocation?: WorkspaceLocation
+            readonly initialPath?: string
+          }) => Promise<string | { readonly path: string; readonly location?: WorkspaceLocation } | null>
         } | undefined
-        readonly mountWorkspace?: (directoryWorkspaceId: string, label: string | null, makePrimary?: boolean) => Promise<boolean>
-        readonly refresh?: () => Promise<void>
-      } | undefined
-      if (attachIfMissing && typeof members?.mountWorkspace === 'function') {
-        const mounted = await members.mountWorkspace(workspaceId, label, true)
-        if (mounted) {
-          const store = ctx.get('workspaceStore' as string) as {
-            readonly act?: (action: 'syncFiles', input: Record<string, never>) => Promise<unknown>
-            readonly refetch?: (kind: 'file') => Promise<unknown>
-            readonly load?: (kind: 'file') => Promise<unknown>
-          } | undefined
-          await store?.act?.('syncFiles', {}).catch(() => undefined)
-          if (typeof store?.refetch === 'function') await store.refetch('file').catch(() => undefined)
-          else await store?.load?.('file').catch(() => undefined)
-          return
+      }).get?.('directoryBrowserPicker')
+      let pickedPath: string | null = null
+      let pickedLocation: WorkspaceLocation = current.location
+      if (browserPicker !== undefined) {
+        const picked = await browserPicker.pick({
+          initialLocation: current.location,
+          ...(current.path === undefined ? {} : { initialPath: current.path }),
+        })
+        if (picked !== null) {
+          pickedPath = typeof picked === 'string' ? picked : picked.path
+          pickedLocation = typeof picked === 'string' ? current.location : (picked.location ?? current.location)
         }
+      } else if (current.location.kind === 'host' && typeof ctx.uiWorkspace.pickDirectory === 'function') {
+        pickedPath = await ctx.uiWorkspace.pickDirectory()
       }
-      const directory = members?.getSnapshot?.()
-      const spaceId = directory?.spaceId
-      const self = directory?.members?.find(entry => entry.self)
-      const actorId = self?.principalId
-      if (!spaceId || !actorId || (self?.role !== 'owner' && self?.role !== 'admin')) return
-      const spaceApi = ctx.get('remote.space' as string) as {
-        readonly snapshot?: (req: { readonly spaceId: string; readonly actorId: string }) => Promise<
-          | {
-            readonly ok: true
-            readonly value: {
-              readonly mounts: readonly { readonly id: string; readonly status?: string; readonly directoryWorkspaceId: string }[]
-            }
-          }
-          | { readonly ok: false }
-        >
-        readonly attachMount?: (req: {
-          readonly spaceId: string
-          readonly directoryWorkspaceId: string
-          readonly label: string | null
-        }) => Promise<
-          | { readonly ok: true; readonly value: { readonly mount: { readonly id: string } } }
-          | { readonly ok: false }
-        >
-        readonly setPrimaryMount?: (req: {
-          readonly spaceId: string
-          readonly mountId: string
-          readonly actorId: string
-        }) => Promise<{ readonly ok: boolean }>
-        readonly setMount?: (req: { readonly spaceId: string; readonly mountWorkspaceId: string }) => Promise<{ readonly ok: boolean }>
-      } | undefined
-      if (spaceApi?.snapshot === undefined) return
-      const snap = await spaceApi.snapshot({ spaceId, actorId })
-      if (!snap.ok) return
-      let mountId = snap.value.mounts.find(item => item.status === 'active' && item.directoryWorkspaceId === workspaceId)?.id
-      if (mountId === undefined) {
-        if (!attachIfMissing || spaceApi.attachMount === undefined) return
-        const attached = await spaceApi.attachMount({ spaceId, directoryWorkspaceId: workspaceId, label })
-        if (!attached.ok) return
-        mountId = attached.value.mount.id
-      }
-      if (spaceApi.setPrimaryMount !== undefined) {
-        await spaceApi.setPrimaryMount({ spaceId, mountId, actorId })
-      } else if (spaceApi.setMount !== undefined) {
-        await spaceApi.setMount({ spaceId, mountWorkspaceId: workspaceId })
-      }
-      await members?.refresh?.().catch(() => undefined)
-      const store = ctx.get('workspaceStore' as string) as {
-        readonly act?: (action: 'syncFiles', input: Record<string, never>) => Promise<unknown>
-        readonly refetch?: (kind: 'file') => Promise<unknown>
-        readonly load?: (kind: 'file') => Promise<unknown>
-      } | undefined
-      await store?.act?.('syncFiles', {}).catch(() => undefined)
-      if (typeof store?.refetch === 'function') await store.refetch('file').catch(() => undefined)
-      else await store?.load?.('file').catch(() => undefined)
-    } catch (_error: unknown) {
-      // Space Files association is best-effort and must not block workspace switching.
+      if (pickedPath === null) return
+      await ctx.uiWorkspace.selectLocation({ location: pickedLocation, path: pickedPath, sessionId })
     }
-  }
+    : undefined
 
-  const selectWorkspace = async (
-    sessionId: SessionId,
-    workspace: WorkspaceView,
-    target: ProjectSeatCurrentTarget,
-  ): Promise<void> => {
-    const location = target.location ?? workspace.location ?? { kind: 'host' as const }
-    const openedSessionId = await openWorkspacePreservingAgent(sessionId, workspace.workspaceId)
-    if (location.kind !== 'host') {
-      const folderTail = workspace.path.split('/').filter(Boolean).at(-1) ?? workspace.path
-      const mountLabel = location.kind === 'ssh'
-        ? `${location.hostLabel ?? location.profileId}:${folderTail}`
-        : `${location.label ?? folderTail}`
-      await linkWorkspaceToSpaceFiles(workspace.workspaceId, mountLabel, true)
-      if (openedSessionId === sessionId) {
-        const targetId = target.targetId ?? (location.kind === 'ssh'
-          ? `ssh:${location.hostLabel ?? location.profileId}`
-          : location.environmentId)
-        await bindRemoteDirectory(openedSessionId, targetId, workspace.path)
-      }
-    } else {
-      await linkWorkspaceToSpaceFiles(workspace.workspaceId, null, false)
-    }
-  }
-
-  const changeWorkingDirectory = async (sessionId: SessionId, current: ProjectSeatCurrentTarget): Promise<void> => {
-    const picker = (ctx as {
-      get?(name: string): {
-        readonly pick: (options?: {
-          readonly initialLocation?: ProjectSeatCurrentTarget['location']
-          readonly initialPath?: string
-        }) => Promise<string | { readonly path: string; readonly location?: ProjectSeatCurrentTarget['location'] } | null>
-      } | undefined
-    }).get?.('directoryBrowserPicker')
-    if (picker === undefined) return
-    const activeLocation = current.location ?? { kind: 'host' as const }
-    const picked = await picker.pick({
-      initialLocation: activeLocation,
-      ...(current.workspacePath === undefined ? {} : { initialPath: current.workspacePath }),
-    })
-    if (picked === null) return
-    const path = typeof picked === 'string' ? picked : picked.path
-    const location = typeof picked === 'string' ? activeLocation : (picked.location ?? activeLocation)
-    const created = await ctx.workspaces.create(location.kind === 'host' ? { path } : { path, location })
-    if (location.kind !== 'host') {
-      const folderTail = path.split('/').filter(Boolean).at(-1) ?? path
-      const mountLabel = location.kind === 'ssh'
-        ? `${location.hostLabel ?? location.profileId}:${folderTail}`
-        : `${location.label ?? folderTail}`
-      await linkWorkspaceToSpaceFiles(created.workspaceId, mountLabel, true)
-    }
-    const openedSessionId = await openWorkspacePreservingAgent(sessionId, created.workspaceId)
-    if (location.kind !== 'host' && openedSessionId === sessionId) {
-      const targetId = current.targetId ?? (location.kind === 'ssh'
-        ? `ssh:${location.hostLabel ?? location.profileId}`
-        : location.environmentId)
-      await bindRemoteDirectory(openedSessionId, targetId, path)
-    }
-  }
+  const foldersOf = typeof ctx.uiWorkspace.foldersOf === 'function'
+    ? (location: WorkspaceLocation) => ctx.uiWorkspace.foldersOf(location)
+    : undefined
 
   ctx.effect(() => ctx.slots.inject('conversation.composer.project', () => ctx.slots.register({
     name: 'conversation.composer.project',
     locale: NS,
-    inject: (): ProjectSeatInjected => ({
+    inject: (sessionId?: SessionId): ProjectSeatInjected => ({
       openFiles: () => { ctx.sidebarRight.openTab('files') },
-      selectWorkspace,
-      changeWorkingDirectory,
+      selectFolder,
+      pickFolder,
+      foldersOf,
       hooks: {
         workspaces: ctx.workspaces.list,
-        environmentBinding: followSession(ctx.sidebarRight.mounted, environmentBindingOf, undefined, ctx.sessions.list),
-        sessionStarted: followSession(ctx.sidebarRight.mounted, sessionStartedOf, false, ctx.sessions.list),
+        sessionFolder: sessionId !== undefined
+          ? (sessionFolderOf(sessionId) ?? followSession(ctx.sidebarRight.mounted, sessionFolderOf, undefined, ctx.sessions.list))
+          : followSession(ctx.sidebarRight.mounted, sessionFolderOf, undefined, ctx.sessions.list),
+        workspaceCopy,
       },
     }),
   }, ProjectSeat)), 'session-workbench: project files button')
@@ -675,7 +529,7 @@ export function apply(ctx: Context): void {
       drafts,
       views,
       listDirectory: async (sessionId, path, signal) => {
-        const res = await workspaceFiles.list(sessionId, path, signal)
+        const res = await workspaceFiles.list(sessionId, path, undefined, signal)
         if (!res.ok) throw new Error(res.error.message)
         return res.value
       },
@@ -838,7 +692,7 @@ export function apply(ctx: Context): void {
     locale: NS,
     inject: (): EditDocumentActionInjected => ({
       openInFilesEditor: (sessionId: SessionId, absolutePath: string) => {
-        const cwd = ctx.sessions.list.getSnapshot().byId[sessionId]?.cwd
+        const cwd = sessionFolderOf(sessionId)?.getSnapshot()?.path ?? ctx.sessions.list.getSnapshot().byId[sessionId]?.cwd
         const rel = relativeToSessionCwd(cwd, absolutePath)
         ctx.sidebarRight.openTabIn(sessionId, 'files', { params: { path: rel } })
       },

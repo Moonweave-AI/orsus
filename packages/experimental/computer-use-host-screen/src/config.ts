@@ -65,12 +65,18 @@ export interface Config {
   readonly maxRequestBytes: number
   /** Maximum bytes admitted for one helper response frame. */
   readonly maxResponseBytes: number
-  /** Delay in milliseconds between Unicode keyboard events during `typeText`. */
+  /** Delay in milliseconds between Unicode keyboard chunks during `typeText`. */
   readonly textEventIntervalMs: number
+  /** Maximum UTF-16 code units sent in one cancellable `typeText` chunk on Windows before yielding/pacing. */
+  readonly textChunkSize: number
+  /** Pointer displacement deadzone in pixels below which Windows activity polling ignores tiny sensor noise. */
+  readonly pointerNoisePx: number
   /** Longest wait in milliseconds for the desktop to hide its own windows from a Windows screen picture. */
   readonly windowProtectionWaitMs: number
   /** How long in milliseconds Windows input waits before it reports that the window did not change; `0` never looks. */
   readonly windowChangeWaitMs: number
+  /** Elapsed millisecond checkpoints before `windowChangeWaitMs` at which Windows checks for a settled window change. */
+  readonly windowChangeCheckpointsMs: number[]
 }
 
 /** Partial configuration as written in `cordis.yml`; absent fields receive explicit defaults in {@link resolveConfig}. */
@@ -114,8 +120,11 @@ export const Config = z.object({
   maxRequestBytes: z.number().step(1).min(1024).default(1024 * 1024),
   maxResponseBytes: z.number().step(1).min(1024).default(32 * 1024 * 1024),
   textEventIntervalMs: z.number().min(0).max(1000).default(0.25),
+  textChunkSize: z.number().step(1).min(1).max(256).default(16),
+  pointerNoisePx: z.number().min(0).max(50).default(2),
   windowProtectionWaitMs: z.number().step(1).min(0).max(5000).default(600),
   windowChangeWaitMs: z.number().step(1).min(0).max(5000).default(400),
+  windowChangeCheckpointsMs: z.array(z.number().step(1).min(1).max(5000)).default([40, 80, 160]),
 }) satisfies z<Record<string, unknown>, Config>
 
 const KNOWN_KEYS: ReadonlySet<string> = new Set([
@@ -142,8 +151,11 @@ const KNOWN_KEYS: ReadonlySet<string> = new Set([
   'maxRequestBytes',
   'maxResponseBytes',
   'textEventIntervalMs',
+  'textChunkSize',
+  'pointerNoisePx',
   'windowProtectionWaitMs',
   'windowChangeWaitMs',
+  'windowChangeCheckpointsMs',
 ])
 
 function requireIntInRange(value: number, field: string, min: number, max: number): void {
@@ -197,8 +209,20 @@ export function resolveConfig(input: ConfigInput = {}): ResolvedConfig {
   if (!Number.isFinite(parsed.textEventIntervalMs) || parsed.textEventIntervalMs < 0 || parsed.textEventIntervalMs > 1000) {
     throw new Error('computer-use-host-screen: "textEventIntervalMs" must be a finite number between 0 and 1000')
   }
+  requireIntInRange(parsed.textChunkSize, 'textChunkSize', 1, 256)
+  if (!Number.isFinite(parsed.pointerNoisePx) || parsed.pointerNoisePx < 0 || parsed.pointerNoisePx > 50) {
+    throw new Error('computer-use-host-screen: "pointerNoisePx" must be a finite number between 0 and 50')
+  }
   requireIntInRange(parsed.windowProtectionWaitMs, 'windowProtectionWaitMs', 0, 5000)
   requireIntInRange(parsed.windowChangeWaitMs, 'windowChangeWaitMs', 0, 5000)
+  if (!Array.isArray(parsed.windowChangeCheckpointsMs) || parsed.windowChangeCheckpointsMs.length > 32) {
+    throw new Error('computer-use-host-screen: "windowChangeCheckpointsMs" must be an array of at most 32 integers')
+  }
+  for (const checkpoint of parsed.windowChangeCheckpointsMs) {
+    requireIntInRange(checkpoint, 'windowChangeCheckpointsMs[]', 1, 5000)
+  }
+  const windowChangeCheckpointsMs = [...new Set(parsed.windowChangeCheckpointsMs)].sort((a, b) => a - b)
+  Object.freeze(windowChangeCheckpointsMs)
   if (parsed.helperPath !== undefined && !isAbsolute(parsed.helperPath)) {
     throw new Error('computer-use-host-screen: "helperPath" must be an absolute path')
   }
@@ -233,8 +257,11 @@ export function resolveConfig(input: ConfigInput = {}): ResolvedConfig {
     maxRequestBytes: parsed.maxRequestBytes,
     maxResponseBytes: parsed.maxResponseBytes,
     textEventIntervalMs: parsed.textEventIntervalMs,
+    textChunkSize: parsed.textChunkSize,
+    pointerNoisePx: parsed.pointerNoisePx,
     windowProtectionWaitMs: parsed.windowProtectionWaitMs,
     windowChangeWaitMs: parsed.windowChangeWaitMs,
+    windowChangeCheckpointsMs,
     ...(parsed.helperPath === undefined ? {} : { helperPath: parsed.helperPath }),
     ...(orsusProcessPids === undefined ? {} : { orsusProcessPids }),
   })

@@ -43,9 +43,12 @@ export type HostScreenErrorCode =
   /** The input would land in one of Orsus's own windows, which the agent never operates. */
   | 'ORSUS_WINDOW'
   | 'WINDOW_CHANGED'
+  | 'ACTION_TARGET_CHANGED'
+  | 'TARGET_CHANGED'
   | 'NO_WINDOW_AT_TARGET'
   | 'FOCUS_MOVED'
   | 'INPUT_PARTIAL'
+  | 'INPUT_SUPERSEDED'
   | 'SHARING_DECLINED'
   | 'HELPER_UNAVAILABLE'
   | 'HELPER_TIMEOUT'
@@ -115,12 +118,18 @@ export interface HostScreenPermissions {
 export interface HostScreenTargetInspection {
   /** Resolved owning application identity (empty when targeting bare desktop or unavailable). */
   readonly app: CuaAppIdentity
+  /** Native window identifier or handle when available. */
+  readonly windowId?: number | string | undefined
+  /** Owning window title when distinct from the control title. */
+  readonly windowTitle?: string | undefined
   /** Accessibility role (for example `'AXButton'` or `'AXSecureTextField'`). */
   readonly role?: string | undefined
   /** Accessibility subrole when available. */
   readonly subrole?: string | undefined
   /** Accessible title, description, or window title when available. */
   readonly title?: string | undefined
+  /** Current text or control value when available. */
+  readonly value?: string | undefined
   /** Accessibility identifier when available. */
   readonly identifier?: string | undefined
   /** Target control or window bounding box in logical points when available. */
@@ -322,6 +331,15 @@ export interface CropFrameOptions {
   readonly signal?: AbortSignal | undefined
 }
 
+/** Per-call dispatch options forwarded from the provider to {@link HostScreenDriver.dispatchInput}. */
+export interface DriverDispatchOptions {
+  /**
+   * True when `inspectTarget` or `inspectFocusedTarget` just verified this target with no intervening wait,
+   * allowing drivers to skip a duplicate UI Automation query while keeping window and privilege checks intact.
+   */
+  readonly preInspected?: boolean | undefined
+}
+
 /**
  * OS-neutral native driver seam implemented for macOS (CU-3), Windows (CU-4), Linux (CU-5),
  * and deterministic tests (`FakeHostScreenDriver`).
@@ -331,6 +349,8 @@ export interface HostScreenDriver {
   readonly platform: HostScreenPlatform
   /** Static capabilities supported by this driver. */
   readonly capabilities: HostScreenCapabilities
+  /** Duration in milliseconds spent inside the most recent post-input observation check, when measured. */
+  readonly lastObserveMs?: number | undefined
   /**
    * Enumerate currently attached displays.
    * @param signal - optional cancellation signal.
@@ -383,12 +403,14 @@ export interface HostScreenDriver {
    * @param displayId - optional target display id.
    * @param action - input operation to perform.
    * @param signal - optional cancellation signal.
+   * @param options - optional dispatch hints from pre-dispatch target inspection.
    * @returns dispatch receipt with delivery tier and verification flag.
    */
   dispatchInput(
     displayId: DisplayId | undefined,
     action: DriverInputAction,
     signal?: AbortSignal,
+    options?: DriverDispatchOptions,
   ): Promise<DriverInputReceipt>
   /**
    * Release any mouse buttons or modifier keys currently held by Tier-3 synthetic sequences.

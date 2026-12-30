@@ -41,6 +41,7 @@ import type {
   WorkspaceFileStat,
   WorkspaceFileText,
   WorkspaceFileWatchFrame,
+  WorkspaceListDirectoryOptions,
   WorkspaceRenameEntryOptions,
   WorkspaceRenameEntryResult,
   WorkspaceUploadBytesPayload,
@@ -56,6 +57,16 @@ declare module '@moonweaveai/cordis' {
     /** Host owner of the `workspaceFiles` Remote namespace. */
     workspaceFiles: WorkspaceFiles
   }
+}
+
+type DirectoryListingResolver = NonNullable<Context['workspaceLocationResolver']> & {
+  listDirectory: NonNullable<NonNullable<Context['workspaceLocationResolver']>['listDirectory']>
+}
+
+function hasDirectoryListingResolver(
+  resolver: Context['workspaceLocationResolver'],
+): resolver is DirectoryListingResolver {
+  return typeof resolver?.listDirectory === 'function'
 }
 
 /** Header-derived file resolution context for one Session identity. */
@@ -105,6 +116,7 @@ interface ExecutionWorld {
   readonly sandboxPolicy: Context['sandboxPolicy']
   readonly workspaceRoot: string
   readonly sessionId: SessionId
+  readonly location: WorkspaceLocation
   readonly isRemoteFs: boolean
   readonly release?: (() => Promise<void>) | undefined
 }
@@ -330,15 +342,35 @@ export class WorkspaceFiles extends TypertRemoteService {
         hostTypeSymbol: '@moonweaveai/orsus-api-workspace-files#WorkspaceFileScope',
         wireTypeSymbol: '@moonweaveai/orsus-session/types#SessionId',
         resolve: async (sessionId) => {
-          const live = scope.sessions.get(sessionId)?.header
+          const liveSession = scope.sessions.get(sessionId)
+          const live = liveSession?.header
           const stored = live === undefined
             ? await scope.get('sessionPersistence')?.stat(sessionId)
             : undefined
           const header = live ?? stored?.header
           if (header === undefined) return undefined
+          let projectedRoot: string | undefined
+          if (liveSession !== undefined) {
+            const workingDirectory = (scope as Context & { get(key: string): unknown }).get('workingDirectory') as
+              | { get?(session: typeof liveSession): string }
+              | undefined
+            if (typeof workingDirectory?.get === 'function') {
+              projectedRoot = workingDirectory.get(liveSession)
+            } else {
+              const rawProjected = (scope as Context & { get(key: string): unknown }).get('sessionProjections') as
+                | { stateOf?(session: typeof liveSession, key: string): unknown }
+                | undefined
+              const state = rawProjected?.stateOf?.(liveSession, 'workingDirectory')
+              if (typeof state === 'string' && state.length > 0) {
+                projectedRoot = state
+              } else if (typeof state === 'object' && state !== null && 'cwd' in state && typeof state.cwd === 'string' && state.cwd.length > 0) {
+                projectedRoot = state.cwd
+              }
+            }
+          }
           return {
             sessionId,
-            workspaceRoot: header.cwd ?? scope.sandboxPolicy.workspaceRoot,
+            workspaceRoot: projectedRoot ?? header.cwd ?? scope.sandboxPolicy.workspaceRoot,
           }
         },
       })
@@ -420,13 +452,27 @@ export class WorkspaceFiles extends TypertRemoteService {
 
   /**
    * List the direct children of one directory inside the Session's workspace.
+   * Remote locations answer from `ctx.workspaceLocationResolver.listDirectory` when mounted,
+   * returning kept memory listings immediately and passing through `stale`, `fetchedAt`, and `offline`.
    * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
    * @param path - workspace path, absolute or relative to the workspace root.
+   * @param options - optional `{ fresh?: boolean }` flag bypassing kept listings when `fresh === true`.
    * @param signal - caller cancellation.
    * @returns the directory's children in the backend's stable name order, bounded by the entry cap.
    */
   @Remote
-  async list(workspaceFileScope: WorkspaceFileScope, path: string, signal: AbortSignal): Promise<WorkspaceDirectoryListing> {
+  async list(
+    workspaceFileScope: WorkspaceFileScope,
+    path: string,
+    options: WorkspaceListDirectoryOptions | undefined,
+    signal: AbortSignal,
+  ): Promise<WorkspaceDirectoryListing> {
+    if (path.length === 0) throw new RemoteError('gateway/bad-request', 'path is required', {})
+    const remoteLocation = this.remoteLocationOf(workspaceFileScope.sessionId, workspaceFileScope.workspaceRoot)
+    const resolver = this.ctx.get('workspaceLocationResolver')
+    if (remoteLocation !== undefined && hasDirectoryListingResolver(resolver)) {
+      return await this.listRemoteCached(remoteLocation, resolver, workspaceFileScope.workspaceRoot, path, options, signal)
+    }
     const world = await this.resolveExecution(workspaceFileScope, undefined, signal)
     try {
       const { root, workspaceRoot, entry } = await this.inspect(world, path, signal)
@@ -455,6 +501,60 @@ export class WorkspaceFiles extends TypertRemoteService {
       }
     } finally {
       await world.release?.().catch(() => undefined)
+    }
+  }
+
+  private async listRemoteCached(
+    location: WorkspaceLocation,
+    resolver: DirectoryListingResolver,
+    rawWorkspaceRoot: string,
+    path: string,
+    options: WorkspaceListDirectoryOptions | undefined,
+    signal: AbortSignal,
+  ): Promise<WorkspaceDirectoryListing> {
+    signal.throwIfAborted()
+    const workspaceRoot = posix.normalize(rawWorkspaceRoot || '/')
+    const targetPath = posix.isAbsolute(path) ? posix.normalize(path) : posix.resolve(workspaceRoot, path)
+    const relativeCandidate = posix.relative(workspaceRoot, targetPath)
+    if (relativeCandidate !== '' && (relativeCandidate.startsWith('../') || relativeCandidate === '..' || posix.isAbsolute(relativeCandidate))) {
+      throw new RemoteError('workspace-file/outside-workspace', `"${path}" is outside the workspace`, { path })
+    }
+    try {
+      const listed = await resolver.listDirectory(location, targetPath, {
+        fresh: options?.fresh,
+        signal,
+      })
+      const listedNormalized = posix.normalize(listed.path)
+      const relativeListed = posix.relative(workspaceRoot, listedNormalized)
+      if (relativeListed !== '' && (relativeListed.startsWith('../') || relativeListed === '..' || posix.isAbsolute(relativeListed))) {
+        throw new RemoteError('workspace-file/outside-workspace', `"${path}" is outside the workspace`, { path })
+      }
+      const truncated = listed.truncated === true || listed.entries.length > this.config.maxEntries
+      const entries: WorkspaceDirectoryEntry[] = listed.entries
+        .slice(0, this.config.maxEntries)
+        .map(child => ({
+          name: child.name,
+          type: child.type,
+          ...(child.size === undefined ? {} : { size: child.size }),
+        }))
+      return {
+        path: relativeListed === '.' ? '' : relativeListed,
+        entries,
+        truncated,
+        stale: listed.stale,
+        fetchedAt: listed.fetchedAt,
+        ...(listed.offline === true ? { offline: true } : {}),
+      }
+    } catch (error: unknown) {
+      if (error instanceof RemoteError) throw error
+      const code = errorCodeOf(error)
+      if (code === 'FS_NOT_FOUND' || code === 'ENOENT') {
+        throw new RemoteError('workspace-file/not-found', `no entry at "${path}"`, { path }, { cause: error })
+      }
+      if (code === 'FS_NOT_DIRECTORY' || code === 'ENOTDIR') {
+        throw new RemoteError('workspace-file/not-directory', `"${path}" is a file`, { path, kind: 'file' }, { cause: error })
+      }
+      throw error
     }
   }
 
@@ -515,8 +615,10 @@ export class WorkspaceFiles extends TypertRemoteService {
       try {
         const written = await world.fs.writeText(target, content, expected, signal, policy)
         const info = await world.fs.stat(target, signal)
+        const absolutePath = world.fs.processPath(target)
+        this.invalidateCachedDirectories(world.location, [absolutePath])
         return {
-          absolutePath: world.fs.processPath(target),
+          absolutePath,
           version: written.version,
           ...(info?.size === undefined ? { bytes: byteLength } : { bytes: info.size }),
           operation: written.operation,
@@ -562,8 +664,10 @@ export class WorkspaceFiles extends TypertRemoteService {
             path, operation: 'createDirectory',
           })
         }
+        const absolutePath = world.fs.processPath(created)
+        this.invalidateCachedDirectories(world.location, [absolutePath])
         return {
-          absolutePath: world.fs.processPath(created),
+          absolutePath,
           path: workspacePathOf(world.fs.fileUrl(root), world.fs.fileUrl(created)),
         }
       } catch (error) {
@@ -625,9 +729,12 @@ export class WorkspaceFiles extends TypertRemoteService {
             path: fromPath, operation: 'renameEntry',
           })
         }
+        const fromAbsolutePath = world.fs.processPath(source.target)
+        const toAbsolutePath = world.fs.processPath(renamed)
+        this.invalidateCachedDirectories(world.location, [fromAbsolutePath, toAbsolutePath])
         return {
-          fromAbsolutePath: world.fs.processPath(source.target),
-          toAbsolutePath: world.fs.processPath(renamed),
+          fromAbsolutePath,
+          toAbsolutePath,
           path: workspacePathOf(world.fs.fileUrl(source.root), world.fs.fileUrl(renamed)),
         }
       } catch (error) {
@@ -679,7 +786,9 @@ export class WorkspaceFiles extends TypertRemoteService {
             path, operation: 'deleteEntry',
           })
         }
-        return { absolutePath: world.fs.processPath(target), deleted }
+        const absolutePath = world.fs.processPath(target)
+        if (deleted) this.invalidateCachedDirectories(world.location, [absolutePath])
+        return { absolutePath, deleted }
       } catch (error) {
         if (error instanceof RemoteError) throw error
         return mapFsMutationError(error, path)
@@ -727,8 +836,10 @@ export class WorkspaceFiles extends TypertRemoteService {
       try {
         if (typeof extended.writeBytes === 'function') {
           const result = await extended.writeBytes(target, bytes, signal, policy)
+          const absolutePath = world.fs.processPath(target)
+          this.invalidateCachedDirectories(world.location, [absolutePath])
           return {
-            absolutePath: world.fs.processPath(target),
+            absolutePath,
             version: result.version,
             bytes: result.bytes,
             operation: result.operation,
@@ -740,6 +851,7 @@ export class WorkspaceFiles extends TypertRemoteService {
           // Exclusive creation also refuses a file that appeared after the check above.
           await fsWriteFile(targetPath, bytes, { flag: payload.replace === true ? 'w' : 'wx' })
           const after = await world.fs.stat(target, signal)
+          this.invalidateCachedDirectories(world.location, [targetPath])
           return {
             absolutePath: targetPath,
             version: after?.version ?? `bytes:${bytes.byteLength}`,
@@ -810,16 +922,17 @@ export class WorkspaceFiles extends TypertRemoteService {
     const presets = this.ctx.get('agentPresets') ?? agent?.ctx.get('agentPresets')
     const isolatedFs = agent === undefined ? undefined : presets?.serviceFor(agent, 'fs')
     const isolatedPolicy = agent === undefined ? undefined : presets?.serviceFor(agent, 'sandboxPolicy')
+    const remoteLocation = this.remoteLocationOf(sessionId, scope.workspaceRoot)
     if (isolatedFs !== undefined) {
       return {
         fs: isolatedFs,
         sandboxPolicy: isolatedPolicy ?? this.ctx.sandboxPolicy,
         workspaceRoot: isolatedPolicy?.workspaceRoot ?? scope.workspaceRoot,
         sessionId,
+        location: remoteLocation ?? { kind: 'host' },
         isRemoteFs: true,
       }
     }
-    const remoteLocation = this.remoteLocationOf(sessionId, scope.workspaceRoot)
     if (remoteLocation !== undefined) {
       const resolver = this.ctx.get('workspaceLocationResolver')
       if (resolver === undefined) {
@@ -835,6 +948,7 @@ export class WorkspaceFiles extends TypertRemoteService {
         sandboxPolicy: this.ctx.sandboxPolicy,
         workspaceRoot: scope.workspaceRoot || resolved.defaultRootPath,
         sessionId,
+        location: remoteLocation,
         isRemoteFs: true,
         release: resolved.release,
       }
@@ -844,11 +958,38 @@ export class WorkspaceFiles extends TypertRemoteService {
       sandboxPolicy: this.ctx.sandboxPolicy,
       workspaceRoot: scope.workspaceRoot,
       sessionId,
+      location: { kind: 'host' },
       isRemoteFs: false,
     }
   }
 
+  private invalidateCachedDirectories(location: WorkspaceLocation, paths: readonly string[]): void {
+    this.ctx.get('workspaceLocationResolver')?.invalidateDirectory?.(location, paths)
+  }
+
   private remoteLocationOf(sessionId: SessionId, workspaceRoot: string): WorkspaceLocation | undefined {
+    const liveSession = this.ctx.get('sessions')?.get(sessionId)
+    if (liveSession !== undefined) {
+      const workingDirectory = (this.ctx as Context & { get(key: string): unknown }).get('workingDirectory') as
+        | { location?(session: typeof liveSession): WorkspaceLocation | undefined }
+        | undefined
+      if (typeof workingDirectory?.location === 'function') {
+        const projected = workingDirectory.location(liveSession)
+        if (projected !== undefined) {
+          return projected.kind === 'host' ? undefined : projected
+        }
+      }
+      const projections = (this.ctx as Context & { get(key: string): unknown }).get('sessionProjections') as
+        | { stateOf?(session: typeof liveSession, key: string): unknown }
+        | undefined
+      const projectedState = projections?.stateOf?.(liveSession, 'workspaceLocation') as
+        | { readonly location?: WorkspaceLocation }
+        | null
+        | undefined
+      if (projectedState !== undefined && projectedState !== null && projectedState.location !== undefined) {
+        return projectedState.location.kind === 'host' ? undefined : projectedState.location
+      }
+    }
     const registry = this.ctx.get('workspaceRegistry')
     if (registry === undefined) return undefined
     const workspaces = registry.list()

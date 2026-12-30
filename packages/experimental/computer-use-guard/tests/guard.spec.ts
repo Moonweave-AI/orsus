@@ -144,8 +144,10 @@ describe('computer-use-guard Cordis waterfall plugin', () => {
     activeContexts.push(ctx)
     await ctx.plugin(SessionStore)
     await ctx.plugin(ApprovalService)
-    const cropLatestFrame = vi.fn(async () => ({ attachmentId: 'att-zoom-crop-7' }))
+    const cropLatestFrame = vi.fn(async () => ({ mimeType: 'image/jpeg', bytes: new Uint8Array([7]) }))
+    const saveImage = vi.fn(async () => ({ attachmentId: 'att-zoom-crop-7' }))
     ctx.provide('hostScreen' as string, { cropLatestFrame })
+    ctx.provide('attachments' as string, { saveImage })
     await ctx.plugin(
       createComputerUseGuardPlugin({ resolveAutonomyMode: () => 'ask' }),
       Config({}),
@@ -163,7 +165,7 @@ describe('computer-use-guard Cordis waterfall plugin', () => {
 
     const sendAction = makeBeforeAction(agent, {
       target: {
-        app: { name: 'Mail', bundleId: 'com.apple.mail', processName: 'Mail' },
+        app: { name: 'Mail', bundleId: 'com.apple.mail', processName: 'Mail', displayId: 'display-1' },
         role: 'AXButton',
         title: 'Send',
         bounds: { x: 640, y: 400, width: 72, height: 30 },
@@ -177,11 +179,12 @@ describe('computer-use-guard Cordis waterfall plugin', () => {
     })
 
     await expect(enforceCuaBeforeAction(ctx, sendAction)).resolves.toBeUndefined()
-    expect(cropLatestFrame).toHaveBeenCalledWith({
-      sessionId: session.id,
-      bounds: { x: 640, y: 400, width: 72, height: 30 },
-      frameAttachmentId: 'att-full-frame-1',
-    })
+    expect(cropLatestFrame).toHaveBeenCalledWith(
+      'display-1',
+      { x: 496, y: 352, width: 360, height: 126, coordinateSpace: 'display-points' },
+      { format: 'jpeg', signal: sendAction.signal },
+    )
+    expect(saveImage).toHaveBeenCalledWith({ data: new Uint8Array([7]), mediaType: 'image/jpeg' })
     expect(captured).toHaveLength(1)
     expect(captured[0]?.freshApproval).toBe(true)
     const expectedPayload: ComputerActApprovalPayload = {
@@ -198,6 +201,40 @@ describe('computer-use-guard Cordis waterfall plugin', () => {
       },
     }
     expect(captured[0]?.computerAct).toEqual(expectedPayload)
+  })
+
+  it('shows the whole frame when the target cannot be cut out, and never cuts this screen for a virtual computer', async () => {
+    const ctx = new Context()
+    activeContexts.push(ctx)
+    await ctx.plugin(SessionStore)
+    await ctx.plugin(ApprovalService)
+    const cropLatestFrame = vi.fn(() => Promise.reject(new Error('no frame yet')))
+    ctx.provide('hostScreen' as string, { cropLatestFrame })
+    ctx.provide('attachments' as string, { saveImage: async () => ({ attachmentId: 'unused' }) })
+    await ctx.plugin(createComputerUseGuardPlugin({ resolveAutonomyMode: () => 'ask' }), Config({}))
+    const session = ctx.sessions.create(SessionId('guard-whole-frame'))
+    session.append('turn/start', { turn: 1 })
+    const agent = makeAgent(session)
+    const shown: (string | undefined)[] = []
+    ctx.on('approval/request', async (req) => {
+      shown.push(req.computerAct?.cropAttachmentId)
+      return 'allowed-once'
+    })
+    const send = (displayId?: string) => enforceCuaBeforeAction(ctx, makeBeforeAction(agent, {
+      target: {
+        app: { name: 'Mail', bundleId: 'com.apple.mail', ...(displayId === undefined ? {} : { displayId }) },
+        role: 'AXButton',
+        title: 'Send',
+        bounds: { x: 10, y: 10, width: 72, height: 30 },
+      },
+      declaredIntent: 'send',
+      frameAttachmentId: 'att-full-frame-2',
+    }))
+    await send('display-1')
+    expect(cropLatestFrame).toHaveBeenCalledTimes(1)
+    await send()
+    expect(cropLatestFrame).toHaveBeenCalledTimes(1)
+    expect(shown).toEqual(['att-full-frame-2', 'att-full-frame-2'])
   })
 
   it('fails closed when answerer rejects, cancels, or is missing, or when approval service is absent', async () => {
@@ -316,7 +353,7 @@ describe('computer-use-guard Cordis waterfall plugin', () => {
     expect(mode).toBe('ask')
   })
 
-  it('synchronizes screenSession enterReview and resolveReview on allow and on cancel (hand control to person)', async () => {
+  it('attaches targetFingerprint and leaves screenSession review state ownership to the bar bridge', async () => {
     const ctx = new Context()
     activeContexts.push(ctx)
     const clock = createFakeClock(new Date(Date.UTC(2026, 11, 15, 12, 0, 0)))
@@ -340,42 +377,42 @@ describe('computer-use-guard Cordis waterfall plugin', () => {
     const screenHandle = await ctx.screenSession.open(spec, { kind: 'human', id: 'person-1' })
     ctx.screenSession.startWorking(screenHandle.id, { label: 'Sending message' })
 
-    // Allow flow: screen enters review with the exact ApprovalRequestId, then returns to working.
+    const fingerprints: Array<string | undefined> = []
     let resolveFirst!: (outcome: ApprovalOutcome) => void
-    let seenRequestId: string | undefined
     const disposeFirst = ctx.on('approval/request', (req) => {
-      seenRequestId = req.requestId
+      fingerprints.push(req.targetFingerprint)
       return new Promise<ApprovalOutcome>((resolve) => {
         resolveFirst = resolve
       })
     })
 
     const allowRun = enforceCuaBeforeAction(ctx, makeBeforeAction(agent, {
-      target: { app: { name: 'Mail' }, role: 'AXButton', title: 'Send' },
+      target: { app: { name: 'Mail' }, role: 'AXButton', title: 'Send', bounds: { x: 10, y: 20, width: 60, height: 24 } },
       declaredIntent: 'send',
     }))
     await vi.waitFor(() => {
-      expect(ctx.screenSession.get(screenHandle.id)?.state.kind).toBe('review')
+      expect(fingerprints).toHaveLength(1)
     })
-    const duringReview = ctx.screenSession.get(screenHandle.id)?.state
-    expect(duringReview).toEqual({ kind: 'review', approval: seenRequestId })
+    expect(typeof fingerprints[0]).toBe('string')
+    expect(fingerprints[0]?.length).toBe(64)
+    // Guard itself does not mutate screenSession state; DesktopScreenHostBridge owns review transitions.
+    expect(ctx.screenSession.get(screenHandle.id)?.state.kind).toBe('working')
 
     resolveFirst('allowed-once')
     await expect(allowRun).resolves.toBeUndefined()
-    expect(ctx.screenSession.get(screenHandle.id)?.state.kind).toBe('working')
     disposeFirst()
 
-    // Cancel ("I'll do it") flow: resolves review with handControlToPerson -> paused manual pinned.
-    const disposeSecond = ctx.on('approval/request', async () => 'cancelled')
+    // Changing the target window/bounds produces a distinct targetFingerprint and cancelled still fails closed.
+    const disposeSecond = ctx.on('approval/request', async (req) => {
+      fingerprints.push(req.targetFingerprint)
+      return 'cancelled'
+    })
     await expect(enforceCuaBeforeAction(ctx, makeBeforeAction(agent, {
-      target: { app: { name: 'Mail' }, role: 'AXButton', title: 'Send' },
+      target: { app: { name: 'Chat' }, role: 'AXButton', title: 'Send', bounds: { x: 80, y: 20, width: 60, height: 24 } },
       declaredIntent: 'send',
     }))).rejects.toMatchObject({ code: 'ACTION_APPROVAL_DENIED' })
-    expect(ctx.screenSession.get(screenHandle.id)?.state).toMatchObject({
-      kind: 'paused',
-      by: 'manual',
-      pinned: true,
-    })
+    expect(fingerprints[1]).toBeDefined()
+    expect(fingerprints[1]).not.toBe(fingerprints[0])
     disposeSecond()
   })
 

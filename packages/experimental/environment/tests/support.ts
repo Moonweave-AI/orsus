@@ -228,9 +228,19 @@ export function expectSyncEnvError(fn: () => unknown, code: EnvironmentErrorCode
  * @param options - `remoteHelper` false keeps a real `ctx.remoteHelper` in place.
  */
 export function provideBindingServices(ctx: Context, options: { remoteHelper?: boolean } = {}): void {
-  const stateOf = <K extends keyof SessionProjectionStateMap>(_session: Session, key: K): SessionProjectionStateMap[K] => {
-    if (key !== 'environmentBinding') throw new Error(`provideBindingServices has no ${key} projection`)
-    return environmentBindingProjection.init() as SessionProjectionStateMap[K]
+  const stateOf = <K extends keyof SessionProjectionStateMap>(session: Session, key: K): SessionProjectionStateMap[K] => {
+    if (key === 'environmentBinding') {
+      return environmentBindingProjection.init(session?.header) as SessionProjectionStateMap[K]
+    }
+    if (key === 'workingDirectory') {
+      return { cwd: session?.header?.cwd ?? null, location: null } as SessionProjectionStateMap[K]
+    }
+    if (key === 'workspaceLocation') {
+      return (session?.header?.cwd === undefined
+        ? null
+        : { location: { kind: 'host' as const }, path: session.header.cwd }) as SessionProjectionStateMap[K]
+    }
+    throw new Error(`provideBindingServices has no ${key} projection`)
   }
   const projections: Partial<Context['sessionProjections']> = { register: () => () => {}, stateOf }
   const presets: Partial<Context['agentPresets']> = { composedPreset: () => undefined, overlay: () => Promise.resolve() }

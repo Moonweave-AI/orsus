@@ -7,6 +7,7 @@ import type { SessionStatusSnapshot } from '@moonweaveai/orsus-client-ui-session
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { HeroActions, HeroShell, TaskSuggestions, workspaceLabel } from './EmptyHero.tsx'
 import { ReadOnlyBanner } from './ReadOnlyBanner.tsx'
+import { sameFolderLocation } from './workspace-folder.ts'
 import css from './ConversationRoot.module.css'
 
 /** The composer seat is small, so its whole subtree is followed. */
@@ -65,7 +66,7 @@ function FullConversationContent(props: ConversationContentProps) {
     sessionId, phase, hero, useSession, useSessions, useSessionStatus,
     useWorkspaces, useComposerBlock, useSessionUnavailable,
     renderSlot, renderSlotChain, useAccess, restoreSession,
-    useUnfiledSession, openRecent, inputActions, t, useFactorySlot,
+    useUnfiledSession, openRecent, requestFolder, inputActions, t, useFactorySlot,
   } = props
   const unfiledSessionId = useUnfiledSession(value => value.sessionId)
   const session = useSession(snapshot => snapshot)
@@ -141,16 +142,33 @@ function FullConversationContent(props: ConversationContentProps) {
   // Dock entries read the draft through their own `useInput`, so typing renders the input alone.
   const zone = useMemo<InputZone | undefined>(() => session === undefined ? undefined : { session }, [session])
 
+  const folder = sessionId !== undefined
+    ? props.useWorkspaceFolder?.(value => value)
+    : props.useCurrentWorkspaceFolder?.(value => value)
+
   const noWorkspace = sessionId !== undefined && sessionId === unfiledSessionId
-    && sessionWorkspace === undefined
-  const storedChipTitle = noWorkspace ? t('hero.noWorkspace') : (sessionId === undefined
+    && sessionWorkspace === undefined && folder?.workspaceId === undefined && folder?.phase !== 'pending'
+  const folderMatchedWorkspace = folder?.path === undefined
     ? undefined
-    : sessionWorkspace?.title
-      ?? (cwd === undefined || cwd === ''
+    : (folder.workspaceId !== undefined
+      ? workspaces.items.find(workspace => workspace.workspaceId === folder.workspaceId)
+      : workspaces.items.find(
+        workspace => sameFolderLocation(workspace.location, folder.location) && workspace.path === folder.path,
+      ))
+  const storedChipTitle = noWorkspace
+    ? t('hero.noWorkspace')
+    : folder !== undefined
+      ? (folder.path === undefined
+        ? t('open.folderAction')
+        : (folderMatchedWorkspace?.title ?? workspaceLabel(folder.path)))
+      : (sessionId === undefined
         ? undefined
-        : workspaces.phase === 'ready'
-          ? workspaces.items.find(workspace => workspace.path === cwd)?.title
-          : workspaceLabel(cwd)))
+        : sessionWorkspace?.title
+          ?? (cwd === undefined || cwd === ''
+            ? undefined
+            : workspaces.phase === 'ready'
+              ? workspaces.items.find(workspace => workspace.path === cwd)?.title
+              : workspaceLabel(cwd)))
   const chipTitle = storedChipTitle === undefined
     ? undefined
     : workspaceDisplayTitle(storedChipTitle, t('workspace.defaultName'))
@@ -172,6 +190,7 @@ function FullConversationContent(props: ConversationContentProps) {
       ? {
         disabled: true,
         placeholder: t('placeholder.workspace'),
+        ...(requestFolder === undefined ? {} : { onRequestWorkspace: requestFolder }),
       }
       : blocked
         // `blocked`, not `disabled`: the bar refuses input either way, but a

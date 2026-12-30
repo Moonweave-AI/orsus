@@ -73,6 +73,10 @@ const next = await watchdog.next(providerIterator)    // timer runs only while t
 
 timer 只在某个迭代器 `next()` 尚未完成时启动，并会因不产生值的传输活动通过 `pulse()` 重新启动，因此读取之间的消费方处理时间绝不计入空闲。间隔必须为正有限数，且不得大于 `MAX_TIMER_DELAY_MS`。
 
+### 离开仍在运行的工作
+
+`untilAborted(work, signal, { aborted, failed })` 等待无法自行停止的工作，信号中止时结束等待。两种错误的措辞由调用方提供，结束工作本身的机制也仍归调用方所有。
+
 ### 哪些操作不设置超时
 
 本地文件 `read`/`write`/`edit` 不接受 `timeoutMs`：文件 IO 不设时限地运行，因为截止时间会中止操作系统仍会完成的工作。
@@ -91,7 +95,7 @@ timer 只在某个迭代器 `next()` 尚未完成时启动，并会因不产生�
 
 | 文件 | 职责 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | `clampTimeout`、`deadline`、`idleWatchdog`、`timeoutOf`、`TimeoutReason`、`MAX_TIMER_DELAY_MS` |
+| [`src/index.ts`](src/index.ts) | `clampTimeout`、`deadline`、`idleWatchdog`、`timeoutOf`、`untilAborted`、`TimeoutReason`、`MAX_TIMER_DELAY_MS` |
 
 ### deadline 如何融合来源
 

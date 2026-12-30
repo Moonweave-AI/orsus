@@ -98,7 +98,7 @@ The [run resource types](../../packages/workspace/space/src/run-resources.ts) di
 type WorkspaceId = Branded<'WorkspaceId'>
 ```
 
-`WorkspaceId` is a [branded id](core.md#branded-ids). Path identity is separate: `realpathNormalize` (`fs.realpath`; trailing slashes, `..`, and symlinks resolved) is the one uniqueness canon — workspace paths are stored canonicalized, uniqueness is string equality of canonical paths (a symlink to an owned directory collides), and attach-time session cwd checks go through the same canon.
+`WorkspaceId` is a [branded id](core.md#branded-ids). Path identity is separate: `realpathNormalize` (`fs.realpath`; trailing slashes, `..`, and symlinks resolved) is the uniqueness canon of Host directories, and SSH and agent computer paths are normalized as POSIX paths without reading the remote disk — workspace paths are stored canonicalized, uniqueness is equality of location and canonical path (a symlink to an owned Host directory collides, the same path on two devices does not), and attach-time session cwd checks go through the same canon.
 
 ## The workspace entity
 
@@ -122,6 +122,9 @@ interface Workspace {
    * afterwards, even when the directory disappears (see {@link status}).
    */
   readonly path: string
+
+  /** Execution location backing this Workspace (Host, SSH host, or Agent Computer). */
+  readonly location: WorkspaceLocation
 
   /** Display title. Defaults to the final path segment, or a filesystem root's own spelling; duplicates are allowed. */
   readonly title: string
@@ -550,21 +553,38 @@ Host service backing the generated `ctx.remote.directoryPicker` namespace. The s
 @Remote('pick') async pick(signal: AbortSignal): Promise<string | null>
 
 /**
+ * List available browse targets (`This Computer`, SSH hosts, Agent Computers) from memory for a Remote caller.
+ * @param signal - caller lifetime; abort stops target discovery.
+ * @returns ordered target descriptors with `defaultPath` and `connection`.
+ */
+@Remote('listTargets') async listTargets(signal: AbortSignal): Promise<readonly DirectoryPickerTarget[]>
+
+/**
+ * Stream target updates whenever available devices, background overlay probes, or connection states change.
+ * @param signal - cancels the subscription.
+ * @returns initial memory snapshot followed by updated target snapshots on each change.
+ */
+@Remote({ mode: 'stream' }) async *followTargets(signal: AbortSignal): AsyncIterable<readonly DirectoryPickerTarget[]>
+
+/**
  * List one directory level for a Remote caller's in-app browser.
- * @param path - absolute directory to list; absent lists the home directory.
+ * @param path - absolute directory to list; absent lists the target's home/default root directory.
+ * @param location - optional target location (Host, SSH host, or Agent Computer).
+ * @param options - optional `{ fresh?: boolean }` flag bypassing kept listings when `fresh === true`.
  * @param signal - caller lifetime; abort stops the backend's scan instead of
  *   letting it outlive a disconnected caller.
- * @returns the level's listing with its ancestry.
+ * @returns the level's listing with its ancestry and kept-listing freshness metadata.
  */
-@Remote('list') async list(path: string | undefined, signal: AbortSignal): Promise<DirectoryListing>
+@Remote('list') async list( path: string | undefined, location: WorkspaceLocation | undefined, options: DirectoryListOptions | undefined, signal: AbortSignal, ): Promise<DirectoryListing>
 
 /**
  * Create one child directory for a Remote caller's in-app browser.
  * @param path - absolute existing parent directory.
  * @param name - single non-blank path segment.
+ * @param location - optional target location (Host, SSH host, or Agent Computer).
  * @returns the created directory's absolute path.
  */
-@Remote('createDirectory') async createDirectory(path: string, name: string): Promise<string>
+@Remote('createDirectory') async createDirectory(path: string, name: string, location?: WorkspaceLocation): Promise<string>
 ```
 
 Source: [`packages/api/workspace-controller/src/directory-picker.ts`](../../packages/api/workspace-controller/src/directory-picker.ts)
@@ -3347,15 +3367,65 @@ async provisionLocalOwner(spaceId: string, displayName: string): Promise<MemberR
 async provisionAccountOwner(spaceId: string, identity: AccountSpaceOwnerIdentity): Promise<MemberRecord | undefined>
 
 /**
- * Ensure a verified account owns at least one active Space. Migrates an unclaimed local-only Space
- * when no account owns it yet; otherwise creates a dedicated clean personal Space for the account.
+ * Claim all pending email invitations matching `identity.email` across active Spaces so a newly signed-in
+ * or registered account immediately becomes an active member with its assigned role.
+ * @param identity - verified account identity.
+ * @returns claimed memberships with their Space id, canonical principal id, and role.
+ */
+async claimPendingInvitations( identity: AccountSpaceOwnerIdentity, ): Promise<readonly { readonly spaceId: string; readonly principalId: string; readonly role: MemberRecord['role'] }[]>
+
+/**
+ * Ensure a verified account owns at least one active Space. Claims any pending email invitations first,
+ * migrates an unclaimed local-only Space when no account owns it yet, or creates a dedicated clean personal Space.
  * @param identity - verified account identity.
  * @returns the resolved or created Space and its canonical account principal id.
  */
 async ensureAccountOwnerSpace( identity: AccountSpaceOwnerIdentity, ): Promise<{ readonly space: Stored<SpaceRecord>; readonly principalId: string }>
 
 /**
+ * Synchronize a remote Space and its verified account members from a Coordination Hub snapshot.
+ * Creates the Space with its canonical Hub id when absent locally, updates title/members/principals,
+ * and absorbs any synthetic `local-owner-*` placeholders.
+ * @param hubSpace - canonical Space and member snapshot from the Coordination Hub.
+ * @returns the local Space record after synchronization.
+ */
+async syncHubSpace(hubSpace: { readonly id: string readonly title: string readonly ownerUserId: string readonly members: readonly (AccountSpaceOwnerIdentity & { readonly role: MemberRecord['role'] })[] }): Promise<Stored<SpaceRecord>>
+
+/**
+ * Idempotent self-healing for existing local databases: absorbs leftover `local-owner-*` rows onto
+ * active `'account'` owners (migrating Space `createdBy`, `members`, `pages.createdBy`, and `task_meta.ownerPrincipalId`)
+ * and purges leftover pending invitation rows whose email matches an active `'account'` member's email or GitHub handle.
+ */
+async healSpaceIdentities(): Promise<void>
+
+/**
+ * Read the active pending invitation metadata for a principal in a Space, if any.
+ * @param spaceId - Space id.
+ * @param principalId - candidate member principal id.
+ * @returns pending invitation summary, or undefined when the principal is not a pending invite.
+ */
+getPendingInvitation(spaceId: string, principalId: string): { readonly principalId: string readonly email?: string readonly inviteToken?: string readonly role: MemberRecord['role'] } | undefined
+
+/**
+ * Read the email recorded on a Space invitation credential, whether pending or accepted.
+ * @param spaceId - Space id.
+ * @param principalId - member principal id.
+ * @returns normalized email address, or undefined when absent.
+ */
+getInvitationEmail(spaceId: string, principalId: string): string | undefined
+
+/**
+ * Toggle an invitation credential between pending and accepted in the unified Space ledger.
+ * @param spaceId - Space id.
+ * @param principalId - invited member principal id.
+ * @param accepted - true to mark accepted, false to revert to pending.
+ * @returns true when the credential existed and transitioned, false otherwise.
+ */
+async setInvitationAccepted(spaceId: string, principalId: string, accepted: boolean): Promise<boolean>
+
+/**
  * Ensure at least one clean active Space exists on first boot and has a local owner.
+ * In `local-owner` scope, selects or creates a Space not owned by a registered account so account Spaces stay isolated.
  * Creates no sample content or demo entities.
  * @param displayName - display name for the local owner principal.
  * @param title - title of the newly created Space when none exists.
@@ -3518,7 +3588,22 @@ listReceipts(spaceId: string): Stored<ReceiptRecord>[]
  * @param email - optional address used to sign in without sending mail.
  * @returns the stored login information without its password.
  */
-async inviteMember( spaceId: string, actorId: string | null, name: string, role: CredentialRecord['role'], password: string, email?: string, ): Promise<Pick<CredentialRecord, 'spaceId' | 'principalId' | 'name' | 'role' | 'email'> & { id: string }>
+async inviteMember( spaceId: string, actorId: string | null, name: string, role: CredentialRecord['role'], password: string = '', email?: string, ): Promise<Pick<CredentialRecord, 'spaceId' | 'principalId' | 'name' | 'role' | 'email' | 'inviteToken'> & { id: string }>
+
+/**
+ * Look up an active pending invitation by its shareable invite token or link.
+ * @param tokenOrLink - invite token, code, `#/join/<token>` URL, or `orsus://join/<token>` URI.
+ * @returns invitation summary, or undefined when not found, expired, or already accepted.
+ */
+lookupInvitationByToken(tokenOrLink: string): { readonly spaceId: string readonly spaceTitle: string readonly email?: string readonly role: CredentialRecord['role'] readonly inviteToken: string } | undefined
+
+/**
+ * Accept an active invitation by link or token for a verified account identity.
+ * @param tokenOrLink - invite token, code, `#/join/<token>` URL, or `orsus://join/<token>` URI.
+ * @param identity - verified account identity joining the Space.
+ * @returns the joined Space id, canonical principal id, and assigned role.
+ */
+async acceptInvitationByToken( tokenOrLink: string, identity: AccountSpaceOwnerIdentity, ): Promise<{ readonly spaceId: string; readonly principalId: string; readonly role: MemberRecord['role'] }>
 
 /**
  * Verify an active email invitation without issuing any Space authority.
@@ -6000,12 +6085,15 @@ Host Remote file reads, directory observations, and sandbox-enforced CRUD over t
 
 /**
  * List the direct children of one directory inside the Session's workspace.
+ * Remote locations answer from `ctx.workspaceLocationResolver.listDirectory` when mounted,
+ * returning kept memory listings immediately and passing through `stale`, `fetchedAt`, and `offline`.
  * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
  * @param path - workspace path, absolute or relative to the workspace root.
+ * @param options - optional `{ fresh?: boolean }` flag bypassing kept listings when `fresh === true`.
  * @param signal - caller cancellation.
  * @returns the directory's children in the backend's stable name order, bounded by the entry cap.
  */
-@Remote async list(workspaceFileScope: WorkspaceFileScope, path: string, signal: AbortSignal): Promise<WorkspaceDirectoryListing>
+@Remote async list( workspaceFileScope: WorkspaceFileScope, path: string, options: WorkspaceListDirectoryOptions | undefined, signal: AbortSignal, ): Promise<WorkspaceDirectoryListing>
 
 /**
  * Watch one file or a directory's direct entries in the Session's active filesystem.
@@ -6016,7 +6104,7 @@ Host Remote file reads, directory observations, and sandbox-enforced CRUD over t
  * @returns `ready` once the target watch is active, then current metadata for queued and live invalidations.
  * @throws RemoteError when watching is unavailable or a directory is outside the workspace.
  */
-@Remote({ mode: 'stream' }) changes(workspaceFileScope: WorkspaceFileScope, path: string, signal: AbortSignal): AsyncIterable<WorkspaceFileWatchFrame>
+@Remote({ mode: 'stream' }) async *changes(workspaceFileScope: WorkspaceFileScope, path: string, signal: AbortSignal): AsyncIterable<WorkspaceFileWatchFrame>
 
 /**
  * Create or replace a UTF-8 text file inside the Session's workspace under the active sandbox policy.
@@ -6097,17 +6185,40 @@ Durable workspace registry. Startup waits for `sessionPersistence`, builds one c
 
 ```ts cordis-catalog
 /**
- * Create or reuse a workspace for an existing directory. The fully qualified
+ * Create or reuse a workspace for a directory, returning whether this call newly created the record.
+ * For Host workspaces, the fully qualified path is canonicalized through `fs.realpath` and verified as a directory;
+ * for non-Host workspaces (`ssh` or `environment`), validation checks path syntax synchronously without waiting for
+ * a remote connection, and availability is inspected lazily through `workspace.status()`.
+ * @param path - Directory to own, in a fully qualified path spelling for `location`.
+ * @param title - Display title used only when a new record is created.
+ * @param location - Execution location owning the directory (defaults to host).
+ * @returns the existing or newly durable workspace and whether this call created it.
+ */
+async createOrResolve( path: string, title?: string, location: WorkspaceLocation = DEFAULT_HOST_LOCATION, ): Promise<{ readonly workspace: Workspace; readonly created: boolean }>
+
+/**
+ * Create or reuse a workspace for a directory. For Host locations, the fully qualified
  * path is canonicalized through `fs.realpath`; a relative, nonexistent, or
- * non-directory path rejects. Repeated calls for the same canonical path
- * return the existing entity without changing its title.
+ * non-directory Host path rejects. For remote locations (`ssh` or `environment`),
+ * fully qualified POSIX path syntax is validated synchronously without blocking on network I/O.
+ * Repeated calls for the same `(location, canonicalPath)` pair return the existing entity without changing its title.
  * A newly created workspace is prepended to the durable registry order.
  * Different canonical paths may share a display title.
- * @param path - Existing directory to own, in a fully qualified path spelling.
+ * @param path - Directory to own, in a fully qualified path spelling for `location`.
  * @param title - Display title used only when a new record is created.
+ * @param location - Execution location owning the directory (defaults to host).
  * @returns the existing or newly durable workspace.
  */
-async create(path: string, title?: string): Promise<Workspace>
+async create(path: string, title?: string, location: WorkspaceLocation = DEFAULT_HOST_LOCATION): Promise<Workspace>
+
+/**
+ * Find the durable non-Host Workspace location whose raw candidate account owns `sessionId`
+ * and matches its normalized header directory.
+ * @param sessionId - Session identity to locate.
+ * @param headerCwd - optional header `cwd` to match; falls back to the indexed or live header.
+ * @returns the owning non-Host {@link WorkspaceLocation}, or `undefined` when none matches.
+ */
+locationOfSession(sessionId: SessionId, headerCwd?: string): WorkspaceLocation | undefined
 
 /**
  * Initialize the default Workspace only while both the registry and Session
@@ -6212,9 +6323,10 @@ unpinSession(sessionId: SessionId): Promise<void>
  * workspace. A missing path rejects during `realpath`; an existing unowned
  * directory returns `undefined`.
  * @param path - Existing directory path in a fully qualified spelling.
+ * @param location - Execution location owning the directory (defaults to host).
  * @returns the workspace owning the canonical path, when one exists.
  */
-async resolveByPath(path: string): Promise<Workspace | undefined>
+async resolveByPath(path: string, location: WorkspaceLocation = DEFAULT_HOST_LOCATION): Promise<Workspace | undefined>
 ```
 
 Types: [SessionId](core.md)

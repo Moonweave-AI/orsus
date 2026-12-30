@@ -664,11 +664,23 @@ function stringListEqual(left: readonly unknown[], right: readonly string[]): bo
 }
 
 /**
+ * Identify a stored workspace by its device and path, as `workspaceLocationKey` of `orsus-workspace` does.
+ * @param record - parsed workspace record; a record without a location lies on the Host.
+ * @param path - the record's directory path.
+ * @returns the identity two records of the same folder share.
+ */
+function workspaceFolderKey(record: Record<string, unknown>, path: string): string {
+  const location = record['location']
+  if (!isPlainRecord(location) || location['kind'] === 'host') return `host:${path}`
+  return `${String(location['kind'])}:${String(location['profileId'] ?? location['environmentId'])}:${path}`
+}
+
+/**
  * Reconcile workspace domain invariants across `unit_globals` (`unit = 'workspace'`) and
  * `u_workspace_workspaces` after legacy SQLite or JSON convergence:
  * - `workspaceIds` is a deduplicated bijection with `u_workspace_workspaces` keys,
- * - duplicate `path` entries are consolidated into the highest-priority workspace while
- *   preserving all unclaimed historical `sessionIds`,
+ * - duplicate entries of one `path` on one device are consolidated into the highest-priority workspace while
+ *   preserving all unclaimed historical `sessionIds`; the same path on two devices names two folders,
  * - every `sessionId` appears in at most one workspace record.
  * @param db - Open SQLite database handle.
  */
@@ -693,7 +705,7 @@ export function reconcileWorkspaceUnitInvariants(db: DatabaseSync): void {
   const rawRows = db.prepare(
     'SELECT key, value FROM u_workspace_workspaces',
   ).all() as Array<{ key: string; value: string }>
-  const records = new Map<string, { raw: string; record: Record<string, unknown>; path: string }>()
+  const records = new Map<string, { raw: string; record: Record<string, unknown>; folder: string }>()
   for (const row of rawRows) {
     let parsed: unknown
     try {
@@ -702,7 +714,7 @@ export function reconcileWorkspaceUnitInvariants(db: DatabaseSync): void {
       return
     }
     if (!isPlainRecord(parsed) || typeof parsed['path'] !== 'string') return
-    records.set(row.key, { raw: row.value, record: parsed, path: parsed['path'] })
+    records.set(row.key, { raw: row.value, record: parsed, folder: workspaceFolderKey(parsed, parsed['path']) })
   }
 
   const existingOrder = globalParsed['workspaceIds'] as unknown[]
@@ -725,7 +737,7 @@ export function reconcileWorkspaceUnitInvariants(db: DatabaseSync): void {
     readonly originalSessionIds: readonly unknown[] | undefined
     readonly sessionIds: string[] | undefined
   }
-  const byPath = new Map<string, CanonicalWorkspace>()
+  const byFolder = new Map<string, CanonicalWorkspace>()
   const canonicalIds: string[] = []
   const claimedSessions = new Set<string>()
   const deleteIds: string[] = []
@@ -742,7 +754,7 @@ export function reconcileWorkspaceUnitInvariants(db: DatabaseSync): void {
         unclaimed.push(sid)
       }
     }
-    const existing = byPath.get(entry.path)
+    const existing = byFolder.get(entry.folder)
     if (existing !== undefined) {
       if (unclaimed.length > 0 && existing.sessionIds !== undefined) {
         existing.sessionIds.push(...unclaimed)
@@ -756,7 +768,7 @@ export function reconcileWorkspaceUnitInvariants(db: DatabaseSync): void {
       originalSessionIds: rawSessions,
       sessionIds: rawSessions === undefined ? undefined : unclaimed,
     }
-    byPath.set(entry.path, canonical)
+    byFolder.set(entry.folder, canonical)
     canonicalIds.push(id)
   }
 
@@ -779,7 +791,7 @@ export function reconcileWorkspaceUnitInvariants(db: DatabaseSync): void {
   }
 
   const updatedRows: Array<{ id: string; serialized: string }> = []
-  for (const canonical of byPath.values()) {
+  for (const canonical of byFolder.values()) {
     if (
       canonical.sessionIds !== undefined
       && canonical.originalSessionIds !== undefined

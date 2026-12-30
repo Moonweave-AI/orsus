@@ -5,8 +5,11 @@ import type {
   ScreenBarSnapPosition,
   ScreenLiveActivityWire,
   ScreenOverlayActivity,
+  ScreenQuestionItemAnswerWire,
+  ScreenReviewScope,
   ScreenState,
   ScreenVoiceProviderWire,
+  ScreenVoiceReadinessEventWire,
 } from './host-protocol.ts'
 
 /** Origin hostname serving the screen bar document over `orsus-app://`. */
@@ -51,6 +54,7 @@ export interface ScreenBarStateSnapshot {
   readonly stopHint?: boolean
   readonly shortcutLabel?: string
   readonly voiceProvider?: ScreenVoiceProviderWire
+  readonly speechReadiness?: ScreenVoiceReadinessEventWire
   /** Latest task, thought, and operation of the bound work Session. */
   readonly live?: ScreenLiveActivityWire
 }
@@ -70,8 +74,13 @@ export interface ScreenBarPreloadApi {
       show(): Promise<void>
       openConversation(sessionId?: string): Promise<void>
       newTask(): Promise<void>
-      approve(approvalId: string): Promise<void>
+      approve(approvalId: string, scope?: ScreenReviewScope): Promise<void>
       deny(approvalId: string): Promise<void>
+      answerQuestion(questionId: string, answers: readonly ScreenQuestionItemAnswerWire[]): Promise<void>
+      prepareSpeech(): Promise<void>
+      cancelSpeechPreparation(): Promise<void>
+      continueNow(): Promise<void>
+      askAgain(): Promise<void>
       snapPosition(position: ScreenBarSnapPosition): Promise<void>
     }
   }

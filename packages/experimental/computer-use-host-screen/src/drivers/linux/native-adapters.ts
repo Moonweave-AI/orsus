@@ -811,8 +811,9 @@ export function createLiveX11NativeBackend(
           // A different window under the user's pointer is not a valid fallback.
         }
       }
+      const { windowId: _ignoredWindowId, ...restInspected } = inspected
       return {
-        ...inspected,
+        ...restInspected,
         ...(windowId === undefined ? {} : { windowId }),
       }
     },
@@ -820,7 +821,24 @@ export function createLiveX11NativeBackend(
     async inspectFocusedTarget(signal?: AbortSignal): Promise<X11TargetInfo | undefined> {
       const target = await atspi.inspectFocused(signal)
       if (target === undefined) return undefined
-      return { ...target, windowId: await focusedWindowId(signal) }
+      const { windowId: _ignoredWindowId, ...restTarget } = target
+      return { ...restTarget, windowId: await focusedWindowId(signal) }
+    },
+
+    async activateWindow(windowId: number, expectedPid?: number, signal?: AbortSignal): Promise<boolean> {
+      try {
+        const win = String(windowId)
+        if (expectedPid !== undefined) {
+          const pidOut = (await runTextCommand('xdotool', ['getwindowpid', win], env, config.requestTimeoutMs, signal)).trim()
+          const actualPid = Number.parseInt(pidOut, 10)
+          if (!Number.isSafeInteger(actualPid) || actualPid !== expectedPid) return false
+        }
+        await runTextCommand('xdotool', ['windowactivate', '--sync', win], env, config.requestTimeoutMs, signal)
+        return await focusedWindowId(signal) === windowId
+      } catch (_error) {
+        signal?.throwIfAborted()
+        return false
+      }
     },
 
     async tryAtSpiAction(

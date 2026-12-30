@@ -484,7 +484,7 @@ describe('workspaceFiles.changes — backends and access', () => {
           change: { absolutePath: harness.ctx.fs.processPath(target), version: info?.version },
         },
       })
-      const listing = await service.list(harness.scope, harness.workspace, stream.controller.signal)
+      const listing = await service.list(harness.scope, harness.workspace, undefined, stream.controller.signal)
       expect(listing.entries.map(entry => [entry.name, entry.type])).toEqual(
         operation === 'remove'
           ? [['collapsed', 'directory']]

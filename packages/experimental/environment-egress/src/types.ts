@@ -171,6 +171,8 @@ export interface EgressSpec {
   readonly upstreamTimeoutMs: number
   /** Deadline in milliseconds for reading the initial TLS ClientHello or HTTP request header. */
   readonly handshakeTimeoutMs: number
+  /** Longest wait in milliseconds for this computer's own lookup of an unlisted name before a Host proxy receives it. */
+  readonly proxyNameCheckMs: number
   /** Maximum bytes buffered while inspecting a TLS ClientHello for SNI. */
   readonly maxClientHelloBytes: number
   /** Maximum request body bytes accepted by the credential gateway. */

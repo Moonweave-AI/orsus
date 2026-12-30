@@ -16,7 +16,7 @@ async function mounted(get: (request: unknown) => unknown, provide?: (ctx: Conte
   ctx.provide('layout', { selectPanel } as never)
   ctx.provide('breadcrumbs', { register: (id: string) => { registered.push(id); return () => {} } } as never)
   ctx.provide('workspaceStore', { view: () => ({ items: [] }), act: wsAct, load: wsLoad } as never)
-  ctx.provide('remote', { workspace: { get: (request: unknown) => Promise.resolve(get(request)) } } as never)
+  ctx.provide('remote', { $on: () => () => {}, workspace: { get: (request: unknown) => Promise.resolve(get(request)) } } as never)
   ctx.provide('remote.workspace', {} as never)
   const access = new AbortController()
   ctx.provide('uiSpaceMemberAccess', { getSnapshot: () => ({ revision: 0, signal: access.signal }), subscribe: () => () => {} } as never)
@@ -58,10 +58,16 @@ function directoryFixture(ctx: Context, options: { role?: string; spaceId?: stri
     snapshot, browseProject, openProjectPath, readProject: async () => ({ ok: true, value: { desktopAvailable: true, digest: 'current' } }),
   } as never)
   ctx.provide('workspaces', { list: { getSnapshot: () => ({ items: [
-    { workspaceId: 'ws1', path: options.ws1Path ?? '/work/docs', title: 'Docs' }, { workspaceId: 'ws2', path: '/work/repo', title: 'Repo' },
+    { workspaceId: 'ws1', path: options.ws1Path ?? '/work/docs', title: 'Docs', sessionIds: [] },
+    { workspaceId: 'ws2', path: '/work/repo', title: 'Repo', sessionIds: [] },
   ] }) } } as never)
   ctx.provide('sessions', { create } as never)
-  ctx.provide('uiWorkspace', { openSession } as never)
+  ctx.provide('uiWorkspace', {
+    openSession,
+    currentFolder: { getSnapshot: () => undefined, subscribe: () => () => {} },
+    selectLocation: async () => undefined,
+    listDirectory: async () => ({ path: '/', home: '/', crumbs: [], entries: [], truncated: false }),
+  } as never)
   return { create, openSession, browseProject, openProjectPath }
 }
 

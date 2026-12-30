@@ -55,7 +55,7 @@ MCP 清单中的连接器共用一份当前 profile 插入的条目标识集合�
 
 权限与实验室一致。`inviteMember`、`removeMember`、`setAccess`、`retireAgent`、`restoreAgent` 和 `deleteSpace` 为敏感动作：成员直接执行，非 Full 的智能体需要请求批准。其他动作为常规动作。成员必须是空间所有者或管理员；智能体的资格由生命周期服务检查。`retireAgent` 和 `removeMember` 接受 `reassignTo`，即接收离开者目标的人（智能体归档时目标原本交给决定归档的成员，`removeMember` 则交给执行者）。两者都会结束该人的角色任命和团队负责人身份，智能体归档还会暂停其计划和自动化并结束其许可。它们以 `in-use` 停止，每个角色、所负责团队、目标、许可和已启用自动化各对应一条绑定，带 `force` 时执行。需要空间主体的成员动作（`inviteMember`、`removeMember`、`setMemberRole`、`createSpace`）会以 `people.human-only` 拒绝智能体操作者。
 
-`about`、`avatar`、`title`，以及成员的 `email`，由本包保存在其领域的 `profile` 表中，每人一行，人员实体会携带它们。`createAgent` 和 `updateAgent` 接受前三项，`updateMember` 接受全部四项，空字符串会清除该字段。字符串为单语言。早期版本存储的 `duties` 列表可以照常读取，不再显示，也不再修改。目前没有服务存储的人员字段（`updateAgent` 的 `roleId` 和 `paused`、`updateMember` 的 `roleId`，以及 `createAgent` 和 `inviteMember` 的显式 `id`）会以 `person.field-unsupported` 并附字段名被拒绝，不会被静默丢弃。 资料操作接受最长为 256 个字符的头像引用，其中包括当前头像选择器生成的引用。
+`about`、`avatar`、`title`，以及成员的 `email`，由本包保存在其领域的 `profile` 表中，每人一行，人员实体会携带它们。`createAgent` 和 `updateAgent` 接受前三项，`updateMember` 接受全部四项，空字符串会清除该字段。字符串为单语言。早期版本存储的 `duties` 列表可以照常读取，不再显示，也不再修改。目前没有服务存储的人员字段（`updateAgent` 的 `roleId` 和 `paused`、`updateMember` 的 `roleId`，以及 `createAgent` 和 `inviteMember` 的显式 `id`）会以 `person.field-unsupported` 并附字段名被拒绝，不会被静默丢弃。资料操作接受最长为 65,536 个字符的头像引用与图片 URL，其中包括当前头像选择器生成的引用。
 
 `plugin` 类型读取插件管理器（`ctx.pluginManager`，可选）和 MCP 资源运行时（`ctx.mcpResources`，可选）；两者都没有时不提供任何行。插件包行来自启动时和每次插件动作之后取得的快照，因此其他界面安装的插件包会在下一次插件动作或重启后出现。`installPlugin` 先检查安装规格，再安装，并在给出 `approvedBuilds` 时一并传入；有待批准的构建脚本时以 `invalid` 和 `plugin.builds-pending` 返回，并带上包名。它是敏感动作，`removePlugin` 也是：它先从每个持有该插件授权的活跃智能体移除授权（批准的后果行统计这些智能体），再移除插件包；撤销按记录的安装规格重新安装。安装随附或被管理器保护的插件包，`removePlugin` 以 `plugin.protected` 拒绝，改用 `setPluginEnabled` 开关。`expireConnectorAuth` 在 `connector` 表中记录过期，并向空间的所有者和管理员发出一条收件箱提醒，返回提醒的 id。`reauthConnector` 仅限成员（智能体得到 `forbidden` 和 `approve.own`）：它发起该服务器的 OAuth 登录，成员需要在授权服务器完成时返回 `{status: 'redirect', authorizationUrl}`，否则重新连接并清除过期记录、处理提醒，返回 `{status: 'authorized'}`。对不是连接器的行，两者都返回 `invalid`。
 
@@ -120,7 +120,7 @@ MCP 清单中的连接器共用一份当前 profile 插入的条目标识集合�
 
 - **未注册的类型和动作。** `grantAllowance` 动作（自治许可存储只在批准决定时授予）等待其所有者。`purge` 只处理 `person`；实验室清除的其他类型属于其他领域，且该动作名只能注册一次。`plugin` 类型尚无按工具的权限（`tools`），名称和描述只提供英文。`assignSkill` 只把分配记录在技能行上，不写入智能体的章程，因为智能体生命周期暂时无法修改技能列表。`credential` 清单从不读取密钥本身。
 - **离职级联。** `removeMember` 和 `retireAgent` 只移交组织角色和目标；智能体另外依赖 resident profile controller 的归档级联。其他领域拥有的任务、项目和目标，在这些领域提供对应步骤之前不会被重新分配。
-- **邀请。** `inviteMember` 立即在空间注册表中创建成员并使用临时密码，只有人类邀请者会在结果中收到该密码；本包记录 `invitation` 行，因此在 `acceptInvite` 之前该人显示为 `invited`。首次登录会替换临时密码，并以该成员的身份执行此操作；管理者也可以提前执行。不会发送邮件。
+- **邀请。** `inviteMember` 立即在空间注册表中创建待加入邀请（邮箱可选），并在结果中返回单次有效的 `inviteToken` 供链接加入；本包记录 `invitation` 行，因此在该成员登录认领邀请或管理者运行 `acceptInvite` 之前该人显示为 `invited`。不会发送邮件。
 - **智能体操作者。** 智能体不能邀请或移除成员，也不能创建空间，因为空间注册表按成员主体授权这些操作。
 
 <a id="dev-note"></a>

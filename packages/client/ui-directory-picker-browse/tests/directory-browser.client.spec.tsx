@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import type { DirectoryListing } from '@moonweaveai/orsus-api-remotes/client'
+import type { DirectoryListing, WorkspaceLocation } from '@moonweaveai/orsus-api-remotes/client'
 import { DirectoryBrowser } from '../src/client/DirectoryBrowser.tsx'
 
 afterEach(cleanup)
@@ -97,7 +97,14 @@ function mount(overrides: Partial<Parameters<typeof DirectoryBrowser>[0]> = {}) 
     onOpen,
     onClose,
     busy: false,
-    t: (key: string, params?: Record<string, unknown>) => (params === undefined ? key : `${key}:${String(params.name)}`),
+    t: (key: string, params?: Record<string, unknown>) => {
+      if (params === undefined) return key
+      const value = params.name ?? params.time
+      const suffix = typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+        ? String(value)
+        : ''
+      return `${key}:${suffix}`
+    },
     ...overrides,
   }
   const view = render(<DirectoryBrowser {...props} />)
@@ -879,7 +886,7 @@ describe('DirectoryBrowser', () => {
     // Submitting inside the debounce window holds the pending scan back.
     fireEvent.change(input, { target: { value: HARNESS } })
     fireEvent.keyDown(input, { key: 'Enter' })
-    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('target unreadable') })
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('browser.error.unavailable') })
     // Correcting only the final segment leaves the directory part unchanged;
     // the edit must still release the hold and re-arm the wait.
     fireEvent.change(input, { target: { value: `${HARNESS}x` } })
@@ -1144,17 +1151,20 @@ describe('DirectoryBrowser', () => {
     const input = screen.getByLabelText('browser.editPath')
     fireEvent.change(input, { target: { value: '/nope' } })
     fireEvent.keyDown(input, { key: 'Enter' })
-    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('cannot list /nope') })
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('browser.error.unavailable') })
     expect(screen.getByLabelText('browser.editPath')).toBeTruthy()
     expect(screen.getByRole('listitem').textContent).toBe('Documents')
   })
 
-  it('folds non-typed failures into readable text (Error message, String otherwise)', async () => {
-    const b = mount({ listDirectory: vi.fn(async () => { throw new Error('socket down') }) })
-    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('socket down') })
+  it('maps non-typed failures to one plain localized sentence with Retry, never exposing raw messages', async () => {
+    const b = mount({ listDirectory: vi.fn(async () => { throw new Error('socket down ECONNREFUSED') }) })
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('browser.error.unavailable') })
+    expect(screen.getByRole('alert').textContent).not.toContain('socket down')
+    expect(screen.getByRole('button', { name: 'browser.retry' })).toBeTruthy()
     b.view.rerender(<DirectoryBrowser {...b.props} open={false} />)
     const raw = mount({ listDirectory: vi.fn(async () => { throw 'raw failure' }) })
-    await waitFor(() => { expect(screen.getAllByRole('alert').at(-1)!.textContent).toBe('raw failure') })
+    await waitFor(() => { expect(screen.getAllByRole('alert').at(-1)!.textContent).toBe('browser.error.unavailable') })
+    expect(screen.getAllByRole('alert').at(-1)!.textContent).not.toContain('raw failure')
     expect(raw.onOpen).not.toHaveBeenCalled()
   })
 
@@ -1241,7 +1251,8 @@ describe('DirectoryBrowser', () => {
       })
     })
     mount({ listDirectory })
-    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('home unreadable') })
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('browser.error.unreadable') })
+    expect(screen.getByRole('alert').textContent).not.toContain('home unreadable')
     // With no listed level, typing an absolute path is the one way forward.
     const input = screen.getByLabelText('browser.editPath')
     fireEvent.change(input, { target: { value: DOCS } })
@@ -1254,12 +1265,13 @@ describe('DirectoryBrowser', () => {
     await waitFor(() => { expect(screen.getByText('harness')).toBeTruthy() })
   })
 
-  it('falls back to the thrown message for an invalid RPC error payload', async () => {
+  it('maps an invalid RPC error payload to the plain localized failure sentence with Retry', async () => {
     const listDirectory = vi.fn(async (): Promise<DirectoryListing> => {
       throw Object.assign(new Error('home unavailable'), { rpcError: null })
     })
     mount({ listDirectory })
-    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('home unavailable') })
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('browser.error.unavailable') })
+    expect(screen.getByRole('button', { name: 'browser.retry' })).toBeTruthy()
   })
 
   it('disables Open and New folder while a path draft is uncommitted', async () => {
@@ -1308,7 +1320,7 @@ describe('DirectoryBrowser', () => {
       throw new Error('denied')
     })
     fireEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'u' }))
-    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('denied') })
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('browser.error.unavailable') })
     // Both panes survive the failure; the alert renders in the flow, not as a
     // third column competing for the fixed widths.
     expect(columns()).toHaveLength(2)
@@ -1411,7 +1423,7 @@ describe('DirectoryBrowser', () => {
       throw new Error('denied')
     })
     fireEvent.click(rowButton(screen.getByRole('listitem')))
-    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('denied') })
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('browser.error.unavailable') })
     // The breadcrumb names the level, so the level must be the committing
     // target: no half-selected two-pane state survives the failure.
     expect(columns()).toHaveLength(1)
@@ -1539,7 +1551,7 @@ describe('DirectoryBrowser', () => {
     expect(b.createDirectory).not.toHaveBeenCalled()
     fireEvent.change(input, { target: { value: 'x' } })
     fireEvent.keyDown(input, { key: 'Enter' })
-    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('taken already') })
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('browser.error.createFailed') })
     fireEvent.keyDown(screen.getByLabelText('browser.folderName'), { key: 'Escape' })
     await waitFor(() => { expect(screen.queryByLabelText('browser.folderName')).toBeNull() })
 
@@ -1564,7 +1576,7 @@ describe('DirectoryBrowser', () => {
     const input = screen.getByLabelText('browser.folderName')
     fireEvent.change(input, { target: { value: 'fresh' } })
     fireEvent.keyDown(input, { key: 'Enter' })
-    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('level vanished') })
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('browser.error.unavailable') })
   })
 
   it('drops a stale child listing that resolves after a crumb jump', async () => {
@@ -1779,14 +1791,14 @@ describe('DirectoryBrowser', () => {
       const listDirectory = vi.fn(async (path?: string, _signal?: AbortSignal, location?: DirectoryListing['location']): Promise<DirectoryListing> => {
         if (location?.kind === 'ssh') {
           return {
-            path: path ?? '/mnt/data2/liuzhh/aevetra',
-            home: '/home/chikameowww',
+            path: path ?? '/mnt/data2/dev/webapp',
+            home: '/home/dev',
             crumbs: [
               { name: '/', path: '/', hidden: false },
               { name: 'mnt', path: '/mnt', hidden: false },
               { name: 'data2', path: '/mnt/data2', hidden: false },
-              { name: 'liuzhh', path: '/mnt/data2/liuzhh', hidden: false },
-              { name: 'aevetra', path: '/mnt/data2/liuzhh/aevetra', hidden: false },
+              { name: 'dev', path: '/mnt/data2/dev', hidden: false },
+              { name: 'webapp', path: '/mnt/data2/dev/webapp', hidden: false },
             ],
             entries: [],
             truncated: false,
@@ -1801,12 +1813,12 @@ describe('DirectoryBrowser', () => {
       ])
       const b = mount({
         initialLocation: sshLoc,
-        initialPath: '/mnt/data2/liuzhh/aevetra',
+        initialPath: '/mnt/data2/dev/webapp',
         listTargets,
         listDirectory,
       })
       await waitFor(() => {
-        expect(listDirectory).toHaveBeenCalledWith('/mnt/data2/liuzhh/aevetra', expect.any(AbortSignal), sshLoc)
+        expect(listDirectory).toHaveBeenCalledWith('/mnt/data2/dev/webapp', expect.any(AbortSignal), sshLoc)
       })
       // Multi-device tab strip is removed; only a read-only device badge appears for remote locations.
       expect(screen.queryByRole('tablist')).toBeNull()
@@ -1831,5 +1843,129 @@ describe('DirectoryBrowser', () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+
+  it('opens synchronously with the kept listing and chosen-device folders only even when the wire never settles, while typing a path still works', async () => {
+    const sshLoc = { kind: 'ssh' as const, profileId: 'gpu-box', hostLabel: 'gpu-box' }
+    const otherSsh = { kind: 'ssh' as const, profileId: 'other-box', hostLabel: 'other-box' }
+    const kept: DirectoryListing = {
+      path: '/home/dev',
+      home: '/home/dev',
+      crumbs: [
+        { name: '/', path: '/', hidden: false },
+        { name: 'home', path: '/home', hidden: false },
+        { name: 'dev', path: '/home/dev', hidden: false },
+      ],
+      entries: [
+        { name: 'webapp', path: '/home/dev/webapp', hidden: false },
+        { name: 'models', path: '/home/dev/models', hidden: false },
+      ],
+      truncated: false,
+      location: sshLoc,
+      stale: true,
+      fetchedAt: new Date(2026, 11, 30, 8, 30).getTime(),
+    }
+    const pendingSettlers: Map<string, (value: DirectoryListing) => void> = new Map()
+    const listDirectory = vi.fn((path?: string) =>
+      new Promise<DirectoryListing>((resolve) => { pendingSettlers.set(path ?? '__home__', resolve) }))
+
+    const b = mount({
+      initialLocation: sshLoc,
+      listDirectory,
+      peekListing: (path, loc) => (path === undefined && loc?.kind === 'ssh' && loc.profileId === 'gpu-box' ? kept : undefined),
+      foldersOf: () => [
+        { location: sshLoc, path: '/home/dev/webapp' },
+        { location: { kind: 'host' }, path: '/Users/local/leaked' },
+        { location: otherSsh, path: '/srv/other-leaked' },
+      ],
+    })
+
+    // Synchronous first-frame check: zero awaits!
+    expect(screen.getAllByRole('listitem').map(el => el.textContent)).toEqual(['webapp', 'models'])
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'browser.open' }).disabled).toBe(false)
+    expect(document.querySelector('[data-picker-status="refreshing"]')?.textContent).toBe('browser.refreshing')
+
+    // Device folders strip contains ONLY gpu-box folders, never host or other-box folders.
+    const strip = document.querySelector('[data-device-folders]')!
+    expect(strip).not.toBeNull()
+    expect(strip.textContent).toContain('webapp')
+    expect(strip.textContent).not.toContain('leaked')
+    expect(strip.textContent).not.toContain('other-leaked')
+
+    // Typing a path still works: prefix-filters the kept rows and submits on Enter.
+    const input = screen.getByLabelText<HTMLInputElement>('browser.editPath')
+    fireEvent.change(input, { target: { value: '/home/dev/mod' } })
+    expect(screen.getAllByRole('listitem').map(el => el.textContent)).toEqual(['models'])
+
+    fireEvent.change(input, { target: { value: '/mnt/data2/custom' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(listDirectory).toHaveBeenLastCalledWith('/mnt/data2/custom', expect.any(AbortSignal), sshLoc)
+    await act(async () => {
+      pendingSettlers.get('/mnt/data2/custom')?.({
+        path: '/mnt/data2/custom',
+        home: '/home/dev',
+        crumbs: [{ name: '/', path: '/', hidden: false }, { name: 'custom', path: '/mnt/data2/custom', hidden: false }],
+        entries: [{ name: 'dataset', path: '/mnt/data2/custom/dataset', hidden: false }],
+        truncated: false,
+        location: sshLoc,
+      })
+    })
+    await waitFor(() => { expect(screen.getByText('dataset')).toBeTruthy() })
+    fireEvent.click(screen.getByRole('button', { name: 'browser.open' }))
+    expect(b.onOpen).toHaveBeenCalledWith('/mnt/data2/custom', sshLoc)
+  })
+
+  it('refreshes a Host stale listing with fresh: true, marks Offline last read on refresh failure, and retries plain errors', async () => {
+    const sshLoc = { kind: 'ssh' as const, profileId: 'gpu-box', hostLabel: 'gpu-box' }
+    const fetchedAt = new Date(2026, 11, 30, 10, 45).getTime()
+    const staleHome: DirectoryListing = {
+      path: '/home/dev',
+      home: '/home/dev',
+      crumbs: [{ name: '/', path: '/', hidden: false }, { name: 'dev', path: '/home/dev', hidden: false }],
+      entries: [{ name: 'repo', path: '/home/dev/repo', hidden: false }],
+      truncated: false,
+      location: sshLoc,
+      stale: true,
+      fetchedAt,
+    }
+    let failFresh = true
+    const listDirectory = vi.fn(async (
+      _path?: string,
+      _signal?: AbortSignal,
+      _loc?: WorkspaceLocation,
+      options?: { readonly fresh?: boolean },
+    ): Promise<DirectoryListing> => {
+      if (options?.fresh === true) {
+        if (failFresh) throw new Error('raw ssh timeout 10.0.0.9')
+        return { ...staleHome, stale: false, entries: [{ name: 'repo-fresh', path: '/home/dev/repo-fresh', hidden: false }] }
+      }
+      return staleHome
+    })
+
+    const b = mount({ initialLocation: sshLoc, listDirectory })
+    void b
+    await waitFor(() => { expect(screen.getByText('repo')).toBeTruthy() })
+    // Failed fresh call keeps rows visible and marks Offline, last read <time> without raw error text.
+    await waitFor(() => {
+      const offline = document.querySelector('[data-picker-status="offline"]')
+      expect(offline?.textContent).toContain('browser.offline:')
+      expect(offline?.textContent).not.toContain('10.0.0.9')
+    })
+    expect(screen.getByText('repo')).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+
+    // Now simulate a cold uncached directory failure and recover via Retry.
+    let failCold = true
+    listDirectory.mockImplementation(async () => {
+      if (failCold) throw new Error('raw connection reset')
+      failFresh = false
+      return { ...staleHome, stale: false, entries: [{ name: 'recovered', path: '/home/dev/recovered', hidden: false }] }
+    })
+    fireEvent.click(screen.getByRole('button', { name: '/' }))
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('browser.error.unavailable') })
+    failCold = false
+    fireEvent.click(screen.getByRole('button', { name: 'browser.retry' }))
+    await waitFor(() => { expect(screen.getByText('recovered')).toBeTruthy() })
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 })

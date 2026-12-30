@@ -26,6 +26,7 @@ export type {
 } from './types.ts'
 export { parseExitStatus, shellPresentationMeta } from './render.ts'
 export type { ParsedExitStatus } from './render.ts'
+export { resolveSessionWorkdir } from './workdir.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {

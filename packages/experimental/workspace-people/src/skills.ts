@@ -955,6 +955,22 @@ function resolveFullBody(id: string, row: SkillRecord, meta: SkillRuntimeMeta | 
   return row.body
 }
 
+/**
+ * Build the metadata a registry entry carries for one Space skill.
+ * @param spaceId - Space that owns the skill.
+ * @param meta - supplementary skill metadata, when any is known.
+ * @returns the Space id followed by each set value of category, source, version, and digest.
+ */
+function registryMetadata(spaceId: string, meta: SkillRuntimeMeta | undefined): Record<string, string> {
+  return {
+    orsusSpaceId: spaceId,
+    ...(meta?.category === undefined ? {} : { category: meta.category }),
+    ...(meta?.source === undefined ? {} : { source: meta.source }),
+    ...(meta?.version === undefined ? {} : { version: meta.version }),
+    ...(meta?.digest === undefined ? {} : { digest: meta.digest }),
+  }
+}
+
 function resolveMetaWithDisk(id: string, meta: SkillRuntimeMeta | undefined): SkillRuntimeMeta | undefined {
   const disk = readDiskRecordForSkill(id, meta?.filePath)
   if (disk === undefined) return meta
@@ -1333,8 +1349,11 @@ export function createSkillRegistrar(env: PeopleEnv): SkillRegistrarHandle {
   const clearMeta = (spaceId: string, id: string): void => {
     transientHints.delete(scopedKey(spaceId, id))
   }
-  const unregister = (spaceId: string, id: string): void => {
-    const physicalKey = scopedKey(spaceId, id)
+  /**
+   * Drop the registration held under one scoped key and release its global name.
+   * @param physicalKey - scoped key of the skill.
+   */
+  const disposeLive = (physicalKey: string): void => {
     const prior = live.get(physicalKey)
     if (prior !== undefined) {
       prior.dispose()
@@ -1343,18 +1362,15 @@ export function createSkillRegistrar(env: PeopleEnv): SkillRegistrarHandle {
         registeredByName.delete(prior.skillName)
       }
     }
+  }
+  const unregister = (spaceId: string, id: string): void => {
+    const physicalKey = scopedKey(spaceId, id)
+    disposeLive(physicalKey)
     invalidateGate()
   }
   const sync = (spaceId: string, id: string): void => {
     const physicalKey = scopedKey(spaceId, id)
-    const prior = live.get(physicalKey)
-    if (prior !== undefined) {
-      prior.dispose()
-      live.delete(physicalKey)
-      if (registeredByName.get(prior.skillName) === prior.spaceId) {
-        registeredByName.delete(prior.skillName)
-      }
-    }
+    disposeLive(physicalKey)
     const row = scopedTable(domain.table('skill'), spaceId).get(id)
     const skills = ctx.get('skills')
     if (row === undefined || skills === undefined || row.trashed === true || !row.on || row.draft === true) {
@@ -1391,13 +1407,7 @@ export function createSkillRegistrar(env: PeopleEnv): SkillRegistrarHandle {
       return
     }
     const fullBody = resolveFullBody(id, row, meta)
-    const metadata: Record<string, string> = {
-      orsusSpaceId: spaceId,
-      ...(meta?.category === undefined ? {} : { category: meta.category }),
-      ...(meta?.source === undefined ? {} : { source: meta.source }),
-      ...(meta?.version === undefined ? {} : { version: meta.version }),
-      ...(meta?.digest === undefined ? {} : { digest: meta.digest }),
-    }
+    const metadata = registryMetadata(spaceId, meta)
     const description = row.desc[1].trim() || row.desc[0].trim() || row.name[1].trim() || row.name[0].trim() || id
     const dispose = skills.register({
       name: skillName,
@@ -2425,13 +2435,7 @@ export function registerSkills(
                 provider: SPACES_PROVIDER,
                 rank: 250,
                 locator: { spaceId: row.spaceId, id },
-                metadata: {
-                  orsusSpaceId: row.spaceId,
-                  ...(meta?.category === undefined ? {} : { category: meta.category }),
-                  ...(meta?.source === undefined ? {} : { source: meta.source }),
-                  ...(meta?.version === undefined ? {} : { version: meta.version }),
-                  ...(meta?.digest === undefined ? {} : { digest: meta.digest }),
-                },
+                metadata: registryMetadata(row.spaceId, meta),
               })
             }
             return Promise.resolve(candidates)
@@ -2467,6 +2471,20 @@ export function registerSkills(
     ...entity,
     agents: entity['on'] === false ? [] : activeResidentIdsInSpace(ctx, spaceId),
   })
+  /**
+   * List the stored skills of a Space followed by the catalog skills that no stored row replaces.
+   * @param spaceId - Space to read.
+   * @returns the stored entities, then the built-in entities.
+   */
+  const allSkills = (spaceId: string): WorkspaceEntity[] => {
+    const stored = [...scopedTable(domain.table('skill'), spaceId).entries()]
+      .map(([id, row]) => storedSkillView(registrar, catalog, id, row))
+    const storedIds = new Set(stored.map(row => row.id))
+    const builtin = (catalog?.rows() ?? [])
+      .filter(row => !storedIds.has(row.id))
+      .map(row => projectBuiltin(row, spaceId))
+    return [...stored, ...builtin]
+  }
   const disposers = [
     () => { disposed = true },
     stopSkillsWatch,
@@ -2477,13 +2495,7 @@ export function registerSkills(
         searchableFields: ['name', 'desc', 'scope', 'category', 'tags'],
         summarize: summarizeSkill,
         resolveRef(query, actor) {
-          const stored = [...scopedTable(domain.table('skill'), actor.spaceId).entries()]
-            .map(([id, row]) => storedSkillView(registrar, catalog, id, row))
-          const storedIds = new Set(stored.map(row => row.id))
-          const builtin = (catalog?.rows() ?? [])
-            .filter(row => !storedIds.has(row.id))
-            .map(row => projectBuiltin(row, actor.spaceId))
-          return resolveFromEntities(SKILL_KIND, [...stored, ...builtin], summarizeSkill, query, {
+          return resolveFromEntities(SKILL_KIND, allSkills(actor.spaceId), summarizeSkill, query, {
             extraKeys: (entity) => {
               const rawName = entity['name']
               return Array.isArray(rawName)
@@ -2494,13 +2506,7 @@ export function registerSkills(
         },
       },
       list(filter, actor) {
-        const stored = [...scopedTable(domain.table('skill'), actor.spaceId).entries()]
-          .map(([id, row]) => storedSkillView(registrar, catalog, id, row))
-        const storedIds = new Set(stored.map(row => row.id))
-        const builtin = (catalog?.rows() ?? [])
-          .filter(row => !storedIds.has(row.id))
-          .map(row => projectBuiltin(row, actor.spaceId))
-        return pageOf([...stored, ...builtin], filter)
+        return pageOf(allSkills(actor.spaceId), filter)
       },
       get(id, actor) {
         const row = rowOf(domain, actor, id)

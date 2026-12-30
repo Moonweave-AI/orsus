@@ -43,6 +43,12 @@
     },
     {
       "path": "../environment"
+    },
+    {
+      "path": "../../util/timeout"
+    },
+    {
+      "path": "../../util/values"
     }
   ]
 }

@@ -18,7 +18,9 @@ import type {
 } from './host-protocol.ts'
 import {
   readMacOSMicrophonePermissionStatus,
+  readMicrophonePermissionStatus,
   requestMacOSMicrophonePermission,
+  type DesktopMicrophoneStatusPreferences,
   type MacOSMediaAccessStatus,
 } from './microphone-permissions.ts'
 
@@ -28,6 +30,11 @@ export const MACOS_PERMISSION_SETTINGS_URLS: Readonly<Record<ScreenPermissionKin
   accessibility: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility',
   'input-monitoring': 'x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent',
   microphone: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
+}
+
+/** Windows Settings deep links for full-screen computer-use permissions. */
+export const WINDOWS_PERMISSION_SETTINGS_URLS: Readonly<Partial<Record<ScreenPermissionKind, string>>> = {
+  microphone: 'ms-settings:privacy-microphone',
 }
 
 /** Default timeout in milliseconds for one macOS native helper `checkScreenPermissions` RPC. */
@@ -127,11 +134,14 @@ export interface CreateMacOSNativeHelperProbeOptions
   readonly helperPath?: string
 }
 
+/** Narrow Windows `systemPreferences` contract for probing microphone privacy access. */
+export type WindowsScreenSystemPreferences = DesktopMicrophoneStatusPreferences
+
 /** Dependencies injected into {@link probeScreenPermissions}, {@link openScreenPermissionSettings}, and {@link promptScreenPermission}. */
 export interface ScreenPermissionsDependencies {
   readonly platform?: NodeJS.Platform
   readonly env?: NodeJS.ProcessEnv
-  readonly systemPreferences?: MacOSScreenSystemPreferences
+  readonly systemPreferences?: MacOSScreenSystemPreferences | WindowsScreenSystemPreferences
   readonly openExternal?: (url: string) => Promise<void>
   readonly probeInputMonitoring?: InputMonitoringProbe
   /** Live native helper `checkScreenPermissions` probe; pass `null` to disable default auto-probing. */
@@ -456,17 +466,18 @@ export function resolveLinuxSessionType(env: NodeJS.ProcessEnv = process.env): L
 }
 
 /**
- * Resolve the macOS System Settings deep link for a permission kind.
+ * Resolve the platform Settings deep link for a permission kind (macOS Privacy panes and Windows Microphone privacy).
  * @param kind - Permission identifier to open.
  * @param platform - Target OS platform; defaults to `process.platform`.
- * @returns macOS Settings URL on `darwin`, or `undefined` on other platforms.
+ * @returns Platform Settings URL on `darwin` or `win32` (for microphone), or `undefined` when none applies.
  */
 export function screenPermissionSettingsUrl(
   kind: ScreenPermissionKind,
   platform: NodeJS.Platform = process.platform,
 ): string | undefined {
-  if (platform !== 'darwin') return undefined
-  return MACOS_PERMISSION_SETTINGS_URLS[kind]
+  if (platform === 'darwin') return MACOS_PERMISSION_SETTINGS_URLS[kind]
+  if (platform === 'win32') return WINDOWS_PERMISSION_SETTINGS_URLS[kind]
+  return undefined
 }
 
 /**
@@ -565,8 +576,26 @@ async function resolveIdentityFlags(
   return stale
 }
 
+function isMacOSSystemPreferences(
+  candidate: MacOSScreenSystemPreferences | WindowsScreenSystemPreferences,
+): candidate is MacOSScreenSystemPreferences {
+  return 'isTrustedAccessibilityClient' in candidate
+    && typeof candidate.isTrustedAccessibilityClient === 'function'
+    && 'askForMediaAccess' in candidate
+    && typeof candidate.askForMediaAccess === 'function'
+}
+
+function requireMacOSSystemPreferences(
+  preferences: ScreenPermissionsDependencies['systemPreferences'],
+): MacOSScreenSystemPreferences {
+  if (preferences !== undefined && isMacOSSystemPreferences(preferences)) {
+    return preferences
+  }
+  return systemPreferences
+}
+
 async function probeMacOSPermissions(dependencies: ScreenPermissionsDependencies): Promise<ScreenPermissionsReport> {
-  const preferences = dependencies.systemPreferences ?? systemPreferences
+  const preferences = requireMacOSSystemPreferences(dependencies.systemPreferences)
   // The Electron main process is the responsible process the user authorizes; only its own answers decide status.
   const screenStatus: ScreenPermissionStatus = preferences.getMediaAccessStatus('screen')
   const accessibilityGranted = preferences.isTrustedAccessibilityClient(false)
@@ -666,11 +695,19 @@ async function probeWindowsPermissions(dependencies: ScreenPermissionsDependenci
       }
     }
   }
+  const microphoneStatus = readMicrophonePermissionStatus(dependencies.systemPreferences ?? systemPreferences)
   const permissions: ScreenPermissionEntry[] = [
     { kind: 'screen-recording', status: 'not-required', required: false },
     { kind: 'accessibility', status: 'not-required', required: false },
     { kind: 'input-monitoring', status: 'not-required', required: false },
-    { kind: 'microphone', status: 'not-required', required: false },
+    {
+      kind: 'microphone',
+      status: microphoneStatus,
+      required: false,
+      ...(WINDOWS_PERMISSION_SETTINGS_URLS.microphone === undefined
+        ? {}
+        : { settingsUrl: WINDOWS_PERMISSION_SETTINGS_URLS.microphone }),
+    },
   ]
   return {
     platform: 'win32',
@@ -797,10 +834,20 @@ export async function promptScreenPermission(
   dependencies: Pick<ScreenPermissionsDependencies, 'platform' | 'systemPreferences' | 'openExternal'> = {},
 ): Promise<{ readonly status: ScreenPermissionStatus; readonly openedSettings: boolean }> {
   const platform = dependencies.platform ?? process.platform
+  if (platform === 'win32') {
+    if (kind !== 'microphone') {
+      return { status: 'not-required', openedSettings: false }
+    }
+    const status = readMicrophonePermissionStatus(dependencies.systemPreferences ?? systemPreferences)
+    const openedSettings = status === 'denied' || status === 'restricted'
+      ? await openScreenPermissionSettings('microphone', dependencies)
+      : false
+    return { status, openedSettings }
+  }
   if (platform !== 'darwin') {
     return { status: 'not-required', openedSettings: false }
   }
-  const preferences = dependencies.systemPreferences ?? systemPreferences
+  const preferences = requireMacOSSystemPreferences(dependencies.systemPreferences)
   switch (kind) {
     case 'accessibility': {
       const granted = preferences.isTrustedAccessibilityClient(true)

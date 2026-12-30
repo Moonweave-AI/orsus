@@ -29,6 +29,9 @@
 /moonweaveai-orsus-timeout/use-this-package/streaming-with-an-idle-watchdog:
   en: f464a16371ff00d1
   zh: 3c62c560c9dbc804
+/moonweaveai-orsus-timeout/use-this-package/leaving-work-that-keeps-running:
+  en: 8df347f0e05722eb
+  zh: 04d29d08273bdacf
 /moonweaveai-orsus-timeout/use-this-package/what-does-not-get-a-timeout:
   en: 73e04894d01ddb23
   zh: 4830e47cc55143ff
@@ -36,8 +39,8 @@
   en: 6c052aa1171a2e3b
   zh: 2a37575eb6059cc9
 /moonweaveai-orsus-timeout/understand-the-implementation/source-map:
-  en: b21d7b48571ebfba
-  zh: e31188863ece408d
+  en: 2aa6a3ded6daa3e6
+  zh: 3a34903545c7f336
 /moonweaveai-orsus-timeout/understand-the-implementation/how-a-deadline-fuses-sources:
   en: 940080c53d1d0dac
   zh: b86e7f51434a3f2c

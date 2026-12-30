@@ -40,7 +40,9 @@ import type {
 import { attachStructuredRuntime } from './structured.ts'
 import type { StructuredAttachment } from './structured.ts'
 import type { SubagentDelivery } from './control-types.ts'
-import { ActivationPool, ChildLock, activationAgent, captureLocalResult, observeLocalFailure, requireLocalActivation } from './activation.ts'
+import {
+  ActivationPool, ChildLock, activationAgent, captureLocalResult, hasInputToRun, observeLocalFailure, requireLocalActivation,
+} from './activation.ts'
 import type { Activation, ActivationResource, LocalActivation } from './activation.ts'
 
 /** Inputs shared by model steering and human prompt delivery. */
@@ -272,8 +274,7 @@ export class SubagentManager {
           if ([...item.ownedChildren].some(id => !this.resident.has(id))) waits.push(item.poke.promise)
           continue
         }
-        const inbox = item.handle.agent.inbox
-        if (item.failureAt === undefined && (inbox.nextTurn.length > 0 || inbox.nextStep.length > 0)) continue
+        if (hasInputToRun(item)) continue
         waits.push(Promise.race([item.result.promise.catch(() => undefined), item.poke.promise]))
       }
       if (waits.length > 0) {
@@ -921,7 +922,7 @@ export class SubagentManager {
           setup,
         })
 
-      resource = { kind: 'local', handle, outputStart: handle.agent.session.seq, structured, failureAt: undefined, poke: Promise.withResolvers<void>() }
+      resource = { kind: 'local', handle, outputStart: handle.agent.session.seq, structured, failureAt: undefined, turnFailed: false, poke: Promise.withResolvers<void>() }
     }
     const observer = this.host.observeActivation(provider, childId, parent)
 
@@ -1084,9 +1085,7 @@ export class SubagentManager {
   ): SettlementState {
     if (activation.closing !== undefined) return 'closed'
     if (activation.poke !== observation) return 'retry'
-    const inbox = activation.handle.agent.inbox
-    if (activation.ownedChildren.size > 0) return 'wait'
-    if (activation.failureAt === undefined && (inbox.nextTurn.length > 0 || inbox.nextStep.length > 0)) return 'wait'
+    if (activation.ownedChildren.size > 0 || hasInputToRun(activation)) return 'wait'
     return 'ready'
   }
 

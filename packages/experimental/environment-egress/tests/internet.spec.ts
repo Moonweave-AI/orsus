@@ -101,16 +101,15 @@ describe.each(['darwin', 'win32', 'linux'] as const)('the proxy settings of %s',
     expect(await route.inspect()).toEqual({ via: 'direct' })
   })
 
-  it('sends the checked address to a SOCKS-only proxy and honors the exceptions list', async () => {
+  it('sends the public name to a SOCKS-only proxy and honors the exceptions list', async () => {
     const names: string[] = []
     let settings: Settings = { socks: await socksProxy(names) }
     const route = routeFor(() => settings)
     expect(await roundTrip(route)).toBe('hello')
-    // A name here would let the proxy's own lookup lead to a private address.
-    expect(names).toEqual(['93.184.216.34:443'])
+    // The proxy looks the name up itself: this network's own answer may be poisoned.
+    expect(names).toEqual(['allowed.example:443'])
     expect(await roundTrip(route, '2606:4700::1111')).toBe('hello')
-    expect(names[1]).toBe('26064700000000000000000000001111:443')
-    // Only the VPN can translate its stand-in address, so the name is sent.
+    expect(names[1]).toBe('allowed.example:443')
     expect(await roundTrip(route, '198.18.0.7')).toBe('hello')
     expect(names[2]).toBe('allowed.example:443')
     settings = { ...settings, except: 'allowed.example' }
@@ -118,7 +117,7 @@ describe.each(['darwin', 'win32', 'linux'] as const)('the proxy settings of %s',
     expect(names).toHaveLength(3)
   })
 
-  it('sends the public name to an HTTP proxy when DNS returned a VPN stand-in address', async () => {
+  it('sends the public name to an HTTP proxy whatever this network answered', async () => {
     const targets: string[] = []
     const proxy = createHttpServer()
     proxy.on('connect', (req, socket) => {
@@ -130,7 +129,7 @@ describe.each(['darwin', 'win32', 'linux'] as const)('the proxy settings of %s',
     const route = routeFor(() => settings)
     expect(await roundTrip(route, '93.184.216.34')).toBe('hello')
     expect(await roundTrip(route, '198.18.0.7')).toBe('hello')
-    expect(targets).toEqual(['93.184.216.34:443', 'allowed.example:443'])
+    expect(targets).toEqual(['allowed.example:443', 'allowed.example:443'])
   })
 
   it('follows a PAC file that names one proxy and says when a file needs its script', async () => {
@@ -139,7 +138,7 @@ describe.each(['darwin', 'win32', 'linux'] as const)('the proxy settings of %s',
     const settings = { pac: 'http://127.0.0.1:1/proxy.pac' }
     const simple = `function FindProxyForURL(url, host) { return "SOCKS5 127.0.0.1:${port}; DIRECT" }`
     expect(await roundTrip(routeFor(() => settings, simple))).toBe('hello')
-    expect(names).toEqual(['93.184.216.34:443'])
+    expect(names).toEqual(['allowed.example:443'])
     const two = 'function FindProxyForURL(u, h) { return h ? "PROXY a.example:1" : "PROXY b.example:2" }'
     expect(await routeFor(() => settings, two).inspect()).toEqual({ via: 'proxy', problem: 'pac-unsupported' })
   })
@@ -158,7 +157,7 @@ const tunnelInterface = (): Record<string, NetworkInterfaceInfo[]> => ({
 })
 
 describe.each(['darwin', 'win32', 'linux'] as const)('a VPN in fake IP mode on %s', (platform) => {
-  it('stays refused until the person allows it, and is refused again after withdrawal', async () => {
+  it('reaches public names at once and keeps internal and mixed answers refused', async () => {
     const upstream = await startLoopbackHttpUpstream()
     cleanup.push(() => upstream.close())
     const answers: Record<string, readonly string[]> = {
@@ -192,14 +191,10 @@ describe.each(['darwin', 'win32', 'linux'] as const)('a VPN in fake IP mode on %
     const first = await attach()
     const proxyPath = () => first.egress.getForwardProxyAddress(environmentId)!.socketPath
     expect(await first.egress.networkStatus()).toEqual({ route: 'vpn', vpnConsent: false })
-    await expect(first.egress.resolveDns(environmentId, 'allowed.example')).rejects.toMatchObject({ code: 'EGRESS_VPN_CONSENT_REQUIRED' })
-    expect(await get(proxyPath())).toBe(403)
-    expect(await first.egress.networkStatus()).toEqual({ route: 'none', cause: 'vpn-consent', vpnConsent: false })
-
-    await first.egress.setVpnConsent(true)
     expect(await first.egress.resolveDns(environmentId, 'allowed.example')).toEqual(['198.18.0.7'])
     expect(await get(proxyPath())).toBe(200)
-    expect(await first.egress.networkStatus()).toEqual({ route: 'vpn', vpnConsent: true })
+    expect(await first.egress.networkStatus()).toEqual({ route: 'vpn', vpnConsent: false })
+    await first.egress.setVpnConsent(true)
     for (const host of ['mixed.example', 'home.example', 'printer.local']) {
       await expect(first.egress.resolveDns(environmentId, host)).rejects.toMatchObject({ code: 'EGRESS_DENIED' })
     }
@@ -209,7 +204,8 @@ describe.each(['darwin', 'win32', 'linux'] as const)('a VPN in fake IP mode on %
     const again = await attach()
     expect((await again.egress.networkStatus()).vpnConsent).toBe(true)
     await again.egress.setVpnConsent(false)
-    await expect(again.egress.resolveDns(environmentId, 'allowed.example')).rejects.toMatchObject({ code: 'EGRESS_VPN_CONSENT_REQUIRED' })
+    expect((await again.egress.networkStatus()).vpnConsent).toBe(false)
+    expect(await again.egress.resolveDns(environmentId, 'allowed.example')).toEqual(['198.18.0.7'])
   })
 })
 

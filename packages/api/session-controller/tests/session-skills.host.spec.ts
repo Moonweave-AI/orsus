@@ -10,7 +10,12 @@ import { SessionSkillCatalog } from '../src/skill-catalog.ts'
 
 function observation(
   sessionId: SessionId,
-  options: { readonly cwd?: string; readonly workingDirectory?: string | null; readonly agentPreset?: string } = {},
+  options: {
+    readonly cwd?: string
+    readonly workingDirectory?: string | null
+    readonly workspaceLocation?: { readonly location: { readonly kind: 'ssh'; readonly profileId: string }; readonly path: string } | null
+    readonly agentPreset?: string
+  } = {},
 ): SessionObservation {
   const events = Object.freeze([])
   const lease = (): SessionObservation => ({
@@ -30,6 +35,7 @@ function observation(
       values: {
         ...options.agentPreset === undefined ? {} : { agentPreset: options.agentPreset },
         ...options.workingDirectory === undefined ? {} : { workingDirectory: options.workingDirectory },
+        ...options.workspaceLocation === undefined ? {} : { workspaceLocation: options.workspaceLocation },
       },
     },
     retain: lease,
@@ -258,5 +264,31 @@ describe('SessionSkillCatalog', () => {
       .rejects.toMatchObject({
         code: 'gateway/internal', message: 'skill listing failed: Error: catalog offline',
       })
+  })
+
+  it('skips Host workingDirectory.ensure and omits Host cwd for a remote-located Session', async () => {
+    const ctx = await context()
+    const sessionId = SessionId('remote-ssh-skills')
+    const session = ctx.sessions.create(sessionId, { meta: { cwd: '/mnt/data2/webapp' } })
+    const agent = { id: sessionId, session, status: 'idle', ctx } as Agent
+    await ctx.agents.register(agent)
+    const ensureDirectory = vi.spyOn(ctx.workingDirectory, 'ensure')
+    ctx.provide('sessionQuery', {
+      observeSession: () => Promise.resolve(observation(sessionId, {
+        cwd: '/mnt/data2/webapp',
+        workingDirectory: '/mnt/data2/webapp',
+        workspaceLocation: {
+          location: { kind: 'ssh', profileId: 'gpu-1' },
+          path: '/mnt/data2/webapp',
+        },
+      })),
+    } as never)
+    const list = vi.fn(() => Promise.resolve([]))
+    ctx.provide('skills', { list } as never)
+    const catalog = new SessionSkillCatalog(ctx)
+
+    await expect(catalog.list({ sessionId }, new AbortController().signal)).resolves.toEqual({ skills: [] })
+    expect(ensureDirectory).not.toHaveBeenCalled()
+    expect(list).toHaveBeenCalledWith({ scope: agent })
   })
 })

@@ -642,6 +642,8 @@ export interface InviteDialogProps {
   readonly onDone: (outcome: Outcome, name: string) => void
   /** Called with the outcome of restoring a removed member. */
   readonly onRestored?: ((outcome: Outcome, name: string) => void) | undefined
+  /** Whether the inviter may grant the `admin` Space role (Space owners only); defaults to true. */
+  readonly allowAdminRole?: boolean | undefined
 }
 
 const inviteTokenOf = (value: JsonValue): string => (typeof value === 'object' && value !== null && !Array.isArray(value) && typeof value['inviteToken'] === 'string' ? value['inviteToken'] : '')
@@ -656,9 +658,12 @@ function inviteLinkFor(token: string): string {
  * @param props - copy, the known emails, and the callbacks.
  * @returns the dialog.
  */
-export function InviteDialog({ t, known, removed, commands, onClose, onDone, onRestored }: InviteDialogProps): ReactNode {
+export function InviteDialog({
+  t, known, removed, commands, onClose, onDone, onRestored, allowAdminRole = true,
+}: InviteDialogProps): ReactNode {
   const [text, setText] = useState('')
   const [role, setRole] = useState<'admin' | 'member' | 'guest'>('member')
+  const effectiveRole = !allowAdminRole && role === 'admin' ? 'member' : role
   const [shown, setShown] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -668,7 +673,10 @@ export function InviteDialog({ t, known, removed, commands, onClose, onDone, onR
   >()
   const emails = text.split(/[\s,]+/).filter(Boolean)
   const bad = emails.find(email => !EMAIL.test(email))
-  const dup = emails.find(email => known.has(email.toLowerCase()))
+  const dup = emails.find((email, index) => {
+    const lower = email.toLowerCase()
+    return known.has(lower) || emails.slice(0, index).some(prior => prior.toLowerCase() === lower)
+  })
   const problem = bad !== undefined ? t('quick.invite.bad', { email: bad }) : dup !== undefined ? t('quick.invite.dup', { email: dup }) : undefined
   const formerEmail = emails.find(email => removed?.has(email.toLowerCase()) === true)
   const former = formerEmail === undefined ? undefined : removed?.get(formerEmail.toLowerCase())
@@ -701,7 +709,7 @@ export function InviteDialog({ t, known, removed, commands, onClose, onDone, onR
       const rows: { key: string; label: string; inviteToken: string }[] = []
       const targets: readonly (string | undefined)[] = emails.length > 0 ? emails : [undefined]
       for (const email of targets) {
-        const outcome = await commands.invite(email, role)
+        const outcome = await commands.invite(email, effectiveRole)
         if (!outcome.ok) {
           setSubmitError(outcomeErrorText(outcome, t))
           onDone(outcome, email ?? t('quick.invite.openLink'))
@@ -758,8 +766,8 @@ export function InviteDialog({ t, known, removed, commands, onClose, onDone, onR
         )}
         <BigField boxed label={t('quick.invite.email')} placeholder={t('quick.invite.ph')} value={text} onChange={setText} error={shown ? problem : undefined} onEnter={submit} />
         <SettingRow layout="stacked" label={t('quick.invite.role')} control={
-          <SelectMenu<'admin' | 'member' | 'guest'> value={role} ariaLabel={t('quick.invite.role')} options={[
-            { id: 'admin', label: t('member.role.admin') },
+          <SelectMenu<'admin' | 'member' | 'guest'> value={effectiveRole} ariaLabel={t('quick.invite.role')} options={[
+            ...(allowAdminRole ? [{ id: 'admin' as const, label: t('member.role.admin') }] : []),
             { id: 'member', label: t('member.role.member') },
             { id: 'guest', label: t('member.role.guest') },
           ]} onChange={setRole} />} />

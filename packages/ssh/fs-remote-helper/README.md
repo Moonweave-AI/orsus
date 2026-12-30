@@ -25,9 +25,9 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount this provider with a named connection from [`orsus-remote-helper`](../remote-helper/README.md) (or a Cordis connection service such as [`orsus-ssh`](../ssh/README.md)) and `sandboxPolicy`; use its paired remote-helper subprocess and sandbox providers for execution. Set `connection` (defaults to `'ssh'`) to select the connection name; transport credentials and the default workspace belong to the connection owner, while file-effect mode belongs to `sandboxPolicy`.
+Mount this provider with a named connection from [`orsus-remote-helper`](../remote-helper/README.md) (or a Cordis connection service such as [`orsus-ssh`](../ssh/README.md)) and `sandboxPolicy`; use its paired remote-helper subprocess and sandbox providers for execution. Set `connection` (defaults to `'ssh'`) to select the connection name, and configure `watchPollMs` (defaults to `5000`; `0` disables `watch()`) and `watchMaxPollMs` (defaults to `30000`) to tune shared remote watch polling; transport credentials and the default workspace belong to the connection owner, while file-effect mode belongs to `sandboxPolicy`.
 
-`resolve()` canonicalizes paths on the remote host. `processPath()` and `fileUrl()` name files in that same remote namespace; they do not grant host-side access. File URLs encode literal percent signs, backslashes and newlines without changing the filename. `processPathFromHostPath()` returns `undefined`, so consumers requiring an installed executable or bootstrap must supply a remote artifact explicitly.
+`resolve()` canonicalizes paths on the remote host, while `listDirectoryPath()` reads a canonical directory path and its direct entries' kinds, sizes and version tokens in a single `fs.list` round trip. `processPath()` and `fileUrl()` name files in that same remote namespace; they do not grant host-side access. File URLs encode literal percent signs, backslashes and newlines without changing the filename. `processPathFromHostPath()` returns `undefined`, so consumers requiring an installed executable or bootstrap must supply a remote artifact explicitly.
 
 Reads preserve the shared filesystem error codes. Writes and edits send the resolved per-call policy to the helper, which canonicalizes the workspace and enforces it beside the atomic mutation. Lost transport reports an I/O failure; a mutation may already have committed and is not retried automatically.
 
@@ -67,7 +67,7 @@ This provider contributes no request-prefix content. Its consumers own model-vis
 <a id="known-limitations-and-deferred-work"></a>
 
 - Whole-text reads and individual byte windows are limited to 8 MiB by the helper. Use text streaming or multiple byte windows for larger reads; other JSON transfers also obey the connection’s frame cap.
-- Filesystem watching is unsupported: the provider keeps no `watch()` override, so the base `FS_IO_ERROR` rejection applies without polling or opening a local watcher for a remote path. Ordinary reads and consumer-owned manual refresh remain available.
+- Filesystem watching uses polling rather than kernel event streams on the remote host: active watchers for the same target share one `fs.list` poller with exponential backoff from `watchPollMs` up to `watchMaxPollMs` and stop polling as soon as the last watcher closes; setting `watchPollMs: 0` disables `watch()` with `FS_IO_ERROR`.
 - Remote file URLs are execution coordinates, not host filesystem handles or Web download links.
 
 <a id="dev-note"></a>

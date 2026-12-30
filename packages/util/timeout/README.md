@@ -73,6 +73,10 @@ const next = await watchdog.next(providerIterator)    // timer runs only while t
 
 The timer is armed only while an iterator `next()` is outstanding and rearms on `pulse()` for transport activity that yields no value, so consumer think time between reads never counts as idle. The interval must be positive, finite, and no greater than `MAX_TIMER_DELAY_MS`.
 
+### Leaving work that keeps running
+
+`untilAborted(work, signal, { aborted, failed })` waits for work that cannot stop by itself and ends the wait when the signal aborts. The caller words both errors and still owns the mechanism that ends the work.
+
 ### What does not get a timeout
 
 Local file `read`/`write`/`edit` take no `timeoutMs`: file IO runs untimed because a deadline would kill work the OS will still finish.
@@ -91,7 +95,7 @@ The library is built on one boundary: share the timing and classification, keep 
 
 | File | Role |
 |---|---|
-| [`src/index.ts`](src/index.ts) | `clampTimeout`, `deadline`, `idleWatchdog`, `timeoutOf`, `TimeoutReason`, `MAX_TIMER_DELAY_MS` |
+| [`src/index.ts`](src/index.ts) | `clampTimeout`, `deadline`, `idleWatchdog`, `timeoutOf`, `untilAborted`, `TimeoutReason`, `MAX_TIMER_DELAY_MS` |
 
 ### How a deadline fuses sources
 

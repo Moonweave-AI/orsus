@@ -7,6 +7,7 @@
  * @module @moonweaveai/orsus-user-questions
  */
 
+import { randomUUID } from 'node:crypto'
 import { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/orsus-agent'
 import { createUserMessage, HarnessError, type MessageId, type ToolCallId, type UserMessage } from '@moonweaveai/orsus-llm'
@@ -15,6 +16,7 @@ import { scopeTarget } from '@moonweaveai/orsus-scope'
 import { Remote, TypertRemoteService } from '@moonweaveai/orsus-typert-protocol'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import type {} from '@moonweaveai/orsus-session-projection'
+import { hasAncestor } from '@moonweaveai/orsus-util-values'
 import z from '@moonweaveai/schemastery'
 import { userQuestionProjectionDefinition } from './projection.ts'
 import { TimedQuestionWait } from './timed-wait.ts'
@@ -25,14 +27,17 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
+import { settledUserQuestionAnswerOf } from './types.ts'
 import type {
-  AskUserQuestionAnswer, AskUserQuestionRequestEvent, PendingUserQuestion,
+  AskUserQuestionAnswer, AskUserQuestionItem, AskUserQuestionRequestEvent, PendingUserQuestion,
+  PendingUserQuestionRequestSnapshot, UserQuestionSettledSignalReason,
 } from './types.ts'
 
+export { settledUserQuestionAnswerOf } from './types.ts'
 export type {
   AskUserQuestionAnswer, AskUserQuestionAnswerItem, AskUserQuestionIntent, AskUserQuestionItem,
-  AskUserQuestionOption, PendingUserQuestion, SettledUserQuestion, UserQuestionProjectionView,
-  UserQuestionState,
+  AskUserQuestionOption, PendingUserQuestion, PendingUserQuestionRequestSnapshot, SettledUserQuestion,
+  UserQuestionProjectionView, UserQuestionSettledSignalReason, UserQuestionState,
 } from './types.ts'
 export { isTimedAskUserQuestionSchema, TIMED_WAIT_PARAMETER } from './projection.ts'
 
@@ -75,11 +80,37 @@ function restoreUserQuestionError(reason: unknown): unknown {
 
 type QueuedReply = { messageId: MessageId; claimedTurn?: number }
 
+interface InFlightUserQuestion {
+  readonly requestId: string
+  readonly sessionId?: SessionId
+  readonly rootSessionId?: SessionId
+  readonly questions: readonly AskUserQuestionItem[]
+  readonly wait?: AskUserQuestionRequestEvent['wait']
+  readonly resolve: (answer: AskUserQuestionAnswer) => void
+}
+
+function validateAnswerBatch(
+  label: string,
+  questions: readonly AskUserQuestionItem[],
+  answer: AskUserQuestionAnswer,
+): void {
+  const answered = new Set(answer.answers.map(item => item.id))
+  if (answered.size !== answer.answers.length
+    || questions.length !== answer.answers.length
+    || !questions.every(item => answered.has(item.id))) {
+    throw new UserQuestionError(
+      `the answer batch for ${label} must name each of its ${String(questions.length)} questions exactly once`,
+      'BAD_ANSWER',
+    )
+  }
+}
+
 /** `ctx.userQuestions`: validation plus the scoped answerer waterfall. */
 export class UserQuestionService extends TypertRemoteService {
   static Config = z.object({})
   private readonly waits = new Map<Agent, Map<ToolCallId, TimedQuestionWait>>()
   private readonly queuedReplies = new WeakMap<Session, Map<ToolCallId, QueuedReply>>()
+  private readonly pending = new Map<string, InFlightUserQuestion>()
 
   constructor(ctx: Context) {
     super(ctx, 'userQuestions')
@@ -163,6 +194,65 @@ export class UserQuestionService extends TypertRemoteService {
     return (state?.questions.active ?? []).filter(question => question.state === 'continued')
   }
 
+  /** The Session that `id` was started from, read from the live Session or its Agent. */
+  private parentSessionOf(id: SessionId): SessionId | undefined {
+    const session = this.ctx.get('sessions')?.get(id) ?? this.ctx.get('agents')?.get(id)?.session
+    return session?.header.parentSession
+  }
+
+  /**
+   * List active in-flight `ask()` requests in ask order, optionally filtered to one Agent/Session and its descendants.
+   * @param target - Optional root Agent or Session id whose pending questions (including child agents) to return.
+   * @returns Detached snapshots of matching live in-flight question asks.
+   */
+  listPending(target?: Agent | SessionId): PendingUserQuestionRequestSnapshot[] {
+    const filterSessionId: SessionId | undefined = typeof target === 'string'
+      ? target
+      : target?.session.id
+    const out: PendingUserQuestionRequestSnapshot[] = []
+    for (const entry of this.pending.values()) {
+      if (entry.sessionId === undefined || entry.rootSessionId === undefined) continue
+      if (filterSessionId !== undefined
+        && entry.sessionId !== filterSessionId
+        && entry.rootSessionId !== filterSessionId
+        && !hasAncestor(entry.sessionId, filterSessionId, id => this.parentSessionOf(id))) {
+        continue
+      }
+      out.push({
+        requestId: entry.requestId,
+        sessionId: entry.sessionId,
+        rootSessionId: entry.rootSessionId,
+        questions: entry.questions.map(q => ({
+          ...q,
+          ...(q.options === undefined ? {} : { options: q.options.map(opt => ({ ...opt })) }),
+        })),
+        ...(entry.wait === undefined ? {} : { wait: { ...entry.wait } }),
+      })
+    }
+    return out
+  }
+
+  /**
+   * Settle one in-flight `ask()` request by id with single-consumption semantics, aborting other active answerers.
+   * @param requestId - Identifier of the pending question ask from {@link listPending} or `user-questions/request`.
+   * @param answer - Complete structured answer batch naming each question of the ask once.
+   * @returns `true` when a matching in-flight request was settled; `false` when unknown or already settled.
+   * @throws {UserQuestionError} `BAD_ANSWER` when `answer` does not name each question of the pending ask once.
+   */
+  resolvePending(requestId: string, answer: AskUserQuestionAnswer): boolean {
+    const entry = this.pending.get(requestId)
+    if (entry === undefined) return false
+    validateAnswerBatch(requestId, entry.questions, answer)
+    entry.resolve({
+      answers: answer.answers.map(item => ({
+        id: item.id,
+        selected: [...item.selected],
+        ...(item.custom === undefined ? {} : { custom: item.custom }),
+      })),
+    })
+    return true
+  }
+
   /**
    * Answer a continued question. The reply is steered into the agent as a
    * user message whose source names the call; that message is also the
@@ -187,17 +277,7 @@ export class UserQuestionService extends TypertRemoteService {
     if (queued?.has(callId) || rootAgent.inbox.nextTurn.some(matches) || rootAgent.inbox.nextStep.some(matches)) {
       throw new UserQuestionError('a reply is already queued for this question', 'REPLY_QUEUED')
     }
-    // The gateway validated the batch's shape from the type; the model-facing
-    // contract also promises one item per question, which only this owner of
-    // the asked questions can check before the batch reaches the model.
-    const answered = new Set(answer.answers.map(item => item.id))
-    if (answered.size !== answer.answers.length
-      || question.questions.length !== answer.answers.length
-      || !question.questions.every(item => answered.has(item.id))) {
-      throw new UserQuestionError(
-        `the answer batch for ${callId} must name each of its ${String(question.questions.length)} questions exactly once`,
-        'BAD_ANSWER')
-    }
+    validateAnswerBatch(callId, question.questions, answer)
     const message = createUserMessage({
       source: { kind: 'user-question-reply', callId, outcome: 'answered' },
       content: [{
@@ -331,22 +411,87 @@ export class UserQuestionService extends TypertRemoteService {
       'no user-questions answerer accepted the request',
       'NO_PROVIDER',
     ))
-    try {
-      return await (agent === undefined
-        ? this.ctx.waterfall('user-questions/request', request, noAnswerer)
-        : this.ctx.waterfall(
-          scopeTarget(agent, agent),
-          'user-questions/request',
-          { ...request, agent },
-          noAnswerer,
-        ))
-    } catch (error) {
-      const restored = restoreUserQuestionError(error)
-      if (restored instanceof UserQuestionError) throw restored
-      if (request.signal?.aborted) {
-        throw abortedQuestion(error)
+    const id = request.requestId !== undefined && !this.pending.has(request.requestId)
+      ? request.requestId
+      : randomUUID()
+    const dispatchAbort = new AbortController()
+    const onCallerAbort = (): void => { dispatchAbort.abort(request.signal?.reason) }
+    request.signal?.addEventListener('abort', onCallerAbort, { once: true })
+
+    const dispatchReq: AskUserQuestionRequestEvent = {
+      ...request,
+      requestId: id,
+      signal: dispatchAbort.signal,
+      ...(agent === undefined ? {} : { agent }),
+      ...(request.agent !== undefined && agent !== undefined && request.agent !== agent
+        ? { sourceSessionId: request.agent.session.id }
+        : {}),
+    }
+
+    let settled = false
+    let settledAnswer: AskUserQuestionAnswer | undefined
+    let resolvePendingAnswer!: (answer: AskUserQuestionAnswer) => void
+    const pendingAnswer = new Promise<AskUserQuestionAnswer>((resolve) => {
+      resolvePendingAnswer = resolve
+    })
+    const finishAnswer = (answer: AskUserQuestionAnswer): AskUserQuestionAnswer => {
+      if (!settled) {
+        settled = true
+        settledAnswer = answer
+        this.pending.delete(id)
+        const settledReason: UserQuestionSettledSignalReason = {
+          kind: 'question-settled',
+          requestId: id,
+          answer,
+        }
+        if (!dispatchAbort.signal.aborted) dispatchAbort.abort(settledReason)
+        resolvePendingAnswer(answer)
       }
-      throw restored
+      return settledAnswer ?? answer
+    }
+
+    this.pending.set(id, {
+      requestId: id,
+      ...(request.agent === undefined ? {} : { sessionId: request.agent.session.id }),
+      ...(agent === undefined ? {} : { rootSessionId: agent.session.id }),
+      questions: request.questions,
+      ...(request.wait === undefined ? {} : { wait: request.wait }),
+      resolve: (answer) => { finishAnswer(answer) },
+    })
+
+    const rawWaterfall = Promise.resolve().then(() => (
+      agent === undefined
+        ? this.ctx.waterfall('user-questions/request', dispatchReq, noAnswerer)
+        : this.ctx.waterfall(scopeTarget(agent, agent), 'user-questions/request', dispatchReq, noAnswerer)
+    ))
+    const waterfallOutcome = rawWaterfall.then(
+      answer => finishAnswer(answer),
+      (error: unknown): Promise<AskUserQuestionAnswer> => {
+        if (settledAnswer !== undefined) return Promise.resolve(settledAnswer)
+        const settledElsewhere = settledUserQuestionAnswerOf(dispatchAbort.signal.reason)
+        if (settledElsewhere !== undefined) {
+          return Promise.resolve(finishAnswer(settledElsewhere))
+        }
+        settled = true
+        this.pending.delete(id)
+        if (!dispatchAbort.signal.aborted) dispatchAbort.abort(error)
+        const restored = restoreUserQuestionError(error)
+        if (restored instanceof UserQuestionError) {
+          return Promise.reject(restored)
+        }
+        if (request.signal?.aborted) {
+          return Promise.reject(abortedQuestion(error))
+        }
+        return rawWaterfall
+      },
+    )
+
+    try {
+      return await Promise.race([pendingAnswer, waterfallOutcome])
+    } finally {
+      this.pending.delete(id)
+      request.signal?.removeEventListener('abort', onCallerAbort)
+      if (!dispatchAbort.signal.aborted) dispatchAbort.abort()
     }
   }
 }

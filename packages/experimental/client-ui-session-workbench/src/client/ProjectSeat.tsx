@@ -4,55 +4,52 @@ import { IconFolderCloseMedium, IconFolderOpenRegular, Menu, type MenuEntry } fr
 import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { WorkspaceLocation, WorkspaceView } from '@moonweaveai/orsus-api-workspace-controller/types'
+import type { SessionFolder, WorkFolder } from '@moonweaveai/orsus-client-ui-workspace/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
-import type { WorkbenchFetch } from './api.ts'
-import { useSessionEnvironment } from './environment.ts'
 
 /** The workspace list the button reads its registered title from. */
 type WorkspaceItems = { readonly items: readonly WorkspaceView[] }
 
-/** Subset of the Session `environmentBinding` projection consumed by {@link ProjectSeat}. */
-export interface ProjectSeatEnvironmentBinding {
-  readonly current: {
-    readonly environmentId: string
-    readonly provider: string
-    readonly isolation: string
-    readonly image: string
-    readonly workspacePath: string
-    readonly owner: { readonly kind: string; readonly id: string }
-  } | null
+/** Localized copy resolved from the `workspace` dictionary namespace for {@link ProjectSeat}. */
+export interface ProjectSeatWorkspaceCopy {
+  /** Placeholder shown when the active device has no chosen folder yet. */
+  readonly chooseFolder: string
+  /** Menu note explaining that choosing another folder on a started Session opens a new conversation there. */
+  readonly startedFolderNote: string
 }
 
-/** Current target location and directory passed when selecting a workspace or opening the directory picker from {@link ProjectSeat}. */
-export interface ProjectSeatCurrentTarget {
-  readonly location?: WorkspaceLocation | undefined
-  readonly workspacePath?: string | undefined
-  /** Remote target identifier for `selectTargetDirectory` (`'host'`, `'ssh:<alias>'`, or environment id). */
-  readonly targetId?: string | undefined
+/** Current location and optional path passed when opening the directory picker from {@link ProjectSeat}. */
+export interface ProjectSeatCurrentFolder {
+  /** Active execution device of the Session. */
+  readonly location: WorkspaceLocation
+  /** Current working folder path on that device, or undefined when none is chosen yet. */
+  readonly path?: string | undefined
 }
 
-/** What the button needs from the plugin. */
+/** Services and observables injected into {@link ProjectSeat}. */
 export interface ProjectSeatInjected {
   /** Open the files tool in the right sidebar. */
   openFiles: () => void
   /**
-   * Optional action to switch the current blank Session to a saved workspace on the active device.
+   * Commit a saved working folder on the active device through `uiWorkspace.selectLocation`
+   * (updating a blank Session in place, or opening a new conversation when started).
    */
-  selectWorkspace?: ((sessionId: SessionId, workspace: WorkspaceView, target: ProjectSeatCurrentTarget) => Promise<void>) | undefined
+  selectFolder?: ((sessionId: SessionId, location: WorkspaceLocation, path: string) => Promise<void>) | undefined
   /**
-   * Optional action to pick a new working directory on the active device,
-   * ensure its Workspace, and bind the Session to it.
+   * Open the directory picker on the active device and commit the chosen folder through `uiWorkspace.selectLocation`.
    */
-  changeWorkingDirectory?: ((sessionId: SessionId, current: ProjectSeatCurrentTarget) => Promise<void>) | undefined
-  /** Optional HTTP carrier override for unit tests. */
-  readonly fetcher?: WorkbenchFetch | undefined
+  pickFolder?: ((sessionId: SessionId, current: ProjectSeatCurrentFolder) => Promise<void>) | undefined
+  /**
+   * Read known folders of one device ordered most-recently-used first.
+   */
+  foldersOf?: ((location: WorkspaceLocation) => readonly WorkFolder[]) | undefined
   hooks: {
     /** The registered workspaces. */
     workspaces: ObservableSnapshot<WorkspaceItems>
-    /** Live Session environment binding state. */
-    environmentBinding: ObservableSnapshot<ProjectSeatEnvironmentBinding | undefined>
-    /** Whether the Session has already started (running or has any `user/message` event). */
-    sessionStarted: ObservableSnapshot<boolean>
+    /** Live working folder of the Session from `uiWorkspace.locationOf(sessionId)`. */
+    sessionFolder: ObservableSnapshot<SessionFolder | undefined>
+    /** Localized copy from the `workspace` dictionary namespace. */
+    workspaceCopy: ObservableSnapshot<ProjectSeatWorkspaceCopy>
   }
 }
 
@@ -64,15 +61,21 @@ const ACTION_VIEW_FILES = 'view-files'
 const ACTION_CHANGE_DIR = 'change-directory'
 const WORKSPACE_ITEM_PREFIX = 'workspace:'
 const HOST_LOCATION: WorkspaceLocation = { kind: 'host' }
+const OPAQUE_PATH_SEGMENT_RE = new RegExp(
+  '(?:^|[/\\\\])(?:'
+  + '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+  + '|[0-9a-f]{32}|default-workspace|default|workspace'
+  + ')(?:[/\\\\]|$)',
+  'iu',
+)
 
 function posixBasename(remotePath: string): string {
   const segments = remotePath.split('/').filter(Boolean)
   return segments.at(-1) ?? remotePath
 }
 
-function sshAliasFromImage(image: string): string | undefined {
-  const match = /^ssh\/([^@]+)/.exec(image)
-  return match?.[1]
+function hostBasename(hostPath: string): string {
+  return hostPath.split(/[/\\]/u).filter(Boolean).at(-1) ?? hostPath
 }
 
 function matchesActiveDevice(workspace: WorkspaceView, activeLocation: WorkspaceLocation): boolean {
@@ -89,11 +92,34 @@ function matchesActiveDevice(workspace: WorkspaceView, activeLocation: Workspace
   return loc.kind === 'environment' && loc.environmentId === activeLocation.environmentId
 }
 
+function orderByRecentFolders(
+  workspaces: readonly WorkspaceView[],
+  recent: readonly WorkFolder[] | undefined,
+): readonly WorkspaceView[] {
+  if (recent === undefined || recent.length === 0) return workspaces
+  const rank = new Map<string, number>()
+  for (let index = 0; index < recent.length; index++) {
+    const folder = recent[index]
+    if (folder !== undefined && !rank.has(folder.path)) rank.set(folder.path, index)
+  }
+  return [...workspaces].sort((left, right) => {
+    const leftRank = rank.get(left.path)
+    const rightRank = rank.get(right.path)
+    if (leftRank !== undefined && rightRank !== undefined) return leftRank - rightRank
+    if (leftRank !== undefined) return -1
+    if (rightRank !== undefined) return 1
+    return 0
+  })
+}
+
 function workspaceMenuLabel(workspace: WorkspaceView, isHost: boolean): string {
   if (workspace.title !== '') return workspace.title
-  return isHost
-    ? (workspace.path.split(/[/\\]/u).filter(Boolean).at(-1) ?? workspace.path)
-    : posixBasename(workspace.path)
+  return isHost ? hostBasename(workspace.path) : posixBasename(workspace.path)
+}
+
+function customWorkspaceTitle(workspace: WorkspaceView | undefined): string | undefined {
+  if (workspace === undefined || workspace.title === '') return undefined
+  return hostBasename(workspace.path) === workspace.title ? undefined : workspace.title
 }
 
 /**
@@ -104,15 +130,15 @@ function workspaceMenuLabel(workspace: WorkspaceView, isHost: boolean): string {
  */
 export function namedWorkspaceTitle(items: readonly WorkspaceView[], sessionId: string): string | undefined {
   const workspace = items.find(item => item.sessionIds.some(id => String(id) === sessionId))
-  if (workspace === undefined || workspace.title === '') return undefined
-  return workspace.path.split(/[/\\]/u).filter(Boolean).at(-1) === workspace.title ? undefined : workspace.title
+  return customWorkspaceTitle(workspace)
 }
 
 /**
- * Project name button of the composer footer. Displays the active local or remote directory
- * name, locks to opening Files once the Session has started, and while blank offers
- * device-scoped saved workspaces, directory browsing, and Files access.
- * @param props - the footer's name and styling, the copy, and the open/change actions.
+ * Project name button of the composer footer. Reads the Session's working folder from
+ * `uiWorkspace.locationOf(sessionId)` and offers saved folders of the active device only,
+ * directory picking on that device, and Files access. On a started Session, choosing another
+ * folder opens a new conversation there.
+ * @param props - the footer's name and styling, the copy, and the open/select actions.
  * @returns the button and optional action menu.
  */
 export function ProjectSeat({
@@ -122,107 +148,65 @@ export function ProjectSeat({
   className,
   labelClassName,
   openFiles,
-  selectWorkspace,
-  changeWorkingDirectory,
-  fetcher,
+  selectFolder,
+  pickFolder,
+  foldersOf,
   useWorkspaces,
-  useEnvironmentBinding,
-  useSessionStarted,
+  useSessionFolder,
+  useWorkspaceCopy,
   t,
 }: ProjectSeatProps): ReactNode {
   const [menuOpen, setMenuOpen] = useState(false)
-  const [refreshTick, setRefreshTick] = useState(0)
   const anchorRef = useRef<HTMLButtonElement | null>(null)
   const allWorkspaces = useWorkspaces(view => view.items)
-  const workspace = allWorkspaces.find(item => item.sessionIds.some(id => String(id) === sessionId))
-  const customTitle = namedWorkspaceTitle(allWorkspaces, sessionId)
-  const binding = typeof useEnvironmentBinding === 'function'
-    ? useEnvironmentBinding(state => state?.current ?? null)
-    : null
-  const sessionStarted = typeof useSessionStarted === 'function'
-    ? useSessionStarted(started => started)
-    : false
-  const envState = useSessionEnvironment(
-    sessionId,
-    `${binding?.environmentId ?? ''}:${binding?.workspacePath ?? ''}:${refreshTick}`,
-    fetcher,
+  const folder = typeof useSessionFolder === 'function' ? useSessionFolder(value => value) : undefined
+  const copy = typeof useWorkspaceCopy === 'function' ? useWorkspaceCopy(value => value) : undefined
+  const memberWorkspace = allWorkspaces.find(item => item.sessionIds.some(id => String(id) === sessionId))
+
+  const activeLocation: WorkspaceLocation = folder !== undefined
+    ? folder.location
+    : (memberWorkspace?.location ?? HOST_LOCATION)
+  const isHost = activeLocation.kind === 'host'
+  const deviceWorkspaces = orderByRecentFolders(
+    allWorkspaces.filter(item => matchesActiveDevice(item, activeLocation)),
+    foldersOf?.(activeLocation),
   )
 
-  const boundRemote = binding !== null && binding.isolation !== 'same-world' ? binding : null
-  const fetchedRemote = boundRemote === null && envState.status === 'environment' ? envState.environment : null
-
-  let activeLocation: WorkspaceLocation = HOST_LOCATION
-  let activeRemotePath: string | undefined
-  let activeTargetId = 'host'
-  let activeTargetLabel: string | undefined
-
-  if (boundRemote !== null) {
-    activeRemotePath = boundRemote.workspacePath
-    const sshAlias = boundRemote.provider === 'ssh'
-      ? (sshAliasFromImage(boundRemote.image) ?? (boundRemote.owner.kind === 'ssh-profile' ? boundRemote.owner.id : boundRemote.provider))
-      : undefined
-    activeTargetLabel = sshAlias
-      ?? (workspace?.location?.kind === 'environment' && workspace.location.label ? workspace.location.label : boundRemote.provider)
-    if (sshAlias !== undefined) {
-      activeLocation = {
-        kind: 'ssh',
-        profileId: boundRemote.owner.kind === 'ssh-profile' ? boundRemote.owner.id : sshAlias,
-        hostLabel: sshAlias,
-      }
-      activeTargetId = `ssh:${sshAlias}`
-    } else {
-      activeLocation = { kind: 'environment', environmentId: boundRemote.environmentId, label: activeTargetLabel }
-      activeTargetId = boundRemote.environmentId
-    }
-  } else if (fetchedRemote !== null) {
-    activeRemotePath = fetchedRemote.workspacePath
-    if (workspace?.location?.kind === 'ssh') {
-      activeLocation = workspace.location
-      activeTargetLabel = workspace.location.hostLabel ?? workspace.location.profileId
-      activeTargetId = `ssh:${activeTargetLabel}`
-    } else {
-      activeTargetLabel = workspace?.location?.kind === 'environment' && workspace.location.label
-        ? workspace.location.label
-        : fetchedRemote.provider
-      activeLocation = workspace?.location ?? { kind: 'environment', environmentId: fetchedRemote.environmentId, label: activeTargetLabel }
-      activeTargetId = fetchedRemote.environmentId
-    }
-  } else if (workspace?.location !== undefined && workspace.location.kind !== 'host') {
-    activeLocation = workspace.location
-    activeRemotePath = workspace.path
-    activeTargetLabel = workspace.location.kind === 'ssh'
-      ? (workspace.location.hostLabel ?? workspace.location.profileId)
-      : (workspace.location.label ?? t('guide.tool.computer'))
-    activeTargetId = workspace.location.kind === 'ssh'
-      ? `ssh:${workspace.location.hostLabel ?? workspace.location.profileId}`
-      : workspace.location.environmentId
-  }
-
-  const deviceWorkspaces = allWorkspaces.filter(item => matchesActiveDevice(item, activeLocation))
-  const isHost = activeLocation.kind === 'host'
-  const currentWorkspacePath = isHost ? workspace?.path : activeRemotePath
-  const currentTarget: ProjectSeatCurrentTarget = {
-    location: activeLocation,
-    targetId: activeTargetId,
-    ...(currentWorkspacePath === undefined ? {} : { workspacePath: currentWorkspacePath }),
-  }
+  const currentPath = folder !== undefined ? folder.path : memberWorkspace?.path
+  const matchedWorkspace = folder !== undefined
+    ? (folder.workspaceId !== undefined
+      ? (deviceWorkspaces.find(item => item.workspaceId === folder.workspaceId)
+        ?? (currentPath === undefined ? undefined : deviceWorkspaces.find(item => item.path === currentPath)))
+      : (currentPath === undefined ? undefined : deviceWorkspaces.find(item => item.path === currentPath)))
+    : (memberWorkspace !== undefined && matchesActiveDevice(memberWorkspace, activeLocation) ? memberWorkspace : undefined)
 
   let shown: string
   let tooltip: string
-  if (isHost) {
-    const hostTitle = workspace !== undefined && matchesActiveDevice(workspace, HOST_LOCATION)
-      ? customTitle
-      : undefined
-    shown = hostTitle ?? name
+  if (folder !== undefined && folder.path === undefined) {
+    shown = copy !== undefined && copy.chooseFolder !== '' ? copy.chooseFolder : name
     tooltip = title
+  } else if (isHost) {
+    const hostTitle = customWorkspaceTitle(matchedWorkspace)
+    if (hostTitle !== undefined) {
+      shown = hostTitle
+      tooltip = folder?.path ?? title
+    } else if (folder?.path !== undefined && title !== folder.path && !OPAQUE_PATH_SEGMENT_RE.test(folder.path)) {
+      shown = hostBasename(folder.path)
+      tooltip = folder.path
+    } else {
+      shown = name
+      tooltip = title
+    }
   } else {
-    const remotePath = activeRemotePath ?? ''
-    const matchedRemoteWorkspace = deviceWorkspaces.find(item => item.path === remotePath)
-    const remoteCustomTitle = matchedRemoteWorkspace !== undefined && matchedRemoteWorkspace.title !== ''
-      ? matchedRemoteWorkspace.title
+    const remotePath = currentPath ?? ''
+    const remoteTitle = matchedWorkspace !== undefined && matchedWorkspace.title !== ''
+      ? matchedWorkspace.title
       : undefined
-    shown = remoteCustomTitle ?? posixBasename(remotePath)
-    tooltip = activeTargetLabel !== undefined ? `${activeTargetLabel}:${remotePath}` : remotePath
+    shown = remoteTitle ?? posixBasename(remotePath)
+    const targetLabel = activeLocation.kind === 'ssh'
+      ? (activeLocation.hostLabel ?? activeLocation.profileId)
+      : activeLocation.label
+    tooltip = targetLabel !== undefined && targetLabel !== '' ? `${targetLabel}:${remotePath}` : remotePath
   }
 
   const getAnchorRect = useCallback(
@@ -230,17 +214,17 @@ export function ProjectSeat({
     [],
   )
 
-  const canSwitchWorkspace = !sessionStarted && (changeWorkingDirectory !== undefined || selectWorkspace !== undefined)
+  const canOpenMenu = selectFolder !== undefined || pickFolder !== undefined
 
   const handleClick = (): void => {
-    if (!canSwitchWorkspace) {
+    if (!canOpenMenu) {
       openFiles()
       return
     }
     setMenuOpen(open => !open)
   }
 
-  const workspaceEntries: MenuEntry[] = selectWorkspace === undefined
+  const workspaceEntries: MenuEntry[] = selectFolder === undefined
     ? []
     : deviceWorkspaces.map(item => ({
       id: `${WORKSPACE_ITEM_PREFIX}${item.workspaceId}`,
@@ -248,20 +232,19 @@ export function ProjectSeat({
       icon: <IconFolderCloseMedium size={14} />,
     }))
 
-  const selectedMenuId = (() => {
-    if (isHost) {
-      return workspace !== undefined && matchesActiveDevice(workspace, HOST_LOCATION)
-        ? `${WORKSPACE_ITEM_PREFIX}${workspace.workspaceId}`
-        : undefined
-    }
-    const matched = deviceWorkspaces.find(item => item.path === activeRemotePath)
-    return matched === undefined ? undefined : `${WORKSPACE_ITEM_PREFIX}${matched.workspaceId}`
-  })()
+  const selectedMenuId = matchedWorkspace === undefined
+    ? undefined
+    : `${WORKSPACE_ITEM_PREFIX}${matchedWorkspace.workspaceId}`
+
+  const startedNote = folder?.started === true && copy !== undefined && copy.startedFolderNote !== ''
+    ? copy.startedFolderNote
+    : undefined
 
   const menuItems: MenuEntry[] = [
+    ...(startedNote === undefined ? [] : [{ type: 'label' as const, id: 'started-note', text: startedNote }]),
     ...workspaceEntries,
     ...(workspaceEntries.length > 0 ? [{ type: 'separator' as const, id: 'workspaces-sep' }] : []),
-    ...(changeWorkingDirectory === undefined
+    ...(pickFolder === undefined
       ? []
       : [{ id: ACTION_CHANGE_DIR, label: t('composer.changeDirectory'), icon: <IconFolderOpenRegular size={14} /> }]),
     { id: ACTION_VIEW_FILES, label: t('composer.viewFiles'), icon: <IconFolderCloseMedium size={14} /> },
@@ -273,19 +256,18 @@ export function ProjectSeat({
       openFiles()
       return
     }
-    if (id === ACTION_CHANGE_DIR && changeWorkingDirectory !== undefined) {
-      void changeWorkingDirectory(sessionId as SessionId, currentTarget).then(() => {
-        setRefreshTick(tick => tick + 1)
-      })
+    if (id === ACTION_CHANGE_DIR && pickFolder !== undefined) {
+      void pickFolder(sessionId, {
+        location: activeLocation,
+        ...(currentPath === undefined ? {} : { path: currentPath }),
+      }).catch(() => undefined)
       return
     }
-    if (id.startsWith(WORKSPACE_ITEM_PREFIX) && selectWorkspace !== undefined) {
+    if (id.startsWith(WORKSPACE_ITEM_PREFIX) && selectFolder !== undefined) {
       const targetWorkspaceId = id.slice(WORKSPACE_ITEM_PREFIX.length)
       const picked = deviceWorkspaces.find(item => String(item.workspaceId) === targetWorkspaceId)
       if (picked !== undefined) {
-        void selectWorkspace(sessionId as SessionId, picked, currentTarget).then(() => {
-          setRefreshTick(tick => tick + 1)
-        })
+        void selectFolder(sessionId, activeLocation, picked.path).catch(() => undefined)
       }
     }
   }
@@ -298,14 +280,14 @@ export function ProjectSeat({
         className={className}
         title={tooltip}
         aria-label={t('composer.projectFiles', { name: shown })}
-        aria-haspopup={canSwitchWorkspace ? 'menu' : undefined}
-        aria-expanded={canSwitchWorkspace ? menuOpen : undefined}
+        aria-haspopup={canOpenMenu ? 'menu' : undefined}
+        aria-expanded={canOpenMenu ? menuOpen : undefined}
         onClick={handleClick}
       >
         <IconFolderCloseMedium size={16} />
         <span className={labelClassName}>{shown}</span>
       </button>
-      {canSwitchWorkspace && (
+      {canOpenMenu && (
         <Menu
           open={menuOpen}
           anchor={null}

@@ -262,6 +262,8 @@ export function apply(ctx: Context): void {
     ctx.on('agent/error', ({ agent }) => {
       const state = stateFor(agent)
       disarm(state)
+      // The failed turn returned its input to the queue. A resumed goal reserves a new round, so the old one must not run too.
+      for (const message of agent.inbox.nextStep.filter(queued => isGoalRoundSource(queued.source))) agent.inbox.remove(message.id)
     })
 
     ctx.on('agent/disposed', ({ agent }) => { states.delete(agent) })

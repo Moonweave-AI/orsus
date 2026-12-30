@@ -25,6 +25,7 @@ import {
   HostScreenDriverError,
   type DriverCaptureOptions,
   type DriverCaptureResult,
+  type DriverDispatchOptions,
   type DriverInputAction,
   type DriverInputReceipt,
   type HostScreenCapabilities,
@@ -450,6 +451,7 @@ export class LinuxWaylandHostScreenDriver extends LinuxScreenDriverBase<'wayland
   private screenCastOpening: Promise<WaylandPortalSession> | undefined
   private remoteDesktopSession: WaylandPortalSession | undefined
   private remoteDesktopOpening: Promise<WaylandPortalSession> | undefined
+  private hadNonOrsusTarget = false
 
   /**
    * @param config - validated host-screen plugin configuration.
@@ -513,6 +515,19 @@ export class LinuxWaylandHostScreenDriver extends LinuxScreenDriverBase<'wayland
     this.checkGrant(this.screenCastSession)
   }
 
+  override async inspectTarget(
+    x: number,
+    y: number,
+    displayId?: DisplayId,
+    signal?: AbortSignal,
+  ): Promise<HostScreenTargetInspection> {
+    const inspected = await super.inspectTarget(x, y, displayId, signal)
+    if (inspected.app.pid !== undefined && !this.isOrsusPid(inspected.app.pid)) {
+      this.hadNonOrsusTarget = true
+    }
+    return inspected
+  }
+
   async inspectFocusedTarget(
     displayId?: DisplayId,
     signal?: AbortSignal,
@@ -521,6 +536,9 @@ export class LinuxWaylandHostScreenDriver extends LinuxScreenDriverBase<'wayland
     const display = await this.resolveDisplayAsync(displayId, combined)
     const raw = await this.backend.inspectFocusedTarget(combined)
     combined.throwIfAborted()
+    if (raw?.app.pid !== undefined && !this.isOrsusPid(raw.app.pid)) {
+      this.hadNonOrsusTarget = true
+    }
     return raw === undefined ? undefined : normalizeTargetInspection(raw, display.id)
   }
 
@@ -528,6 +546,7 @@ export class LinuxWaylandHostScreenDriver extends LinuxScreenDriverBase<'wayland
     displayId: DisplayId | undefined,
     action: DriverInputAction,
     signal?: AbortSignal,
+    _options?: DriverDispatchOptions,
   ): Promise<DriverInputReceipt> {
     const combined = this.requireActiveSignal(signal)
     const display = await this.resolveDisplayAsync(displayId, combined)
@@ -539,24 +558,43 @@ export class LinuxWaylandHostScreenDriver extends LinuxScreenDriverBase<'wayland
     if (session.streams !== undefined && streamNodeId === undefined) {
       throw new HostScreenDriverError('DISPLAY_NOT_FOUND', 'The selected display was not shared for remote control.')
     }
-    const point = canAttemptAtSpiTier1(action) ? targetCoordinatesOf(action) : undefined
+    const rawPoint = targetCoordinatesOf(action)
+    const point = canAttemptAtSpiTier1(action) ? rawPoint : undefined
     let target: WaylandTargetInfo | undefined
     if (point !== undefined) {
       target = await this.backend.inspectTargetAt(point.x, point.y, display, combined)
       combined.throwIfAborted()
+      if (this.isOrsusPid(target.app.pid)) {
+        throw new HostScreenDriverError(
+          'ORSUS_WINDOW',
+          'This point is on an Orsus window, which the agent never operates. Work in another window.',
+        )
+      }
+      if (target.app.pid !== undefined) this.hadNonOrsusTarget = true
     }
 
     let focused: WaylandTargetInfo | undefined
-    if (action.kind === 'typeText' || action.kind === 'setValue') {
-      if (target !== undefined) {
+    if (action.kind === 'typeText' || action.kind === 'setValue' || (rawPoint === undefined && action.kind === 'pressKey')) {
+      if (target !== undefined && (action.kind === 'typeText' || action.kind === 'setValue')) {
         assertNotSecureField(normalizeTargetInspection(target, display.id), action.kind)
       }
       focused = await this.backend.inspectFocusedTarget(combined)
       combined.throwIfAborted()
-      if (focused === undefined) {
-        throw new HostScreenDriverError('SECURE_FIELD_REFUSED', 'Wayland cannot verify the focused text field.')
+      if (focused !== undefined && this.isOrsusPid(focused.app.pid)) {
+        throw new HostScreenDriverError(
+          this.hadNonOrsusTarget ? 'WINDOW_CHANGED' : 'ORSUS_WINDOW',
+          this.hadNonOrsusTarget
+            ? 'Focus remained on the Orsus bar, and Wayland does not let applications activate another window directly. Click the target window once, then try again.'
+            : 'Focus is on an Orsus window, which the agent never operates. Select another window first.',
+        )
       }
-      assertNotSecureField(normalizeTargetInspection(focused, display.id), action.kind)
+      if (focused?.app.pid !== undefined) this.hadNonOrsusTarget = true
+      if (action.kind === 'typeText' || action.kind === 'setValue') {
+        if (focused === undefined) {
+          throw new HostScreenDriverError('SECURE_FIELD_REFUSED', 'Wayland cannot verify the focused text field.')
+        }
+        assertNotSecureField(normalizeTargetInspection(focused, display.id), action.kind)
+      }
     }
 
     this.checkGrant(session)

@@ -106,9 +106,10 @@ async function createFullAutonomyHarness(options: {
 
   if (options.cropAttachmentId !== undefined) {
     const cropService: HostScreenCropService = {
-      cropLatestFrame: vi.fn(async () => ({ attachmentId: options.cropAttachmentId! })),
+      cropLatestFrame: vi.fn(async () => ({ mimeType: 'image/jpeg', bytes: new Uint8Array([1]) })),
     }
     ctx.provide('hostScreen' as never, cropService as never)
+    ctx.provide('attachments' as never, { saveImage: async () => ({ attachmentId: options.cropAttachmentId }) } as never)
   }
 
   await ctx.plugin(
@@ -179,7 +180,7 @@ describe('computer-use-guard prompt-injection resistance (SF-1)', () => {
 
     await expect(enforceCuaBeforeAction(ctx, makeAction(agent, {
       target: {
-        app: { name: 'Chromium', bundleId: 'org.chromium.Chromium' },
+        app: { name: 'Chromium', bundleId: 'org.chromium.Chromium', displayId: 'display-1' },
         role: 'AXButton',
         title: 'Delete Workspace',
         bounds: { x: 520, y: 310, width: 148, height: 36 },

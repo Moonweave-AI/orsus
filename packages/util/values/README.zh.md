@@ -53,11 +53,15 @@ const snapshot = snapshotJsonValue(input) as JsonValue
 
 `WeakMapWithValues<Key, Value>` 组合弱对象键查找与强引用且保持插入顺序的 `values` set。每个 value 只属于一个 key。owner 必须在对应生命周期边界调用 `delete(key)` 或 `clear()`；该集合不执行自动清理。
 
-`sameSet(left, right)` 按成员比较两个集合。
+`sameSet(left, right)` 按成员比较两个集合。`hasAncestor(start, ancestor, parentOf)` 沿父级链查找，遇到重复成员即停止。
 
 ### 隐藏文本中的凭据
 
 `hideTextSecrets(text)` 把自由文本（例如错误消息）中可识别的凭据替换为 `HIDDEN_VALUE`：地址中的密码和令牌、机密查询参数、连接字符串和软件包 registry 的密码、`Bearer` 与 `Basic` 的值，以及公开的令牌格式。`hideAuthorizationValues(text)` 只应用 `Bearer` 与 `Basic` 规则。匹配按模式进行，其他形式的机密会原样保留。
+
+### 将抛出的值转为错误
+
+`asError(reason, fallback)` 原样返回 `Error`，并包装其他抛出值；没有自身文本的值以 `fallback` 作为消息。
 
 ### 封闭可辨识联合类型
 

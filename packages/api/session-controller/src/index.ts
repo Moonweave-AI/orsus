@@ -558,7 +558,13 @@ export class SessionController extends TypertRemoteService {
   async repair(request: SessionRepairRequest, signal: AbortSignal): Promise<SessionRepairValue> {
     await this.assertSessionVisible(request.sessionId)
     if (request.agentPreset !== undefined) await this.agents.replaceMissingPreset(request.sessionId, request.agentPreset)
-    if (request.folder !== undefined) await this.commands.changeFolder(request.sessionId, request.folder, signal)
+    if (request.folder !== undefined) {
+      await this.commands.changeFolder(
+        request.sessionId,
+        request.location === undefined ? request.folder : { folder: request.folder, location: request.location },
+        signal,
+      )
+    }
     return { issue: await sessionOpenIssue(this.ctx, request.sessionId) }
   }
 

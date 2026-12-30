@@ -11,8 +11,22 @@ import type { WorkspaceLocation, WorkspaceLocationTarget } from '@moonweaveai/or
 
 export type { WorkspaceLocation, WorkspaceLocationTarget }
 
+/** Last known connection readiness of a target device reported by `directoryPicker.listTargets`. */
+export type DirectoryPickerTargetConnection = 'unknown' | 'ready' | 'connecting' | 'failed'
+
 /** One browseable target computer/location in the directory picker. */
-export type DirectoryPickerTarget = WorkspaceLocationTarget
+export interface DirectoryPickerTarget extends WorkspaceLocationTarget {
+  /** Default starting directory path on the target when known from memory. */
+  readonly defaultPath?: string | undefined
+  /** Last known connection readiness of the target without inline probing. */
+  readonly connection?: DirectoryPickerTargetConnection | undefined
+}
+
+/** Options accepted by `directoryPicker.list`. */
+export interface DirectoryListOptions {
+  /** When `true`, bypass any memory-kept listing and await a fresh scan. */
+  readonly fresh?: boolean | undefined
+}
 
 /** One directory row: a listing child or a breadcrumb ancestor. */
 export interface DirectoryEntry {
@@ -45,4 +59,10 @@ export interface DirectoryListing {
   truncated: boolean
   /** Target location that produced this listing; omitted or `{ kind: 'host' }` for the Host filesystem. */
   location?: WorkspaceLocation
+  /** `true` when answered from memory past its freshness TTL or while offline after a failed refresh. */
+  stale?: boolean | undefined
+  /** Epoch milliseconds when `entries` were read from the target filesystem. */
+  fetchedAt?: number | undefined
+  /** `true` when the latest refresh failed and the kept listing was retained in memory. */
+  offline?: boolean | undefined
 }

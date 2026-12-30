@@ -5,6 +5,7 @@
  */
 
 import { createHash } from 'node:crypto'
+import { posix } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { Context, Service } from '@moonweaveai/cordis'
 import type { Agent, PreStepDecision } from '@moonweaveai/orsus-agent'
@@ -17,8 +18,9 @@ import type { FileSystem } from '@moonweaveai/orsus-fs'
 import type { RemoteHelperPtcLaunch } from '@moonweaveai/orsus-remote-helper'
 import type {} from '@moonweaveai/orsus-terminal'
 import type {} from '@moonweaveai/orsus-ptc-runtime'
+import { untilAborted } from '@moonweaveai/orsus-timeout'
 import type {} from '@moonweaveai/orsus-tools'
-import type {} from '@moonweaveai/orsus-working-directory'
+import type { WorkspaceLocation } from '@moonweaveai/orsus-working-directory'
 import { brandString } from '@moonweaveai/orsus-brand'
 import type { CommandDefinitionId } from '@moonweaveai/orsus-commands'
 import z from '@moonweaveai/schemastery'
@@ -37,9 +39,10 @@ import {
   type EnvironmentFacts,
 } from './binding-types.ts'
 import { EPHEMERAL_ACTOR } from './ephemeral.ts'
-import { EnvironmentError } from './errors.ts'
+import { EnvironmentError, type EnvironmentErrorCode } from './errors.ts'
 import type { EnvironmentLease } from './host-types.ts'
-import { EnvironmentSnapshotId, type EnvironmentId } from './ids.ts'
+import { EnvironmentId, EnvironmentSnapshotId } from './ids.ts'
+import { activeEnvironmentLocale, ENVIRONMENT_LOCALES } from './locales.ts'
 import type { EnvironmentRecord, EnvironmentOwner, EnvironmentRequest } from './types.ts'
 import './session-events.ts'
 import { bindResidentEnvironment } from './resident-binding.ts'
@@ -141,6 +144,20 @@ interface Pending {
   readonly reason: EnvironmentChangeReason
 }
 
+type NonHostLocation = Extract<WorkspaceLocation, { readonly kind: 'ssh' | 'environment' }>
+
+interface RemoteTargetState {
+  location: NonHostLocation
+  workspacePath: string
+  source: EnvironmentBindingSource
+  residentId: string | undefined
+  inflight: Promise<EnvironmentBinding> | undefined
+  /** Ends the attempt in {@link inflight} when the person picks another device, so the next one never waits for it. */
+  abandon: AbortController | undefined
+  lastError: EnvironmentError | undefined
+  loggedFailureMessage: string | undefined
+}
+
 /** Owner id of the Host world's shared environment; project owners are hashes or caller ids that never equal it. */
 const HOST_OWNER_ID = '@host'
 const SSH_ALIAS_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/
@@ -152,8 +169,10 @@ const ISOLATED_SERVICES = ['fs', 'subprocess', 'sandbox', 'shell', 'sandboxPolic
 
 /** What an isolated binding mounts beyond the file, process, sandbox, and shell providers. */
 export interface EnvironmentOverlayWorld {
-  /** Absolute workspace path inside the environment, from the helper's `hello`. */
+  /** Absolute workspace path inside the environment, from the helper's `hello` or Session working directory. */
   readonly workspacePath: string
+  /** Optional execution location passed to `directory-world` so remote `cd` transitions append durable `{ cwd, location }` events. */
+  readonly location?: WorkspaceLocation | undefined
   /** Mount persistent terminals in the environment; `false` when the Host has no `terminals` service. */
   readonly terminals: boolean
   /** Helper invocation of the PTC worker in the environment, or `undefined` when the Host has no `ptcRuntime`. */
@@ -195,7 +214,10 @@ export function environmentOverlay(connection: string, world: EnvironmentOverlay
       provider('fs', '@moonweaveai/orsus-fs-remote-helper', { connection }),
       provider('subprocess', '@moonweaveai/orsus-subprocess-remote-helper', { connection }),
       provider('sandbox', '@moonweaveai/orsus-sandbox-remote-helper', { connection }),
-      provider('working-directory', '@moonweaveai/orsus-experimental-environment/directory-world', { workspacePath }),
+      provider('working-directory', '@moonweaveai/orsus-experimental-environment/directory-world', {
+        workspacePath,
+        ...(world.location === undefined ? {} : { location: world.location }),
+      }),
       provider('shell', '@moonweaveai/orsus-bash-sandbox'),
       ...world.terminals
         ? [provider('terminals', '@moonweaveai/orsus-terminal'), provider('terminal-bash', '@moonweaveai/orsus-terminal-bash')]
@@ -272,6 +294,9 @@ export class EnvironmentBindings extends Service {
   private readonly unmounts = new Map<Agent, { readonly unmount: () => Promise<void>; readonly unregisterOnly: () => Promise<void> }>()
   private readonly chains = new Map<Agent, Promise<unknown>>()
   private readonly pending = new Map<Agent, Pending>()
+  private readonly remoteTargets = new Map<Agent, RemoteTargetState>()
+  private readonly attachedResidents = new WeakMap<Agent, string>()
+  private readonly createdAgents = new WeakSet<Agent>()
   private readonly declined = new WeakSet<Agent>()
   private readonly queue = new Map<Agent, EnvironmentMaintenanceStep[]>()
   private readonly outcomes = new Map<Agent, readonly EnvironmentMaintenanceOutcome[]>()
@@ -294,9 +319,51 @@ export class EnvironmentBindings extends Service {
     })
     // The Host's working-directory section names the Host directory; an isolated Agent works in the environment.
     ctx.inject(['workingDirectory'], (child) => {
-      child.effect(() => child.workingDirectory.registerAgentDirectory(
-        agent => this.ctx.get('agentPresets')?.serviceFor(agent, 'workingDirectory')?.get(agent.session),
-      ), 'environment-binding.working-directory')
+      child.effect(() => {
+        const offDir = child.workingDirectory.registerAgentDirectory(
+          agent => this.ctx.get('agentPresets')?.serviceFor(agent, 'workingDirectory')?.get(agent.session)
+            ?? this.remoteTargets.get(agent)?.workspacePath,
+        )
+        const offSource = typeof child.workingDirectory.registerLocationSource === 'function'
+          ? child.workingDirectory.registerLocationSource(session => this.legacyLocationFromProjection(session))
+          : () => {}
+        const offRealm = typeof child.workingDirectory.registerRealm === 'function'
+          ? child.workingDirectory.registerRealm((agent, location) => {
+            if (location.kind === 'host') return undefined
+            return {
+              ensure: async (signal) => {
+                await this.ensureRemoteBound(agent, location, signal)
+                const scoped = this.ctx.get('agentPresets')?.serviceFor(agent, 'workingDirectory')
+                if (scoped !== undefined) return await scoped.ensure(agent, signal)
+                return child.workingDirectory.get(agent.session)
+              },
+              set: async (path, signal) => {
+                await this.ensureRemoteBound(agent, location, signal)
+                const scoped = this.ctx.get('agentPresets')?.serviceFor(agent, 'workingDirectory')
+                if (scoped === undefined) {
+                  throw this.wrapRemoteConnectError(
+                    new Error('remote working-directory overlay is not mounted'),
+                    location,
+                    child.workingDirectory.get(agent.session),
+                  )
+                }
+                return await scoped.set(agent, path, signal)
+              },
+            }
+          })
+          : () => {}
+        return () => {
+          offRealm()
+          offSource()
+          offDir()
+        }
+      }, 'environment-binding.working-directory')
+    })
+    ctx.on('session/event', (session, event) => {
+      if (event.type !== 'working-directory/change') return
+      const agent = this.ctx.agents.get(session.id)
+      if (agent === undefined || agent.session !== session || !this.createdAgents.has(agent)) return
+      this.handleLiveLocationChange(agent, event.data.location ?? { kind: 'host' }, event.data.cwd)
     })
     ctx.on('resident/charter-attach', async (attachment) => {
       attachment.claim()
@@ -309,15 +376,21 @@ export class EnvironmentBindings extends Service {
     })
     ctx.on('agent/disposed', ({ agent }) => {
       this.pending.delete(agent)
+      this.forgetRemoteTarget(agent)
       this.queue.delete(agent)
       this.outcomes.delete(agent)
       void this.serial(agent, () => this.drop(agent, true)).catch((error: unknown) => {
         ctx.logger.warn(`Environment of Agent '${agent.id}' was not released cleanly: ${String(error)}`)
       })
     })
-    ctx.on('agent/pre-step', async ({ agent }, next): Promise<PreStepDecision> => {
+    ctx.on('agent/pre-step', async (step, next): Promise<PreStepDecision> => {
+      const { agent } = step
       const decision = await next()
       if (decision.kind === 'enter') {
+        const requiredLocation = this.requiredNonHostLocation(agent)
+        if (requiredLocation !== undefined) {
+          await this.ensureRemoteBound(agent, requiredLocation, step.signal)
+        }
         await this.applyPending(agent)
         if (this.bindings.get(agent)?.degradedReason !== undefined) {
           await this.upgradeDegraded(agent).catch((error: unknown) => {
@@ -328,6 +401,21 @@ export class EnvironmentBindings extends Service {
       return decision
     })
     ctx.on('tools/pre-execute', async (exec, next) => {
+      if (exec.agent !== undefined) {
+        const requiredLocation = this.requiredNonHostLocation(exec.agent)
+        if (requiredLocation !== undefined) {
+          await this.ensureRemoteBound(exec.agent, requiredLocation, exec.signal)
+          const active = this.bindings.get(exec.agent)
+          if (active === undefined || !active.mounted || !this.bindingMatchesLocation(active, requiredLocation)) {
+            throw this.buildToolRefusedUnboundError(
+              exec.name,
+              requiredLocation,
+              this.expectedWorkspacePath(exec.agent),
+              this.remoteTargets.get(exec.agent)?.lastError?.message,
+            )
+          }
+        }
+      }
       if ((exec.name === 'cua' || exec.name.startsWith('computer_')) && exec.agent !== undefined) {
         const current = this.bindings.get(exec.agent)
         const computerUse = this.ctx.get('computerUse' as string) as { readonly hasHostProvider?: () => boolean } | undefined
@@ -380,10 +468,39 @@ export class EnvironmentBindings extends Service {
    * @param residentId - resident identity to record on the binding.
    */
   attachResident(agent: Agent, residentId: string): void {
+    this.attachedResidents.set(agent, residentId)
     const existing = this.bindings.get(agent)
     if (existing !== undefined) {
       this.bindings.set(agent, { ...existing, residentId })
     }
+    const remoteTarget = this.remoteTargets.get(agent)
+    if (remoteTarget !== undefined) {
+      remoteTarget.residentId = residentId
+    }
+  }
+
+  /**
+   * Whether the Session log already records an explicit person-chosen device (`source: 'command'` or non-Host
+   * `working-directory/change` outside the resident's own charter container) that resident charter attach must yield to.
+   * @param agent - Agent being attached to a resident charter.
+   * @param residentId - resident identity attaching its charter.
+   * @returns `true` when the Session log records an explicit user device choice.
+   */
+  hasLoggedUserChoice(agent: Agent, residentId: string): boolean {
+    const logged = loggedBinding(this.ctx.sessionProjections, agent.session)
+    if (logged?.current?.source === 'command') return true
+    if (this.ctx.get('workingDirectory') !== undefined) {
+      const wdState = this.ctx.sessionProjections.stateOf(agent.session, 'workingDirectory')
+      const loc = wdState?.location
+      if (loc !== null && loc !== undefined && loc.kind !== 'host') {
+        if (loc.kind === 'ssh') return true
+        const record = this.ctx.environments.get(EnvironmentId(loc.environmentId))
+        if (record === undefined || record.owner.kind !== 'resident' || record.owner.id !== residentId) {
+          return true
+        }
+      }
+    }
+    return false
   }
 
   /**
@@ -549,10 +666,13 @@ export class EnvironmentBindings extends Service {
     const availability = await this.ctx.environments.probeRuntimeAvailability()
     if (!availability.isolatedAvailable || availability.runtimeStatus !== 'ready') return 'still-degraded'
     const reason: EnvironmentChangeReason = binding.data.source === 'charter' ? 'charter' : 'command'
+    const preservedPath = this.nonHostSessionWorkspacePath(agent)
+      ?? (binding.mounted ? normalizedWorkspacePath(binding.data.workspacePath) : undefined)
     const options: EnvironmentBindOptions = {
       source: binding.data.source,
       residentId: binding.residentId,
       projectId: this.config.projectId,
+      ...(preservedPath === undefined ? {} : { workspacePath: preservedPath }),
     }
     await this.rebind(agent, binding.desiredSection, options, reason)
     return 'upgraded'
@@ -584,15 +704,59 @@ export class EnvironmentBindings extends Service {
   }
 
   private async createdDefault(agent: Agent): Promise<void> {
+    this.createdAgents.add(agent)
     if (this.bindings.has(agent) || this.declined.has(agent)) return
     const header = agent.session.header
+    const residentId = this.attachedResidents.get(agent)
+    const wd = this.ctx.get('workingDirectory')
+    const defaultSource: EnvironmentBindingSource = header.isSeeded
+      ? 'fork'
+      : header.parentSession !== undefined
+        ? 'inherited'
+        : 'command'
+
+    if (wd !== undefined) {
+      const wdState = this.ctx.sessionProjections.stateOf(agent.session, 'workingDirectory')
+      const explicitLoc = wdState?.location ?? null
+      if (explicitLoc !== null && explicitLoc.kind !== 'host') {
+        this.startRemoteConnect(agent, explicitLoc, wd.get(agent.session), defaultSource, residentId)
+        return
+      }
+      if (explicitLoc === null) {
+        const inferred = typeof wd.location === 'function' ? wd.location(agent.session) : { kind: 'host' as const }
+        if (inferred.kind !== 'host') {
+          const repaired = typeof wd.relocate === 'function'
+            ? wd.relocate(agent, { location: inferred, path: wd.get(agent.session) })
+            : { location: inferred, path: wd.get(agent.session) }
+          this.startRemoteConnect(agent, inferred, repaired.path, defaultSource, residentId)
+          return
+        }
+        // Unlocated legacy Session whose header cwd does not exist on the Host must stay unresolved,
+        // never storing a same-world Host binding over a missing/remote folder.
+        const hostFs = this.ctx.get('fs')
+        if (hostFs !== undefined && header.cwd !== undefined && !(await this.hostDirectoryExists(header.cwd))) {
+          return
+        }
+      }
+    } else {
+      const loggedTarget = this.legacyRemoteTargetWithoutWorkingDirectory(agent)
+      if (loggedTarget !== undefined) {
+        this.startRemoteConnect(agent, loggedTarget.location, loggedTarget.workspacePath, defaultSource, residentId)
+        return
+      }
+    }
+
     const parent = header.parentSession === undefined ? undefined : this.ctx.agents.get(header.parentSession)
     const inherited = parent === undefined ? undefined : this.bindings.get(parent)
     if (inherited !== undefined) {
+      const inheritedPath = wd !== undefined
+        ? wd.get(agent.session)
+        : (inherited.mounted ? inherited.data.workspacePath : undefined)
       await this.bind(agent, inherited.section, {
         source: header.isSeeded ? 'fork' : 'inherited',
-        residentId: inherited.residentId,
+        residentId: inherited.residentId ?? residentId,
         owner: inherited.data.owner,
+        ...(inherited.mounted && inheritedPath !== undefined ? { workspacePath: inheritedPath } : {}),
       })
       return
     }
@@ -600,7 +764,11 @@ export class EnvironmentBindings extends Service {
       this.logUnbound(agent, 'command')
       return
     }
-    await this.bind(agent, { mode: this.config.mode, request: this.config.request }, { source: 'default', projectId: this.config.projectId })
+    await this.bind(
+      agent,
+      { mode: this.config.mode, request: this.config.request },
+      { source: 'default', residentId, projectId: this.config.projectId },
+    )
   }
 
   private applyPending(agent: Agent): Promise<void> {
@@ -647,19 +815,23 @@ export class EnvironmentBindings extends Service {
       const excludeEnvironmentId = !keep && previous?.data.mode === 'ephemeral' ? previous.data.environmentId : undefined
       const leased = await this.acquireLease(agent, next.section, next.options, excludeEnvironmentId)
       const requestedWorkspacePath = normalizedWorkspacePath(next.options.workspacePath)
+      const sessionRemotePath = leased.lease.connection.kind !== 'host'
+        ? this.nonHostSessionWorkspacePath(agent)
+        : undefined
       const preservedWorkspacePath = requestedWorkspacePath === undefined
-        && keep
+        && sessionRemotePath === undefined
         && previous !== undefined
         && previous.mounted
-        && leased.lease.record.id === previous.data.environmentId
+        && (keep || leased.lease.record.id === previous.data.environmentId)
         ? normalizedWorkspacePath(previous.data.workspacePath)
         : undefined
       const customWorkspacePath = leased.lease.connection.kind !== 'host'
-        ? (requestedWorkspacePath ?? preservedWorkspacePath)
+        ? (requestedWorkspacePath ?? sessionRemotePath ?? preservedWorkspacePath)
         : undefined
       const resolvedFacts = customWorkspacePath === undefined
         ? leased.facts
         : { ...leased.facts, workspacePath: customWorkspacePath }
+      const overlayLocation = this.overlayLocationFor(agent, leased.lease, leased.owner, customWorkspacePath)
       const prevUnmount = this.unmounts.get(agent)
       let mounted: {
         readonly mounted: boolean
@@ -667,13 +839,24 @@ export class EnvironmentBindings extends Service {
       }
       try {
         await prevUnmount?.unmount()
-        mounted = await this.mount(agent, leased.lease, customWorkspacePath)
+        mounted = await this.mount(agent, leased.lease, customWorkspacePath, overlayLocation)
       } catch (error) {
         await leased.lease.release().catch(() => {})
         await leased.cleanup()
         if (previous !== undefined) {
           try {
-            const restored = await this.mount(agent, previous.lease, previous.mounted ? previous.data.workspacePath : undefined)
+            const restoredLocation = this.overlayLocationFor(
+              agent,
+              previous.lease,
+              previous.data.owner,
+              previous.mounted ? previous.data.workspacePath : undefined,
+            )
+            const restored = await this.mount(
+              agent,
+              previous.lease,
+              previous.mounted ? previous.data.workspacePath : undefined,
+              restoredLocation,
+            )
             if (restored.unmount !== undefined) this.unmounts.set(agent, restored.unmount)
             else this.unmounts.delete(agent)
           } catch (_restoreFailed) {
@@ -855,7 +1038,8 @@ export class EnvironmentBindings extends Service {
       }
     }
     try {
-      const facts = await this.describe(lease, workingDirectory(agent))
+      const hostCwd = normalizedWorkspacePath(options.workspacePath) ?? this.sessionWorkingDirectory(agent)
+      const facts = await this.describe(lease, hostCwd)
       return { lease, facts, owner, cleanup }
     } catch (error) {
       await lease.release()
@@ -868,19 +1052,31 @@ export class EnvironmentBindings extends Service {
     agent: Agent,
     section: EnvironmentBindingSection,
     options: EnvironmentBindOptions,
+    abandoned?: AbortSignal,
   ): Promise<{
     readonly binding: EnvironmentBinding
     readonly unmount?: { readonly unmount: () => Promise<void>; readonly unregisterOnly: () => Promise<void> } | undefined
   }> {
-    const leased = await this.acquireLease(agent, section, options)
+    const leasing = this.acquireLease(agent, section, options)
+    const leased = await awaitPromiseWithSignal(leasing, abandoned).catch((error: unknown) => {
+      if (abandoned?.aborted === true) {
+        // A server that answers after the person left it only has its lease returned.
+        void leasing.then(async (late) => {
+          await late.lease.release()
+          await late.cleanup()
+        }).catch((_abandonedConnection: unknown) => undefined)
+      }
+      throw error
+    })
     const customWorkspacePath = leased.lease.connection.kind !== 'host'
-      ? normalizedWorkspacePath(options.workspacePath)
+      ? (normalizedWorkspacePath(options.workspacePath) ?? this.nonHostSessionWorkspacePath(agent))
       : undefined
     const facts = customWorkspacePath === undefined
       ? leased.facts
       : { ...leased.facts, workspacePath: customWorkspacePath }
+    const overlayLocation = this.overlayLocationFor(agent, leased.lease, leased.owner, customWorkspacePath)
     try {
-      const mounted = await this.mount(agent, leased.lease, customWorkspacePath)
+      const mounted = await this.mount(agent, leased.lease, customWorkspacePath, overlayLocation, abandoned)
       return {
         binding: {
           data: {
@@ -915,6 +1111,8 @@ export class EnvironmentBindings extends Service {
     agent: Agent,
     lease: EnvironmentLease,
     workspacePathOverride?: string,
+    overlayLocation?: WorkspaceLocation,
+    abandoned?: AbortSignal,
   ): Promise<{
     readonly mounted: boolean
     readonly unmount?: { readonly unmount: () => Promise<void>; readonly unregisterOnly: () => Promise<void> } | undefined
@@ -933,10 +1131,11 @@ export class EnvironmentBindings extends Service {
       )
     }
     const name = `environment:${agent.id}`
-    const hello = await connection.connection.ready
+    const hello = await awaitPromiseWithSignal(connection.connection.ready, abandoned)
     const resolvedWorkspacePath = normalizedWorkspacePath(workspacePathOverride) ?? hello.workspace
     const world: EnvironmentOverlayWorld = {
       workspacePath: resolvedWorkspacePath,
+      ...(overlayLocation === undefined ? {} : { location: overlayLocation }),
       terminals: this.ctx.get('terminals') !== undefined,
       ptcLaunch: this.ctx.get('ptcRuntime') === undefined ? undefined : connection.connection.ptcLaunch,
     }
@@ -1004,10 +1203,437 @@ export class EnvironmentBindings extends Service {
     }
     switch (mode) {
       case 'host': return { kind: 'project', id: HOST_OWNER_ID }
-      case 'project': return { kind: 'project', id: projectOwnerId(options.projectId ?? workingDirectory(agent)) }
+      case 'project': return { kind: 'project', id: projectOwnerId(options.projectId ?? this.sessionWorkingDirectory(agent)) }
       case 'own': return options.residentId === undefined ? { kind: 'session', id: agent.id } : { kind: 'resident', id: options.residentId }
       case 'ephemeral': return { kind: 'session', id: agent.id }
     }
+  }
+
+  private sessionWorkingDirectory(agent: Agent): string {
+    const wd = this.ctx.get('workingDirectory')
+    if (wd !== undefined) return wd.get(agent.session)
+    return workingDirectory(agent)
+  }
+
+  private nonHostSessionWorkspacePath(agent: Agent): string | undefined {
+    const wd = this.ctx.get('workingDirectory')
+    if (wd !== undefined && typeof wd.location === 'function') {
+      const loc = wd.location(agent.session)
+      if (loc.kind !== 'host') return normalizedWorkspacePath(wd.get(agent.session))
+    }
+    const remoteTarget = this.remoteTargets.get(agent)
+    return remoteTarget === undefined ? undefined : normalizedWorkspacePath(remoteTarget.workspacePath)
+  }
+
+  private expectedWorkspacePath(agent: Agent): string {
+    const wd = this.ctx.get('workingDirectory')
+    if (wd !== undefined) return wd.get(agent.session)
+    return this.remoteTargets.get(agent)?.workspacePath ?? agent.session.header.cwd ?? '/workspace'
+  }
+
+  private overlayLocationFor(
+    agent: Agent,
+    lease: EnvironmentLease,
+    owner: EnvironmentOwner,
+    customWorkspacePath: string | undefined,
+  ): WorkspaceLocation | undefined {
+    if (lease.connection.kind === 'host') return undefined
+    const wd = this.ctx.get('workingDirectory')
+    if (wd !== undefined && typeof wd.location === 'function') {
+      const loc = wd.location(agent.session)
+      if (loc.kind !== 'host') return loc
+    }
+    const tracked = this.remoteTargets.get(agent)?.location
+    if (tracked !== undefined) return tracked
+    if (lease.record.provider === 'ssh') {
+      const alias = sshAliasFromImageRef(lease.record.image)
+      const profileId = owner.kind === 'ssh-profile' ? owner.id : (alias ?? String(lease.record.id))
+      return { kind: 'ssh', profileId, ...(alias === undefined ? {} : { hostLabel: alias }) }
+    }
+    if (customWorkspacePath !== undefined) {
+      return { kind: 'environment', environmentId: lease.record.id }
+    }
+    return undefined
+  }
+
+  private requiredNonHostLocation(agent: Agent): NonHostLocation | undefined {
+    const wd = this.ctx.get('workingDirectory')
+    if (wd !== undefined && typeof wd.location === 'function') {
+      const loc = wd.location(agent.session)
+      if (loc.kind !== 'host') return loc
+      return undefined
+    }
+    return this.remoteTargets.get(agent)?.location
+  }
+
+  private legacyLocationFromProjection(session: Session): NonHostLocation | undefined {
+    const logged = loggedBinding(this.ctx.sessionProjections, session)
+    const lastRemote = logged?.lastRemote ?? null
+    if (lastRemote === null || lastRemote.isolation === 'same-world') return undefined
+    const headerCwd = session.header.cwd
+    if (headerCwd === undefined) return undefined
+    if (normalizePosixPath(lastRemote.workspacePath) !== normalizePosixPath(headerCwd)) return undefined
+    return locationFromBoundData(lastRemote)
+  }
+
+  private legacyRemoteTargetWithoutWorkingDirectory(
+    agent: Agent,
+  ): { readonly location: NonHostLocation; readonly workspacePath: string } | undefined {
+    if (this.config.mode === 'none') return undefined
+    const logged = loggedBinding(this.ctx.sessionProjections, agent.session)
+    const candidate = (logged?.current !== null && logged?.current !== undefined && logged.current.isolation !== 'same-world')
+      ? logged.current
+      : (logged?.lastRemote !== null && logged?.lastRemote !== undefined && logged.lastRemote.isolation !== 'same-world'
+        && agent.session.header.cwd !== undefined
+        && normalizePosixPath(logged.lastRemote.workspacePath) === normalizePosixPath(agent.session.header.cwd))
+        ? logged.lastRemote
+        : undefined
+    if (candidate === undefined) return undefined
+    const location = locationFromBoundData(candidate)
+    if (location === undefined) return undefined
+    return { location, workspacePath: candidate.workspacePath }
+  }
+
+  private async hostDirectoryExists(path: string): Promise<boolean> {
+    const hostFs = this.ctx.get('fs')
+    if (hostFs === undefined) return true
+    try {
+      const resolved = await hostFs.resolve(path)
+      const info = await hostFs.stat(resolved)
+      return info?.type === 'directory'
+    } catch (_missingOnHost: unknown) {
+      return false
+    }
+  }
+
+  private handleLiveLocationChange(agent: Agent, location: WorkspaceLocation, path: string): void {
+    if (location.kind === 'host') {
+      this.forgetRemoteTarget(agent)
+      const existing = this.bindings.get(agent)
+      if (existing !== undefined) {
+        if (existing.data.isolation === 'same-world') {
+          this.bindings.set(agent, {
+            ...existing,
+            data: { ...existing.data, workspacePath: path },
+          })
+          return
+        }
+        const residentId = existing.residentId ?? this.attachedResidents.get(agent)
+        const targetSection: EnvironmentBindingSection | undefined = this.config.mode === 'none'
+          ? undefined
+          : { mode: 'host' }
+        void this.rebind(
+          agent,
+          targetSection,
+          { source: 'command', residentId, projectId: this.config.projectId, workspacePath: path },
+          'command',
+        ).catch((error: unknown) => {
+          this.ctx.logger.warn(`Host rebind after folder relocation failed for '${agent.id}': ${String(error)}`)
+        })
+        return
+      }
+      if (!this.declined.has(agent) && this.config.mode !== 'none') {
+        const residentId = this.attachedResidents.get(agent)
+        void this.bind(
+          agent,
+          { mode: this.config.mode, request: this.config.request },
+          { source: 'command', residentId, projectId: this.config.projectId, workspacePath: path },
+        ).catch((error: unknown) => {
+          this.ctx.logger.warn(`Host bind after folder repair failed for '${agent.id}': ${String(error)}`)
+        })
+      }
+      return
+    }
+
+    const existing = this.bindings.get(agent)
+    if (existing !== undefined && existing.mounted && this.bindingMatchesLocation(existing, location)) {
+      this.bindings.set(agent, {
+        ...existing,
+        data: { ...existing.data, workspacePath: path },
+      })
+      const tracked = this.remoteTargets.get(agent)
+      if (tracked !== undefined) {
+        tracked.location = location
+        tracked.workspacePath = path
+      }
+      return
+    }
+    const residentId = existing?.residentId ?? this.attachedResidents.get(agent)
+    this.startRemoteConnect(agent, location, path, 'command', residentId)
+  }
+
+  private bindingMatchesLocation(binding: EnvironmentBinding, location: NonHostLocation): boolean {
+    if (location.kind === 'ssh') {
+      if (binding.data.provider !== 'ssh') return false
+      if (binding.data.owner.kind === 'ssh-profile' && binding.data.owner.id === location.profileId) return true
+      const alias = sshAliasFromImageRef(binding.data.image)
+      return alias !== undefined && (alias === location.profileId || alias === location.hostLabel)
+    }
+    return binding.data.environmentId === location.environmentId
+  }
+
+  private startRemoteConnect(
+    agent: Agent,
+    location: NonHostLocation,
+    workspacePath: string,
+    source: EnvironmentBindingSource,
+    residentId?: string,
+  ): RemoteTargetState {
+    const existing = this.remoteTargets.get(agent)
+    const target: RemoteTargetState = existing ?? {
+      location,
+      workspacePath,
+      source,
+      residentId,
+      inflight: undefined,
+      abandon: undefined,
+      lastError: undefined,
+      loggedFailureMessage: undefined,
+    }
+    const changedDevice = existing !== undefined && !sameNonHostDevice(existing.location, location)
+    target.location = location
+    target.workspacePath = workspacePath
+    target.source = source
+    if (residentId !== undefined) target.residentId = residentId
+    target.lastError = undefined
+    if (changedDevice) {
+      target.loggedFailureMessage = undefined
+      target.abandon?.abort(new Error('another device was chosen'))
+    }
+    this.remoteTargets.set(agent, target)
+
+    if (target.inflight === undefined || changedDevice) {
+      void this.launchConnect(agent, target)
+    }
+    return target
+  }
+
+  private forgetRemoteTarget(agent: Agent): void {
+    this.remoteTargets.get(agent)?.abandon?.abort(new Error('the conversation left this device'))
+    this.remoteTargets.delete(agent)
+  }
+
+  /** Start one connection attempt; its failure is kept in `lastError` and reaches the callers of `ensureRemoteBound`. */
+  private launchConnect(agent: Agent, target: RemoteTargetState): Promise<EnvironmentBinding> {
+    const abandon = new AbortController()
+    const attempt = this.connectRemoteTarget(agent, target, abandon.signal)
+    target.inflight = attempt
+    target.abandon = abandon
+    void attempt.catch((_reachesEnsureRemoteBound: unknown) => undefined).finally(() => {
+      if (target.inflight === attempt) target.inflight = undefined
+    })
+    return attempt
+  }
+
+  private async ensureRemoteBound(
+    agent: Agent,
+    location: NonHostLocation,
+    signal?: AbortSignal,
+  ): Promise<EnvironmentBinding> {
+    signal?.throwIfAborted()
+    const current = this.bindings.get(agent)
+    if (current !== undefined && current.mounted && this.bindingMatchesLocation(current, location)) {
+      return current
+    }
+    let target = this.remoteTargets.get(agent)
+    const workspacePath = this.expectedWorkspacePath(agent)
+    if (target === undefined || !sameNonHostDevice(target.location, location)) {
+      target = this.startRemoteConnect(agent, location, workspacePath, 'command', this.attachedResidents.get(agent))
+    } else {
+      target.workspacePath = workspacePath
+    }
+    return await awaitPromiseWithSignal(target.inflight ?? this.launchConnect(agent, target), signal)
+  }
+
+  private connectRemoteTarget(agent: Agent, target: RemoteTargetState, abandoned: AbortSignal): Promise<EnvironmentBinding> {
+    return this.serial(agent, async () => {
+      abandoned.throwIfAborted()
+      const requestedLocation = target.location
+      const requestedPath = target.workspacePath
+      const already = this.bindings.get(agent)
+      if (already !== undefined && already.mounted && this.bindingMatchesLocation(already, requestedLocation)) {
+        if (already.data.workspacePath !== requestedPath) {
+          const updated: EnvironmentBinding = {
+            ...already,
+            data: { ...already.data, workspacePath: requestedPath },
+          }
+          this.bindings.set(agent, updated)
+          return updated
+        }
+        return already
+      }
+
+      const previous = this.bindings.get(agent)
+      try {
+        const resolved = await this.resolveRemoteTargetSpec(requestedLocation, requestedPath, target.source, target.residentId)
+        const acquired = await this.acquire(agent, resolved.section, resolved.options, abandoned)
+        if (previous !== undefined) {
+          await this.drop(agent, previous.data.mode === 'ephemeral')
+        }
+        this.bindings.set(agent, acquired.binding)
+        if (acquired.unmount !== undefined) this.unmounts.set(agent, acquired.unmount)
+        else this.unmounts.delete(agent)
+        target.lastError = undefined
+        target.loggedFailureMessage = undefined
+        if (previous === undefined) {
+          this.publish(agent.session, 'environment/bound', acquired.binding.data)
+        } else {
+          this.publish(agent.session, 'environment/changed', {
+            reason: 'command',
+            previous: previous.data,
+            current: acquired.binding.data,
+          })
+        }
+        return acquired.binding
+      } catch (error) {
+        // The next attempt owns the previous binding and what the person is told.
+        if (abandoned.aborted) throw error
+        if (previous !== undefined) {
+          await this.drop(agent, previous.data.mode === 'ephemeral').catch((_dropFailure: unknown) => {
+            // Preserve the causal remote connect failure when teardown also fails.
+          })
+        }
+        const wrapped = this.wrapRemoteConnectError(error, requestedLocation, requestedPath)
+        target.lastError = wrapped
+        if (target.loggedFailureMessage !== wrapped.message) {
+          target.loggedFailureMessage = wrapped.message
+          this.publish(agent.session, 'environment/changed', {
+            reason: 'failed',
+            ...(previous === undefined ? {} : { previous: previous.data }),
+            failure: wrapped.message,
+          })
+        }
+        throw wrapped
+      }
+    })
+  }
+
+  private async resolveRemoteTargetSpec(
+    location: NonHostLocation,
+    workspacePath: string,
+    source: EnvironmentBindingSource,
+    residentId: string | undefined,
+  ): Promise<{ readonly section: EnvironmentBindingSection; readonly options: EnvironmentBindOptions }> {
+    if (location.kind === 'ssh') {
+      const sshProfiles = this.ctx.get('sshProfiles' as string) as {
+        readonly getProfile?: (idOrAlias: string) => {
+          readonly id: string
+          readonly alias: string
+          readonly label?: string | undefined
+        } | undefined
+        readonly importSshConfig?: (options?: { readonly alias?: string }) => Promise<unknown>
+      } | undefined
+      let profile = sshProfiles?.getProfile?.(location.profileId)
+      if (profile === undefined && typeof sshProfiles?.importSshConfig === 'function') {
+        await sshProfiles.importSshConfig({ alias: location.profileId }).catch(() => undefined)
+        profile = sshProfiles.getProfile?.(location.profileId)
+      }
+      const fallbackAlias = SSH_ALIAS_PATTERN.test(location.profileId)
+        ? location.profileId
+        : (location.hostLabel ?? location.profileId)
+      const alias = profile?.alias ?? fallbackAlias
+      if (!SSH_ALIAS_PATTERN.test(alias)) {
+        throw new EnvironmentError(
+          `SSH target ${JSON.stringify(alias)} is not configured or has an invalid alias.`,
+          'ENVIRONMENT_PROVIDER_UNAVAILABLE',
+        )
+      }
+      const ownerId = profile?.id ?? location.profileId
+      return {
+        section: {
+          mode: 'own',
+          request: {
+            provider: 'ssh',
+            image: `ssh/${alias}@${SSH_SENTINEL_DIGEST}`,
+            network: { posture: 'disabled' },
+          },
+        },
+        options: {
+          source,
+          residentId,
+          projectId: this.config.projectId,
+          owner: { kind: 'ssh-profile', id: ownerId },
+          workspacePath,
+        },
+      }
+    }
+
+    const envId = EnvironmentId(location.environmentId)
+    const record = this.ctx.environments.get(envId)
+    const section: EnvironmentBindingSection = record === undefined
+      ? { mode: 'own' }
+      : { mode: 'own', request: { provider: record.provider, image: record.image } }
+    return {
+      section,
+      options: {
+        source,
+        residentId,
+        projectId: this.config.projectId,
+        environmentId: envId,
+        ...(record === undefined ? {} : { owner: record.owner }),
+        workspacePath,
+      },
+    }
+  }
+
+  private formatDeviceLabel(location: NonHostLocation): string {
+    if (location.kind === 'ssh') {
+      const sshProfiles = this.ctx.get('sshProfiles' as string) as {
+        readonly getProfile?: (idOrAlias: string) => {
+          readonly alias: string
+          readonly label?: string | undefined
+        } | undefined
+      } | undefined
+      const profile = sshProfiles?.getProfile?.(location.profileId)
+      const raw = location.hostLabel ?? profile?.label ?? profile?.alias ?? location.profileId
+      return /^ssh\b/iu.test(raw) ? raw : `SSH ${raw}`
+    }
+    if (location.label !== undefined && location.label.trim().length > 0) return location.label
+    return location.environmentId
+  }
+
+  private wrapRemoteConnectError(
+    cause: unknown,
+    location: NonHostLocation,
+    workspacePath: string,
+  ): EnvironmentError {
+    if (cause instanceof EnvironmentError && cause.deviceLabel !== undefined && cause.workspacePath !== undefined) {
+      return cause
+    }
+    const deviceLabel = this.formatDeviceLabel(location)
+    const rawReason = cause instanceof Error ? cause.message : String(cause)
+    const code: EnvironmentErrorCode = cause instanceof EnvironmentError
+      ? cause.code
+      : 'ENVIRONMENT_PROVIDER_UNAVAILABLE'
+    const locale = activeEnvironmentLocale(this.ctx)
+    const message = ENVIRONMENT_LOCALES[locale].remoteUnreachable(deviceLabel, workspacePath, rawReason)
+    // The sentence already names the reason; a `cause` would make the conversation show it twice.
+    this.ctx.logger.warn(`Session device ${deviceLabel} could not be connected`, cause)
+    return new EnvironmentError(message, code, {
+      deviceLabel,
+      workspacePath,
+      retryable: true,
+      actions: ['retry', 'choose-folder'],
+      ...(location.kind === 'environment' ? { environmentId: EnvironmentId(location.environmentId) } : { provider: 'ssh' }),
+    })
+  }
+
+  private buildToolRefusedUnboundError(
+    toolName: string,
+    location: NonHostLocation,
+    workspacePath: string,
+    reason?: string,
+  ): EnvironmentError {
+    const deviceLabel = this.formatDeviceLabel(location)
+    const locale = activeEnvironmentLocale(this.ctx)
+    const message = ENVIRONMENT_LOCALES[locale].toolRefusedUnbound(toolName, deviceLabel, workspacePath, reason)
+    return new EnvironmentError(message, 'ENVIRONMENT_PROVIDER_UNAVAILABLE', {
+      deviceLabel,
+      workspacePath,
+      retryable: true,
+      actions: ['retry', 'choose-folder'],
+      ...(location.kind === 'environment' ? { environmentId: EnvironmentId(location.environmentId) } : { provider: 'ssh' }),
+    })
   }
 
   /**
@@ -1187,6 +1813,46 @@ function normalizedWorkspacePath(workspacePath: string | undefined): string | un
   if (workspacePath === undefined) return undefined
   const trimmed = workspacePath.trim()
   return trimmed === '' ? undefined : trimmed
+}
+
+function normalizePosixPath(value: string): string {
+  const normalized = posix.normalize(value)
+  return normalized.length > 1 && normalized.endsWith('/') ? normalized.slice(0, -1) : normalized
+}
+
+function sshAliasFromImageRef(image: string): string | undefined {
+  const match = /^ssh\/([^@]+)/u.exec(image)
+  return match?.[1]
+}
+
+function sameNonHostDevice(left: NonHostLocation, right: NonHostLocation): boolean {
+  if (left.kind !== right.kind) return false
+  if (left.kind === 'ssh' && right.kind === 'ssh') return left.profileId === right.profileId
+  if (left.kind === 'environment' && right.kind === 'environment') return left.environmentId === right.environmentId
+  return false
+}
+
+function locationFromBoundData(data: EnvironmentBoundData): NonHostLocation | undefined {
+  if (data.isolation === 'same-world') return undefined
+  if (data.provider === 'ssh') {
+    const alias = sshAliasFromImageRef(data.image)
+    const profileId = data.owner.kind === 'ssh-profile' ? data.owner.id : (alias ?? String(data.environmentId))
+    return {
+      kind: 'ssh',
+      profileId,
+      ...(alias === undefined ? {} : { hostLabel: alias }),
+    }
+  }
+  return { kind: 'environment', environmentId: data.environmentId }
+}
+
+async function awaitPromiseWithSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (signal === undefined) return await promise
+  signal.throwIfAborted()
+  return await untilAborted(promise, signal, {
+    aborted: () => signal.reason instanceof Error ? signal.reason : new Error(String(signal.reason ?? 'Aborted')),
+    failed: error => error instanceof Error ? error : new Error(typeof error === 'string' ? error : 'Operation failed', { cause: error }),
+  })
 }
 
 /**

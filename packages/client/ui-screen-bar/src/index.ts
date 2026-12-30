@@ -37,8 +37,28 @@ export {
   type Oaf1FrameInput,
 } from './oaf1.ts'
 export {
+  buildApprovalReviewCard,
+  buildQuestionReviewCard,
+  cleanReviewText,
+  type BuildApprovalReviewCardInput,
+  type BuildQuestionReviewCardInput,
+  type ScreenBarLocale,
+  type UserQuestionIntentLike,
+  type UserQuestionItemLike,
+  type UserQuestionOptionLike,
+} from './review-copy.ts'
+export {
+  DEFAULT_STOP_WORDS,
+  isWholeStopUtterance,
+  matchStopUtterance,
+  normalizeStopCandidate,
+} from './stop-words.ts'
+export {
   ScreenVoiceStreamBridge,
+  type ScreenBarSpeechPreparationSnapshot,
+  type ScreenBarSpeechProviderSnapshot,
   type ScreenBarSpeechServiceFacade,
+  type ScreenBarSpeechSnapshot,
   type ScreenVoiceStreamBridgeOptions,
 } from './voice-bridge.ts'
 export type * from './types.ts'

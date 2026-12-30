@@ -19,6 +19,7 @@ import {
   type ExtensionCategory, type ExtensionDomainCategory, type PluginCategory, type PluginGroup,
 } from './extension-types.ts'
 import { amendWithApproval } from './charterAutonomy.ts'
+import type { ConnectorConfigRecord } from './schema.ts'
 import {
   EntityId, type EntityPatch, type EntitySummary, type SchemaKit, type SemanticField, type WorkspaceActor,
   type WorkspaceEntity,
@@ -2166,6 +2167,23 @@ export async function grantMcpServerToActiveResidents(
   return patches
 }
 
+/**
+ * Copy the stored connection settings of a connector, leaving out every unset one.
+ * @param config - stored connector settings, when a record exists.
+ * @param category - category to write, when one is known.
+ * @returns the set fields in the order auth, transport, target, args, cwd, category; args is a copy.
+ */
+function priorConnectionFields(config: ConnectorConfigRecord | undefined, category: ConnectorConfigRecord['category']) {
+  return {
+    ...config?.auth === undefined ? {} : { auth: config.auth },
+    ...config?.transport === undefined ? {} : { transport: config.transport },
+    ...config?.target === undefined ? {} : { target: config.target },
+    ...config?.args === undefined ? {} : { args: [...config.args] },
+    ...config?.cwd === undefined ? {} : { cwd: config.cwd },
+    ...category === undefined ? {} : { category },
+  }
+}
+
 function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => void> {
   const { ctx, domain } = env
   const workspace = ctx.workspaceDomain
@@ -2401,12 +2419,7 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
                   cfgTable.put(server, {
                     spaceId: actor.spaceId,
                     name: priorConfig?.name ?? server,
-                    ...priorConfig?.auth === undefined ? {} : { auth: priorConfig.auth },
-                    ...priorConfig?.transport === undefined ? {} : { transport: priorConfig.transport },
-                    ...priorConfig?.target === undefined ? {} : { target: priorConfig.target },
-                    ...priorConfig?.args === undefined ? {} : { args: [...priorConfig.args] },
-                    ...priorConfig?.cwd === undefined ? {} : { cwd: priorConfig.cwd },
-                    ...priorConfig?.category === undefined ? {} : { category: priorConfig.category },
+                    ...priorConnectionFields(priorConfig, priorConfig?.category),
                     enabled: false,
                     removed: true,
                     updatedAt: Date.now(),
@@ -2423,12 +2436,7 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
               action: 'installPlugin',
               input: {
                 id: input.id,
-                ...priorConfig?.auth === undefined ? {} : { auth: priorConfig.auth },
-                ...priorConfig?.transport === undefined ? {} : { transport: priorConfig.transport },
-                ...priorConfig?.target === undefined ? {} : { target: priorConfig.target },
-                ...priorConfig?.args === undefined ? {} : { args: [...priorConfig.args] },
-                ...priorConfig?.cwd === undefined ? {} : { cwd: priorConfig.cwd },
-                ...priorCategory === undefined ? {} : { category: priorCategory },
+                ...priorConnectionFields(priorConfig, priorCategory),
               },
             }),
           }

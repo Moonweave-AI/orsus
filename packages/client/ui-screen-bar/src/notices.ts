@@ -6,7 +6,12 @@
  */
 
 /** What the one button under a notice does. */
-export type ScreenBarNoticeAction = 'retry' | 'open-conversation' | 'allow-screen-recording'
+export type ScreenBarNoticeAction =
+  | 'retry'
+  | 'open-conversation'
+  | 'allow-screen-recording'
+  | 'continue-now'
+  | 'ask-again'
 
 /** One reason, with the failure codes of the host-screen driver and the screen session that lead to it. */
 interface NoticeRow {
@@ -39,6 +44,12 @@ export const SCREEN_BAR_NOTICES = {
   'host-missing': { from: [], action: 'retry' },
   'open-failed': { from: [], action: 'retry' },
   'stop-failed': { from: [], action: 'open-conversation' },
+  'paused-after-approval': { from: [], action: 'continue-now' },
+  'target-changed': {
+    from: ['ACTION_TARGET_CHANGED', 'TARGET_CHANGED', 'WINDOW_CHANGED', 'STALE_SNAPSHOT'],
+    action: 'ask-again',
+  },
+  'dispatch-failed': { from: [], action: 'retry' },
 } as const satisfies Readonly<Record<string, NoticeRow>>
 
 /** Code of one reason in {@link SCREEN_BAR_NOTICES}. */

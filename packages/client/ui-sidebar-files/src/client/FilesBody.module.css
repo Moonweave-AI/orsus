@@ -21,27 +21,45 @@
   flex: 0 0 auto;
   gap: 4px;
   align-items: center;
+  min-width: 0;
   box-sizing: border-box;
   height: 44px;
   padding: 0 6px 0 16px;
   border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle);
 }
 
-/* The margin plus the header's gap keeps the path 16px clear of reload. */
-.path {
-  margin-right: 12px;
+/* Single-line "<folder> · <device>" header label: one text node with min-width: 0 and ellipsis. */
+.headerTitle {
+  flex: 1 1 0;
+  min-width: 0;
+  margin-right: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dsw-text-1);
+  font-size: var(--dsw-font-size-12);
+  font-weight: 500;
+  line-height: var(--dsw-leading-12);
 }
 
-.locationBadge {
-  flex: none;
-  padding: 1px 6px;
-  border-radius: var(--dsw-radius-full);
-  background: var(--dsw-state-hover);
+.statusNote {
+  margin: 0;
+  padding: 2px 10px 4px;
   color: var(--dsw-text-3);
-  font-size: var(--dsw-font-size-11);
-  font-weight: 500;
-  line-height: 16px;
-  white-space: nowrap;
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
+}
+
+.errorNote {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  padding: 3px 10px;
+  color: var(--dsw-text-2);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
 }
 
 .body {

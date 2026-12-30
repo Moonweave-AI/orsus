@@ -354,10 +354,24 @@ describe('DesktopScreenHostBridge', () => {
     }
     await ctx.waterfall('approval/request', request as never, async () => 'unavailable' as const)
     expect(ipc.sent.at(-1)).toMatchObject({
-      state: { review: { canDecide: true, whatGoesOut: act.whatGoesOut } },
+      state: {
+        review: {
+          id: 'appr-1',
+          kind: 'approval',
+          title: 'Click “Save” in Calendar',
+          app: 'Calendar',
+          object: 'Save',
+          details: 'Save event',
+          queue: { index: 1, total: 1 },
+        },
+      },
     })
     ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'show' } })
-    await vi.waitFor(() => { expect(ipc.sent.at(-1)).toMatchObject({ state: { review: { canDecide: true } } }) })
+    await vi.waitFor(() => {
+      expect(ipc.sent.at(-1)).toMatchObject({
+        state: { review: { id: 'appr-1', kind: 'approval', title: 'Click “Save” in Calendar' } },
+      })
+    })
     approve('expired')
     expect(decisions).toEqual([])
     ipc.dispatchIncoming({
@@ -379,7 +393,8 @@ describe('DesktopScreenHostBridge', () => {
     pending.length = 0
     approve('appr-1')
     expect(decisions).toHaveLength(3)
-    expect(resolveReview).not.toHaveBeenCalled()
+    // DesktopScreenHostBridge is sole owner of review state transitions so a session never stays in review without an open item.
+    expect(resolveReview).toHaveBeenCalled()
 
     // 5. Stop aborts active turn and stops screen session.
     ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'stop' }, timestamp: 4 })
@@ -475,11 +490,11 @@ describe('DesktopScreenHostBridge', () => {
         kind: 'review',
         approval: 'appr-shell-1',
         review: {
-          approvalId: 'appr-shell-1',
-          question: 'Run git status',
-          appName: 'shell',
-          whatGoesOut: { summary: 'Run git status' },
-          canDecide: true,
+          id: 'appr-shell-1',
+          kind: 'approval',
+          title: 'Run a command',
+          details: 'Run git status',
+          queue: { index: 1, total: 1 },
         },
       },
     })
@@ -491,6 +506,42 @@ describe('DesktopScreenHostBridge', () => {
     expect(await approvalPromise).toBe('allowed-once')
     expect(resolveReview).toHaveBeenCalledWith('screen-resident', 'appr-shell-1', 'allowed-once', undefined)
 
+    await bridge.dispose()
+    await ctx.fiber.dispose()
+  })
+
+  it('adds the stored picture of the target to the approval card', async () => {
+    const ctx = new Context()
+    const ipc = createFakeChannel()
+    let active = { id: 'screen-1', spec: { session: 's1' }, state: { kind: 'working' }, hidden: false }
+    ctx.provide('screenSession' as never, {
+      displayProvider: () => ({}), resolveWithModelCheck: async () => ({}), open: async () => ({ id: 'screen-1' }),
+      list: () => [active], findBySession: () => active, setHidden: vi.fn(),
+      enterReview: (_id: string, approval: string) => { active = { ...active, state: { kind: 'review', approval } as never } },
+      resolveReview: () => { active = { ...active, state: { kind: 'working' } } },
+    } as never)
+    ctx.provide('approval' as never, { listPending: () => [{ sessionId: 's1', toolName: 'computer-use-host-screen', requestId: 'approval-1' }], resolvePending: () => true } as never)
+    const readImageRequest = vi.fn(async () => ({ data: new Uint8Array([1, 2, 3]), mediaType: 'image/jpeg' }))
+    ctx.provide('attachments' as never, {
+      findImage: async (attachmentId: string) => ({ ref: { attachmentId, width: 720 } }),
+      readImageRequest,
+    } as never)
+    const bridge = new DesktopScreenHostBridge(ctx, { channel: ipc.channel })
+    const settle = Promise.withResolvers<'allowed-once'>()
+    const answer = ctx.waterfall('approval/request', {
+      agent: { id: 's1' },
+      requestId: 'approval-1',
+      toolName: 'computer-use-host-screen',
+      computerAct: {
+        app: { name: 'Mail' }, targetLabel: 'Send', action: 'click', cropAttachmentId: 'picture-1', whatGoesOut: { summary: 'Weekly report' },
+      },
+    } as never, async () => settle.promise)
+    await vi.waitFor(() => {
+      expect(ipc.sent.at(-1)).toMatchObject({ state: { review: { cropImageUrl: 'data:image/jpeg;base64,AQID' } } })
+    })
+    expect(readImageRequest).toHaveBeenCalledWith({ attachmentId: 'picture-1', width: 720 }, expect.objectContaining({ width: 640 }))
+    settle.resolve('allowed-once')
+    await answer
     await bridge.dispose()
     await ctx.fiber.dispose()
   })
@@ -991,6 +1042,408 @@ describe('DesktopScreenHostBridge without an injected channel', () => {
     const bridge = new DesktopScreenHostBridge(ctx, { channel: ipc.channel })
     emitRoot(ctx, 'screen/protect-windows', { stepAside: true })
     expect(ipc.sent).toEqual([{ type: 'screen.protect-windows', stepAside: true }])
+    await bridge.dispose()
+    await ctx.fiber.dispose()
+  })
+
+  it('tracks speech readiness, auto-loads standby models on bar open without downloading unprepared models, and handles prepareSpeech/cancelSpeechPreparation', async () => {
+    const ctx = new Context()
+    const ipc = createFakeChannel()
+    let phase: 'unprepared' | 'downloading' | 'standby' | 'ready' | 'failed' = 'unprepared'
+    let completedBytes = 0
+    let changed = true
+    let wake = Promise.withResolvers<undefined>()
+    const notify = (): void => {
+      changed = true
+      wake.resolve(undefined)
+    }
+    const prepare = vi.fn(() => {
+      if (phase === 'standby') {
+        phase = 'ready'
+      } else {
+        phase = 'downloading'
+        completedBytes = 84_000_000
+      }
+      notify()
+    })
+    const cancelPreparation = vi.fn(async () => {
+      phase = 'unprepared'
+      completedBytes = 0
+      notify()
+    })
+
+    const speech: ScreenBarSpeechServiceFacade = {
+      resolveStream: vi.fn() as never,
+      openStream: vi.fn() as never,
+      snapshot: () => ({
+        providers: [{
+          id: 'sherpa-streaming-local',
+          name: 'Sherpa Local',
+          location: 'host-local',
+          streaming: true,
+          setupEstimate: { recommendedDiskBytes: 245_000_000 },
+          preparation: phase === 'downloading'
+            ? { phase: 'downloading', completedBytes, totalBytes: 245_000_000 }
+            : { phase },
+        }],
+        selection: { providerId: 'sensevoice-batch', language: 'auto' },
+      }),
+      follow: async function* (signal: AbortSignal) {
+        signal.addEventListener('abort', notify, { once: true })
+        while (!signal.aborted) {
+          if (!changed) await wake.promise
+          if (signal.aborted) break
+          wake = Promise.withResolvers<undefined>()
+          changed = false
+          yield speech.snapshot!()
+        }
+      },
+      prepare,
+      cancelPreparation,
+    }
+    ctx.provide('speechToText' as never, speech as never)
+
+    const bridge = new DesktopScreenHostBridge(ctx, { channel: ipc.channel })
+    await vi.waitFor(() => {
+      expect(ipc.sent).toContainEqual({
+        type: 'screen.voice',
+        event: { kind: 'readiness', phase: 'unprepared', totalBytes: 245_000_000 },
+      })
+    })
+    // Opening when unprepared NEVER downloads without an explicit click.
+    expect(prepare).not.toHaveBeenCalled()
+
+    // User clicks Download speech model -> prepareSpeech works even without screenSession mounted.
+    ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'prepareSpeech' } })
+    await vi.waitFor(() => {
+      expect(prepare).toHaveBeenCalledWith('sherpa-streaming-local')
+      expect(ipc.sent).toContainEqual({
+        type: 'screen.voice',
+        event: { kind: 'readiness', phase: 'preparing', completedBytes: 84_000_000, totalBytes: 245_000_000 },
+      })
+    })
+
+    // User cancels download -> cancelSpeechPreparation returns phase to unprepared.
+    ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'cancelSpeechPreparation' } })
+    await vi.waitFor(() => {
+      expect(cancelPreparation).toHaveBeenCalledWith('sherpa-streaming-local')
+    })
+
+    // When model is already on disk in standby and bar opens, bridge auto-loads it into memory once.
+    prepare.mockClear()
+    phase = 'standby'
+    notify()
+    await vi.waitFor(() => {
+      expect(ipc.sent).toContainEqual({
+        type: 'screen.voice',
+        event: { kind: 'readiness', phase: 'standby' },
+      })
+    })
+    expect(prepare).not.toHaveBeenCalled()
+    emitRoot(ctx, 'screen/state', { id: 's1', session: 'sess-1', state: { kind: 'ready' }, hidden: false })
+    await vi.waitFor(() => {
+      expect(prepare).toHaveBeenCalledExactlyOnceWith('sherpa-streaming-local')
+      expect(ipc.sent).toContainEqual({
+        type: 'screen.voice',
+        event: { kind: 'readiness', phase: 'ready' },
+      })
+    })
+
+    await bridge.dispose()
+    await ctx.fiber.dispose()
+  })
+
+  it('queues concurrent parent/sub-agent approvals and questions in FIFO order, settles when next() hangs, holds timed-question wait claims, tracks composer turns, and surfaces post-approval recovery', async () => {
+    const ctx = new Context()
+    const ipc = createFakeChannel()
+    let activeSession: {
+      id: string
+      spec: { session: string }
+      state: { readonly kind: string; readonly [key: string]: unknown }
+      hidden: boolean
+    } | undefined = {
+      id: 'screen-1',
+      spec: { session: 'root-sess' },
+      state: { kind: 'ready' },
+      hidden: false,
+    }
+    const prompts: string[] = []
+    ctx.provide('sessionController' as never, {
+      create: async () => ({ sessionId: 'root-sess' }),
+      prompt: async (req: { content: readonly { text: string }[] }) => {
+        prompts.push(req.content[0]!.text)
+        return { accepted: true }
+      },
+      cancel: vi.fn(),
+    } as never)
+
+    const pendingApprovals = new Map<string, { sessionId: string; requestId: string; toolName: string; abort: AbortController }>()
+    const resolvedApprovals: Array<{ id: string; outcome: string; scope: string | undefined }> = []
+    ctx.provide('approval' as never, {
+      listPending: () => [...pendingApprovals.values()],
+      resolvePending: (id: string, outcome: 'allowed-once' | 'rejected' | 'cancelled', _origin?: unknown, scope?: string) => {
+        const entry = pendingApprovals.get(id)
+        if (!entry) return false
+        pendingApprovals.delete(id)
+        resolvedApprovals.push({ id, outcome, scope })
+        entry.abort.abort({ kind: 'approval-settled', requestId: id, outcome })
+        return true
+      },
+    } as never)
+
+    let activeWaitClaims = 0
+    const pendingQuestions = new Map<string, { requestId: string; sessionId: string; rootSessionId: string; abort: AbortController }>()
+    const resolvedQuestions: Array<{ id: string; answers: unknown }> = []
+    ctx.provide('userQuestions' as never, {
+      listPending: () => [...pendingQuestions.values()],
+      resolvePending: (id: string, answer: { answers: unknown }) => {
+        const entry = pendingQuestions.get(id)
+        if (!entry) return false
+        pendingQuestions.delete(id)
+        resolvedQuestions.push({ id, answers: answer.answers })
+        entry.abort.abort({ kind: 'user-question-settled', requestId: id, answer })
+        return true
+      },
+      attachWait: async function* (_agent: unknown, _callId: string, signal: AbortSignal) {
+        activeWaitClaims++
+        try {
+          yield { remainingMs: 30_000 }
+          await new Promise<void>((resolve) => { signal.addEventListener('abort', () => { resolve() }, { once: true }) })
+        } finally {
+          activeWaitClaims--
+        }
+      },
+    } as never)
+
+    let pausedAfterResolve = false
+    ctx.provide('screenSession' as never, {
+      displayProvider: () => ({}),
+      resolveWithModelCheck: async (req: Record<string, unknown>) => ({ session: req.session ?? 'root-sess' }),
+      open: async (spec: { session: string }) => {
+        activeSession = { id: 'screen-2', spec, state: { kind: 'ready' }, hidden: false }
+        return { id: 'screen-2', session: spec.session }
+      },
+      list: () => activeSession === undefined ? [] : [activeSession],
+      findBySession: (sid: string) => activeSession?.spec.session === sid ? activeSession : undefined,
+      startWorking: (id: string) => {
+        if (activeSession?.id === id) activeSession = { ...activeSession, state: { kind: 'working' } }
+      },
+      pin: (id: string, pinned: boolean) => {
+        if (activeSession?.id === id) {
+          activeSession = {
+            ...activeSession,
+            state: pinned ? { kind: 'paused', by: 'manual', pinned: true, since: 1 } : { kind: 'working' },
+          }
+        }
+      },
+      setHidden: (id: string, hidden: boolean) => {
+        if (activeSession?.id === id) activeSession = { ...activeSession, hidden }
+      },
+      enterReview: (id: string, approval: string) => {
+        if (activeSession?.id === id) activeSession = { ...activeSession, state: { kind: 'review', approval } }
+      },
+      resolveReview: (id: string) => {
+        if (activeSession?.id === id) {
+          activeSession = {
+            ...activeSession,
+            state: pausedAfterResolve
+              ? { kind: 'paused', by: 'manual', pinned: true, since: 1 }
+              : { kind: 'working' },
+          }
+        }
+      },
+      escPress: async () => 'none',
+      finish: (id: string, outcome: string) => {
+        if (activeSession?.id === id) activeSession = { ...activeSession, state: { kind: 'finished', outcome } }
+      },
+      stop: async () => {},
+      close: async () => { activeSession = undefined },
+    } as never)
+
+    const bridge = new DesktopScreenHostBridge(ctx, { channel: ipc.channel, locale: 'en' })
+    const bus: { emit(name: string, session: { id: string }, value: unknown): void } = ctx.root
+    const lastState = () => ipc.sent.filter(m => (m as { type?: string }).type === 'screen.state').at(-1) as Record<string, unknown>
+
+    // 1. Composer turn/start transitions ready screen session to working!
+    bus.emit('session/event', { id: 'root-sess' }, { type: 'turn/start', data: { turn: 1 } })
+    await vi.waitFor(() => { expect(activeSession?.state.kind).toBe('working') })
+
+    // Record observed tool/call arguments for sub-agent bash approval.
+    bus.emit('session/event', { id: 'child-sess' }, {
+      type: 'tool/call',
+      data: { callId: 'call-bash-1', name: 'bash', arguments: JSON.stringify({ command: 'git status --short', cwd: '/repo' }) },
+    })
+
+    // 2. Enqueue three items: (a) a sub-agent's bash approval with a hanging next(), (b) a timed app-access question,
+    // (c) a high-risk mail approval.
+    const abort1 = new AbortController()
+    pendingApprovals.set('appr-sub-1', { sessionId: 'child-sess', requestId: 'appr-sub-1', toolName: 'bash', abort: abort1 })
+    const p1 = ctx.waterfall('approval/request', {
+      agent: { id: 'root-sess' },
+      sourceSessionId: 'child-sess',
+      actorName: 'Researcher',
+      requestId: 'appr-sub-1',
+      callId: 'call-bash-1',
+      toolName: 'bash',
+      reason: '[RULE-42] Agent summary: Needs workspace-write sandbox access',
+      signal: abort1.signal,
+    } as never, () => new Promise(() => {}))
+
+    const qAbort = new AbortController()
+    pendingQuestions.set('q-safari-1', { requestId: 'q-safari-1', sessionId: 'root-sess', rootSessionId: 'root-sess', abort: qAbort })
+    const qBus: {
+      waterfall(name: string, req: unknown, next: () => Promise<unknown>): Promise<unknown>
+    } = ctx as never
+    const p2 = qBus.waterfall('user-questions/request', {
+      requestId: 'q-safari-1',
+      agent: { id: 'root-sess' },
+      signal: qAbort.signal,
+      wait: { callId: 'call-q-1', timed: true },
+      questions: [{
+        id: 'cua-app-access',
+        question: 'Allow Orsus to control Safari?',
+        intent: { kind: 'app-access', app: 'Safari', path: '/Applications/Safari.app', allApps: true },
+        options: [
+          { label: 'Allow for this task' },
+          { label: 'Deny' },
+          { label: 'Always allow' },
+        ],
+      }],
+    }, () => Promise.reject(Object.assign(new Error('no window'), { code: 'NO_PROVIDER' })))
+
+    const abort3 = new AbortController()
+    pendingApprovals.set('appr-high-3', { sessionId: 'root-sess', requestId: 'appr-high-3', toolName: 'cua', abort: abort3 })
+    const p3 = ctx.waterfall('approval/request', {
+      agent: { id: 'root-sess' },
+      requestId: 'appr-high-3',
+      callId: 'call-cua-3',
+      toolName: 'cua',
+      freshApproval: true,
+      computerAct: {
+        app: { name: 'Mail' },
+        action: 'click',
+        targetLabel: 'Send',
+        declaredIntent: 'send',
+        whatGoesOut: { summary: 'Agent summary: Send Q4 deck', recipients: ['yuki@acme.co'] },
+      },
+      signal: abort3.signal,
+    } as never, async () => 'unavailable' as const)
+
+    await vi.waitFor(() => {
+      expect(activeWaitClaims).toBe(1)
+      expect(lastState()).toMatchObject({
+        state: {
+          kind: 'review',
+          approval: 'appr-sub-1',
+          review: {
+            id: 'appr-sub-1',
+            kind: 'approval',
+            title: 'Run a command',
+            app: 'Researcher',
+            object: '/repo',
+            command: 'git status --short',
+            scopes: ['once', 'session', 'always'],
+            queue: { index: 1, total: 3 },
+          },
+        },
+      })
+    })
+    expect((lastState().state as { review: { details?: string } }).review.details).toBe('Needs project-folder write access')
+
+    // Decide item 1 in bar with standing 'session' scope even though next() never settles -> advances immediately to item 2 ("1 of 2")!
+    ipc.dispatchIncoming({
+      type: 'screen.command',
+      command: { action: 'approve', approvalId: 'appr-sub-1', scope: 'session' },
+    })
+    await vi.waitFor(() => {
+      expect(resolvedApprovals).toEqual([{ id: 'appr-sub-1', outcome: 'allowed-once', scope: 'session' }])
+      expect(lastState()).toMatchObject({
+        state: {
+          kind: 'review',
+          approval: 'q-safari-1',
+          review: {
+            id: 'q-safari-1',
+            kind: 'question',
+            title: 'Let Orsus control Safari?',
+            queue: { index: 1, total: 2 },
+          },
+        },
+      })
+    })
+
+    // Answering item 2 in the bar releases its timed wait and advances to item 3 ("1 of 1", scopes: ['once']).
+    ipc.dispatchIncoming({
+      type: 'screen.command',
+      command: {
+        action: 'answerQuestion',
+        questionId: 'q-safari-1',
+        answers: [{ id: 'cua-app-access', selected: ['Allow for this task'] }],
+      },
+    })
+    await expect(p2).resolves.toEqual({ answers: [{ id: 'cua-app-access', selected: ['Allow for this task'] }] })
+    await vi.waitFor(() => {
+      expect(activeWaitClaims).toBe(0)
+      expect(lastState()).toMatchObject({
+        state: {
+          kind: 'review',
+          approval: 'appr-high-3',
+          review: {
+            id: 'appr-high-3',
+            title: 'Click “Send” in Mail',
+            scopes: ['once'],
+            queue: { index: 1, total: 1 },
+          },
+        },
+      })
+    })
+
+    // The Orsus window settles item 3 while the session is paused: the bar leaves review and reports paused-after-approval.
+    pausedAfterResolve = true
+    pendingApprovals.delete('appr-high-3')
+    bus.emit('session/event', { id: 'root-sess' }, {
+      type: 'approval/decided',
+      data: { id: 'appr-high-3', outcome: 'allowed-once' },
+    })
+    await expect(p3).resolves.toBe('allowed-once')
+    expect(activeSession?.state.kind).toBe('paused')
+    expect(ipc.sent).toContainEqual({
+      type: 'screen.voice',
+      event: { kind: 'error', code: 'paused-after-approval', message: 'paused-after-approval' },
+    })
+
+    // Continue now unpins paused session back to working!
+    ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'continueNow' } })
+    await vi.waitFor(() => { expect(activeSession?.state.kind).toBe('working') })
+
+    // Post-approval tool/result with ACTION_TARGET_CHANGED emits target-changed notice, and askAgain steers the agent!
+    bus.emit('session/event', { id: 'root-sess' }, {
+      type: 'tool/result',
+      data: {
+        errorCode: 'ACTION_TARGET_CHANGED',
+        message: { toolCallId: 'call-cua-3', isError: true, content: 'Target window changed after approval' },
+      },
+    })
+    expect(ipc.sent).toContainEqual(expect.objectContaining({
+      type: 'screen.voice',
+      event: expect.objectContaining({ kind: 'error', code: 'target-changed' }) as object,
+    }))
+    ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'askAgain' } })
+    await vi.waitFor(() => {
+      expect(prompts.at(-1)).toMatch(/target window changed/iu)
+    })
+
+    // turn/end finishes from paused/working, and subsequent composer turn/start on finished reopens into working!
+    activeSession = { ...activeSession, state: { kind: 'paused', by: 'manual', pinned: true, since: 2 } }
+    bus.emit('session/event', { id: 'root-sess' }, { type: 'turn/end', data: { reason: { kind: 'completed' } } })
+    await vi.waitFor(() => { expect(activeSession?.state.kind).toBe('finished') })
+
+    bus.emit('session/event', { id: 'root-sess' }, { type: 'turn/start', data: { turn: 2 } })
+    await vi.waitFor(() => {
+      expect(activeSession?.id).toBe('screen-2')
+      expect(activeSession?.state.kind).toBe('working')
+    })
+
+    void p1
     await bridge.dispose()
     await ctx.fiber.dispose()
   })

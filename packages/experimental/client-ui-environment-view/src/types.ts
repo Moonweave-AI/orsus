@@ -237,7 +237,23 @@ export interface EnvironmentControlPlane {
   readonly activeTargetId?: string | undefined
   /** Live CUA router and skill-compiler telemetry when `ctx.cuaRouter` is mounted. */
   readonly cuaTelemetry?: CuaTelemetrySummary | undefined
+  /** Set when `switchTarget` selected an SSH host with no known default or recent folder, prompting the UI to open the folder picker. */
+  readonly chooseFolder?: true | undefined
+  /** Target SSH location whose folder must be chosen when `chooseFolder` is `true`. */
+  readonly chooseFolderLocation?: {
+    readonly kind: 'ssh'
+    readonly profileId: string
+    readonly hostLabel?: string | undefined
+  } | undefined
 }
+
+/** Scope of state updated behind `controlPlane` or `listDesks`. */
+export type EnvironmentStateChangeScope = 'controlPlane' | 'desks'
+
+/** Stream frame emitted by `environmentView.followState` when background probes or device states change. */
+export type EnvironmentStateChangeFrame =
+  | { readonly kind: 'ready' }
+  | { readonly kind: 'changed'; readonly scopes: readonly EnvironmentStateChangeScope[] }
 
 /** Why a view stream ended or could not start. */
 export type ViewClosedReason = 'unbound' | 'browser-mode' | 'unavailable' | 'ended' | 'failed'
@@ -445,6 +461,8 @@ export interface ContainerRuntimeReadiness {
   readonly otherProviders: readonly string[]
   /** Default size preset recommended by the runtime service. */
   readonly defaultSizePreset: DeskSizePreset
+  /** `true` while a background runtime or proxy probe is refreshing this last-known snapshot. */
+  readonly refreshing?: boolean | undefined
 }
 
 /** Snapshot returned by `environmentView.listDesks`. */

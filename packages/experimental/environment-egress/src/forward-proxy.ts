@@ -563,10 +563,9 @@ async function dialPublic(state: ProxyState, exchange: LiveExchange, client: Soc
     new EgressError(`Connection to '${host}' abandoned: the client or the proxy closed during name resolution.`, 'EGRESS_CLOSED', { domain: host })
   const unusable = (): EgressError =>
     new EgressError(`Name resolution for '${host}' returned no usable address.`, 'EGRESS_UPSTREAM_ERROR', { domain: host })
-  // When an upstream Host proxy is configured for a public hostname, pass the hostname directly to the
-  // proxy (`CONNECT <hostname>:<port>`) without local DNS resolution so GFW DNS poisoning and local DNS
-  // timeouts cannot break or block container internet access.
+  // The Host proxy looks the name up itself, so a slow or poisoned DNS server of this network cannot cut off a site.
   if (route !== undefined && isPublicName(host) && await route.proxyFor(origin) !== undefined) {
+    await refuseInternalName(state, exchange)
     if (closed()) throw abandoned()
     const socket = await route.tunnel(origin, host, client, state.shutdown, state.runtime.spec.upstreamTimeoutMs)
     if (closed()) {
@@ -616,6 +615,27 @@ async function dialPublic(state: ProxyState, exchange: LiveExchange, client: Soc
     if (address === host && isIP(host) === 0) throw unusable()
   }
   return state.track(state.connect({ host: address, port }))
+}
+
+/** Decisions about names that neither the deployment nor the person listed. */
+const UNLISTED_NAME_REASONS: ReadonlySet<string> = new Set([
+  'allowed-general-https', 'allowed-general-http-read', 'allowed-web-browsing',
+])
+
+/**
+ * Refuse an unlisted name that this computer finds at an internal address, which its own proxy would otherwise reach.
+ * Listed names skip the lookup: some providers answer blocked sites with a loopback address. A lookup without an
+ * answer in time says nothing about the name.
+ */
+async function refuseInternalName(state: ProxyState, exchange: LiveExchange): Promise<void> {
+  const { host } = exchange
+  if (!UNLISTED_NAME_REASONS.has(state.runtime.evaluateDomain(host, exchange.options).reasonCode)) return
+  const waiting = AbortSignal.any([state.shutdown, AbortSignal.timeout(state.runtime.spec.proxyNameCheckMs)])
+  const addresses = await Promise.race([
+    state.runtime.resolveHost(host, waiting).catch((_unanswered: unknown) => []),
+    new Promise<readonly string[]>((resolve) => { waiting.addEventListener('abort', () => { resolve([]) }, { once: true }) }),
+  ])
+  if (classifyAnswers(addresses) === 'private') admitAnswers(host, addresses, state.runtime.vpn)
 }
 
 async function relayTunnel(

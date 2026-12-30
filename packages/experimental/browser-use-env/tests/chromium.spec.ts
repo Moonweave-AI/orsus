@@ -31,10 +31,10 @@ describe('EnvironmentBrowser', () => {
     expect(PROFILE_POLICY).toMatchObject({ PasswordManagerEnabled: false, AutofillCreditCardEnabled: false, AutofillAddressEnabled: false })
     const [launch] = rig.world.launches
     expect(launch?.argv).toEqual([
-      'fake-chromium', '--remote-debugging-address=127.0.0.1', `--remote-debugging-port=${rig.config.cdpPort}`, `--user-data-dir=${join(rig.dir, 'profile')}`,
+      'fake-chromium', '--remote-debugging-address=127.0.0.1', `--remote-debugging-port=${rig.config.cdpPort}`, `--user-data-dir=${rig.config.profileDir}`,
       '--no-first-run', '--no-default-browser-check', '--headless=new', '--no-sandbox', 'about:blank',
     ])
-    expect(launch?.env).toEqual({ XDG_CONFIG_HOME: `${join(rig.dir, 'profile')}/xdg-config`, XDG_CACHE_HOME: `${join(rig.dir, 'profile')}/xdg-cache` })
+    expect(launch?.env).toEqual({ XDG_CONFIG_HOME: `${rig.config.profileDir}/xdg-config`, XDG_CACHE_HOME: `${rig.config.profileDir}/xdg-cache` })
     expect(browser.alive).toBe(true)
     expect(browser.wsPath).toBe('/devtools/browser/fake')
     expect(browser.version.Browser).toBe('FakeChrome/1.0')
@@ -398,6 +398,44 @@ describe('Chromium cross-platform discovery, headless-shell flags, and Singleton
     expect(shellArgv).not.toContain('--headless=new')
     expect(shellArgv).not.toContain('--disable-save-password-bubble')
     expect(shellArgv).not.toContain('--no-default-browser-check')
+  })
+
+  it('omits hardcoded proxy flags from isolated environment argv so container env and SSH hosts govern routing', () => {
+    const isolatedChromium = chromiumArgv(
+      { chromiumCommand: 'chromium', display: ':99', chromiumSandbox: false },
+      '/workspace/.chromium-profile',
+      9222,
+      false,
+      'chromium',
+    )
+    expect(isolatedChromium).toEqual([
+      'chromium',
+      '--remote-debugging-address=127.0.0.1',
+      '--remote-debugging-port=9222',
+      '--user-data-dir=/workspace/.chromium-profile',
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--no-sandbox',
+      'about:blank',
+    ])
+    const isolatedShell = chromiumArgv(
+      { chromiumCommand: 'chromium', display: undefined, chromiumSandbox: false },
+      '/workspace/.chromium-profile',
+      9222,
+      false,
+      '/cache/chrome-headless-shell',
+    )
+    expect(isolatedShell).toEqual([
+      '/cache/chrome-headless-shell',
+      '--remote-debugging-address=127.0.0.1',
+      '--remote-debugging-port=9222',
+      '--user-data-dir=/workspace/.chromium-profile',
+      '--no-first-run',
+      '--disable-gpu',
+      '--window-size=1280,900',
+      '--no-sandbox',
+      'about:blank',
+    ])
   })
 
   it('removes stale SingletonLock artifacts from dead PIDs and preserves locks owned by live PIDs', async () => {

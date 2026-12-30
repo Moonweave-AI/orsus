@@ -267,9 +267,11 @@ describe('CU-10b HostScreenTakeoverCoordinator & provider takeover integration',
     expect(settled).toBe(true)
     expect(dragResult.isError).toBe(false)
     expect(dragResult.value).toMatchObject({
-      dispatched: true,
+      dispatched: false,
+      delivery: 'partial',
       verified: false,
       interruptedByTakeover: true,
+      note: 'Input may be partly sent; take a screenshot; do not repeat it blindly.',
     })
     expect(driver.completedDragSteps).toEqual([1, 2])
 
@@ -338,9 +340,111 @@ describe('CU-10b HostScreenTakeoverCoordinator & provider takeover integration',
     await clock.advance(2500)
     const res = await typingPromise
     expect(res.isError).toBe(false)
-    expect(res.value).toMatchObject({ interruptedByTakeover: true })
+    expect(res.value).toMatchObject({
+      dispatched: false,
+      delivery: 'partial',
+      interruptedByTakeover: true,
+      note: 'Input may be partly sent; take a screenshot; do not repeat it blindly.',
+    })
     expect(typed).toBe('ab')
     expect(requests).toEqual(['abcdef'])
+  })
+
+  it('releases held inputs once on execution abort mid-drag and mid-typing (with and without coordinator) and marks guard-wait abort as not sent', async () => {
+    // 1. Coordinator path: abort while waiting for the pause guard -> not sent (dispatched: false), driver untouched.
+    const h = await setupTakeoverHarness()
+    expect((await h.execute('screenshot', {})).isError).toBe(false)
+    h.driver.emitRawMonitorEvent({ kind: 'pointer-move', dx: 50, dy: 0 }, '0x0')
+    expect(h.ctx.screenSession.get(h.screenHandle.id)?.state.kind).toBe('paused')
+
+    const dispatchesBeforeGuard = h.driver.dispatchedInputs.length
+    const guardAbort = new AbortController()
+    const waitingClick = h.ctx.tools.execute({
+      agent: h.agent,
+      signal: guardAbort.signal,
+      callId: ToolCallId('tc-guard-abort'),
+      name: 'cua',
+      arguments: { method: 'click', params: { x: 40, y: 30, intent: 'none' } },
+    })
+    await flushMicrotasks()
+    guardAbort.abort(new Error('Stopped during pause'))
+    const guardRes = await waitingClick
+    expect(guardRes.isError).toBe(true)
+    expect(JSON.stringify(guardRes.content)).toContain('dispatched: false')
+    expect(h.driver.dispatchedInputs).toHaveLength(dispatchesBeforeGuard)
+
+    // Resume back to working, then abort execution mid-drag -> single releaseHeldInputs() and partial receipt.
+    await h.clock.advance(2500)
+    expect(h.ctx.screenSession.get(h.screenHandle.id)?.state.kind).toBe('working')
+    const dragAbort = new AbortController()
+    const releasesBeforeDrag = h.driver.releaseHistory.length
+    h.driver.setDragStepHook((step) => {
+      if (step === 2) {
+        dragAbort.abort(new Error('Stop mid-drag'))
+      }
+    })
+    const midDragRes = await h.ctx.tools.execute({
+      agent: h.agent,
+      signal: dragAbort.signal,
+      callId: ToolCallId('tc-mid-drag-abort'),
+      name: 'cua',
+      arguments: { method: 'drag', params: { fromX: 10, fromY: 10, toX: 120, toY: 80, intent: 'none' } },
+    })
+    expect(midDragRes.isError).toBe(true)
+    expect(JSON.stringify(midDragRes.content)).toContain('may be partly sent')
+    expect(h.driver.completedDragSteps).toEqual([1, 2])
+    expect(h.driver.releaseHistory.length - releasesBeforeDrag).toBe(1)
+
+    // 2. No-coordinator path (no screenSession plugin): abort mid-typeText still calls releaseHeldInputs() once.
+    const soloCtx = new Context()
+    const soloClock = createFakeClock(new Date(1_700_000_000_000))
+    const soloRoot = await mkdtemp(join(tmpdir(), 'orsus-no-coord-'))
+    const soloDriver = new SteppedDragFakeDriver({ now: () => soloClock.now().getTime() })
+    onTestFinished(async () => {
+      await soloCtx.fiber.dispose()
+      await rm(soloRoot, { recursive: true, force: true })
+    })
+    await mountAgentLoopTestDependencies(soloCtx)
+    await mountAgentLoopTestHarness(soloCtx)
+    await soloCtx.plugin(ComputerUseRegistry)
+    await soloCtx.plugin(Subprocess, [])
+    await soloCtx.plugin(UserQuestions)
+    soloCtx.llm.registerAdapter(['fixture'], new VisionAdapter())
+    await soloCtx.plugin(LocalAttachmentStore, { orsusHome: soloRoot })
+    await soloCtx.plugin(createHostScreenPlugin({ driver: soloDriver, clock: soloClock }), {})
+    const soloHandle = await soloCtx.agents.create({
+      sessionId: SessionId('no-coord-session'),
+      agentOptions: { provider: 'fixture', model: 'vision' },
+    })
+
+    const typeAbort = new AbortController()
+    let typedPrefix = ''
+    const origSoloDispatch = soloDriver.dispatchInput.bind(soloDriver)
+    soloDriver.dispatchInput = async (displayId, action, signal) => {
+      if (action.kind === 'typeText') {
+        for (const ch of action.text) {
+          signal?.throwIfAborted()
+          typedPrefix += ch
+          if (typedPrefix === 'hel') {
+            soloDriver.setHeldInputs([], [17])
+            typeAbort.abort(new Error('Stop mid-typing'))
+          }
+        }
+      }
+      return await origSoloDispatch(displayId, action, signal)
+    }
+
+    const soloRes = await soloCtx.tools.execute({
+      agent: soloHandle.agent,
+      signal: typeAbort.signal,
+      callId: ToolCallId('no-coord-type-abort'),
+      name: 'cua',
+      arguments: { method: 'typeText', params: { text: 'hello world', intent: 'none' } },
+    })
+    expect(soloRes.isError).toBe(true)
+    expect(JSON.stringify(soloRes.content)).toContain('may be partly sent')
+    expect(typedPrefix).toBe('hel')
+    expect(soloDriver.releaseHistory).toEqual([{ releasedButtons: [], releasedModifiers: [17] }])
   })
 
   it('cancels a waiting click if the paused screen session closes', async () => {

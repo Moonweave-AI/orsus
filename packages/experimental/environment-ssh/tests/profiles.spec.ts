@@ -4,7 +4,7 @@
  * isolation, `SshProfilesService` Remote operations, and empty-aliases plugin boot.
  */
 
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
@@ -25,7 +25,9 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { SshHostProbeTarget } from '@moonweaveai/orsus-ssh'
 import { provideBindingServices } from '../../environment/tests/support.ts'
 import {
+  OverlayPeerDiscovery,
   SSH_ALIAS_PATTERN,
+  SshConfigCache,
   SshEnvironmentProvider,
   SshProfileStore,
   SshProfilesService,
@@ -616,6 +618,93 @@ describe('SshProfilesService Remote controller, credential isolation, and Sessio
 
     await expect(svc.listRemoteDirectories({ host: '10.0.0.33', path: '/srv/missing' }))
       .rejects.toSatisfy((err: unknown) => remoteErrorOf(err)?.code === 'ssh-profiles/browse-failed')
+  })
+
+  it('answers listProfiles from memory while overlay CLI hangs and notifies followers when background discovery finishes', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ssh-overlay-bg-'))
+    const ctx = new Context()
+    onTestFinished(async () => {
+      await ctx.fiber.dispose()
+      await rm(dir, { recursive: true, force: true })
+    })
+    let resolveTailscale!: (stdout: string | undefined) => void
+    const runCommand = vi.fn((command: string) => {
+      if (command === 'tailscale') {
+        return new Promise<string | undefined>((resolve) => { resolveTailscale = resolve })
+      }
+      return Promise.resolve(undefined)
+    })
+    const overlayDiscovery = new OverlayPeerDiscovery({ cacheTtlMs: 30_000, runCommand })
+    const store = new SshProfileStore({ jsonPath: join(dir, 'profiles.json') })
+    const svc = new SshProfilesService(ctx, { store, overlayDiscovery, platform: 'linux' })
+    await svc.upsertProfile({ alias: 'ts-box', host: '100.88.1.5' })
+
+    const abort = new AbortController()
+    const stream = svc.follow(abort.signal)[Symbol.asyncIterator]()
+    expect(await stream.next()).toEqual({ done: false, value: { kind: 'ready' } })
+
+    // listProfiles resolves immediately with heuristic overlay metadata while tailscale status is still pending.
+    const initial = await svc.listProfiles()
+    expect(runCommand).toHaveBeenCalledWith('tailscale', ['status', '--json'], expect.any(Number), expect.any(AbortSignal))
+    expect(initial).toHaveLength(1)
+    expect(initial[0]?.overlay).toEqual({ provider: 'tailscale', ip: '100.88.1.5' })
+
+    // Complete background probe and verify followers are notified and next listProfiles carries live peer online status.
+    const nextChange = stream.next()
+    resolveTailscale(JSON.stringify({
+      BackendState: 'Running',
+      Peer: {
+        node1: {
+          HostName: 'gpu-mesh',
+          DNSName: 'gpu-mesh.tail123.ts.net.',
+          TailscaleIPs: ['100.88.1.5'],
+          Online: true,
+        },
+      },
+    }))
+    expect(await nextChange).toEqual({
+      done: false,
+      value: { kind: 'changed', change: { kind: 'overlay' } },
+    })
+    const refreshed = await svc.listProfiles()
+    expect(refreshed[0]?.overlay).toMatchObject({
+      provider: 'tailscale',
+      peerName: 'gpu-mesh',
+      ip: '100.88.1.5',
+      online: true,
+      daemonConnected: true,
+    })
+
+    abort.abort()
+    await stream.return?.()
+  })
+
+  it('caches parsed ~/.ssh/config and Include files by mtime/size', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ssh-cfg-mtime-'))
+    onTestFinished(async () => { await rm(dir, { recursive: true, force: true }) })
+    const confDir = join(dir, 'conf.d')
+    await mkdir(confDir, { recursive: true })
+    const incFile = join(confDir, '10-work.conf')
+    const mainFile = join(dir, 'config')
+    await writeFile(incFile, 'Host inc-one\n  HostName 10.1.0.1\n', 'utf8')
+    await writeFile(mainFile, `Include ${join(confDir, '*.conf')}\nHost main-one\n  HostName 10.0.0.1\n`, 'utf8')
+
+    const cache = new SshConfigCache()
+    const first = await cache.read({ configPath: mainFile, homeDir: dir })
+    expect(first.entries.map(e => e.alias)).toEqual(['inc-one', 'main-one'])
+
+    // Exact same object reference returned when mtime and size are unchanged (no re-parse).
+    const second = await cache.read({ configPath: mainFile, homeDir: dir })
+    expect(second).toBe(first)
+
+    // Updating an included file's content/mtime invalidates the cached result.
+    await writeFile(incFile, 'Host inc-one\n  HostName 10.1.0.1\nHost inc-two\n  HostName 10.1.0.2\n', 'utf8')
+    const future = new Date(Date.now() + 5_000)
+    await utimes(incFile, future, future)
+
+    const third = await cache.read({ configPath: mainFile, homeDir: dir })
+    expect(third).not.toBe(first)
+    expect(third.entries.map(e => e.alias)).toEqual(['inc-one', 'inc-two', 'main-one'])
   })
 })
 

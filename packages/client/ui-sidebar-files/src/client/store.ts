@@ -26,12 +26,23 @@ export interface DirLevel {
   readonly entries: readonly WorkspaceDirectoryEntry[]
   /** The listing hit the endpoint's entry cap, so entries are missing. */
   readonly truncated: boolean
+  /** True when answered from memory while a refresh is needed or after an offline refresh failure. */
+  readonly stale?: boolean | undefined
+  /** Epoch milliseconds when the entries were read from the target filesystem. */
+  readonly fetchedAt?: number | undefined
+  /** True when the latest refresh failed and the kept listing was retained in memory. */
+  readonly offline?: boolean | undefined
 }
 
 /** What one directory level is doing right now. */
 export type LevelState =
   | { readonly kind: 'loading' }
-  | { readonly kind: 'ready'; readonly level: DirLevel; readonly failure?: RemoteFailure }
+  | {
+    readonly kind: 'ready'
+    readonly level: DirLevel
+    readonly refreshing?: boolean | undefined
+    readonly failure?: RemoteFailure
+  }
   | { readonly kind: 'failed'; readonly failure: RemoteFailure }
 
 /**
@@ -44,6 +55,8 @@ export interface FilesTabState {
   autoRefresh: boolean
   /** Absolute path of the workspace root this tree is rooted at. */
   root: string
+  /** Optional stable device key distinguishing identical paths on different devices. */
+  locationKey?: string | undefined
   /** Level state by absolute directory path; a path absent here was never asked for. */
   levels: Record<string, LevelState>
   /** Expanded absolute directory paths, root included. */
@@ -75,9 +88,10 @@ function bucket(state: FilesState, tabId: TabId): FilesTabState {
 /** The tree store's write set; every action names the tab it writes. */
 type FilesActions = {
   autoRefresh: (draft: FilesState, tabId: TabId, enabled: boolean) => void
-  start: (draft: FilesState, tabId: TabId, root: string) => void
+  start: (draft: FilesState, tabId: TabId, root: string, initialLevel?: DirLevel, locationKey?: string) => void
   loading: (draft: FilesState, tabId: TabId, path: string) => void
-  loaded: (draft: FilesState, tabId: TabId, path: string, level: DirLevel) => void
+  loaded: (draft: FilesState, tabId: TabId, path: string, level: DirLevel, refreshing?: boolean) => void
+  markOffline: (draft: FilesState, tabId: TabId, path: string, fetchedAt?: number) => void
   failed: (draft: FilesState, tabId: TabId, path: string, failure: RemoteFailure) => void
   toggled: (draft: FilesState, tabId: TabId, path: string) => void
   scrolled: (draft: FilesState, tabId: TabId, scrollTop: number) => void
@@ -103,9 +117,28 @@ export function createFilesStore(): EngineStoreHandle<FilesState, FilesActions> 
        * @param d - draft state.
        * @param tabId - the tab being drawn.
        * @param root - absolute path of the workspace root.
+       * @param initialLevel - optional kept listing to show synchronously while refreshing.
+       * @param locationKey - optional device key distinguishing identical paths across devices.
        */
-      start: (d, tabId: TabId, root: string) => {
-        d.byTab[tabId] = { root, levels: {}, expanded: [root], scrollTop: 0, autoRefresh: true, folder: null }
+      start: (d, tabId: TabId, root: string, initialLevel?: DirLevel, locationKey?: string) => {
+        const levels: Record<string, LevelState> = initialLevel === undefined
+          ? {}
+          : {
+            [root]: {
+              kind: 'ready',
+              level: initialLevel,
+              ...(initialLevel.offline === true ? {} : { refreshing: true }),
+            },
+          }
+        d.byTab[tabId] = {
+          root,
+          ...(locationKey === undefined ? {} : { locationKey }),
+          levels,
+          expanded: [root],
+          scrollTop: 0,
+          autoRefresh: true,
+          folder: null,
+        }
       },
       /**
        * Mark one directory as being listed.
@@ -123,8 +156,9 @@ export function createFilesStore(): EngineStoreHandle<FilesState, FilesActions> 
        * @param tabId - the tab being drawn.
        * @param path - absolute directory path.
        * @param level - the listing to show under it.
+       * @param refreshing - true while a background fresh read is still running over kept rows.
        */
-      loaded: (d, tabId: TabId, path: string, level: DirLevel) => {
+      loaded: (d, tabId: TabId, path: string, level: DirLevel, refreshing?: boolean) => {
         const state = bucket(d, tabId)
         const previous = state.levels[path]
         if (previous?.kind === 'ready') {
@@ -137,7 +171,31 @@ export function createFilesStore(): EngineStoreHandle<FilesState, FilesActions> 
               .filter(([key]) => key !== removed && !key.startsWith(`${removed}/`)))
           }
         }
-        state.levels[path] = { kind: 'ready', level }
+        state.levels[path] = refreshing === true
+          ? { kind: 'ready', level, refreshing: true }
+          : { kind: 'ready', level }
+      },
+      /**
+       * Retain an already loaded directory listing when a background refresh cannot reach the target.
+       * @param d - draft state.
+       * @param tabId - the tab being drawn.
+       * @param path - absolute directory path.
+       * @param fetchedAt - timestamp when the kept entries were read.
+       */
+      markOffline: (d, tabId: TabId, path: string, fetchedAt?: number) => {
+        const state = bucket(d, tabId)
+        const previous = state.levels[path]
+        if (previous?.kind !== 'ready') return
+        const resolvedTime = fetchedAt ?? previous.level.fetchedAt
+        state.levels[path] = {
+          kind: 'ready',
+          level: {
+            ...previous.level,
+            stale: true,
+            offline: true,
+            ...(resolvedTime === undefined ? {} : { fetchedAt: resolvedTime }),
+          },
+        }
       },
       /**
        * Record why one directory could not be listed.

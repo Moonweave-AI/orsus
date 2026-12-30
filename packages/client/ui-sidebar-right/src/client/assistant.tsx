@@ -13,6 +13,7 @@ import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { ShortcutCatalogEntry } from '@moonweaveai/orsus-client-shortcuts/client'
 import type { SessionHierarchyState, WorkspaceSpaceScope } from '@moonweaveai/orsus-client-ui-workspace/client'
 import { AssistantSessionPicker, assistantSessionChoices } from './assistant-session-picker.tsx'
+import { holdBeside } from './hold-beside.ts'
 import css from './assistant.module.css'
 
 /** Plain launch operation supplied by the sidebar owner. */
@@ -41,17 +42,6 @@ export interface AssistantSidebarInjected {
     readonly assistantSpaceScope: ObservableSnapshot<WorkspaceSpaceScope>
     readonly assistantWide: ObservableSnapshot<boolean>
   }
-}
-
-/** Count the panels standing beside the page on the body itself. */
-function holdBeside(body: HTMLElement): () => void {
-  const change = (by: number): void => {
-    const count = Number(body.getAttribute('data-sidebar-right-beside') ?? 0) + by
-    if (count > 0) body.setAttribute('data-sidebar-right-beside', String(count))
-    else body.removeAttribute('data-sidebar-right-beside')
-  }
-  change(1)
-  return () => { change(-1) }
 }
 
 /**

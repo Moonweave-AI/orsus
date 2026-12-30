@@ -183,6 +183,16 @@ describe('failed-Turn notice', () => {
     expect(view.queryByRole('button', { name: '模型设置' })).toBeNull()
   })
 
+  it('shows the leading sentence and keeps its technical lines behind details', () => {
+    const message = '连接不上 SSH gpu-1，请在设备恢复后继续。\n/srv/webapp\nConnection timed out'
+    const view = show('turn-error', ended({ kind: 'error', error: { code: 'UNKNOWN', message } }))
+    const details = view.getByRole('alert').querySelector('details')
+    expect(details?.querySelector('code')?.textContent).toBe(`UNKNOWN · ${message}`)
+    details?.remove()
+    expect(view.getByRole('alert').textContent).toContain('请在设备恢复后继续。')
+    expect(view.getByRole('alert').textContent).not.toContain('Connection timed out')
+  })
+
   it('announces the failure and lets the latest idle Turn continue', () => {
     const view = show('turn-error', failed())
     expect(view.getByRole('alert').textContent)

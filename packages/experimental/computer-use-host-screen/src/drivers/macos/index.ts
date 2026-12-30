@@ -29,6 +29,7 @@ import {
   type DisplayChangeHandler,
   type DriverCaptureOptions,
   type DriverCaptureResult,
+  type DriverDispatchOptions,
   type DriverInputAction,
   type DriverInputReceipt,
   type EncodedCrop,
@@ -39,6 +40,7 @@ import {
   type PersonInputHandler,
   type ReleasedHeldInputs,
 } from '../../types.ts'
+import { addExcludedPidsFromEnvironment } from '../excluded-pids.ts'
 
 const DisplaySchema = z.object({
   id: z.string().min(1),
@@ -90,6 +92,11 @@ const InspectTargetSchema = z.object({
   identifier: z.string().nullable(),
   bounds: z.object({ x: z.number(), y: z.number(), width: z.number().nonnegative(), height: z.number().nonnegative() }).nullable(),
   isSecureField: z.boolean(),
+})
+
+const GetAppSchema = z.object({
+  appHandle: z.string().min(1),
+  pid: z.number().int().positive(),
 })
 
 const DispatchReceiptSchema = z.object({
@@ -228,15 +235,7 @@ function resolveDefaultOrsusPids(config: ResolvedConfig): readonly number[] {
     return config.orsusProcessPids
   }
   const pids = new Set<number>([process.pid])
-  const fromEnv = process.env.ORSUS_EXCLUDED_PIDS
-  if (typeof fromEnv === 'string' && fromEnv.trim().length > 0) {
-    for (const part of fromEnv.split(',')) {
-      const parsed = Number.parseInt(part.trim(), 10)
-      if (Number.isSafeInteger(parsed) && parsed > 0 && parsed <= 2 ** 31 - 1) {
-        pids.add(parsed)
-      }
-    }
-  }
+  addExcludedPidsFromEnvironment(pids)
   return [...pids]
 }
 
@@ -315,6 +314,10 @@ class MacosHostScreenDriver implements HostScreenDriver {
   /** A running helper keeps the permissions it started with, so a missing one is re-read from a new helper. */
   private permissionMissingSince: number | undefined
   private lastReconfigurationCount: number | undefined
+  private lastNonOrsusTarget: {
+    readonly pid: number
+    readonly bundleId?: string | undefined
+  } | undefined
   private disposed = false
 
   constructor(options: MacosHostScreenDriverOptions) {
@@ -459,11 +462,77 @@ class MacosHostScreenDriver implements HostScreenDriver {
     displayId?: DisplayId,
     signal?: AbortSignal,
   ): Promise<HostScreenTargetInspection> {
-    return await this.readTarget({ x, y }, displayId, signal)
+    const inspected = await this.readTarget({ x, y }, displayId, signal)
+    this.rememberNonOrsusApp(inspected)
+    return inspected
   }
 
   async inspectFocusedTarget(displayId?: DisplayId, signal?: AbortSignal): Promise<HostScreenTargetInspection> {
-    return await this.readTarget({}, displayId, signal)
+    const inspected = await this.readTarget({}, displayId, signal)
+    if (this.isOrsusPid(inspected.app.pid) && this.lastNonOrsusTarget !== undefined) {
+      return await this.restoreNonOrsusFocus(displayId, signal)
+    }
+    this.rememberNonOrsusApp(inspected)
+    return inspected
+  }
+
+  private isOrsusPid(pid: number | undefined): boolean {
+    if (pid === undefined) return false
+    const pids = new Set<number>([...this.resolveExcludedPids(), ...(this.config.orsusProcessPids ?? [])])
+    return pids.has(pid)
+  }
+
+  private rememberNonOrsusApp(inspected: HostScreenTargetInspection): void {
+    const pid = inspected.app.pid
+    if (pid === undefined || this.isOrsusPid(pid)) return
+    this.lastNonOrsusTarget = {
+      pid,
+      ...(inspected.app.bundleId === undefined ? {} : { bundleId: inspected.app.bundleId }),
+    }
+  }
+
+  private async restoreNonOrsusFocus(
+    displayId: DisplayId | undefined,
+    signal: AbortSignal | undefined,
+  ): Promise<HostScreenTargetInspection> {
+    const remembered = this.lastNonOrsusTarget
+    if (remembered === undefined) {
+      throw new HostScreenDriverError(
+        'ORSUS_WINDOW',
+        'Focus is on an Orsus window, which the agent never operates. Work in another window.',
+      )
+    }
+    let activated = false
+    try {
+      const appRaw = await this.requestOps('getApp', { selector: String(remembered.pid) }, signal)
+      const app = GetAppSchema.parse(appRaw)
+      if (app.pid === remembered.pid && !this.isOrsusPid(app.pid)) {
+        await this.requestOps('activate', { appHandle: app.appHandle }, signal)
+        activated = true
+      }
+    } catch (error) {
+      signal?.throwIfAborted()
+      if (error instanceof HostScreenDriverError && error.code === 'HELPER_CRASHED') throw error
+      activated = false
+    }
+    if (!activated) {
+      throw new HostScreenDriverError(
+        'WINDOW_CHANGED',
+        'The intended window closed or changed while Orsus had focus. Take a new screenshot and select the target again.',
+      )
+    }
+    const restored = await this.readTarget({}, displayId, signal)
+    if (
+      this.isOrsusPid(restored.app.pid)
+      || (restored.app.pid !== undefined && restored.app.pid !== remembered.pid)
+      || (remembered.bundleId !== undefined && restored.app.bundleId !== undefined && restored.app.bundleId !== remembered.bundleId)
+    ) {
+      throw new HostScreenDriverError(
+        'WINDOW_CHANGED',
+        'The intended window changed while Orsus had focus. Take a new screenshot and select the target again.',
+      )
+    }
+    return restored
   }
 
   private async readTarget(
@@ -495,7 +564,19 @@ class MacosHostScreenDriver implements HostScreenDriver {
     displayId: DisplayId | undefined,
     action: DriverInputAction,
     signal?: AbortSignal,
+    _options?: DriverDispatchOptions,
   ): Promise<DriverInputReceipt> {
+    const needsKeyboardFocus = action.kind === 'typeText'
+      || action.kind === 'pressKey'
+      || (action.kind === 'setValue' && (action.x === undefined || action.y === undefined))
+    if (needsKeyboardFocus) {
+      const focused = await this.readTarget({}, displayId, signal)
+      if (this.isOrsusPid(focused.app.pid)) {
+        await this.restoreNonOrsusFocus(displayId, signal)
+      } else {
+        this.rememberNonOrsusApp(focused)
+      }
+    }
     const base: Record<string, JsonValue> = {
       ...(displayId === undefined ? {} : { displayId: String(displayId) }),
       action: action.kind,

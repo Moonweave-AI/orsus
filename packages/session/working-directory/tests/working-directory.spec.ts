@@ -5,7 +5,11 @@ import { setImmediate } from 'node:timers/promises'
 import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it, vi } from 'vitest'
 import LocalFileSystem from '@moonweaveai/orsus-fs-local'
-import WorkingDirectory, { type Config as WorkingDirectoryConfig } from '@moonweaveai/orsus-working-directory'
+import WorkingDirectory, {
+  WorkingDirectoryNotOnHostError,
+  type Config as WorkingDirectoryConfig,
+  type WorkspaceLocation,
+} from '@moonweaveai/orsus-working-directory'
 import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@moonweaveai/orsus-agent-loop-testkit'
 import { SessionId } from '@moonweaveai/orsus-session'
 import { ToolCallId } from '@moonweaveai/orsus-llm'
@@ -90,7 +94,7 @@ describe('Session working directories', () => {
       f.ctx.workingDirectory.set(f.agent, 'a'),
       f.ctx.workingDirectory.set(f.agent, 'b'),
     ])).resolves.toEqual([join(f.root, 'a'), join(f.root, 'a', 'b')])
-    await expect(f.ctx.workingDirectory.set(f.agent, 'missing')).rejects.toThrow('directory does not exist')
+    await expect(f.ctx.workingDirectory.set(f.agent, 'missing')).rejects.toMatchObject({ code: 'WORKING_DIRECTORY_NOT_ON_HOST' })
     await expect(f.ctx.workingDirectory.set(f.agent, '..')).resolves.toBe(join(f.root, 'a'))
   })
 
@@ -113,14 +117,14 @@ describe('Session working directories', () => {
     await mkdir(origin)
     const agent = await f.harness.create(SessionId('removed-origin'), {}, { cwd: origin })
     await rm(origin, { recursive: true })
-    await expect(f.ctx.workingDirectory.ensure(agent)).rejects.toThrow('directory does not exist')
+    await expect(f.ctx.workingDirectory.ensure(agent)).rejects.toThrow('is not on this computer')
     await expect(f.ctx.workingDirectory.set(agent, f.root)).resolves.toBe(f.root)
   })
 
   it('rejects files, empty paths, and cancelled changes without changing state', async () => {
     await using f = await fixture()
     await writeFile(join(f.root, 'file'), '')
-    await expect(f.ctx.workingDirectory.set(f.agent, 'file')).rejects.toThrow('directory does not exist')
+    await expect(f.ctx.workingDirectory.set(f.agent, 'file')).rejects.toMatchObject({ code: 'WORKING_DIRECTORY_NOT_ON_HOST' })
     await expect(f.ctx.workingDirectory.set(f.agent, '')).rejects.toThrow('cd must not be empty')
     const controller = new AbortController()
     controller.abort(new Error('cancelled directory change'))
@@ -366,5 +370,108 @@ describe('Session working directories', () => {
     expect(await execute({}, false)).toMatchObject({ isError: true })
     await fiber.dispose()
     expect(f.ctx.tools.schemas().some(tool => tool.name === 'working_directory')).toBe(false)
+  })
+
+  it('assembles a prompt for a remote-located Session with zero Host fs calls and preserves location across relocate and replay', async () => {
+    await using f = await fixture()
+    const sshLocation: WorkspaceLocation = { kind: 'ssh', profileId: 'prof-gpu', hostLabel: 'gpu-box' }
+    const remotePath = '/mnt/data2/webapp'
+    const remoteAgent = await f.harness.create(SessionId('remote-ssh-session'), {}, { cwd: remotePath })
+    const relocated = f.ctx.workingDirectory.relocate(remoteAgent, { location: sshLocation, path: `${remotePath}/` })
+    expect(relocated).toEqual({ location: sshLocation, path: remotePath })
+
+    const changeEvents = remoteAgent.session.snapshotEvents().filter(event => event.type === 'working-directory/change')
+    expect(changeEvents).toHaveLength(1)
+    expect(changeEvents[0]?.data).toEqual({ cwd: remotePath, location: sshLocation })
+    expect(f.ctx.workingDirectory.location(remoteAgent.session)).toEqual(sshLocation)
+    expect(f.ctx.sessionProjections.snapshot(remoteAgent.session).values.workingDirectory).toBe(remotePath)
+    expect(f.ctx.sessionProjections.snapshot(remoteAgent.session).values.workspaceLocation).toEqual({
+      location: sshLocation,
+      path: remotePath,
+    })
+
+    const fsResolve = vi.spyOn(f.ctx.fs, 'resolve')
+    const fsStat = vi.spyOn(f.ctx.fs, 'stat')
+    const assembly = await f.ctx.systemPrompt.assemble({ agent: remoteAgent, scope: remoteAgent })
+    expect(renderContextSnapshot(assembly)).toContain(`Current working directory: ${JSON.stringify(remotePath)}.`)
+    expect(fsResolve).not.toHaveBeenCalled()
+    expect(fsStat).not.toHaveBeenCalled()
+
+    const replayed = f.ctx.sessions.create(SessionId('remote-ssh-replayed'), {
+      meta: { cwd: remotePath },
+      seed: remoteAgent.session.snapshotEvents(),
+    })
+    expect(f.ctx.workingDirectory.location(replayed)).toEqual(sshLocation)
+    expect(f.ctx.workingDirectory.get(replayed)).toBe(remotePath)
+    expect(f.ctx.sessionProjections.snapshot(replayed).values.workspaceLocation).toEqual({
+      location: sshLocation,
+      path: remotePath,
+    })
+  })
+
+  it('repairs unlocated legacy Sessions once from prioritized location sources and delegates to registered realms', async () => {
+    await using f = await fixture()
+    const remotePath = '/mnt/data2/legacy-repo'
+    const legacyAgent = await f.harness.create(SessionId('legacy-ssh-session'), {}, { cwd: remotePath })
+    const fallbackLoc: WorkspaceLocation = { kind: 'ssh', profileId: 'fallback-ssh' }
+    const primaryLoc: WorkspaceLocation = { kind: 'ssh', profileId: 'workspace-ssh', hostLabel: 'prod-1' }
+
+    const offFallback = f.ctx.workingDirectory.registerLocationSource(
+      session => session.id === legacyAgent.id ? fallbackLoc : undefined,
+    )
+    const offPrimary = f.ctx.workingDirectory.registerLocationSource(
+      session => session.id === legacyAgent.id ? primaryLoc : undefined,
+      { prepend: true },
+    )
+    const realmEnsure = vi.fn(async () => remotePath)
+    const offRealm = f.ctx.workingDirectory.registerRealm((agent, location) =>
+      agent === legacyAgent && location.kind === 'ssh' && location.profileId === 'workspace-ssh'
+        ? { ensure: realmEnsure }
+        : undefined)
+
+    const fsStat = vi.spyOn(f.ctx.fs, 'stat')
+    try {
+      await expect(f.ctx.workingDirectory.ensure(legacyAgent)).resolves.toBe(remotePath)
+      expect(realmEnsure).toHaveBeenCalledOnce()
+      expect(fsStat).not.toHaveBeenCalled()
+      const events = legacyAgent.session.snapshotEvents().filter(event => event.type === 'working-directory/change')
+      expect(events).toHaveLength(1)
+      expect(events[0]?.data).toEqual({ cwd: remotePath, location: primaryLoc })
+
+      // Second ensure sees the repaired explicit location without appending a duplicate repair event.
+      await expect(f.ctx.workingDirectory.ensure(legacyAgent)).resolves.toBe(remotePath)
+      expect(legacyAgent.session.snapshotEvents().filter(event => event.type === 'working-directory/change')).toHaveLength(1)
+    } finally {
+      offRealm()
+      offPrimary()
+      offFallback()
+    }
+  })
+
+  it('throws WorkingDirectoryNotOnHostError localized to active settings when an unlocated folder is absent on Host', async () => {
+    await using f = await fixture()
+    f.ctx.provide('interfaceLanguage' as never, { current: () => 'zh' } as never)
+    const orphan = await f.harness.create(SessionId('orphan-remote'), {}, { cwd: '/mnt/data2/orphan-folder' })
+    let caught: unknown
+    try {
+      await f.ctx.workingDirectory.ensure(orphan)
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toBeInstanceOf(WorkingDirectoryNotOnHostError)
+    expect((caught as WorkingDirectoryNotOnHostError).code).toBe('WORKING_DIRECTORY_NOT_ON_HOST')
+    expect((caught as WorkingDirectoryNotOnHostError).cwd).toBe('/mnt/data2/orphan-folder')
+    expect((caught as Error).message).toBe('文件夹 /mnt/data2/orphan-folder 不在本机上，请选择一个文件夹后继续。')
+  })
+
+  it('reports a folder that cannot be read as that failure, not as a missing folder', async () => {
+    await using f = await fixture()
+    const agent = await f.harness.create(SessionId('locked'), {}, { cwd: f.root })
+    const stat = vi.spyOn(f.ctx.fs, 'stat').mockRejectedValue(new Error('permission denied'))
+    try {
+      await expect(f.ctx.workingDirectory.ensure(agent)).rejects.toThrow('permission denied')
+    } finally {
+      stat.mockRestore()
+    }
   })
 })

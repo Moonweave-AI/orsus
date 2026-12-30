@@ -14,6 +14,7 @@ import { QQAUTO_WORKER_PY } from '../src/apps/qqauto-worker-source.ts'
 import type { WechatautoClient } from '../src/apps/wechatauto-bridge.ts'
 import { WindowsChatPreviews } from '../src/apps/windows-chat-preview.ts'
 import * as IntegrationApps from '../src/index.ts'
+import { findPythonProgram } from './python-program.ts'
 import { appContext, run } from './support/app-server.ts'
 
 function createMockQqauto(supported = true) {
@@ -550,7 +551,7 @@ res = {
 }
 print(json.dumps(res, ensure_ascii=False))
 `
-    const out = execFileSync('python', ['-c', pyCheck], { input: QQAUTO_WORKER_PY, encoding: 'utf8' })
+    const out = execFileSync(findPythonProgram(), ['-c', pyCheck], { input: QQAUTO_WORKER_PY, encoding: 'utf8' })
     const dec = JSON.parse(out) as Record<string, [string, string, Record<string, unknown>[], string | null, Record<string, unknown>]>
     expect(dec['img']?.[1]).toBe('image')
     expect(dec['img']?.[2]?.[0]?.['url']).toBe('https://gchat.qpic.cn/gchatpic_new/1/img')

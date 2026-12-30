@@ -61,10 +61,16 @@ export interface CuaAppIdentity {
 export interface CuaBeforeActionTarget {
   /** Target application or display identity. */
   readonly app: CuaAppIdentity
+  /** Native window identifier or handle when resolved. */
+  readonly windowId?: number | string | undefined
+  /** Owning window title when resolved separately from the control label. */
+  readonly windowTitle?: string | undefined
   /** Accessibility role of the targeted control when resolved. */
   readonly role?: string | undefined
   /** Accessible name or window title of the target when resolved. */
   readonly title?: string | undefined
+  /** Current text or control value of the target when resolved. */
+  readonly value?: string | undefined
   /** Target bounding rectangle in coordinates when resolved. */
   readonly bounds?: CuaBounds | undefined
   /** Platform accessibility identifier (such as `AXIdentifier`, `AutomationId`, or `data-testid`) when resolved. */
@@ -110,6 +116,11 @@ export interface CuaBeforeAction {
   readonly callId?: ToolCallId | undefined
   /** Cancellation lifetime of this operation. */
   readonly signal: AbortSignal
+  /**
+   * Re-read the live target after an approval wait so guards and executors can reject stale approvals
+   * when the destination application, window, control, content, or bounds changed.
+   */
+  readonly reinspect?: ((signal?: AbortSignal) => Promise<CuaBeforeActionTarget>) | undefined
 }
 /**
  * Structured approval request carried by `{ kind: 'ask' }` from `cua/before-action`;

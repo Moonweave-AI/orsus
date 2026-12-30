@@ -1209,4 +1209,57 @@ describe('Linux driver held inputs and display subscriptions', () => {
       problem: { code: 'HELPER_UNAVAILABLE', stopsCapture: true, message: expect.stringContaining('"xrandr" is not installed') as string },
     })
   })
+
+  it('restores remembered X11 target window when focus is on Orsus bar and fails with WINDOW_CHANGED or ORSUS_WINDOW otherwise', async () => {
+    const orsusPid = 7001
+    const editorTarget: X11TargetInfo = {
+      app: { pid: 8800, name: 'Code' },
+      windowId: 42,
+      role: 'text',
+      title: 'editor.ts',
+      isSecureField: false,
+    }
+    const barTarget: X11TargetInfo = {
+      app: { pid: orsusPid, name: 'Orsus' },
+      windowId: 99,
+      role: 'push-button',
+      title: 'Allow',
+      isSecureField: false,
+    }
+    const { backend, state } = createMockX11Backend(await makeQuadrantPng())
+    let editorAlive = true
+    const activatedWindows: Array<{ windowId: number; expectedPid: number | undefined }> = []
+    backend.activateWindow = async (windowId, expectedPid) => {
+      activatedWindows.push({ windowId, expectedPid })
+      if (!editorAlive) return false
+      state.focusedTarget = editorTarget
+      return true
+    }
+
+    const driver = createLinuxHostScreenDriver(resolveConfig({ orsusProcessPids: [orsusPid], preserveUserFocus: false }), {
+      x11Backend: backend,
+    })
+    onTestFinished(() => driver.dispose())
+
+    // 1. Focus on Orsus bar with no prior non-Orsus target -> ORSUS_WINDOW.
+    state.focusedTarget = barTarget
+    await expect(driver.dispatchInput(DisplayId('DP-1'), { kind: 'pressKey', key: 'Return' }))
+      .rejects.toMatchObject({ code: 'ORSUS_WINDOW' })
+
+    // 2. Focus observed on editor before approval, then shifts to Orsus bar -> restores window 42 and types.
+    state.focusedTarget = editorTarget
+    await driver.inspectFocusedTarget?.(DisplayId('DP-1'))
+    state.focusedTarget = barTarget
+    const receipt = await driver.dispatchInput(DisplayId('DP-1'), { kind: 'typeText', text: 'hello' })
+    expect(receipt.dispatched).toBe(true)
+    expect(activatedWindows).toEqual([{ windowId: 42, expectedPid: 8800 }])
+
+    // 3. Editor closes while focus is on Orsus bar -> WINDOW_CHANGED, zero XTest events sent.
+    state.focusedTarget = barTarget
+    editorAlive = false
+    state.xtestLog.length = 0
+    await expect(driver.dispatchInput(DisplayId('DP-1'), { kind: 'pressKey', key: 'Return' }))
+      .rejects.toMatchObject({ code: 'WINDOW_CHANGED' })
+    expect(state.xtestLog).toEqual([])
+  })
 })

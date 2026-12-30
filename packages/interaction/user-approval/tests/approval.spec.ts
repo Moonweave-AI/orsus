@@ -145,7 +145,11 @@ describe('ApprovalService.request', () => {
 
     await expect(ctx.approval.request(request)).resolves.toBe('allowed-once')
     expect(carrier).toBe(agent)
-    expect(received).toEqual({ ...request, requestId: appended[0]?.data['id'] })
+    expect(received).toEqual({
+      ...request,
+      requestId: appended[0]?.data['id'],
+      signal: expect.any(AbortSignal) as AbortSignal,
+    })
     expect(received?.agent).toBe(agent)
     expect(request).not.toHaveProperty('requestId')
     expect(appended).toHaveLength(2)
@@ -1094,5 +1098,39 @@ describe('high-risk requests', () => {
     ctx.on('approval/request', () => Promise.resolve({ outcome: 'allowed-once', scope: 'always' } as never))
 
     await expect(ctx.approval.request(requestOf(agent, { toolName: 'bash', riskLevel: 'high' }))).resolves.toBe('unavailable')
+  })
+
+  it('aborts every never-resolving root answerer signal on resolvePending and logs approval/decided once', async () => {
+    const ctx = new Context()
+    await ctx.plugin(ApprovalService)
+    const { agent, appended } = fakeAgent()
+    let seenSignal: AbortSignal | undefined
+    ctx.on('approval/request', (req) => {
+      seenSignal = req.signal
+      return new Promise<ApprovalOutcome>(() => {})
+    })
+
+    const pending = ctx.approval.request(requestOf(agent, { toolName: 'bash', callId: ToolCallId('root-abort-1') }))
+    await vi.waitFor(() => { expect(seenSignal).toBeDefined() })
+    expect(seenSignal?.aborted).toBe(false)
+
+    const [waiting] = ctx.approval.listPending(agent.session.id)
+    expect(ctx.approval.resolvePending(waiting!.requestId, 'allowed-once', { source: 'inline' }, 'session')).toBe(true)
+    expect(seenSignal?.aborted).toBe(true)
+    expect(seenSignal?.reason).toEqual({
+      kind: 'approval-settled',
+      requestId: waiting!.requestId,
+      outcome: 'allowed-once',
+    })
+    await expect(pending).resolves.toBe('allowed-once')
+
+    const decided = appended.filter(event => event.type === 'approval/decided')
+    expect(decided).toHaveLength(1)
+    expect(decided[0]?.data).toMatchObject({
+      id: waiting!.requestId,
+      outcome: 'allowed-once',
+      source: 'inline',
+      scope: 'session',
+    })
   })
 })

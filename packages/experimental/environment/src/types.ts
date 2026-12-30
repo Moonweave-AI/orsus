@@ -155,6 +155,8 @@ export interface EnvironmentRecord {
   readonly isolation: EnvironmentIsolation
   /** Digest-pinned image reference. */
   readonly image: ImageRef
+  /** Optional default workspace directory path inside the environment when known. */
+  readonly workspacePath?: string | undefined
   /** Attached volume specifications. */
   readonly volumes: readonly EnvironmentVolumeSpec[]
   /** Active network egress policy reference. */

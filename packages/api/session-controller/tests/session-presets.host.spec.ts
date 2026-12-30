@@ -121,6 +121,7 @@ async function harness(options: HarnessOptions = {}) {
     get: (id: WorkspaceId) => id === WORKSPACE ? workspace : undefined,
     list: () => [workspace],
     archivedSessionIds: archived,
+    locationOfSession: () => undefined,
   } as never)
 
   /** Run setup on the unpublished Session, then publish it and its Agent, as the Agent factory does. */

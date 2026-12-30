@@ -8,7 +8,7 @@ import { residentBindingForSession, type ResidentBindingService, type ResidentSe
 import type { PrincipalId, ResidentId, ResidentView } from '@moonweaveai/orsus-experimental-resident/types'
 import type { SessionId } from '@moonweaveai/orsus-session'
 import type {} from '@moonweaveai/orsus-space'
-import type { ApprovalDecisionScope, ApprovalOutcome, ApprovalRequestEvent } from '@moonweaveai/orsus-user-approval/types'
+import { settledApprovalOutcomeOf, type ApprovalDecisionScope, type ApprovalOutcome, type ApprovalRequestEvent } from '@moonweaveai/orsus-user-approval/types'
 import type { Clock } from '@moonweaveai/orsus-util-time'
 import { organizationApprovers, sessionOwner } from './decision-routing.ts'
 import { InboxUrgencyRejected } from './errors.ts'
@@ -128,8 +128,22 @@ export function registerApprovalAnswerer(
         expiresAt: options.clock.now().getTime() + options.approvalTtlMinutes * 60_000,
       }, toolCallOf(req, session.id, req.freshApproval === true))
 
-      if (req.signal?.aborted) {
-        return await inbox.awaitOutcome(item.id, req.signal)
+      const callerCancel = new AbortController()
+      const settledElsewhere = Promise.withResolvers<{ readonly winner: 'settled'; readonly outcome: ApprovalOutcome }>()
+      const onSignalAbort = (): void => {
+        const settled = settledApprovalOutcomeOf(req.signal?.reason)
+        if (settled !== undefined && settled !== 'cancelled') {
+          settledElsewhere.resolve({ winner: 'settled', outcome: settled })
+          return
+        }
+        callerCancel.abort(req.signal?.reason)
+      }
+      req.signal?.addEventListener('abort', onSignalAbort, { once: true })
+      if (req.signal?.aborted) onSignalAbort()
+
+      if (callerCancel.signal.aborted) {
+        req.signal?.removeEventListener('abort', onSignalAbort)
+        return await inbox.awaitOutcome(item.id, callerCancel.signal)
       }
 
       /** Report the person who decided the item as the one who decided this request. */
@@ -144,7 +158,31 @@ export function registerApprovalAnswerer(
         })
       }
 
-      const inboxPromise = inbox.awaitOutcome(item.id, req.signal).then(
+      const settleInlineOutcome = async (outcome: ApprovalOutcome): Promise<ApprovalOutcome> => {
+        if (outcome === 'allowed-once' && (owningSession() !== resident || currentOwner() === undefined)) {
+          await inbox.settleToolApproval(item.id, 'cancelled', undefined, 'resident no longer active')
+          return 'unavailable'
+        }
+        if (isAcpApprovalOrigin(req)) {
+          await inbox.settleToolApproval(item.id, outcome, undefined, `the ACP client answered ${outcome}`)
+          if (outcome === 'allowed-once' || outcome === 'rejected') {
+            ctx.get('approval')?.noteDecision(req, { source: 'policy' })
+          }
+          return outcome
+        }
+        const inlineOwner = ctx.get('approval')?.originOf(req)?.by ?? sessionOwner(ctx)
+        const settleBy = inlineOwner ?? to[0]
+        await inbox.settleToolApproval(item.id, outcome, settleBy)
+        if (outcome === 'allowed-once' || outcome === 'rejected') {
+          ctx.get('approval')?.noteDecision(req, {
+            ...(inlineOwner === undefined ? {} : { by: inlineOwner }),
+            source: 'inline',
+          })
+        }
+        return outcome
+      }
+
+      const inboxPromise = inbox.awaitOutcome(item.id, callerCancel.signal).then(
         outcome => ({ winner: 'inbox' as const, outcome }),
       )
       let rawUi: Promise<ApprovalOutcome>
@@ -158,59 +196,54 @@ export function registerApprovalAnswerer(
         (error: unknown) => ({ winner: 'ui-error' as const, error }),
       )
 
-      const first = await Promise.race([uiPromise, inboxPromise])
-      if (first.winner === 'inbox') {
-        void uiPromise.catch(() => undefined)
-        noteInboxDecision()
-        if (first.outcome === 'allowed-once' && (owningSession() !== resident || currentOwner() === undefined)) {
-          return 'unavailable'
+      try {
+        const first = await Promise.race([uiPromise, inboxPromise, settledElsewhere.promise])
+        if (first.winner === 'settled') {
+          void uiPromise.catch(() => undefined)
+          return await settleInlineOutcome(first.outcome)
         }
-        return first.outcome
-      }
-
-      if (first.winner === 'ui-error') {
-        ctx.logger.warn(`human-inbox: inline approval UI for '${req.toolName}' failed: ${String(first.error)}`)
-        const fallback = await inboxPromise
-        if (fallback.outcome === 'allowed-once' && (owningSession() !== resident || currentOwner() === undefined)) {
-          return 'unavailable'
+        if (first.winner === 'inbox') {
+          void uiPromise.catch(() => undefined)
+          noteInboxDecision()
+          if (first.outcome === 'allowed-once' && (owningSession() !== resident || currentOwner() === undefined)) {
+            return 'unavailable'
+          }
+          return first.outcome
         }
-        return fallback.outcome
-      }
 
-      if (first.outcome === 'unavailable') {
-        // No inline Conversation UI answered: stay parked on the Inbox decision (or abort cleanup).
-        const fallback = await inboxPromise
-        noteInboxDecision()
-        if (fallback.outcome === 'allowed-once' && (owningSession() !== resident || currentOwner() === undefined)) {
-          return 'unavailable'
+        if (first.winner === 'ui-error') {
+          const settled = settledApprovalOutcomeOf(req.signal?.reason)
+          if (settled !== undefined && settled !== 'cancelled') {
+            return await settleInlineOutcome(settled)
+          }
+          ctx.logger.warn(`human-inbox: inline approval UI for '${req.toolName}' failed: ${String(first.error)}`)
+          const fallback = await Promise.race([inboxPromise, settledElsewhere.promise])
+          if (fallback.winner === 'settled') return await settleInlineOutcome(fallback.outcome)
+          if (fallback.outcome === 'allowed-once' && (owningSession() !== resident || currentOwner() === undefined)) {
+            return 'unavailable'
+          }
+          return fallback.outcome
         }
-        return fallback.outcome
-      }
 
-      if (first.outcome === 'allowed-once' && (owningSession() !== resident || currentOwner() === undefined)) {
-        await inbox.settleToolApproval(item.id, 'cancelled', undefined, 'resident no longer active')
-        return 'unavailable'
-      }
-
-      if (isAcpApprovalOrigin(req)) {
-        await inbox.settleToolApproval(item.id, first.outcome, undefined, `the ACP client answered ${first.outcome}`)
-        if (first.outcome === 'allowed-once' || first.outcome === 'rejected') {
-          ctx.get('approval')?.noteDecision(req, { source: 'policy' })
+        if (first.outcome === 'unavailable') {
+          const settled = settledApprovalOutcomeOf(req.signal?.reason)
+          if (settled !== undefined && settled !== 'cancelled') {
+            return await settleInlineOutcome(settled)
+          }
+          // No inline Conversation UI answered: stay parked on the Inbox decision (or external inline settlement).
+          const fallback = await Promise.race([inboxPromise, settledElsewhere.promise])
+          if (fallback.winner === 'settled') return await settleInlineOutcome(fallback.outcome)
+          noteInboxDecision()
+          if (fallback.outcome === 'allowed-once' && (owningSession() !== resident || currentOwner() === undefined)) {
+            return 'unavailable'
+          }
+          return fallback.outcome
         }
-        return first.outcome
-      }
 
-      // The Host names the person whose connection answered; without that, the Session belongs to the person at this computer.
-      const inlineOwner = ctx.get('approval')?.originOf(req)?.by ?? sessionOwner(ctx)
-      const settleBy = inlineOwner ?? to[0]
-      await inbox.settleToolApproval(item.id, first.outcome, settleBy)
-      if (first.outcome === 'allowed-once' || first.outcome === 'rejected') {
-        ctx.get('approval')?.noteDecision(req, {
-          ...(inlineOwner === undefined ? {} : { by: inlineOwner }),
-          source: 'inline',
-        })
+        return await settleInlineOutcome(first.outcome)
+      } finally {
+        req.signal?.removeEventListener('abort', onSignalAbort)
       }
-      return first.outcome
     } catch (error) {
       ctx.logger.warn(`human-inbox: approval for '${req.toolName}' by '${resident}' failed: ${String(error)}`)
       return error instanceof InboxUrgencyRejected ? 'rejected' : 'unavailable'

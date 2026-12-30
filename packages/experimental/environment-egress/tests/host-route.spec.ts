@@ -30,7 +30,7 @@ it('honors explicit network exceptions and rejects unsupported proxy configurati
   }
 })
 
-it('pins the destination, contains rejection details, and retries only through the selected Host proxy', async () => {
+it('names the destination to the proxy, contains rejection details, and retries only through the selected Host proxy', async () => {
   const proxy = createServer()
   const observed: string[] = []
   const client = new Socket()
@@ -51,7 +51,7 @@ it('pins the destination, contains rejection details, and retries only through t
     const tunnel = await route.tunnel(source, destination, client, shutdown.signal, 1000)
     tunnel?.destroy()
     expect(await route.inspect()).toEqual({ via: 'proxy' })
-    expect(observed).toEqual([destination + ':443', destination + ':443'])
+    expect(observed).toEqual([source.hostname + ':443', source.hostname + ':443'])
     shutdown.abort()
     await expect(route.tunnel(source, destination, client, shutdown.signal, 1000)).rejects.toThrow('Proxy unavailable')
     expect(observed).toHaveLength(2)

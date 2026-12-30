@@ -25,7 +25,7 @@ Mount `@moonweaveai/orsus-experimental-messages` only in a profile that should s
 
 For WeChat article feeds, `wechatArticleSourceId` selects one configured source without disabling other captures. The selected source must exist, be enabled and belong to `accountIds`; a paused selection is unavailable and never falls back to another account. When the selector is absent, exactly one eligible source is required.
 
-The optional [browser configuration plugin](../client-ui-messages/README.md) targets a message profile row with id `messages`. It contributes the same configuration page in Web and Desktop; it owns staged source settings and management feedback, while the native service owns source jobs.
+The optional [browser configuration plugin](../client-ui-customize/README.md) targets a message profile row with id `messages`. It contributes the same configuration page in Web and Desktop; it owns staged source settings and management feedback, while the native service owns source jobs.
 
 The model can call `messages_capabilities`, `messages_source_status`, `messages_list_conversations`, `messages_get`, `messages_search`, `messages_context`, `messages_media`, `messages_list_contacts`, and `messages_group`. Message text and names are untrusted data. Connecting a source, importing an archive, and acknowledging events stay on the host control role.
 

@@ -100,16 +100,37 @@ export type EnvironmentChangeReason = 'command' | 'charter' | 'released' | 'fail
 export interface EnvironmentChangedData {
   /** Why the binding changed. */
   readonly reason: EnvironmentChangeReason
-  /** Binding that ended at this turn boundary. */
-  readonly previous: EnvironmentBoundData
+  /** Binding that ended at this turn boundary, when a previous binding was active. */
+  readonly previous?: EnvironmentBoundData | undefined
   /** Binding that applies from now on; absent when the Agent returned to its ordinary Host world or lost its binding. */
   readonly current?: EnvironmentBoundData | undefined
+  /** Actionable failure summary when `reason === 'failed'`. */
+  readonly failure?: string | undefined
 }
 
-/** Latest binding facts of a Session, folded from its `environment/bound` and `environment/changed` records. */
-export interface EnvironmentBindingState {
+/** Live connection status of a Session's execution environment. */
+export type EnvironmentConnectionState = 'ready' | 'connecting' | 'failed'
+
+/** Wire projection of a Session's latest environment binding and connection status. */
+export interface EnvironmentBindingProjection {
   /** Facts of the newest binding; null once the Session was released or lost its binding. */
   readonly current: EnvironmentBoundData | null
-  /** True when the newest record is a change with reason `failed`, so no environment backs the Session. */
+  /** True when the newest record is a change with reason `failed`. */
   readonly failed: boolean
+  /** Connection readiness of the Session's target environment. */
+  readonly connection: EnvironmentConnectionState
+  /** Failure summary when `connection === 'failed'`. */
+  readonly failure?: string | undefined
+}
+
+/**
+ * Latest binding facts of a Session, folded from its `environment/bound`,
+ * `environment/changed`, and `working-directory/change` records.
+ */
+export interface EnvironmentBindingState extends EnvironmentBindingProjection {
+  /**
+   * Most recent non-`same-world` binding recorded in the Session log, retained for
+   * legacy location repair even if a Host binding later overwrote `current`.
+   */
+  readonly lastRemote: EnvironmentBoundData | null
 }

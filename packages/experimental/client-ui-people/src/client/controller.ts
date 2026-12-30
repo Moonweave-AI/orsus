@@ -448,10 +448,10 @@ export class OrgController {
   }
 
   /**
-   * Invite a member by email with an assigned Space role.
-   * @param email - the address to invite.
+   * Invite a member by optional email or open link with an assigned Space role.
+   * @param email - optional address to invite.
    * @param role - Space role (`admin`, `member`, or `guest`); defaults to `member`.
-   * @returns the outcome; the value carries the member id, `inviteToken`, and `tempPassword`.
+   * @returns the outcome; the value carries the member id and `inviteToken`.
    */
   async invite(email?: string, role?: 'admin' | 'member' | 'guest'): Promise<Outcome> {
     const trimmed = email?.trim()

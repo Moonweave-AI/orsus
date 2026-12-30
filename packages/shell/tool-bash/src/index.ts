@@ -15,7 +15,7 @@ import type {} from '@moonweaveai/orsus-subprocess'
 import type {} from '@moonweaveai/orsus-working-directory'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { isAbsolute, posix, sep } from 'node:path'
+import { sep } from 'node:path'
 import { defineTool, TOOL_ABORTED } from '@moonweaveai/orsus-tools'
 import type { GenericCallView, TerminalCallView, ToolDefinition, ToolExecution, ToolResult, ToolResultView } from '@moonweaveai/orsus-tools'
 import { HarnessError } from '@moonweaveai/orsus-llm'
@@ -29,7 +29,7 @@ import {
   sandboxPermissionsDescription, validateEscalationArgs,
 } from '@moonweaveai/orsus-sandbox'
 import { observeSandboxModes, type SandboxPolicyService } from '@moonweaveai/orsus-sandbox-policy'
-import { ORSUS_ENV_PREFIX, shellPresentationMeta } from '@moonweaveai/orsus-shell'
+import { ORSUS_ENV_PREFIX, resolveSessionWorkdir, shellPresentationMeta } from '@moonweaveai/orsus-shell'
 import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellRunResult } from '@moonweaveai/orsus-shell'
 import { processJob, processOutcome, processSources, ringDelta } from './background.ts'
 import { parseExitStatus, renderJobRead, renderPromoted, renderResult } from './render.ts'
@@ -144,25 +144,6 @@ function presentBashResult(args: unknown, result: ToolResult): ToolResultView | 
   // The exit marker becomes the card's exit pill, so it leaves the output body.
   const { body, ...exit } = parseExitStatus(raw)
   return { card: 'terminal', output: body, ...exit }
-}
-
-/** Resolve a relative per-call override against the Session's current directory. */
-function resolveWorkdir(
-  modelWorkdir: string | undefined,
-  sessionCwd: string | undefined,
-  targetPlatform: NodeJS.Platform = process.platform,
-): string | undefined {
-  if (modelWorkdir === undefined) return sessionCwd
-  if (targetPlatform !== 'win32') {
-    if (sessionCwd !== undefined && !posix.isAbsolute(modelWorkdir)) {
-      return posix.resolve(sessionCwd, modelWorkdir)
-    }
-    return modelWorkdir
-  }
-  if (sessionCwd !== undefined && !isAbsolute(modelWorkdir)) {
-    return `${sessionCwd}${sep}${modelWorkdir}`
-  }
-  return modelWorkdir
 }
 
 /** Detach the executor DTO from readonly Service Definition types into plain JSON data. */
@@ -533,7 +514,7 @@ export function apply(ctx: Context, config: Config = {}): void {
         const targetPlatform: NodeJS.Platform = subprocess === undefined
           ? process.platform
           : (await subprocess.terminalEnvironment()).platform === 'windows' ? 'win32' : 'linux'
-        const workdir = resolveWorkdir(args.workdir, cwd, targetPlatform)
+        const workdir = resolveSessionWorkdir(args.workdir, cwd, (base, path) => `${base}${sep}${path}`, targetPlatform)
         const orsusEnv = ctx.shellEnv.collect(exec)
         const request: ShellExecRequest = {
           command: args.command,

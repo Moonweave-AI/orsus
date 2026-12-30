@@ -46,6 +46,7 @@ import { ConversationPanel } from './skeleton/ConversationPanel.tsx'
 import { ConversationHeader } from './skeleton/ConversationHeader.tsx'
 import { ConversationSession, ConversationSessionHeader } from './skeleton/ConversationSession.tsx'
 import { InputBar } from './skeleton/InputBar.tsx'
+import { ABSENT_WORKSPACE_FOLDER, type WorkspaceFolderView } from './skeleton/workspace-folder.ts'
 import { todoDockEntry } from './skeleton/TodoPanel.tsx'
 import { installStopShortcut } from './stop-shortcut.ts'
 import { TRAJECTORY_VIEW_ID, resolveActiveView } from './view-selection.ts'
@@ -130,8 +131,51 @@ const ABSENT_SPACE_SCOPE = {
   subscribe: () => () => {},
 }
 
+/** Folder a person picked, with the device it is on when the picker can reach other devices. */
+interface PickedFolder {
+  readonly path: string
+  readonly location?: WorkspaceFolderView['location']
+}
+
+/**
+ * Let the person pick a folder: the in-app browser first, because it reaches every device, then the system dialog.
+ * @param ctx - Client context the optional pickers are read from.
+ * @param initialLocation - device the browser opens on; omitted for this computer.
+ * @returns the choice, or `null` when the person closed the picker.
+ * @throws when this composition offers no folder picker.
+ */
+async function pickFolder(ctx: Context, initialLocation?: WorkspaceFolderView['location']): Promise<PickedFolder | null> {
+  const browser = (ctx as {
+    get?(name: string): {
+      readonly pick: (options?: {
+        readonly initialLocation?: WorkspaceFolderView['location']
+      }) => Promise<string | PickedFolder | null>
+    } | undefined
+  }).get?.('directoryBrowserPicker')
+  if (browser !== undefined) {
+    const picked = await browser.pick(
+      initialLocation === undefined || initialLocation.kind === 'host' ? undefined : { initialLocation },
+    )
+    return typeof picked === 'string' ? { path: picked } : picked
+  }
+  const scope = globalThis as typeof globalThis & {
+    readonly __ORSUS_DIRECTORY_PICKER__?: { readonly pick: () => Promise<string | null> }
+  }
+  if (scope.__ORSUS_DIRECTORY_PICKER__ !== undefined) {
+    const path = await scope.__ORSUS_DIRECTORY_PICKER__.pick()
+    return path === null ? null : { path }
+  }
+  const picker = ctx.get('remote.directoryPicker') as Context['remote']['directoryPicker'] | undefined
+  const picked = await picker?.pick()
+  if (picked?.ok !== true) throw new Error('no folder picker is available')
+  return picked.value === null ? null : { path: picked.value }
+}
+
 interface WorkspaceNavigation {
   readonly unfiledSession?: ObservableSnapshot<{ readonly sessionId?: SessionId }>
+  readonly currentFolder?: ObservableSnapshot<WorkspaceFolderView | undefined>
+  locationOf?(sessionId: SessionId): ObservableSnapshot<WorkspaceFolderView | undefined>
+  selectLocation?(choice: { readonly location: WorkspaceFolderView['location']; readonly path: string }): Promise<void>
   readonly opensNewSession?: boolean
   openUnfiledSession?(beforeOpen: (sessionId: SessionId) => void): Promise<void>
   readonly spaceScope?: {
@@ -365,10 +409,16 @@ export function apply(ctx: Context, config: Config = Config({})): void {
     }), 'ui-conversation: File action')
   })
 
+  slots.provideRoot({
+    hooks: {
+      currentWorkspaceFolder: workspaceNavigation.currentFolder ?? ABSENT_WORKSPACE_FOLDER,
+    },
+  })
+
   // Conversation assembly and input share the Session binding lifecycle. The
   // source roster is installed before any consuming Slot entry.
   ctx.uiSession.provide({
-    hooks: ['conversation', 'input'],
+    hooks: ['conversation', 'input', 'workspaceFolder'],
     props: ['inputActions'],
     resolve: (binding) => {
       trackBinding(binding)
@@ -379,6 +429,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
         hooks: {
           conversation: conversation.snapshot,
           input: shell.state,
+          workspaceFolder: workspaceNavigation.locationOf?.(binding.sessionId) ?? ABSENT_WORKSPACE_FOLDER,
         },
         props: { inputActions: shell.actions },
       }
@@ -444,6 +495,17 @@ export function apply(ctx: Context, config: Config = Config({})): void {
       }
       return {
         openRecent: (id) => { workspaceNavigation.openSession(id) },
+        ...(sessionId !== undefined || workspaceNavigation.selectLocation === undefined ? {} : {
+          requestFolder: () => {
+            pickFolder(ctx).then(async (picked) => {
+              if (picked === null) return
+              await workspaceNavigation.selectLocation?.({ location: picked.location ?? { kind: 'host' }, path: picked.path })
+            }).catch((error: unknown) => {
+              // A refused folder is already announced by Workspace navigation; this is the record for diagnosis.
+              console.warn('ui-conversation: no conversation was opened in the chosen folder', error)
+            })
+          },
+        }),
         restoreSession: id => workspaceNavigation.unarchiveSession(id),
         ...(emptyHero === undefined ? {} : { emptyHero }),
         hooks: {
@@ -520,26 +582,14 @@ export function apply(ctx: Context, config: Config = Config({})): void {
       })))
     },
     chooseFolder: async (sessionId) => {
-      const scope = globalThis as typeof globalThis & {
-        readonly __ORSUS_DIRECTORY_PICKER__?: { readonly pick: () => Promise<string | null> }
-      }
-      const browser = (ctx as {
-        get?(name: string): { readonly pick: () => Promise<string | { readonly path: string } | null> } | undefined
-      }).get?.('directoryBrowserPicker')
-      let folder: string | null
-      if (browser !== undefined) {
-        const picked = await browser.pick()
-        folder = picked === null ? null : (typeof picked === 'string' ? picked : picked.path)
-      } else if (scope.__ORSUS_DIRECTORY_PICKER__ !== undefined) {
-        folder = await scope.__ORSUS_DIRECTORY_PICKER__.pick()
-      } else {
-        const picker = ctx.get('remote.directoryPicker') as Context['remote']['directoryPicker'] | undefined
-        const picked = await picker?.pick()
-        if (picked?.ok !== true) throw new Error('no folder picker is available')
-        folder = picked.value
-      }
-      if (folder === null) return undefined
-      const result = await sessionRemote()?.repair({ sessionId, folder })
+      const picked = await pickFolder(ctx, workspaceNavigation.locationOf?.(sessionId).getSnapshot()?.location)
+      if (picked === null) return undefined
+      const { path: folder, location } = picked
+      const result = await sessionRemote()?.repair({
+        sessionId,
+        folder,
+        ...(location === undefined ? {} : { location }),
+      })
       if (result?.ok !== true) throw new Error('the folder was not saved')
       return result.value.issue
     },
@@ -683,7 +733,8 @@ export function apply(ctx: Context, config: Config = Config({})): void {
           }
           const uploads: File[] = []
           const references: ReferenceInsert[] = []
-          const cwd = sessions.list.getSnapshot().byId[sessionId]?.cwd
+          const cwd = workspaceNavigation.locationOf?.(sessionId).getSnapshot()?.path
+            ?? sessions.list.getSnapshot().byId[sessionId]?.cwd
           for (const file of files) {
             const directory = directories.has(file)
             if (bridge === undefined && directory) return t('attachment.directoryDesktopOnly')

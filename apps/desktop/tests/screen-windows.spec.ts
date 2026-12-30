@@ -13,6 +13,8 @@ import {
   DEFAULT_SCREEN_BAR_MAX_SHEET_HEIGHT,
   DEFAULT_SCREEN_BAR_PILL_HEIGHT,
   DEFAULT_SCREEN_BAR_PILL_WIDTH,
+  computeScreenBarBounds,
+  resolveScreenBarLayoutConfig,
   ScreenBarWindow,
   serveScreenBarDocument,
   type ScreenBarBrowserWindowLike,
@@ -110,27 +112,61 @@ function createFakeIpcMain() {
 class FakeBrowserWindow implements ScreenBarBrowserWindowLike, ScreenOverlayBrowserWindowLike {
   destroyed = false
   visible = false
+  minimized = false
   focused = false
+  focusable = true
+  crashed = false
   readonly loadedUrls: string[] = []
   windowOpenHandler: ((details: { readonly url: string }) => { readonly action: 'deny' }) | undefined
   willNavigateListener: ((event: { preventDefault(): void }, url: string) => void) | undefined
+  private readonly webContentsListeners = new Map<string, Set<(...args: unknown[]) => void>>()
+  private readonly windowListeners = new Map<string, Set<(event?: { preventDefault?: () => void }) => void>>()
   readonly webContents = {
     mainFrame: { url: SCREEN_BAR_URL },
     send: vi.fn(),
     setWindowOpenHandler: vi.fn((handler: (details: { readonly url: string }) => { readonly action: 'deny' }) => {
       this.windowOpenHandler = handler
     }),
-    on: vi.fn((_event: 'will-navigate', listener: (event: { preventDefault(): void }, url: string) => void) => {
-      this.willNavigateListener = listener
+    on: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+      if (event === 'will-navigate') {
+        this.willNavigateListener = listener
+      }
+      let set = this.webContentsListeners.get(event)
+      if (set === undefined) { set = new Set(); this.webContentsListeners.set(event, set) }
+      set.add(listener)
     }),
     isDestroyed: () => this.destroyed,
+    isCrashed: () => this.crashed,
   }
-  readonly show = vi.fn(() => { this.visible = true })
-  readonly showInactive = vi.fn(() => { this.visible = true })
-  readonly hide = vi.fn(() => { this.visible = false; this.focused = false })
-  readonly focus = vi.fn(() => { this.focused = true })
+  readonly show = vi.fn(() => { this.visible = true; this.minimized = false })
+  readonly showInactive = vi.fn(() => { this.visible = true; this.minimized = false })
+  readonly hide = vi.fn(() => {
+    this.visible = false
+    this.focused = false
+    this.emitWindow('hide')
+  })
+  readonly restore = vi.fn(() => { this.minimized = false })
+  readonly focus = vi.fn(() => {
+    this.focused = true
+    this.emitWindow('focus')
+  })
+  readonly blur = vi.fn(() => { this.focused = false })
   readonly moveTop = vi.fn()
-  readonly destroy = vi.fn(() => { this.destroyed = true; this.visible = false; this.focused = false })
+  readonly destroy = vi.fn(() => {
+    this.destroyed = true
+    this.visible = false
+    this.minimized = false
+    this.focused = false
+    this.emitWindow('closed')
+  })
+  readonly on = vi.fn((
+    event: 'focus' | 'hide' | 'minimize' | 'close' | 'closed',
+    listener: (event?: { preventDefault?: () => void }) => void,
+  ) => {
+    let set = this.windowListeners.get(event)
+    if (set === undefined) { set = new Set(); this.windowListeners.set(event, set) }
+    set.add(listener)
+  })
   readonly setBounds = vi.fn()
   readonly setIgnoreMouseEvents = vi.fn()
   readonly setAlwaysOnTop = vi.fn()
@@ -141,11 +177,27 @@ class FakeBrowserWindow implements ScreenBarBrowserWindowLike, ScreenOverlayBrow
     this.webContents.mainFrame.url = url
   })
 
-  constructor(readonly options: BrowserWindowConstructorOptions) {}
+  constructor(readonly options: BrowserWindowConstructorOptions) {
+    if (typeof options.focusable === 'boolean') this.focusable = options.focusable
+  }
 
   isDestroyed(): boolean { return this.destroyed }
   isVisible(): boolean { return this.visible }
+  isMinimized(): boolean { return this.minimized }
   isFocused(): boolean { return this.focused }
+  isFocusable(): boolean { return this.focusable }
+
+  emitWindow(event: 'focus' | 'hide' | 'minimize' | 'close' | 'closed', payload?: { preventDefault?: () => void }): void {
+    for (const listener of this.windowListeners.get(event) ?? []) {
+      listener(payload)
+    }
+  }
+
+  emitWebContents(event: 'render-process-gone' | 'unresponsive', ...args: unknown[]): void {
+    for (const listener of this.webContentsListeners.get(event) ?? []) {
+      listener({}, ...args)
+    }
+  }
 }
 
 const DISPLAY_PRIMARY: ScreenDisplayInfo = {
@@ -296,33 +348,33 @@ describe('ScreenBarWindow', () => {
     })
 
     // Default snap on display 1 is center: (1920 - 406) / 2 = 757, y = 24 + 16 = 40.
-    expect(bar.bounds).toEqual({ x: 757, y: 40, width: 406, height: 56 })
+    expect(bar.bounds).toEqual({ x: 757, y: 40, width: 406, height: DEFAULT_SCREEN_BAR_PILL_HEIGHT })
 
-    // Sheet height caps at 360 px -> 56 + 360 = 416.
+    // Sheet height caps at 360 px below the bar itself.
     expect(bar.setSheetHeight(999)).toEqual({
       x: 757,
       y: 40,
       width: 406,
       height: DEFAULT_SCREEN_BAR_PILL_HEIGHT + DEFAULT_SCREEN_BAR_MAX_SHEET_HEIGHT,
     })
-    expect(bar.setSheetHeight(120).height).toBe(176)
+    expect(bar.setSheetHeight(120).height).toBe(DEFAULT_SCREEN_BAR_PILL_HEIGHT + 120)
 
     // Snap left on display 1, snap right on display 2.
-    expect(bar.setSnapPosition('left', 1)).toEqual({ x: 16, y: 40, width: 406, height: 176 })
+    expect(bar.setSnapPosition('left', 1)).toEqual({ x: 16, y: 40, width: 406, height: DEFAULT_SCREEN_BAR_PILL_HEIGHT + 120 })
     bar.setSnapPosition('right', 2)
     expect(bar.snapPositionForDisplay(1)).toBe('left')
     expect(bar.snapPositionForDisplay(2)).toBe('right')
 
     // Moving to display 2 applies display 2's remembered right snap: 1920 + 2560 - 406 - 16 = 4058.
-    expect(bar.moveToDisplay(2)).toEqual({ x: 4058, y: 16, width: 406, height: 176 })
+    expect(bar.moveToDisplay(2)).toEqual({ x: 4058, y: 16, width: 406, height: DEFAULT_SCREEN_BAR_PILL_HEIGHT + 120 })
     expect(bar.currentDisplayId).toBe(2)
 
     // Removing display 2 returns cleanly to primary display 1 with its remembered left snap.
     screen.displays = [DISPLAY_PRIMARY]
     screen.emit('display-removed', {}, DISPLAY_SECONDARY)
     expect(bar.currentDisplayId).toBe(1)
-    expect(bar.bounds).toEqual({ x: 16, y: 40, width: 406, height: 176 })
-    expect(win.setBounds).toHaveBeenLastCalledWith({ x: 16, y: 40, width: 406, height: 176 })
+    expect(bar.bounds).toEqual({ x: 16, y: 40, width: 406, height: DEFAULT_SCREEN_BAR_PILL_HEIGHT + 120 })
+    expect(win.setBounds).toHaveBeenLastCalledWith({ x: 16, y: 40, width: 406, height: DEFAULT_SCREEN_BAR_PILL_HEIGHT + 120 })
 
     bar.dispose()
   })
@@ -449,26 +501,26 @@ describe('ScreenBarWindow', () => {
     })
 
     // Top-docked at y = workArea.y (24) + topMargin (8) = 32.
-    expect(bar.bounds).toEqual({ x: 757, y: 32, width: 406, height: 56 })
+    expect(bar.bounds).toEqual({ x: 757, y: 32, width: 406, height: DEFAULT_SCREEN_BAR_PILL_HEIGHT })
 
     // Drag along the top rail on display 1 -> y stays locked at 32, x clamps inside display 1.
-    expect(bar.dragAlongTopRail(150, 20)).toEqual({ x: 130, y: 32, width: 406, height: 56 })
+    expect(bar.dragAlongTopRail(150, 20)).toEqual({ x: 130, y: 32, width: 406, height: DEFAULT_SCREEN_BAR_PILL_HEIGHT })
     // Release on the left third -> snaps to left slot (x = 16, y = 32).
     expect(bar.finishTopRailDrag(150, 20)).toBe('left')
-    expect(bar.bounds).toEqual({ x: 16, y: 32, width: 406, height: 56 })
+    expect(bar.bounds).toEqual({ x: 16, y: 32, width: 406, height: DEFAULT_SCREEN_BAR_PILL_HEIGHT })
     expect(commands.at(-1)?.command).toEqual({ action: 'snapPosition', position: 'left', displayId: 1 })
 
     // Drag across onto secondary display (workArea x = 1920..4480) right third -> snaps to right of display 2 at y = 0 + 8 = 8.
     expect(bar.finishTopRailDrag(4100, 20)).toBe('right')
     expect(bar.currentDisplayId).toBe(2)
-    expect(bar.bounds).toEqual({ x: 4058, y: 8, width: 406, height: 56 })
+    expect(bar.bounds).toEqual({ x: 4058, y: 8, width: 406, height: DEFAULT_SCREEN_BAR_PILL_HEIGHT })
 
     // Collapsing to orb mode shrinks window to 56x56 snapped to top-right so rest of top edge is click-through.
     bar.show()
     bar.setState({ kind: 'working' })
     expect(bar.setOrbMode(true)).toEqual({ x: 4408, y: 8, width: 56, height: 56 })
     // Expanding restores full 560px width.
-    expect(bar.setOrbMode(false)).toEqual({ x: 4058, y: 8, width: 406, height: 56 })
+    expect(bar.setOrbMode(false)).toEqual({ x: 4058, y: 8, width: 406, height: DEFAULT_SCREEN_BAR_PILL_HEIGHT })
 
     bar.dispose()
   })
@@ -509,7 +561,7 @@ describe('ScreenBarWindow', () => {
       poll?.()
     }
     const ICON = { x: 932, y: 40, width: 56, height: 56 }
-    const FULL = { x: 757, y: 40, width: 406, height: 56 }
+    const FULL = { x: 757, y: 40, width: 406, height: DEFAULT_SCREEN_BAR_PILL_HEIGHT }
     const ON_BAR = { x: 950, y: 60 }
     const AWAY = { x: 10, y: 900 }
 
@@ -1005,5 +1057,458 @@ describe('screen window level policy', () => {
     expect(createScreenWindowTraceFromEnv({ [SCREEN_WINDOW_TRACE_ENV]: '1' }).enabled).toBe(true)
     expect(createScreenWindowTraceFromEnv({}).enabled).toBe(false)
     traced.dispose()
+  })
+
+  it('gives the focus back when leaving review, keeps the bar shown, and lets the person type in every state', () => {
+    const screen = new FakeScreenFacade([DISPLAY_PRIMARY])
+    let win!: FakeBrowserWindow
+    const bar = new ScreenBarWindow({
+      preloadPath: '/p',
+      platform: 'win32',
+      screenFacade: screen,
+      ipcMainFacade: createFakeIpcMain().facade,
+      createWindow: (options) => { win = new FakeBrowserWindow(options); return win },
+    })
+
+    bar.setState({ kind: 'working' }, { barVisible: true })
+    expect(win.focusable).toBe(true)
+
+    // Entering review focuses the bar.
+    bar.setState({ kind: 'review', approval: 'appr-focus' }, { barVisible: true })
+    expect(win.focusable).toBe(true)
+    expect(win.focused).toBe(true)
+
+    // Leaving review returns the focus to the target application and keeps the bar shown.
+    win.blur.mockClear()
+    bar.setState({ kind: 'working' }, { barVisible: true })
+    expect(win.blur).toHaveBeenCalledOnce()
+    expect(bar.isVisible).toBe(true)
+    expect(win.focused).toBe(false)
+
+    // The person clicks into the text field while the agent works: the watchdog must not take the focus away.
+    win.blur.mockClear()
+    win.focus()
+    for (const state of [
+      { kind: 'working' }, { kind: 'paused', by: 'mouse', pinned: false, since: 1 }, { kind: 'teaching', marks: [] },
+    ] as const) {
+      bar.setState(state, { barVisible: true })
+      bar.ensure({ visible: true, force: true })
+      expect(win.focused).toBe(true)
+      expect(win.focusable).toBe(true)
+    }
+    expect(win.blur).not.toHaveBeenCalled()
+
+    bar.dispose()
+  })
+
+  it('leaves the bar where the person drags it while the watchdog runs, also when the release got lost', () => {
+    const screen = new FakeScreenFacade([DISPLAY_PRIMARY])
+    let now = 10_000
+    let win!: FakeBrowserWindow
+    const bar = new ScreenBarWindow({
+      preloadPath: '/p',
+      platform: 'win32',
+      screenFacade: screen,
+      ipcMainFacade: createFakeIpcMain().facade,
+      now: () => now,
+      createWindow: (options) => { win = new FakeBrowserWindow(options); return win },
+    })
+    bar.setState({ kind: 'working' }, { barVisible: true })
+    bar.ensure({ visible: true, force: true })
+    const docked = win.setBounds.mock.lastCall?.[0] as object
+    const dragged = bar.dragAlongTopRail(150, 20)
+    win.setBounds.mockClear()
+    bar.ensure({ visible: true, force: true })
+    expect(win.setBounds).not.toHaveBeenCalled()
+    now += 60_000
+    bar.ensure({ visible: true, force: true })
+    expect(win.setBounds).toHaveBeenLastCalledWith(docked)
+    expect(docked).not.toEqual(dragged)
+    bar.dispose()
+  })
+
+  it('keeps the 390 px bar (406 px window) and up-to-360 px card inside displays at 100-200% scaling and negative coordinates', () => {
+    expect(DEFAULT_SCREEN_BAR_PILL_WIDTH).toBe(406)
+    expect(DEFAULT_SCREEN_BAR_MAX_SHEET_HEIGHT).toBe(360)
+    const layout = resolveScreenBarLayoutConfig({ topMargin: 8 })
+
+    const displays: readonly ScreenDisplayInfo[] = [
+      // 100% primary display
+      { id: 1, scaleFactor: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1040 } },
+      // 150% laptop display (1366x768 physical -> 911x512 DIP)
+      { id: 2, scaleFactor: 1.5, bounds: { x: 0, y: 0, width: 911, height: 512 }, workArea: { x: 0, y: 0, width: 911, height: 472 } },
+      // 200% compact display (1366x768 physical -> 683x384 DIP, shorter than the bar with a full sheet)
+      { id: 3, scaleFactor: 2, bounds: { x: 0, y: 0, width: 683, height: 384 }, workArea: { x: 0, y: 24, width: 683, height: 340 } },
+      // Secondary monitor on the left/top with negative X & Y coordinates and a left-edge taskbar at 175% scaling
+      {
+        id: 4, scaleFactor: 1.75,
+        bounds: { x: -1600, y: -400, width: 1600, height: 900 }, workArea: { x: -1540, y: -400, width: 1540, height: 860 },
+      },
+    ]
+
+    for (const display of displays) {
+      for (const snap of ['left', 'center', 'right'] as const) {
+        const rect = computeScreenBarBounds(display, snap, 360, layout)
+        expect(rect.width).toBeLessThanOrEqual(406)
+        expect(rect.x).toBeGreaterThanOrEqual(display.workArea.x)
+        expect(rect.y).toBeGreaterThanOrEqual(display.workArea.y)
+        expect(rect.x + rect.width).toBeLessThanOrEqual(display.workArea.x + display.workArea.width)
+        expect(rect.y + rect.height).toBeLessThanOrEqual(display.workArea.y + display.workArea.height)
+      }
+    }
+
+    // Dragging onto a negative-coordinate secondary display (including over its left taskbar) and a 200%-scaled short screen stays clamped.
+    const primary = displays[2]!
+    const secondaryNegative = displays[3]!
+    const screen = new FakeScreenFacade([primary, secondaryNegative])
+    const bar = new ScreenBarWindow({
+      preloadPath: '/p',
+      platform: 'win32',
+      layout: { topMargin: 8 },
+      screenFacade: screen,
+      ipcMainFacade: createFakeIpcMain().facade,
+      createWindow: options => new FakeBrowserWindow(options),
+    })
+    bar.show()
+    bar.setState({ kind: 'review', approval: 'appr-1' }, { barVisible: true })
+    bar.setSheetHeight(360)
+
+    const shortBounds = bar.dragAlongTopRail(200, 30)
+    expect(shortBounds.y + shortBounds.height).toBeLessThanOrEqual(primary.workArea.y + primary.workArea.height)
+
+    // Dragging into negative X (including over the left taskbar at x = -1580) snaps onto the negative display's workArea.
+    const negDrag = bar.dragAlongTopRail(-1580, 20)
+    expect(bar.currentDisplayId).toBe(4)
+    expect(negDrag.x).toBeGreaterThanOrEqual(secondaryNegative.workArea.x)
+    expect(negDrag.y).toBe(secondaryNegative.workArea.y + 8)
+    expect(bar.finishTopRailDrag(-1580, 20)).toBe('left')
+    expect(bar.bounds.x).toBe(secondaryNegative.workArea.x + 16)
+    expect(bar.bounds.x + bar.bounds.width).toBeLessThanOrEqual(secondaryNegative.workArea.x + secondaryNegative.workArea.width)
+
+    bar.dispose()
+  })
+})
+
+describe('DesktopScreenShell single-rule reconciliation (B3 table x win32 & darwin)', () => {
+  interface ReconcileRow {
+    readonly name: string
+    readonly expectedBar: boolean
+    readonly expectedExpanded?: boolean
+    readonly expectedBorder: boolean
+    readonly expectedWatchdog: boolean
+    readonly run: (ctx: {
+      readonly shell: DesktopScreenShell
+      readonly screen: FakeScreenFacade
+      readonly ipc: ReturnType<typeof createFakeIpcMain>
+      readonly barWindows: FakeBrowserWindow[]
+      readonly overlayWindows: FakeBrowserWindow[]
+      readonly tickWatchdog: () => void
+    }) => void
+  }
+
+  const B3_ROWS: readonly ReconcileRow[] = [
+    {
+      name: 'run start (bar send or composer turn/start)',
+      expectedBar: true,
+      expectedExpanded: true,
+      expectedBorder: true,
+      expectedWatchdog: true,
+      run: ({ shell }) => {
+        shell.handleHostMessage({ type: 'screen.state', sessionId: 's1', state: { kind: 'working', step: { label: 'Reading' } } })
+      },
+    },
+    {
+      name: 'approval begins (always full even if Host sends barVisible:false or orbMode:true)',
+      expectedBar: true,
+      expectedExpanded: true,
+      expectedBorder: true,
+      expectedWatchdog: true,
+      run: ({ shell }) => {
+        shell.handleHostMessage({ type: 'screen.state', sessionId: 's1', state: { kind: 'working' }, orbMode: true })
+        shell.handleHostMessage({
+          type: 'screen.state',
+          sessionId: 's1',
+          state: { kind: 'review', approval: 'appr-1' },
+          barVisible: false,
+          orbMode: true,
+        })
+      },
+    },
+    {
+      name: 'answered in bar or Orsus window (back to working)',
+      expectedBar: true,
+      expectedBorder: true,
+      expectedWatchdog: true,
+      run: ({ shell, barWindows }) => {
+        shell.handleHostMessage({ type: 'screen.state', sessionId: 's1', state: { kind: 'review', approval: 'appr-1' } })
+        shell.handleHostMessage({ type: 'screen.state', sessionId: 's1', state: { kind: 'working', step: { label: 'Continuing' } } })
+        expect(barWindows.at(-1)?.blur).toHaveBeenCalled()
+        expect(barWindows.at(-1)?.focused).toBe(false)
+      },
+    },
+    {
+      name: 'main window focus / minimise / tray-close / restore after silent OS hide & minimise',
+      expectedBar: true,
+      expectedBorder: true,
+      expectedWatchdog: true,
+      run: ({ shell, barWindows, overlayWindows }) => {
+        shell.handleHostMessage({ type: 'screen.state', sessionId: 's1', state: { kind: 'working' } })
+        // Flip real window visibility/minimized state silently behind the shell's back.
+        barWindows.at(-1)!.visible = false
+        barWindows.at(-1)!.minimized = true
+        overlayWindows[0]!.visible = false
+        overlayWindows[0]!.minimized = true
+        expect(shell.inspect().bar.visible).toBe(false)
+        expect(shell.inspect().overlays[0]?.visible).toBe(false)
+        shell.primaryWindowHidden()
+        expect(shell.inspect().bar.visible).toBe(true)
+        expect(shell.inspect().overlays[0]?.visible).toBe(true)
+        barWindows.at(-1)!.visible = false
+        overlayWindows[0]!.visible = false
+        shell.primaryWindowShown()
+      },
+    },
+    {
+      name: 'display change and sleep/wake (powerResumed) with removed active display fallback',
+      expectedBar: true,
+      expectedBorder: true,
+      expectedWatchdog: true,
+      run: ({ shell, screen, barWindows, overlayWindows }) => {
+        screen.displays = [DISPLAY_PRIMARY, DISPLAY_SECONDARY]
+        screen.emit('display-added', {}, DISPLAY_SECONDARY)
+        shell.handleHostMessage({ type: 'screen.state', sessionId: 's1', displayId: 2, state: { kind: 'working' } })
+        // Disconnect display 2 -> falls back cleanly to primary display 1.
+        screen.displays = [DISPLAY_PRIMARY]
+        screen.emit('display-removed', {}, DISPLAY_SECONDARY)
+        expect(shell.inspect().bar.displayId).toBe(1)
+        // Simulate sleep hiding both surfaces without telling the shell, then wake.
+        barWindows.at(-1)!.visible = false
+        overlayWindows[0]!.visible = false
+        shell.powerResumed()
+      },
+    },
+    {
+      name: 'Host exit or restart (hostLost -> finished(failed), bar yes / border no)',
+      expectedBar: true,
+      expectedExpanded: true,
+      expectedBorder: false,
+      expectedWatchdog: false,
+      run: ({ shell }) => {
+        shell.handleHostMessage({ type: 'screen.state', sessionId: 's1', state: { kind: 'working' }, orbMode: true })
+        shell.hostLost()
+        expect(shell.inspect().state).toEqual({ kind: 'finished', outcome: 'failed' })
+      },
+    },
+    {
+      name: 'bar renderer crash (recreates bar window and re-pushes current state)',
+      expectedBar: true,
+      expectedExpanded: true,
+      expectedBorder: true,
+      expectedWatchdog: true,
+      run: ({ shell, barWindows }) => {
+        shell.handleHostMessage({
+          type: 'screen.state',
+          sessionId: 's1',
+          agentName: 'Atlas',
+          state: { kind: 'working', step: { label: 'Clicking Save' } },
+        })
+        const firstBar = barWindows.at(-1)!
+        firstBar.crashed = true
+        firstBar.emitWebContents('render-process-gone', { reason: 'crashed' })
+        expect(barWindows.length).toBe(2)
+        const recreated = barWindows.at(-1)!
+        expect(recreated).not.toBe(firstBar)
+        expect(recreated.webContents.send).toHaveBeenCalledWith(
+          SCREEN_BAR_IPC.stateChanged,
+          expect.objectContaining({
+            sessionId: 's1',
+            agentName: 'Atlas',
+            visible: true,
+            state: { kind: 'working', step: { label: 'Clicking Save' } },
+          }),
+        )
+      },
+    },
+    {
+      name: 'run done/failed (bar with result / no border)',
+      expectedBar: true,
+      expectedExpanded: true,
+      expectedBorder: false,
+      expectedWatchdog: false,
+      run: ({ shell }) => {
+        shell.handleHostMessage({ type: 'screen.state', sessionId: 's1', state: { kind: 'working' } })
+        shell.handleHostMessage({ type: 'screen.state', sessionId: 's1', state: { kind: 'finished', outcome: 'done', summary: 'Sent' } })
+      },
+    },
+    {
+      name: 'take over (paused) and give back',
+      expectedBar: true,
+      expectedBorder: true,
+      expectedWatchdog: true,
+      run: ({ shell }) => {
+        shell.handleHostMessage({ type: 'screen.state', sessionId: 's1', state: { kind: 'working' } })
+        shell.handleHostMessage({
+          type: 'screen.state',
+          sessionId: 's1',
+          state: { kind: 'paused', by: 'mouse', pinned: false, since: 100 },
+        })
+      },
+    },
+    {
+      name: 'no session (idle destroys watchdog and hides bar & border)',
+      expectedBar: false,
+      expectedBorder: false,
+      expectedWatchdog: false,
+      run: ({ shell }) => {
+        shell.handleHostMessage({ type: 'screen.state', sessionId: 's1', state: { kind: 'working' } })
+        expect(shell.inspect().watchdogActive).toBe(true)
+        shell.handleHostMessage({ type: 'screen.state', state: { kind: 'idle' } })
+      },
+    },
+  ]
+
+  describe.each(['win32', 'darwin'] as const)('platform=%s', (platform) => {
+    it.each(B3_ROWS)('$name', (row) => {
+      const screen = new FakeScreenFacade([DISPLAY_PRIMARY])
+      const ipc = createFakeIpcMain()
+      const barWindows: FakeBrowserWindow[] = []
+      const overlayWindows: FakeBrowserWindow[] = []
+      let watchdogTick: (() => void) | undefined
+      const shell = new DesktopScreenShell({
+        barPreloadPath: '/tmp/bar.cjs',
+        overlayPreloadPath: '/tmp/overlay.cjs',
+        platform,
+        firstUseCompleted: true,
+        shortcutBackend: { register: () => true, unregister: () => {}, isRegistered: () => true },
+        screenFacade: screen,
+        ipcMainFacade: ipc.facade,
+        watchdogTimers: {
+          setInterval: (cb) => { watchdogTick = cb; return 'wd' },
+          clearInterval: () => { watchdogTick = undefined },
+        },
+        createBarWindow: (options) => { const win = new FakeBrowserWindow(options); barWindows.push(win); return win },
+        createOverlayWindow: (options) => { const win = new FakeBrowserWindow(options); overlayWindows.push(win); return win },
+        sendToHost: vi.fn(),
+      })
+
+      row.run({
+        shell,
+        screen,
+        ipc,
+        barWindows,
+        overlayWindows,
+        tickWatchdog: () => { watchdogTick?.() },
+      })
+
+      const snap = shell.inspect()
+      expect(snap.bar.visible).toBe(row.expectedBar)
+      if (row.expectedExpanded !== undefined) {
+        expect(shell.status().barExpanded).toBe(row.expectedExpanded)
+      }
+      expect(snap.overlays.some(item => item.visible)).toBe(row.expectedBorder)
+      expect(snap.watchdogActive).toBe(row.expectedWatchdog)
+      expect(watchdogTick !== undefined).toBe(row.expectedWatchdog)
+      shell.dispose()
+      expect(watchdogTick).toBeUndefined()
+    })
+
+    it('repairs silent window hide, minimize, destroy, crash, Alt+F4 close, hide commands, barVisible:false, and unknown displayId', () => {
+      const screen = new FakeScreenFacade([DISPLAY_PRIMARY])
+      const ipc = createFakeIpcMain()
+      const barWindows: FakeBrowserWindow[] = []
+      const overlayWindows: FakeBrowserWindow[] = []
+      let watchdogTick: (() => void) | undefined
+      const shell = new DesktopScreenShell({
+        barPreloadPath: '/tmp/bar.cjs',
+        overlayPreloadPath: '/tmp/overlay.cjs',
+        platform,
+        firstUseCompleted: true,
+        shortcutBackend: { register: () => true, unregister: () => {}, isRegistered: () => true },
+        screenFacade: screen,
+        ipcMainFacade: ipc.facade,
+        watchdogTimers: {
+          setInterval: (cb) => { watchdogTick = cb; return 'wd' },
+          clearInterval: () => { watchdogTick = undefined },
+        },
+        createBarWindow: (options) => { const win = new FakeBrowserWindow(options); barWindows.push(win); return win },
+        createOverlayWindow: (options) => { const win = new FakeBrowserWindow(options); overlayWindows.push(win); return win },
+        sendToHost: vi.fn(),
+      })
+
+      // 1. Unknown active displayId falls back to primary display overlay; non-minimizable/non-maximizable bar options.
+      expect(barWindows[0]!.options).toMatchObject({ minimizable: false, maximizable: false, fullscreenable: false })
+      shell.handleHostMessage({ type: 'screen.state', sessionId: 's1', displayId: 999, state: { kind: 'working' } })
+      expect(shell.inspect().bar.visible).toBe(true)
+      expect(shell.inspect().overlays).toEqual([{ displayId: 1, visible: true, bounds: DISPLAY_PRIMARY.bounds }])
+
+      // 2. Alt+F4 / WM close while running is prevented and does not end the run.
+      const preventClose = vi.fn()
+      barWindows.at(-1)!.emitWindow('close', { preventDefault: preventClose })
+      expect(preventClose).toHaveBeenCalledOnce()
+      expect(shell.inspect().state).toEqual({ kind: 'working' })
+      expect(shell.inspect().bar.visible).toBe(true)
+
+      // 3. Silent flips (without emitting any window event) are caught and repaired by one watchdog tick.
+      for (const anomaly of ['hide', 'minimize', 'destroy', 'crash'] as const) {
+        const bar = barWindows.at(-1)!
+        const overlay = overlayWindows.at(-1)!
+        if (anomaly === 'hide') {
+          bar.visible = false
+          overlay.visible = false
+        } else if (anomaly === 'minimize') {
+          bar.minimized = true
+          overlay.minimized = true
+        } else if (anomaly === 'destroy') {
+          bar.destroyed = true
+          bar.visible = false
+          overlay.destroyed = true
+          overlay.visible = false
+        } else {
+          bar.crashed = true
+          overlay.crashed = true
+        }
+        expect(shell.inspect().bar.visible).toBe(false)
+        expect(shell.inspect().overlays[0]?.visible).toBe(false)
+        watchdogTick?.()
+        expect(shell.inspect().bar.visible).toBe(true)
+        expect(shell.inspect().overlays[0]?.visible).toBe(true)
+        // Overlay moveTop precedes bar moveTop so the bar stacks above the full-display overlay.
+        expect(overlayWindows.at(-1)!.moveTop.mock.invocationCallOrder.at(-1)!)
+          .toBeLessThan(barWindows.at(-1)!.moveTop.mock.invocationCallOrder.at(-1)!)
+      }
+
+      // 4. 'hide' command while working collapses to orb without hiding bar or border; while review stays expanded.
+      const currentBar = barWindows.at(-1)!
+      const ownedEvent = { sender: currentBar.webContents, senderFrame: currentBar.webContents.mainFrame }
+      ipc.invoke(SCREEN_BAR_IPC.command, ownedEvent, { action: 'hide' })
+      expect(shell.inspect().bar.visible).toBe(true)
+      expect(shell.status().barExpanded).toBe(false)
+      expect(shell.inspect().overlays[0]?.visible).toBe(true)
+
+      shell.handleHostMessage({ type: 'screen.state', sessionId: 's1', state: { kind: 'review', approval: 'a1' } })
+      expect(shell.status().barExpanded).toBe(true)
+      ipc.invoke(SCREEN_BAR_IPC.command, ownedEvent, { action: 'hide' })
+      expect(shell.inspect().bar.visible).toBe(true)
+      expect(shell.status().barExpanded).toBe(true)
+      expect(shell.inspect().overlays[0]?.visible).toBe(true)
+
+      // 5. screen.state with barVisible:false while running collapses working/paused/teaching to orb and keeps review expanded.
+      for (const state of [
+        { kind: 'working' as const },
+        { kind: 'paused' as const, by: 'manual' as const, pinned: true, since: 1 },
+        { kind: 'teaching' as const, marks: [] },
+      ]) {
+        shell.handleHostMessage({ type: 'screen.state', sessionId: 's1', state, orbMode: false })
+        expect(shell.status().barExpanded).toBe(true)
+        shell.handleHostMessage({ type: 'screen.state', sessionId: 's1', state, barVisible: false })
+        expect(shell.inspect().bar.visible).toBe(true)
+        expect(shell.status().barExpanded).toBe(false)
+        expect(shell.inspect().overlays[0]?.visible).toBe(true)
+      }
+
+      shell.handleHostMessage({ type: 'screen.state', state: { kind: 'idle' } })
+      expect(shell.inspect().watchdogActive).toBe(false)
+      shell.dispose()
+    })
   })
 })

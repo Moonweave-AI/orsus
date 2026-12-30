@@ -65,6 +65,18 @@ describe('environment world services', () => {
     expect(world.sandboxPolicy.shellProtectionOf({ mode: 'workspace-write', workspaceRoot: environment })).toBeUndefined()
   })
 
+  it('names the device and folder when a chosen starting folder does not exist there', async () => {
+    const chosen = ctx.isolate('workingDirectory').isolate('fs')
+    await chosen.plugin(LocalFileSystem, { cwd: environment })
+    await chosen.plugin(EnvironmentWorkingDirectory, {
+      workspacePath: join(environment, 'gone'), location: { kind: 'ssh', profileId: 'gpu-1', hostLabel: 'gpu-1' },
+    })
+    await expect(chosen.workingDirectory.ensure(agent))
+      .rejects.toThrow(`The folder ${join(environment, 'gone')} does not exist on gpu-1. Choose another folder to continue.`)
+    await mkdir(join(environment, 'gone'))
+    await expect(chosen.workingDirectory.ensure(agent)).resolves.toBe(join(environment, 'gone'))
+  })
+
   it('forwards read restrictions to the Host policy and drops their Host paths from environment policies', () => {
     const { session } = agent
     const release = world.sandboxPolicy.restrictReads(() => ({ roots: [join(host, 'secret')], files: [], allow: [] }))

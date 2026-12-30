@@ -1,7 +1,7 @@
 /**
- * A network where only the proxy can look names up: with the person's permission a public name goes to the proxy by
- * name; without it, and for names of the home or company network, nothing is sent. Runs on the real listener of each
- * system (a named pipe on Windows).
+ * A network where only the proxy can look names up: a public name goes to the proxy by name. Names of the home or
+ * company network, and unlisted names this computer finds at an internal address, are never sent. Runs on the real
+ * listener of each system (a named pipe on Windows).
  */
 import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer, request } from 'node:http'
@@ -23,7 +23,7 @@ it('tells public names from names of the home or company network', () => {
   }
 })
 
-it('sends an unresolvable public name to the proxy only with permission', async () => {
+it('sends public names to the proxy unless this computer finds an unlisted one at an internal address', async () => {
   const targets: string[] = []
   const upstream = createServer()
   upstream.on('connect', (req, socket) => {
@@ -35,7 +35,8 @@ it('sends an unresolvable public name to the proxy only with permission', async 
   const root = await mkdtemp(join(tmpdir(), 'n-'))
   const paths = environmentSocketPaths(root, 'env-names')
   await prepareSocketDirectory(root, paths.directory)
-  let allowed = false
+  let listed = true
+  const answers: Record<string, string[]> = { 'rebind.example.com': ['192.168.1.1'], 'loop.example.com': ['127.0.0.1'] }
   let routed = true
   const seen: string[] = []
   const address = `http://127.0.0.1:${String((upstream.address() as AddressInfo).port)}`
@@ -45,11 +46,16 @@ it('sends an unresolvable public name to the proxy only with permission', async 
     spec: resolveEgressSpec(Config({ socketRoot: root }), { runtimeDir: undefined, tmpDir: tmpdir(), uid: process.geteuid?.() }),
     socketPath: paths.proxy,
     readAgentId: () => 'agent',
-    evaluateDomain: host => ({ allowed: true, host, message: 'allowed', effectivePosture: 'balanced', tainted: false, reasonCode: 'allowed-balanced' }),
+    evaluateDomain: host => ({ allowed: true, host, message: 'allowed', effectivePosture: 'balanced', tainted: false, reasonCode: listed ? 'allowed-balanced' : 'allowed-general-https' }),
     recordAudit: () => {},
-    resolveHost: async () => { throw Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' }) },
+    resolveHost: async (host) => {
+      if (host === 'silent.example.com') return await new Promise(() => {})
+      const found = answers[host]
+      if (found === undefined) throw Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' })
+      return found
+    },
     route,
-    vpn: { allowed: () => allowed, seen: (answers) => { seen.push(answers) } },
+    vpn: { allowed: () => false, seen: (kind) => { seen.push(kind) } },
   })
   onTestFinished(async () => {
     await proxy.close()
@@ -67,18 +73,21 @@ it('sends an unresolvable public name to the proxy only with permission', async 
     req.end()
   })
 
-  const refused = await get('site.example.com')
-  expect(refused.status).toBe(403)
-  expect(refused.body).toContain('EGRESS_VPN_CONSENT_REQUIRED')
-  expect(seen).toEqual(['unresolved'])
-  expect(targets).toEqual([])
-
-  allowed = true
+  // A provider that answers a blocked site with a loopback address does not cut off a listed name.
+  expect(await get('loop.example.com')).toEqual({ status: 200, body: 'site' })
+  listed = false
   expect(await get('site.example.com')).toEqual({ status: 200, body: 'site' })
-  expect(targets).toEqual(['site.example.com:80'])
+  expect(await get('silent.example.com')).toEqual({ status: 200, body: 'site' })
+  expect(targets).toEqual(['loop.example.com:80', 'site.example.com:80', 'silent.example.com:80'])
+
+  const refused = await get('rebind.example.com')
+  expect(refused.status).toBe(403)
+  expect(refused.body).toContain('EGRESS_DENIED')
+  expect(seen).toEqual(['private'])
+  expect(targets).toHaveLength(3)
 
   for (const host of ['printer.local', 'nas', 'router.home.arpa']) expect((await get(host)).status).toBe(502)
   routed = false
   expect((await get('site.example.com')).status).toBe(502)
-  expect(targets).toHaveLength(1)
+  expect(targets).toHaveLength(3)
 })

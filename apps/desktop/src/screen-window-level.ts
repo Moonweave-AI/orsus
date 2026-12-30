@@ -71,4 +71,9 @@ export class ScreenWindowLevelController {
     this.applied = 'normal'
     return true
   }
+
+  /** Clear cached stacking state when replacing a destroyed or crashed window instance. */
+  reset(): void {
+    this.applied = undefined
+  }
 }

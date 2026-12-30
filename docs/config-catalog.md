@@ -15,7 +15,7 @@ Each package entry labels its data with three identifiers: `inject` lists the se
 ## `@moonweaveai/orsus-account-platform`
 
 - `inject`: `credentials` · `authorization`
-- `source`: [`packages/credentials/orsus-account-platform/src/index.ts:58`](../packages/credentials/orsus-account-platform/src/index.ts)
+- `source`: [`packages/credentials/orsus-account-platform/src/index.ts:72`](../packages/credentials/orsus-account-platform/src/index.ts)
 
 ```ts config-catalog
 /** Deployment-specific platform and request deadlines. */
@@ -52,6 +52,8 @@ export interface Config {
   passwordWindowMs?: number
   /** Maximum addresses tracked by the local password throttle. */
   passwordTrackedAddresses?: number
+  /** Official Coordination Hub origin for account auth and Space sync. Empty keeps local-only defaults in tests. */
+  coordinationHubOrigin?: string
   /** HTTPS origin that holds Google and GitHub client secrets. Empty keeps provider proof on this Host. */
   authBrokerOrigin?: string
   /** First-party HTTPS OAuth relay origin for one-click Google and GitHub sign-in. Empty disables the relay. */
@@ -324,7 +326,7 @@ export interface Config {
 ## `@moonweaveai/orsus-api-session-controller`
 
 - `inject`: `agentDefaultModel` · `agents` · `attachments` · `fileUploads` · `fs` · `llm` · `remoteAccess` · `sessions` · `sessionProjections` · `sessionQuery` · `typert` · `workspaceRegistry`
-- `source`: [`packages/api/session-controller/src/index.ts:146`](../packages/api/session-controller/src/index.ts)
+- `source`: [`packages/api/session-controller/src/index.ts:147`](../packages/api/session-controller/src/index.ts)
 
 ```ts config-catalog
 /** Session Controller deployment policy. */
@@ -363,7 +365,7 @@ export interface SettingsControllerInternals {
 ## `@moonweaveai/orsus-api-space-controller`
 
 - `inject`: `spaceRegistry` · `orsusTools` · `systemPrompt` · `dataTree` · `projectGraph` · `storageDomain`
-- `source`: [`packages/api/space-controller/src/index.ts:172`](../packages/api/space-controller/src/index.ts)
+- `source`: [`packages/api/space-controller/src/index.ts:173`](../packages/api/space-controller/src/index.ts)
 
 ```ts config-catalog
 /** Host limits for space sessions and mounted project observation. */
@@ -437,7 +439,7 @@ export interface Config {
 ## `@moonweaveai/orsus-api-terminal-controller`
 
 - `inject`: `subprocess` · `sandboxPolicy` · `workingDirectory` · `typert`
-- `source`: [`packages/api/terminal-controller/src/index.ts:28`](../packages/api/terminal-controller/src/index.ts)
+- `source`: [`packages/api/terminal-controller/src/index.ts:29`](../packages/api/terminal-controller/src/index.ts)
 
 ```ts config-catalog
 /** Deployment limits and an optional shell profile. */
@@ -504,7 +506,7 @@ export interface Config {
 ## `@moonweaveai/orsus-api-workspace-files`
 
 - `inject`: `fs` · `sandboxPolicy` · `sessions` · `typert`
-- `source`: [`packages/api/workspace-files/src/index.ts:76`](../packages/api/workspace-files/src/index.ts)
+- `source`: [`packages/api/workspace-files/src/index.ts:88`](../packages/api/workspace-files/src/index.ts)
 
 ```ts config-catalog
 /** Deployment caps on one page, listing, or complete-file transfer. */
@@ -532,7 +534,7 @@ export interface Config {
 
 ## `@moonweaveai/orsus-attachment-local`
 
-- `source`: [`packages/attachment/attachment-local/src/index.ts:61`](../packages/attachment/attachment-local/src/index.ts)
+- `source`: [`packages/attachment/attachment-local/src/index.ts:64`](../packages/attachment/attachment-local/src/index.ts)
 
 ```ts config-catalog
 /** Local attachment backend configuration. */
@@ -697,6 +699,25 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-client-hmr -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-client-locale -->
+<a id="moonweaveaiorsus-client-locale"></a>
+
+## `@moonweaveai/orsus-client-locale`
+
+- `refs`: `Volatile` (`@moonweaveai/cordis`)
+- `source`: [`packages/client/locale/src/index.ts:30`](../packages/client/locale/src/index.ts)
+
+```ts config-catalog
+/** Runtime preferences projected to the browser. */
+export interface Config {
+  /** Explicit locale; omission follows the browser. */
+  preference: Volatile<string | undefined>
+  /** Language of the operating system, which Host sentences follow while no locale is selected. */
+  systemLanguage: string
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-client-locale -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-client-product-analytics -->
 <a id="moonweaveaiorsus-client-product-analytics"></a>
 
@@ -765,7 +786,7 @@ export interface Config {
 
 ## `@moonweaveai/orsus-client-ui-screen-bar`
 
-- `source`: [`packages/client/ui-screen-bar/src/config.ts:11`](../packages/client/ui-screen-bar/src/config.ts)
+- `source`: [`packages/client/ui-screen-bar/src/config.ts:12`](../packages/client/ui-screen-bar/src/config.ts)
 
 ```ts config-catalog
 /** Validated configuration object accepted by Cordis loader entries for this package. */
@@ -803,6 +824,8 @@ export interface ResolvedScreenBarConfig {
   readonly screenReadyWaitMs: number
   /** How long the agent for this computer may take to get ready. */
   readonly agentReadyWaitMs: number
+  /** Whole-utterance stop phrases that immediately pause input from a partial or final voice transcript. */
+  readonly stopWords: readonly string[]
   /** Optional streaming speech-to-text provider identifier passed to `ctx.speechToText.resolveStream`. */
   readonly speechProviderId?: string
 }
@@ -2580,7 +2603,7 @@ export interface Config {
 ## `@moonweaveai/orsus-experimental-computer-use-guard`
 
 - `refs`: [`CuaBeforeActionKind`](../packages/experimental/cua/src/index.ts)
-- `source`: [`packages/experimental/computer-use-guard/src/config.ts:68`](../packages/experimental/computer-use-guard/src/config.ts)
+- `source`: [`packages/experimental/computer-use-guard/src/config.ts:70`](../packages/experimental/computer-use-guard/src/config.ts)
 
 ```ts config-catalog
 /** Partial configuration as written in `cordis.yml`; absent fields receive validated defaults. */
@@ -2618,6 +2641,8 @@ export interface Config {
   matchCurrentProcessPid: boolean
   /** Fallback autonomy stance when no resident charter or custom resolver is present (`false` = Ask). */
   defaultFullAutonomy: boolean
+  /** Logical points of surroundings shown above and below the target in the approval picture; the sides show three times as much. */
+  cropMarginPoints: number
 }
 
 /** Validated app-specific committing-action rule keyed by app identity. */
@@ -2655,7 +2680,7 @@ export type GuardAppRuleIntent = (typeof GUARD_APP_RULE_INTENTS)[number]
 ## `@moonweaveai/orsus-experimental-computer-use-host-screen`
 
 - `inject`: `computerUse` · `tools` · `systemPrompt` · `agents`
-- `source`: [`packages/experimental/computer-use-host-screen/src/config.ts:77`](../packages/experimental/computer-use-host-screen/src/config.ts)
+- `source`: [`packages/experimental/computer-use-host-screen/src/config.ts:83`](../packages/experimental/computer-use-host-screen/src/config.ts)
 
 ```ts config-catalog
 /** Partial configuration as written in `cordis.yml`; absent fields receive explicit defaults in {@link resolveConfig}. */
@@ -2707,12 +2732,18 @@ export interface Config {
   readonly maxRequestBytes: number
   /** Maximum bytes admitted for one helper response frame. */
   readonly maxResponseBytes: number
-  /** Delay in milliseconds between Unicode keyboard events during `typeText`. */
+  /** Delay in milliseconds between Unicode keyboard chunks during `typeText`. */
   readonly textEventIntervalMs: number
+  /** Maximum UTF-16 code units sent in one cancellable `typeText` chunk on Windows before yielding/pacing. */
+  readonly textChunkSize: number
+  /** Pointer displacement deadzone in pixels below which Windows activity polling ignores tiny sensor noise. */
+  readonly pointerNoisePx: number
   /** Longest wait in milliseconds for the desktop to hide its own windows from a Windows screen picture. */
   readonly windowProtectionWaitMs: number
   /** How long in milliseconds Windows input waits before it reports that the window did not change; `0` never looks. */
   readonly windowChangeWaitMs: number
+  /** Elapsed millisecond checkpoints before `windowChangeWaitMs` at which Windows checks for a settled window change. */
+  readonly windowChangeCheckpointsMs: number[]
 }
 
 /**
@@ -2880,7 +2911,7 @@ export interface Config {
 ## `@moonweaveai/orsus-experimental-environment`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/environment/src/index.ts:71`](../packages/experimental/environment/src/index.ts)
+- `source`: [`packages/experimental/environment/src/index.ts:74`](../packages/experimental/environment/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/orsus-experimental-environment`. */
@@ -3093,6 +3124,12 @@ export interface Config {
   workspaceVolume: boolean
   /** In-container mount path of the default workspace volume. */
   workspaceVolumePath: string
+  /**
+   * Mount named volumes of the environment at the computer images' `/home/agent` and `/cache`, so programs keep their
+   * settings and downloads over the read-only root. A specification volume for one of these paths replaces it.
+   * @default true
+   */
+  agentVolumes: boolean
   /** In-image helper path. */
   helperPath: string
   /** In-image helper SHA-256 file path. */
@@ -3254,12 +3291,16 @@ export interface Config {
   denyDomains: string[]
   /** Whether untainted `'balanced'` posture allows plain HTTP `GET`, `HEAD`, and `OPTIONS` to non-denied public domains. */
   balancedAllowGeneralHttpRead: boolean
+  /** Whether untainted `'balanced'` posture allows general outbound HTTPS (`CONNECT`/`tls-sni`) and DNS to non-denied public domains. */
+  balancedAllowGeneralHttps: boolean
   /** TCP destination ports permitted by the forward proxy. */
   allowedPorts: number[]
   /** Deadline in milliseconds for upstream gateway and forward-proxy connections. */
   upstreamTimeoutMs: number
   /** Deadline in milliseconds for reading the initial TLS ClientHello or HTTP request header. */
   handshakeTimeoutMs: number
+  /** Longest wait in milliseconds for this computer's own lookup of an unlisted name before a Host proxy receives it. */
+  proxyNameCheckMs: number
   /** Maximum bytes buffered while inspecting a TLS ClientHello for SNI. */
   maxClientHelloBytes: number
   /** Maximum request body bytes accepted by the credential gateway. */
@@ -3403,7 +3444,7 @@ export type ImageName = (typeof IMAGE_NAMES)[number]
 
 - `inject`: `environments`
 - `refs`: [`SshConnectionConfig`](#moonweaveaiorsus-ssh)
-- `source`: [`packages/experimental/environment-ssh/src/index.ts:63`](../packages/experimental/environment-ssh/src/index.ts)
+- `source`: [`packages/experimental/environment-ssh/src/index.ts:69`](../packages/experimental/environment-ssh/src/index.ts)
 
 ```ts config-catalog
 /** Config as written in `cordis.yml`; `aliases` may be omitted, `{}`, or `[]`. */
@@ -3424,6 +3465,10 @@ export interface Config {
   sshConfigPath?: string | undefined
   /** Seconds a released connection stays open for the next use of the same host; `0` closes it at once. Defaults to 300. */
   idleConnectionSeconds?: number | undefined
+  /** Milliseconds discovered Tailscale/NetBird overlay peer snapshots stay fresh before background refresh. */
+  overlayCacheTtlMs?: number | undefined
+  /** Per-CLI timeout in milliseconds when refreshing Tailscale/NetBird overlay peer snapshots in the background. */
+  overlayTimeoutMs?: number | undefined
 }
 
 /**
@@ -3784,6 +3829,21 @@ export interface InspectorOptions {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-inspector -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-integration-apps -->
+<a id="moonweaveaiorsus-experimental-integration-apps"></a>
+
+## `@moonweaveai/orsus-experimental-integration-apps`
+
+- `inject`: `integrations`
+- `refs`: `z` (`zod`)
+- `source`: [`packages/experimental/integration-apps/src/index.ts:28`](../packages/experimental/integration-apps/src/index.ts)
+
+```ts config-catalog
+/** Optional Windows chat refresh settings. */
+export type Config = z.input<typeof Config>
+```
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-integration-apps -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-integrations -->
 <a id="moonweaveaiorsus-experimental-integrations"></a>
 
@@ -4064,7 +4124,7 @@ export interface Config {
 ## `@moonweaveai/orsus-experimental-memory-pipeline`
 
 - `refs`: [`EmbeddedAngularSearchConfig`](../packages/experimental/memory-embedded/src/index.ts) · [`EngineLlmRoleOverrides`](../packages/experimental/memory/src/index.ts) · [`PgDenseSearchConfig`](../packages/experimental/memory-pg/src/index.ts) · [`RecallSize`](../packages/experimental/memory/src/index.ts) · `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/experimental/memory-pipeline/src/cordis-bridge.ts:294`](../packages/experimental/memory-pipeline/src/cordis-bridge.ts)
+- `source`: [`packages/experimental/memory-pipeline/src/cordis-bridge.ts:299`](../packages/experimental/memory-pipeline/src/cordis-bridge.ts)
 
 ```ts config-catalog
 /** Serializable Cordis configuration fields validated by {@link Config}. */
@@ -4091,6 +4151,29 @@ export interface OrsusMemoryEngineSchemaConfig {
   readonly modelCallsPerHour?: Volatile<number | undefined>
   /** Size of the recalled memory block, as chosen in Memory settings. */
   readonly recallSize?: Volatile<RecallSize | undefined>
+  /** Optional validated pipeline tuning overrides persisted by Memory settings. */
+  readonly pipelineTuning?: Volatile<{
+    /** Idle time in milliseconds after a turn before memory is saved by itself; 0 turns this off. */
+    readonly idleFlushMs?: number
+    /** Tokens of unprocessed facts that start a consolidation. */
+    readonly consolidateTriggerTokens?: number
+    /** Largest size in tokens of the memory block added to a request. */
+    readonly maxContextTokens?: number
+    /** Number of recalled entries the reranker compares. */
+    readonly rerankCandidates?: number
+    /** Number of follow-up searches when the first recall leaves a gap. */
+    readonly maxGapRounds?: number
+    /** Time limit in milliseconds for one model request of the pipeline. */
+    readonly llmDeadlineMs?: number
+    /** Time limit in milliseconds for one reranking. */
+    readonly rerankDeadlineMs?: number
+    /** Largest number of PostgreSQL connections memory keeps open. */
+    readonly pgMaxConnections?: number
+    /** Download address used instead of the default source of local models. */
+    readonly localModelMirror?: string
+    /** Folder that holds the downloaded local models. */
+    readonly localModelDir?: string
+  }>
   /** Optional local model storage directory for compact Tier 1 GGUF assets. */
   readonly localModelDir?: string
   /** Operational limits and model settings resolved by the pipeline configuration. */
@@ -5454,7 +5537,7 @@ export interface Config {
 ## `@moonweaveai/orsus-experimental-screen-session`
 
 - `inject`: `sessions`
-- `source`: [`packages/experimental/screen-session/src/config.ts:50`](../packages/experimental/screen-session/src/config.ts)
+- `source`: [`packages/experimental/screen-session/src/config.ts:54`](../packages/experimental/screen-session/src/config.ts)
 
 ```ts config-catalog
 /** Validated deployment configuration of `@moonweaveai/orsus-experimental-screen-session`. */
@@ -5496,6 +5579,10 @@ export interface TakeoverConfig {
   readonly thresholdPx: number
   /** Milliseconds of person stillness before auto-resume unless pinned (default 2500). */
   readonly resumeAfterMs: number
+  /** Milliseconds after `resolveReview` resumes working during which pointer moves are ignored (default 1500). */
+  readonly afterReviewGraceMs: number
+  /** Milliseconds without pointer movement after which accumulated pointer travel resets (default 500). */
+  readonly travelResetMs: number
 }
 
 /** Validated memory-backed "How you like things done" preference storage and recall configuration. */
@@ -6392,7 +6479,7 @@ export interface Config {
 ## `@moonweaveai/orsus-file-reference-local`
 
 - `inject`: `agents` · `workingDirectory`
-- `source`: [`packages/context/file-reference-local/src/index.ts:35`](../packages/context/file-reference-local/src/index.ts)
+- `source`: [`packages/context/file-reference-local/src/index.ts:38`](../packages/context/file-reference-local/src/index.ts)
 
 ```ts config-catalog
 /** Local file-reference discovery configuration. */
@@ -6442,6 +6529,10 @@ export interface Config {
 export interface Config extends RemoteHelperProviderConfig {
   /** Logical connection name registered in `ctx.remoteHelper` or provided as a Cordis service (defaults to `'ssh'`). */
   connection?: string
+  /** Initial milliseconds between shared per-target remote watch polls while visible; `0` disables polling watches. */
+  watchPollMs?: number
+  /** Maximum milliseconds between shared per-target remote watch polls after unchanged backoff. */
+  watchMaxPollMs?: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-fs-remote-helper -->
@@ -6599,7 +6690,7 @@ export interface Config {
 
 ## `@moonweaveai/orsus-host-directory-picker-browse`
 
-- `source`: [`packages/host/directory-picker-browse/src/index.ts:181`](../packages/host/directory-picker-browse/src/index.ts)
+- `source`: [`packages/host/directory-picker-browse/src/index.ts:188`](../packages/host/directory-picker-browse/src/index.ts)
 
 ```ts config-catalog
 /** Validated plugin configuration. */
@@ -8507,6 +8598,13 @@ export interface SshHandedSession {
   readonly child: ChildProcessWithoutNullStreams
   /** Standard output from the first byte of the new command. */
   readonly output: Readable
+  /** Resolves once the shell has printed the hand-off marker (or exited), so stdin writes reach the new command. */
+  readonly started: Promise<undefined>
+  /**
+   * Why the new command's output never began, or `undefined` once the hand-off marker has arrived.
+   * @returns diagnostic text before the marker arrives.
+   */
+  fault(): string | undefined
   /** @returns the last error output of the client. */
   diagnostics(): Buffer
 }
@@ -8623,7 +8721,7 @@ export type JournalMode = 'wal' | 'delete' | 'truncate' | 'persist'
 
 - `inject`: `workingDirectory`
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/subagent/subagent/src/index.ts:246`](../packages/subagent/subagent/src/index.ts)
+- `source`: [`packages/subagent/subagent/src/index.ts:258`](../packages/subagent/subagent/src/index.ts)
 
 ```ts config-catalog
 /** Host configuration for continuable subagent capacity. */
@@ -8740,7 +8838,7 @@ export type ClaudeCodePermissionMode = typeof CLAUDE_CODE_PERMISSION_MODES[numbe
 ## `@moonweaveai/orsus-subagent-codex`
 
 - `inject`: `subagents` · `subprocess`
-- `source`: [`packages/subagent/subagent-codex/src/index.ts:49`](../packages/subagent/subagent-codex/src/index.ts)
+- `source`: [`packages/subagent/subagent-codex/src/index.ts:66`](../packages/subagent/subagent-codex/src/index.ts)
 
 ```ts config-catalog
 /** Deployment-owned model, permission, environment, and process-release settings. */
@@ -8756,10 +8854,16 @@ export interface Config {
   env?: Record<string, string>
   /** Native non-interactive permission mode fixed for this Provider instance. */
   permissionMode?: CodexPermissionMode
+  /** Explicit Codex `thread/start` `approvalPolicy` override (`never`, `on-request`, `untrusted`). */
+  approvalPolicy?: CodexApprovalPolicy
+  /** Explicit Codex `thread/start` `sandbox` override (`read-only`, `workspace-write`, `danger-full-access`). */
+  sandbox?: CodexSandboxMode
   /** Grace in milliseconds between app-server managed-range termination tiers. */
   disposeGraceMs?: number
   /** Time in milliseconds allowed for the app-server to start (default 120000). */
   startTimeoutMs?: number
+  /** Time in milliseconds allowed without turn activity before aborting with `timeout` (default 180000). */
+  turnInactivityTimeoutMs?: number
   /** Forward Codex command/file approval requests through Orsus `ctx.approval`. */
   forwardApprovals?: boolean
 }
@@ -8769,6 +8873,12 @@ export type CodexPermissionMode =
   | 'never'
   | 'approve-for-me'
   | 'dangerously-bypass-approvals-and-sandbox'
+
+/** Native Codex `approvalPolicy` value. */
+export type CodexApprovalPolicy = typeof CODEX_APPROVAL_POLICIES[number]
+
+/** Native Codex `sandbox` value. */
+export type CodexSandboxMode = typeof CODEX_SANDBOX_MODES[number]
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-subagent-codex -->
 
@@ -9042,7 +9152,7 @@ export interface Config {
 ## `@moonweaveai/orsus-tool-bash`
 
 - `inject`: `tools` · `shell` · `systemPrompt` · `shellEnv` · `workingDirectory`
-- `source`: [`packages/shell/tool-bash/src/index.ts:40`](../packages/shell/tool-bash/src/index.ts)
+- `source`: [`packages/shell/tool-bash/src/index.ts:41`](../packages/shell/tool-bash/src/index.ts)
 
 ```ts config-catalog
 /** Configuration for the bash tool. */
@@ -9256,7 +9366,7 @@ export interface Config {
 ## `@moonweaveai/orsus-tool-pwsh`
 
 - `inject`: `tools` · `shell` · `systemPrompt` · `shellEnv` · `workingDirectory`
-- `source`: [`packages/shell/tool-pwsh/src/index.ts:54`](../packages/shell/tool-pwsh/src/index.ts)
+- `source`: [`packages/shell/tool-pwsh/src/index.ts:55`](../packages/shell/tool-pwsh/src/index.ts)
 
 ```ts config-catalog
 /** Configuration for the pwsh tool. */
@@ -9971,7 +10081,7 @@ export interface Config {
 ## `@moonweaveai/orsus-working-directory`
 
 - `inject`: `fs` · `sessionProjections` · `systemPrompt`
-- `source`: [`packages/session/working-directory/src/index.ts:56`](../packages/session/working-directory/src/index.ts)
+- `source`: [`packages/session/working-directory/src/index.ts:173`](../packages/session/working-directory/src/index.ts)
 
 ```ts config-catalog
 /** Deployment default for Sessions without an original project directory. */
@@ -10027,7 +10137,6 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@moonweaveai/orsus-authorization` | `credentials` | [`packages/credentials/authorization/src/index.ts`](../packages/credentials/authorization/src/index.ts) |
 | `@moonweaveai/orsus-browser-use` | — | [`packages/browser-use/browser-use/src/index.ts`](../packages/browser-use/browser-use/src/index.ts) |
 | `@moonweaveai/orsus-client-file-upload` | `agents` · `attachments` · `commands` · `connection` · `sessions` | [`packages/client/file-upload/src/index.ts`](../packages/client/file-upload/src/index.ts) |
-| `@moonweaveai/orsus-client-locale` | — | [`packages/client/locale/src/index.ts`](../packages/client/locale/src/index.ts) |
 | `@moonweaveai/orsus-client-modules` | `loader` | [`packages/client/modules/src/index.ts`](../packages/client/modules/src/index.ts) |
 | `@moonweaveai/orsus-client-resources` | — | [`packages/client/resources/src/index.ts`](../packages/client/resources/src/index.ts) |
 | `@moonweaveai/orsus-client-ui-agent-preset` | — | [`packages/client/ui-agent-preset/src/index.ts`](../packages/client/ui-agent-preset/src/index.ts) |
@@ -10094,13 +10203,11 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@moonweaveai/orsus-experimental-client-ui-customize` | — | [`packages/experimental/client-ui-customize/src/index.ts`](../packages/experimental/client-ui-customize/src/index.ts) |
 | `@moonweaveai/orsus-experimental-client-ui-docs` | — | [`packages/experimental/client-ui-docs/src/index.ts`](../packages/experimental/client-ui-docs/src/index.ts) |
 | `@moonweaveai/orsus-experimental-client-ui-files` | — | [`packages/experimental/client-ui-files/src/index.ts`](../packages/experimental/client-ui-files/src/index.ts) |
-| `@moonweaveai/orsus-experimental-client-ui-messages` | — | [`packages/experimental/client-ui-messages/src/index.ts`](../packages/experimental/client-ui-messages/src/index.ts) |
 | `@moonweaveai/orsus-experimental-client-ui-people` | — | [`packages/experimental/client-ui-people/src/index.ts`](../packages/experimental/client-ui-people/src/index.ts) |
 | `@moonweaveai/orsus-experimental-client-ui-voice-input` | — | [`packages/experimental/client-ui-voice-input/src/index.ts`](../packages/experimental/client-ui-voice-input/src/index.ts) |
 | `@moonweaveai/orsus-experimental-client-ui-work` | — | [`packages/experimental/client-ui-work/src/index.ts`](../packages/experimental/client-ui-work/src/index.ts) |
 | `@moonweaveai/orsus-experimental-client-workspace-store` | — | [`packages/experimental/client-workspace-store/src/index.ts`](../packages/experimental/client-workspace-store/src/index.ts) |
 | `@moonweaveai/orsus-experimental-computer-use-cua-driver-native` | `computerUse` · `tools` · `systemPrompt` | [`packages/experimental/computer-use-cua-driver-native/src/index.ts`](../packages/experimental/computer-use-cua-driver-native/src/index.ts) |
-| `@moonweaveai/orsus-experimental-integration-apps` | `integrations` | [`packages/experimental/integration-apps/src/index.ts`](../packages/experimental/integration-apps/src/index.ts) |
 | `@moonweaveai/orsus-experimental-mcp-environment` | `agents` · `environments` · `environmentBindings` · `remoteHelper` | [`packages/experimental/mcp-environment/src/index.ts`](../packages/experimental/mcp-environment/src/index.ts) |
 | `@moonweaveai/orsus-experimental-session-inspector` | — | [`packages/experimental/session-inspector/src/index.ts`](../packages/experimental/session-inspector/src/index.ts) |
 | `@moonweaveai/orsus-experimental-tool-agent-bus` | `tools` · `agentBus` · `residentBindings` | [`packages/experimental/tool-agent-bus/src/index.ts`](../packages/experimental/tool-agent-bus/src/index.ts) |
@@ -10200,7 +10307,6 @@ Imported as libraries by other packages; a `cordis.yml` cannot load them.
 | `@moonweaveai/orsus-experimental-memory-math` | — | [`packages/experimental/memory-math/src/index.ts`](../packages/experimental/memory-math/src/index.ts) |
 | `@moonweaveai/orsus-experimental-memory-models` | — | [`packages/experimental/memory-models/src/index.ts`](../packages/experimental/memory-models/src/index.ts) |
 | `@moonweaveai/orsus-experimental-memory-pg` | — | [`packages/experimental/memory-pg/src/index.ts`](../packages/experimental/memory-pg/src/index.ts) |
-| `@moonweaveai/orsus-experimental-messages-profile` | — | [`packages/experimental/messages-profile/src/index.ts`](../packages/experimental/messages-profile/src/index.ts) |
 | `@moonweaveai/orsus-experimental-org-system-profile` | — | [`packages/experimental/org-system-profile/src/index.ts`](../packages/experimental/org-system-profile/src/index.ts) |
 | `@moonweaveai/orsus-experimental-plugin-market-bundle` | — | [`packages/experimental/plugin-market-bundle/src/index.ts`](../packages/experimental/plugin-market-bundle/src/index.ts) |
 | `@moonweaveai/orsus-experimental-ralph-bundle` | — | [`packages/experimental/ralph-bundle/src/index.ts`](../packages/experimental/ralph-bundle/src/index.ts) |

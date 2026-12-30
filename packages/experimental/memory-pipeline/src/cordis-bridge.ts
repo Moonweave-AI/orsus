@@ -321,15 +321,25 @@ export interface OrsusMemoryEngineSchemaConfig {
   readonly recallSize?: Volatile<RecallSize | undefined>
   /** Optional validated pipeline tuning overrides persisted by Memory settings. */
   readonly pipelineTuning?: Volatile<{
+    /** Idle time in milliseconds after a turn before memory is saved by itself; 0 turns this off. */
     readonly idleFlushMs?: number
+    /** Tokens of unprocessed facts that start a consolidation. */
     readonly consolidateTriggerTokens?: number
+    /** Largest size in tokens of the memory block added to a request. */
     readonly maxContextTokens?: number
+    /** Number of recalled entries the reranker compares. */
     readonly rerankCandidates?: number
+    /** Number of follow-up searches when the first recall leaves a gap. */
     readonly maxGapRounds?: number
+    /** Time limit in milliseconds for one model request of the pipeline. */
     readonly llmDeadlineMs?: number
+    /** Time limit in milliseconds for one reranking. */
     readonly rerankDeadlineMs?: number
+    /** Largest number of PostgreSQL connections memory keeps open. */
     readonly pgMaxConnections?: number
+    /** Download address used instead of the default source of local models. */
     readonly localModelMirror?: string
+    /** Folder that holds the downloaded local models. */
     readonly localModelDir?: string
   }>
   /** Optional local model storage directory for compact Tier 1 GGUF assets. */

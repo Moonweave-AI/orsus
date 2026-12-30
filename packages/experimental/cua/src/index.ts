@@ -1,4 +1,5 @@
 /** Shared CUA tool execution, application consent, and object-runtime integration. */
+import { setTimeout as sleep } from 'node:timers/promises'
 import { join } from 'node:path'
 import { Buffer } from 'node:buffer'
 import { homedir, tmpdir } from 'node:os'
@@ -310,10 +311,95 @@ function normalizeApprovalOutcome(value: unknown): CuaApprovalOutcome {
   return 'unavailable'
 }
 
+/** Stable error code raised when a target window, control, content, or bounds change during human approval. */
+export const CUA_ACTION_TARGET_CHANGED_CODE = 'ACTION_TARGET_CHANGED'
+
+/** User- and model-facing explanation raised when an approved CUA target changed before dispatch. */
+export const CUA_ACTION_TARGET_CHANGED_MESSAGE = 'The window changed after you approved, so nothing was sent.'
+
+/** Display points an edge may move and still show the same control in the same place. */
+const SAME_PLACE_POINTS = 4
+
+/** Roles whose value is running output or a whole document, which changes without the control becoming another one. */
+const LIVE_CONTENT_ROLE_RE = /area|document|terminal|log|progress|timer/iu
+
+/** A fact unknown at approval time and learned afterwards is no change; a known fact that differs or vanished is one. */
+function factChanged<T>(before: T | undefined, after: T | undefined): boolean {
+  return before !== undefined && before !== after
+}
+
+/** Titles are the same when they differ only by an unread counter at the start or an unsaved mark. */
+function titleChanged(before: string | undefined, after: string | undefined): boolean {
+  const plain = (title: string | undefined): string | undefined => title
+    ?.replace(/^(?:\s*(?:[([]\d+\+?[)\]]|[*●•]))+\s*/u, '').replace(/\s*[*●•]\s*$/u, '').trim()
+  return factChanged(plain(before), plain(after))
+}
+
+/**
+ * Whether a target read again after an approval is another target than the approved one, so nothing may be sent.
+ * Window counters, unsaved marks, live output, and movements within {@link SAME_PLACE_POINTS} leave it the same.
+ * A field found to be secure only afterwards always counts as a change.
+ * @param before - target the person was asked about.
+ * @param after - target read after the approval.
+ * @returns `true` when the input must be refused.
+ */
+export function hasCuaActionTargetChanged(
+  before: CuaBeforeActionTarget,
+  after: CuaBeforeActionTarget,
+): boolean {
+  if (
+    factChanged(before.app.pid, after.app.pid)
+    || factChanged(before.app.bundleId, after.app.bundleId)
+    || factChanged(before.app.name, after.app.name)
+    || factChanged(before.app.executablePath, after.app.executablePath)
+    || factChanged(before.app.displayId, after.app.displayId)
+    || factChanged(before.app.appHandle, after.app.appHandle)
+    || factChanged(before.windowId, after.windowId)
+    || factChanged(before.role, after.role)
+    || titleChanged(before.title, after.title)
+    || titleChanged(before.windowTitle, after.windowTitle)
+    || factChanged(before.axIdentifier, after.axIdentifier)
+    || (before.isSecureField ?? false) !== (after.isSecureField ?? false)
+  ) return true
+  if (factChanged(before.value, after.value) && !LIVE_CONTENT_ROLE_RE.test(before.role ?? '')) return true
+  if (before.bounds === undefined) return false
+  if (after.bounds === undefined) return true
+  const { bounds: was } = before
+  const { bounds: is } = after
+  return [is.x - was.x, is.y - was.y, is.x + is.width - was.x - was.width, is.y + is.height - was.y - was.height]
+    .some(moved => Math.abs(moved) > SAME_PLACE_POINTS)
+}
+
+/** Waits before the further looks at a target that seems changed, while the approval card still closes over it. */
+const TARGET_LOOK_AGAIN_MS = [120, 240] as const
+
+/**
+ * Read the approved target again before its input is sent. A difference is looked at again shortly, because the closing
+ * approval card may still cover the target or hold the focus.
+ * @param approved - target the person was asked about.
+ * @param reinspect - reads the live target.
+ * @param signal - cancels the reads and the waits between them.
+ * @throws CuaBeforeActionError with `ACTION_TARGET_CHANGED` when the last look still finds another target.
+ */
+export async function confirmCuaActionTarget(
+  approved: CuaBeforeActionTarget,
+  reinspect: (signal?: AbortSignal) => Promise<CuaBeforeActionTarget>,
+  signal: AbortSignal,
+): Promise<void> {
+  for (const waitMs of [0, ...TARGET_LOOK_AGAIN_MS]) {
+    if (waitMs > 0) await sleep(waitMs, undefined, { signal })
+    const fresh = await reinspect(signal)
+    signal.throwIfAborted()
+    if (!hasCuaActionTargetChanged(approved, fresh)) return
+  }
+  throw new CuaBeforeActionError(CUA_ACTION_TARGET_CHANGED_CODE, CUA_ACTION_TARGET_CHANGED_MESSAGE)
+}
+
 /**
  * Run the `cua/before-action` Cordis waterfall before dispatching an OS input action.
  * Defaults to `{ kind: 'allow' }` when no listener intervenes, throws `NativeError(code, message)` on `'refuse'`,
- * and routes `'ask'` through the mounted `approval` service, failing closed when unavailable or denied.
+ * routes `'ask'` through the mounted `approval` service (failing closed when unavailable or denied), and
+ * re-verifies `action.target` via `action.reinspect` after `'allowed-once'` so changed targets are never dispatched.
  * @param ctx - Host Cordis context hosting the waterfall and optional `approval` service.
  * @param action - pending CUA input context.
  */
@@ -356,8 +442,10 @@ export async function enforceCuaBeforeAction(ctx: Context, action: CuaBeforeActi
       action.signal.throwIfAborted()
       const outcome = normalizeApprovalOutcome(rawOutcome)
       switch (outcome) {
-        case 'allowed-once':
+        case 'allowed-once': {
+          if (action.reinspect !== undefined) await confirmCuaActionTarget(action.target, action.reinspect, action.signal)
           return
+        }
         case 'rejected':
           throw new CuaBeforeActionError(
             'APPROVAL_DENIED',
@@ -878,50 +966,117 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
           : undefined
       )
       const isDirectFocusAction = request.method === 'typeText' || request.method === 'paste' || request.method === 'pressKey'
-      const focusedNode = matchedNode === undefined && isDirectFocusAction && cachedBefore?.focusStale !== true
-        ? cachedBefore?.nodes.find(node => node.states.includes('focused'))
-        : undefined
-      const effectiveNode = matchedNode ?? focusedNode
       if (isCuaInputAction(request)) {
         const displayIdValue = typeof rawParams.displayId === 'string' ? rawParams.displayId : undefined
-        const storedApp = appKey !== undefined ? appIdentities.get(agent)?.get(appKey) : undefined
-        const appIdentity: CuaAppIdentity = appKey !== undefined
-          ? (storedApp ?? { appHandle: appKey as CuaAppHandle })
-          : { ...(displayIdValue === undefined ? {} : { displayId: displayIdValue }) }
         const windowIdValue = typeof rawParams.windowId === 'number' ? rawParams.windowId : undefined
-        const windowRecord = appKey !== undefined && windowIdValue !== undefined
-          ? lastWindows.get(agent)?.get(appKey)?.find(win => win.windowId === windowIdValue)
-          : undefined
-        const targetBounds: CuaBounds | undefined = effectiveNode?.bounds
-          ?? (typeof rawParams.fromX === 'number' && typeof rawParams.fromY === 'number'
-            && typeof rawParams.toX === 'number' && typeof rawParams.toY === 'number'
-            ? {
-              x: Math.min(rawParams.fromX, rawParams.toX),
-              y: Math.min(rawParams.fromY, rawParams.toY),
-              width: Math.abs(rawParams.toX - rawParams.fromX),
-              height: Math.abs(rawParams.toY - rawParams.fromY),
-            }
-            : typeof rawParams.x === 'number' && typeof rawParams.y === 'number'
-              ? { x: rawParams.x, y: rawParams.y, width: 0, height: 0 }
-              : windowRecord?.bounds ?? replayGuardHint?.bounds)
         const isTextEntryAction = request.method === 'typeText' || request.method === 'paste' || request.method === 'setValue'
-        const targetRole = isTextEntryAction
-          ? (effectiveNode?.rawRole || effectiveNode?.role)
-          : (effectiveNode?.role ?? replayGuardHint?.role)
-        const targetAxIdentifier = effectiveNode?.identifier
-        const targetIsSecure = effectiveNode !== undefined
-          ? (effectiveNode.states.some(state => /^(?:secure|password|protected)$/iu.test(state))
-            || /secure|password/iu.test(effectiveNode.rawRole)
-            || (effectiveNode.subrole !== undefined && /secure|password/iu.test(effectiveNode.subrole)))
-          : undefined
-        const targetTitle = effectiveNode?.name || replayGuardHint?.title || windowRecord?.title || storedApp?.name
-        const beforeTarget: CuaBeforeActionTarget = {
-          app: appIdentity,
-          ...(targetRole === undefined ? {} : { role: targetRole }),
-          ...(targetTitle === undefined || targetTitle.length === 0 ? {} : { title: targetTitle }),
-          ...(targetBounds === undefined ? {} : { bounds: targetBounds }),
-          ...(targetAxIdentifier === undefined ? {} : { axIdentifier: targetAxIdentifier }),
-          ...(targetIsSecure === undefined ? {} : { isSecureField: targetIsSecure }),
+        const buildTargetFromState = (
+          treeEntry: CachedAppTree | undefined,
+          windowsEntry: readonly CuaWindowInfo[] | undefined,
+        ): CuaBeforeActionTarget => {
+          const currentStoredApp = appKey !== undefined ? appIdentities.get(agent)?.get(appKey) : undefined
+          const appIdentity: CuaAppIdentity = appKey !== undefined
+            ? (currentStoredApp ?? { appHandle: appKey as CuaAppHandle })
+            : { ...(displayIdValue === undefined ? {} : { displayId: displayIdValue }) }
+          const resolvedNode = targetNode !== undefined
+            ? treeEntry?.nodes.find(node => node.shortId === targetNode.shortId || node.elementIndex === targetNode.elementIndex)
+            : typeof rawParams.elementIndex === 'number'
+              ? treeEntry?.nodes.find(node => node.elementIndex === rawParams.elementIndex)
+              : undefined
+          const resolvedFocused = resolvedNode === undefined && isDirectFocusAction && treeEntry?.focusStale !== true
+            ? treeEntry?.nodes.find(node => node.states.includes('focused'))
+            : undefined
+          const node = resolvedNode ?? resolvedFocused
+          const windowRecord = windowIdValue !== undefined
+            ? windowsEntry?.find(win => win.windowId === windowIdValue)
+            : windowsEntry?.length === 1 ? windowsEntry[0] : undefined
+          const targetBounds: CuaBounds | undefined = node?.bounds
+            ?? (typeof rawParams.fromX === 'number' && typeof rawParams.fromY === 'number'
+              && typeof rawParams.toX === 'number' && typeof rawParams.toY === 'number'
+              ? {
+                x: Math.min(rawParams.fromX, rawParams.toX),
+                y: Math.min(rawParams.fromY, rawParams.toY),
+                width: Math.abs(rawParams.toX - rawParams.fromX),
+                height: Math.abs(rawParams.toY - rawParams.fromY),
+              }
+              : typeof rawParams.x === 'number' && typeof rawParams.y === 'number'
+                ? { x: rawParams.x, y: rawParams.y, width: 0, height: 0 }
+                : windowRecord?.bounds ?? replayGuardHint?.bounds)
+          const targetRole = isTextEntryAction
+            ? (node?.rawRole || node?.role)
+            : (node?.role ?? replayGuardHint?.role)
+          const targetAxIdentifier = node?.identifier
+          const targetIsSecure = node !== undefined
+            ? (node.states.some(state => /^(?:secure|password|protected)$/iu.test(state))
+              || /secure|password/iu.test(node.rawRole)
+              || (node.subrole !== undefined && /secure|password/iu.test(node.subrole)))
+            : undefined
+          const targetTitle = node?.name || replayGuardHint?.title || windowRecord?.title || currentStoredApp?.name
+          const resolvedWinId = windowRecord?.windowId ?? windowIdValue
+          const resolvedWinTitle = windowRecord?.title
+          return {
+            app: appIdentity,
+            ...(resolvedWinId === undefined ? {} : { windowId: resolvedWinId }),
+            ...(resolvedWinTitle === undefined || resolvedWinTitle.length === 0 ? {} : { windowTitle: resolvedWinTitle }),
+            ...(targetRole === undefined ? {} : { role: targetRole }),
+            ...(targetTitle === undefined || targetTitle.length === 0 ? {} : { title: targetTitle }),
+            ...(node?.value === undefined ? {} : { value: node.value }),
+            ...(targetBounds === undefined ? {} : { bounds: targetBounds }),
+            ...(targetAxIdentifier === undefined ? {} : { axIdentifier: targetAxIdentifier }),
+            ...(targetIsSecure === undefined ? {} : { isSecureField: targetIsSecure }),
+          }
+        }
+        const initialWindows = appKey !== undefined ? lastWindows.get(agent)?.get(appKey) : undefined
+        const beforeTarget = buildTargetFromState(cachedBefore, initialWindows)
+        const hadObservedState = appKey !== undefined && (cachedBefore !== undefined || initialWindows !== undefined)
+        const reinspect = async (reinspectSignal?: AbortSignal): Promise<CuaBeforeActionTarget> => {
+          const activeSignal = reinspectSignal === undefined ? signal : AbortSignal.any([signal, reinspectSignal])
+          activeSignal.throwIfAborted()
+          assertBackendScope(agent)
+          if (!hadObservedState) {
+            return buildTargetFromState(
+              appKey === undefined ? undefined : lastTrees.get(agent)?.get(appKey),
+              appKey === undefined ? undefined : lastWindows.get(agent)?.get(appKey),
+            )
+          }
+          const rawFresh = await client.request(
+            'getState',
+            {
+              appHandle: appKey,
+              ...(windowIdValue === undefined ? {} : { windowId: windowIdValue }),
+              maxElements: config.maxElements,
+              maxDepth: config.maxDepth,
+            },
+            activeSignal,
+            execution.callId,
+          )
+          activeSignal.throwIfAborted()
+          const freshState = StateResult.parse(rawFresh)
+          execution.coordinates.observe(freshState.appHandle, freshState.windows, freshState.windowId ?? undefined)
+          let windowsByApp = lastWindows.get(agent)
+          if (windowsByApp === undefined) {
+            windowsByApp = new Map()
+            lastWindows.set(agent, windowsByApp)
+          }
+          windowsByApp.set(freshState.appHandle, freshState.windows)
+          const compressed = assignStableShortIds(parseAxTreeText(freshState.tree))
+          const stateHash = computeTreeStateHash(compressed)
+          const freshTree: CachedAppTree = {
+            snapshotId: freshState.snapshotId,
+            nodes: compressed,
+            stateHash,
+            focusStale: false,
+          }
+          let byApp = lastTrees.get(agent)
+          if (byApp === undefined) {
+            byApp = new Map()
+            lastTrees.set(agent, byApp)
+          }
+          byApp.set(freshState.appHandle, freshTree)
+          if ('snapshotId' in nativeParams && typeof nativeParams.snapshotId === 'string') {
+            nativeParams.snapshotId = freshState.snapshotId
+          }
+          return buildTargetFromState(freshTree, freshState.windows)
         }
         const residentId = boundResidentOfAgent(ctx, agent)
         const frameAttachmentId = lastFrameAttachmentId.get(agent)
@@ -933,6 +1088,7 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
           ...(request.method === 'performSecondaryAction' ? { secondaryAction: request.params.action } : {}),
           callId: execution.callId,
           signal,
+          reinspect,
         })
         signal.throwIfAborted()
       }

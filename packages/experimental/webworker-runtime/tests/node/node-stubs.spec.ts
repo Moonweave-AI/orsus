@@ -45,7 +45,7 @@ const quiet = (): void => { vi.spyOn(console, 'error').mockImplementation(() => 
 
 /** Symbols that refuse when called. */
 const CALLED: [string, Record<string, unknown>, readonly string[]][] = [
-  ['node:dns/promises', dnsPromises, ['lookup']],
+  ['node:dns/promises', dnsPromises, ['lookup', 'getDefaultResultOrder', 'setDefaultResultOrder']],
   ['node:https', https, ['createServer']],
   ['node:net', net, ['createServer', 'connect']],
   ['node:readline', readline, ['createInterface']],

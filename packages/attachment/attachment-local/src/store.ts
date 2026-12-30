@@ -36,7 +36,7 @@ function displayName(value: string | undefined): string | undefined {
   return clean === '' ? undefined : clean
 }
 
-function ensureReference(ref: ImageAttachmentRef): string {
+function ensureReference(ref: Pick<ImageAttachmentRef, 'attachmentId'>): string {
   const match = ID_PATTERN.exec(String(ref.attachmentId))
   if (match?.[1] === undefined) throw new AttachmentError('Attachment reference is invalid.', 'INVALID_ATTACHMENT_REF')
   return match[1]
@@ -48,7 +48,7 @@ function ensureReference(ref: ImageAttachmentRef): string {
  * @param ref - durable normalized attachment reference.
  * @returns provider-local path without reading the object.
  */
-export function normalizedImagePath(root: string, ref: ImageAttachmentRef): string {
+export function normalizedImagePath(root: string, ref: Pick<ImageAttachmentRef, 'attachmentId'>): string {
   const sha256 = ensureReference(ref)
   return join(root, 'objects', sha256.slice(0, 2), sha256)
 }
@@ -433,11 +433,31 @@ export async function readImageFile(
   ref: ImageAttachmentRef,
   signal?: AbortSignal,
 ): Promise<StoredImageAttachment> {
+  const stored = await findImageFile(root, ref.attachmentId, signal)
+  const { mediaType, bytes, width, height } = stored.ref
+  if (mediaType !== ref.mediaType || bytes !== ref.bytes || width !== ref.width || height !== ref.height) {
+    throw new AttachmentError('Stored attachment metadata does not match its reference.', 'ATTACHMENT_CORRUPT')
+  }
+  return { ref, data: stored.data }
+}
+
+/**
+ * Read one normalized image by its id and derive its complete reference from the verified bytes.
+ * @param root - absolute `ORSUS_HOME/attachments/v1` root.
+ * @param attachmentId - id of the stored image.
+ * @param signal - optional cancellation of the read.
+ * @returns the verified bytes and their reference.
+ */
+export async function findImageFile(
+  root: string,
+  attachmentId: ImageAttachmentRef['attachmentId'],
+  signal?: AbortSignal,
+): Promise<StoredImageAttachment> {
   signal?.throwIfAborted()
-  const sha256 = ensureReference(ref)
+  const sha256 = ensureReference({ attachmentId })
   let data: Uint8Array
   try {
-    data = new Uint8Array(await readFile(normalizedImagePath(root, ref), { signal }))
+    data = new Uint8Array(await readFile(normalizedImagePath(root, { attachmentId }), { signal }))
   } catch (error) {
     signal?.throwIfAborted()
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') throw new AttachmentError('Attachment object is missing.', 'ATTACHMENT_NOT_FOUND')
@@ -448,11 +468,7 @@ export async function readImageFile(
   // The digest proves these are the exact bytes admission fully decoded, so
   // the read path only re-derives the header fields (no raster decode, no
   // per-request pixel amplification on history replay).
-  const metadata = await probeImage(data)
+  const { mediaType, width, height } = await probeImage(data)
   signal?.throwIfAborted()
-  if (metadata.mediaType !== ref.mediaType || data.byteLength !== ref.bytes
-    || metadata.width !== ref.width || metadata.height !== ref.height) {
-    throw new AttachmentError('Stored attachment metadata does not match its reference.', 'ATTACHMENT_CORRUPT')
-  }
-  return { ref, data }
+  return { ref: { attachmentId, mediaType, bytes: data.byteLength, width, height }, data }
 }

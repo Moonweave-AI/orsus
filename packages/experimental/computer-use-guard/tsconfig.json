@@ -45,9 +45,6 @@
       "path": "../resident"
     },
     {
-      "path": "../screen-session"
-    },
-    {
       "path": "../taint"
     }
   ]

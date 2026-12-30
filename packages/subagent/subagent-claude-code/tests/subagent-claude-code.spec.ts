@@ -996,12 +996,11 @@ describe('query options and result mapping', () => {
       [],
     ))).toThrow(expectedFailureDiagnostic('query-run', 'limit'))
 
-    const unknown = {
-      type: 'result',
-      subtype: 'future_failure',
-      is_error: true,
-      errors: ['unknown failure detail'],
-    } as unknown as SDKResultMessage
+    // A subtype that a later product version adds is not in the installed type.
+    const unknown: SDKResultMessage = Object.assign(
+      failure('error_during_execution', ['unknown failure detail']),
+      { subtype: 'future_failure' },
+    )
     expect(() => successfulResult(unknown))
       .toThrow(expectedFailureDiagnostic('query-run', 'product-error'))
     expect(() => successfulResult(unknown)).not.toThrow('future_failure')

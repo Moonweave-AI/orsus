@@ -105,7 +105,9 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       const resolved = ctx.get('spaceRoot')?.resolveDirSync(spaceId)
       if (resolved !== undefined) return resolved
       const workspaceId = ctx.spaceRegistry.getSpace(spaceId)?.mountWorkspaceId
-      return workspaceId == null ? undefined : ctx.get('workspaceRegistry')?.get(WorkspaceId(workspaceId))?.path
+      const workspace = workspaceId == null ? undefined : ctx.get('workspaceRegistry')?.get(WorkspaceId(workspaceId))
+      // A folder on another device has no directory on this computer to index.
+      return workspace === undefined || workspace.location.kind !== 'host' ? undefined : workspace.path
     },
     beginDeleteRollbackGuard: (spaceId) => {
       deleteGuardDepth.set(spaceId, (deleteGuardDepth.get(spaceId) ?? 0) + 1)

@@ -753,6 +753,52 @@ it('publishes the carrier input window in the attachment snapshot', async () => 
   }
 })
 
+it('starts a remote SSH Session terminal in the Session working folder instead of defaultRootPath', async () => {
+  const h = fixture()
+  const remoteAgent = owner(h.ctx, 'ssh-session', '/mnt/data2/webapp')
+  Object.assign(h.workingDirectory, {
+    location: vi.fn(() => ({ kind: 'ssh' as const, profileId: 'gpu-1', hostLabel: 'gpu-1' })),
+    get: vi.fn(() => '/mnt/data2/webapp/packages/core'),
+  })
+  const remoteOutput = new PassThrough()
+  const remoteDone = Promise.withResolvers<{ exitCode: number; signal: null }>()
+  const remoteHandle: SubprocessTerminalHandle = {
+    pid: 901,
+    output: remoteOutput,
+    done: remoteDone.promise,
+    write: vi.fn(async () => {}),
+    resize: vi.fn(async () => {}),
+    inspectActivity: vi.fn(async () => ({ state: 'unknown' as const, revision: 0 })),
+    inspectForeground: async () => undefined,
+    signalForeground: async () => 901,
+    terminate: vi.fn(async () => { remoteOutput.end(); remoteDone.resolve({ exitCode: 0, signal: null }) }),
+  }
+  const remoteSubprocess = {
+    terminalEnvironment: vi.fn(async (): Promise<SubprocessTerminalEnvironment> => ({ platform: 'posix', defaultShell: '/bin/bash' })),
+    resolveExecutable: vi.fn(async (path: string) => path),
+    spawnTerminal: vi.fn(async () => remoteHandle),
+  }
+  const release = vi.fn(async () => {})
+  h.ctx.provide('workspaceLocationResolver', {
+    resolve: vi.fn(async () => ({
+      fs: {} as never,
+      subprocess: remoteSubprocess as never,
+      platform: 'linux' as const,
+      defaultRootPath: '/home/ubuntu',
+      release,
+    })),
+  })
+
+  const created = await h.controller.create(remoteAgent, request, signal())
+  expect(created.cwd).toBe('/mnt/data2/webapp/packages/core')
+  expect(remoteSubprocess.spawnTerminal).toHaveBeenCalledWith(
+    expect.objectContaining({ cwd: '/mnt/data2/webapp/packages/core' }),
+  )
+  expect(h.subprocess.spawnTerminal).not.toHaveBeenCalled()
+  await h.controller.close(remoteAgent, id)
+  expect(release).toHaveBeenCalledOnce()
+})
+
 function attachController(
   agent: Agent, terminalId: WebTerminalId, signal: AbortSignal,
   input: AsyncIterable<unknown> = inputChannel<TerminalInput>().source,

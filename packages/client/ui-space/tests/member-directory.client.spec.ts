@@ -17,7 +17,12 @@ it('limits an admin to members and guests and protects the last owner', () => {
   expect(spaceMemberRights(admin, { principalId: 'oona', role: 'owner', human: true }, facts))
     .toEqual({ setRole: false, rename: false, describe: true, resetPassword: false, remove: false })
   expect(spaceMemberRights({ role: 'owner', id: 'oona' }, { principalId: 'oona', role: 'owner', human: true }, facts))
-    .toEqual({ setRole: false, rename: true, describe: true, resetPassword: true, remove: false })
+    .toEqual({ setRole: false, rename: true, describe: true, resetPassword: false, remove: false })
+  // Another owner does not let an owner change their own role or remove themself; both stay offered for a peer.
+  expect(spaceMemberRights({ role: 'owner', id: 'oona' }, { principalId: 'oona', role: 'owner', human: true }, { ...facts, hasOtherOwner: true }))
+    .toMatchObject({ setRole: false, remove: false })
+  expect(spaceMemberRights({ role: 'owner', id: 'oona' }, { principalId: 'oto', role: 'owner', human: true }, { ...facts, hasOtherOwner: true }))
+    .toEqual({ setRole: true, rename: true, describe: true, resetPassword: false, remove: true })
   expect(spaceMemberRights({ role: 'guest', id: 'gil' }, { principalId: 'ada', role: 'admin', human: true }, facts))
     .toEqual({ setRole: false, rename: false, describe: false, resetPassword: false, remove: false })
   const peer = { role: 'member' as const, id: 'mia' }
@@ -100,7 +105,7 @@ it('describes active members with the facts and rights of the signed-in viewer',
     identity: JSON.stringify(['space', 'ada']) })
   expect(snapshot.members.map(row => [row.name, row.human, row.self, row.email, row.pendingInvitation])).toEqual([
     ['Ada', true, true, 'ada@example.test', false], ['Bot', false, false, undefined, undefined], ['Gil', true, false, undefined, undefined]])
-  expect(snapshot.members[0]!.can).toMatchObject({ setRole: false, remove: false, resetPassword: true })
+  expect(snapshot.members[0]!.can).toMatchObject({ setRole: false, remove: false, resetPassword: false })
 })
 
 it('treats a viewer without sign-in as the local owner and never names an unknown principal by id', () => {
@@ -108,7 +113,7 @@ it('treats a viewer without sign-in as the local owner and never names an unknow
     members: [{ principalId: 'owner', role: 'owner', status: 'active', roleDescription: '' },
       { principalId: 'second', role: 'owner', status: 'active', roleDescription: '' }] } })
   expect(directory.getSnapshot().members.map(row => [row.name, row.self, row.can.setRole]))
-    .toEqual([['Unnamed member', true, true], ['Unnamed member', false, true]])
+    .toEqual([['Unnamed member', true, false], ['Unnamed member', false, true]])
   expect(directory.getSnapshot().canInvite).toBe(true)
 })
 
@@ -161,12 +166,14 @@ it('forwards only offered member commands and follows the screen', async () => {
   expect(await directory.setRole('gil', 'member')).toBe(true)
   expect(await directory.rename('gil', 'Gilbert')).toBe(true)
   expect(await directory.remove('gil')).toBe(true)
-  expect(await directory.resetPassword('ada', 'next-password')).toBe(true)
+  // Password reset is offered to no viewer, not even for their own sign-in.
+  expect(await directory.resetPassword('ada', 'next-password')).toBe(false)
+  expect(await directory.remove('ada')).toBe(false)
   expect(await directory.saveDescription('gil', 'next', 'gil duty')).toEqual({ status: 'saved' })
   expect(store.setRole).toHaveBeenCalledWith('gil', 'member')
   expect(store.setDisplayName).toHaveBeenCalledWith('gil', 'Gilbert')
-  expect(store.removeMember).toHaveBeenCalledWith('gil')
-  expect(store.resetPassword).toHaveBeenCalledWith('ada', 'next-password')
+  expect(store.removeMember).toHaveBeenCalledExactlyOnceWith('gil')
+  expect(store.resetPassword).not.toHaveBeenCalled()
 
   expect(await directory.setRole('ada', 'guest')).toBe(false)
   expect(await directory.resetPassword('bot', 'password')).toBe(false)

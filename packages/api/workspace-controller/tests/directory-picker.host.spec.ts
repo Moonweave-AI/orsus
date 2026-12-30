@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { DirectoryPicker, DirectoryPickerError } from '@moonweaveai/orsus-host-directory-picker'
-import type { DirectoryPickerCapability } from '@moonweaveai/orsus-host-directory-picker'
+import type { DirectoryPickerCapability, DirectoryPickerTarget } from '@moonweaveai/orsus-host-directory-picker'
 import { remoteErrorOf } from '@moonweaveai/orsus-typert-protocol'
 import { DirectoryPickerController } from '../src/directory-picker.ts'
 
@@ -24,7 +24,7 @@ const NATIVE_STUB: DirectoryPickerCapability = { kind: 'native', pick: async () 
 
 const BROWSE_STUB: DirectoryPickerCapability = {
   kind: 'browse',
-  list: async (path) => {
+  list: async (path, _signal, _location, options) => {
     if (path === '/denied') {
       throw new DirectoryPickerError('directory-unreadable', '/denied', 'cannot list /denied')
     }
@@ -35,6 +35,8 @@ const BROWSE_STUB: DirectoryPickerCapability = {
       crumbs: [{ name: '/', path: '/', hidden: false }],
       entries: [{ name: 'projects', path: `${target}/projects`, hidden: false }],
       truncated: false,
+      stale: options?.fresh !== true,
+      fetchedAt: 1_700_000_000_000,
     }
   },
   createDirectory: async (path, name) => {
@@ -104,18 +106,53 @@ describe('directoryPicker pick Remote', () => {
 })
 
 describe('directoryPicker browse Remotes', () => {
-  it('serves listings and creation, defaulting to the home directory', async () => {
+  it('serves listings and creation, defaulting to the home directory and forwarding fresh/stale/fetchedAt', async () => {
     const picker = await harness(BROWSE_STUB)
     const signal = new AbortController().signal
-    expect(await picker.list(undefined, undefined, signal)).toMatchObject({ path: '/home/user', home: '/home/user' })
-    expect(await picker.list('/home/user/projects', undefined, signal))
-      .toMatchObject({ path: '/home/user/projects' })
+    expect(await picker.list(undefined, undefined, undefined, signal)).toMatchObject({
+      path: '/home/user',
+      home: '/home/user',
+      stale: true,
+      fetchedAt: 1_700_000_000_000,
+    })
+    expect(await picker.list('/home/user/projects', undefined, { fresh: true }, signal))
+      .toMatchObject({ path: '/home/user/projects', stale: false })
     expect(await picker.createDirectory('/home/user', 'fresh')).toBe('/home/user/fresh')
+    expect(await picker.listTargets(signal)).toEqual([
+      expect.objectContaining({ location: { kind: 'host' }, connection: 'ready' }),
+    ])
+  })
+
+  it('streams target snapshots through followTargets when onTargetsChanged fires', async () => {
+    let notify: (() => void) | undefined
+    let targets: DirectoryPickerTarget[] = [
+      { location: { kind: 'host' as const }, label: 'This Computer', online: true, defaultPath: '/Users/me', connection: 'ready' as const },
+    ]
+    const picker = await harness({
+      ...BROWSE_STUB,
+      listTargets: async () => targets,
+      onTargetsChanged: (listener) => {
+        notify = listener
+        return () => { notify = undefined }
+      },
+    })
+    const abort = new AbortController()
+    const iter = picker.followTargets(abort.signal)[Symbol.asyncIterator]()
+    expect(await iter.next()).toEqual({ done: false, value: targets })
+    targets = [
+      ...targets,
+      { location: { kind: 'ssh' as const, profileId: 'p1' }, label: 'gpu', online: true, defaultPath: '/srv', connection: 'ready' as const },
+    ]
+    const pendingNext = iter.next()
+    notify?.()
+    expect((await pendingNext).value).toHaveLength(2)
+    abort.abort()
+    await iter.return?.()
   })
 
   it('maps the seam\'s typed failures and folds unknown throws to internal', async () => {
     const picker = await harness(BROWSE_STUB)
-    expect(await refused(picker.list('/denied', undefined, new AbortController().signal)))
+    expect(await refused(picker.list('/denied', undefined, undefined, new AbortController().signal)))
       .toMatchObject({ code: 'directory-picker/unreadable', details: { path: '/denied' } })
     expect((await refused(picker.createDirectory('/home/user', 'taken'))).code).toBe('directory-picker/exists')
     expect((await refused(picker.createDirectory('/home/user', 'unwritable'))).code).toBe('gateway/internal')
@@ -152,14 +189,14 @@ describe('directoryPicker browse Remotes', () => {
       createDirectory: async () => '/never',
     })
     const abort = new AbortController()
-    const pending = refused(picker.list(undefined, undefined, abort.signal))
+    const pending = refused(picker.list(undefined, undefined, undefined, abort.signal))
     abort.abort()
     expect((await pending).code).toBe('gateway/cancelled')
   })
 
   it('refuses the browse verbs under a native composition', async () => {
     const picker = await harness()
-    expect(await refused(picker.list(undefined, undefined, new AbortController().signal)))
+    expect(await refused(picker.list(undefined, undefined, undefined, new AbortController().signal)))
       .toMatchObject({ code: 'directory-picker/unavailable', details: { capability: 'native' } })
     expect(await refused(picker.createDirectory('/x', 'y')))
       .toMatchObject({ code: 'directory-picker/unavailable', details: { capability: 'native' } })

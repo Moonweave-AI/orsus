@@ -12,9 +12,21 @@
  */
 
 import { Context, Service } from '@moonweaveai/cordis'
-import type { DirectoryListing, DirectoryPickerTarget, WorkspaceLocation } from './types.ts'
+import type {
+  DirectoryListing,
+  DirectoryListOptions,
+  DirectoryPickerTarget,
+  WorkspaceLocation,
+} from './types.ts'
 
-export type { DirectoryEntry, DirectoryListing, DirectoryPickerTarget, WorkspaceLocation } from './types.ts'
+export type {
+  DirectoryEntry,
+  DirectoryListing,
+  DirectoryListOptions,
+  DirectoryPickerTarget,
+  DirectoryPickerTargetConnection,
+  WorkspaceLocation,
+} from './types.ts'
 
 /** The native interaction: one OS directory chooser on the host display. */
 export interface DirectoryPickerNativeCapability {
@@ -35,11 +47,17 @@ export interface DirectoryPickerNativeCapability {
 export interface DirectoryPickerBrowseCapability {
   kind: 'browse'
   /**
-   * List available target locations (`This Computer`, SSH hosts, Agent Computers) for browsing.
+   * List available target locations (`This Computer`, SSH hosts, Agent Computers) from memory without probing.
    * @param signal - caller lifetime; abort stops target discovery.
    * @returns ordered target descriptors, with `{ kind: 'host' }` first.
    */
   listTargets?(signal?: AbortSignal): Promise<readonly DirectoryPickerTarget[]>
+  /**
+   * Subscribe to changes in the target list returned by {@link listTargets}.
+   * @param listener - invoked whenever target availability, connection state, or discovery metadata changes.
+   * @returns disposer removing `listener`.
+   */
+  onTargetsChanged?(listener: () => void): () => void
   /**
    * List one directory level.
    * @param path - absolute directory to list; absent lists the target's default root/home directory.
@@ -47,13 +65,18 @@ export interface DirectoryPickerBrowseCapability {
    * directory must not outlive a disconnected caller) and rejects with the
    * abort reason.
    * @param location - optional target location; absent or `{ kind: 'host' }` lists the local Host.
-   * @returns the level's listing with ancestry; backends bound the complete
-   * result, and a cut level reports `truncated`.
+   * @param options - optional `{ fresh?: boolean }` flag bypassing kept listings when `fresh === true`.
+   * @returns the level's listing with ancestry and optional kept-listing metadata (`stale`, `fetchedAt`, `offline`).
    * @throws {DirectoryPickerError} `directory-unreadable` when the target is not fully
    * qualified (a wire value must never resolve against the host cwd or, on
    * Windows, its current drive) or cannot be listed.
    */
-  list(path?: string, signal?: AbortSignal, location?: WorkspaceLocation): Promise<DirectoryListing>
+  list(
+    path?: string,
+    signal?: AbortSignal,
+    location?: WorkspaceLocation,
+    options?: DirectoryListOptions,
+  ): Promise<DirectoryListing>
   /**
    * Create one child directory under an existing parent.
    * @param path - absolute existing parent directory.

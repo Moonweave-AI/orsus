@@ -140,7 +140,7 @@ describe('bindResidentEnvironment', () => {
         provider: 'ssh',
         isolation: 'remote-ssh',
         os: 'linux/amd64',
-        workspacePath: '/mnt/data2/liuzhh/aevetra',
+        workspacePath: '/mnt/data2/dev/webapp',
         image: 'ssh/gpu-1@sha256:0000000000000000000000000000000000000000000000000000000000000000',
         display: 'none',
         egress: { posture: 'disabled', allow: 0, deny: 0 },
@@ -179,6 +179,38 @@ describe('bindResidentEnvironment', () => {
       onDispose: () => {},
     })
     expect(attachResident).toHaveBeenCalledOnce()
+    expect(attachResident).toHaveBeenCalledWith(agent, residentId)
+    expect(bind).not.toHaveBeenCalled()
+    expect(rebind).not.toHaveBeenCalled()
+  })
+
+  it('yields to a logged person device choice across restart before live bindings are populated', async () => {
+    const ctx = new Context()
+    const bind = vi.fn(() => Promise.resolve())
+    const rebind = vi.fn(() => Promise.resolve('applied' as const))
+    const attachResident = vi.fn()
+    const hasLoggedUserChoice = vi.fn(() => true)
+    const bindings: ResidentBindingTarget = {
+      decline: vi.fn(),
+      current: () => undefined,
+      bind,
+      rebind,
+      attachResident,
+      hasLoggedUserChoice,
+    }
+    const charter = (): Charter => ({ residentId, revision: 1, environment: { mode: 'own' } } as Charter)
+    const resident = (): ResidentView => ({ id: residentId, name: 'Ada', state: 'active', charterRevision: 1, charter: charter(), createdAt: 0 })
+    await bindResidentEnvironment(bindings, {
+      ctx,
+      agent,
+      residentId,
+      charter,
+      resident,
+      attached: () => true,
+      claim: () => undefined,
+      onDispose: () => {},
+    })
+    expect(hasLoggedUserChoice).toHaveBeenCalledWith(agent, residentId)
     expect(attachResident).toHaveBeenCalledWith(agent, residentId)
     expect(bind).not.toHaveBeenCalled()
     expect(rebind).not.toHaveBeenCalled()

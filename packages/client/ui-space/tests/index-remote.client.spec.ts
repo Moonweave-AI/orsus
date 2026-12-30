@@ -378,7 +378,7 @@ test('routes mounts and settings-folders to Space settings without looping to Fi
 
   select.mockClear()
   const browsePick = vi.fn(async () => '/work/picked-repo')
-  client.ctx.provide('directoryBrowserPicker' as never, { pick: browsePick } as never)
+  const removeBrowserPicker = client.ctx.provide('directoryBrowserPicker' as never, { pick: browsePick } as never)
   const mounted = await client.ctx.uiSpaceMountDirectory()
   expect(browsePick).toHaveBeenCalledOnce()
   expect(createdWorkspaces).toEqual(['/work/picked-repo'])
@@ -390,12 +390,18 @@ test('routes mounts and settings-folders to Space settings without looping to Fi
   const nativePick = vi.fn(async () => '/work/native')
   vi.stubGlobal('__ORSUS_DIRECTORY_PICKER__', { pick: nativePick })
   try {
+    // The in-app browser can reach remote locations, so it takes precedence over the desktop's native picker.
+    await expect(client.ctx.uiSpaceMountDirectory()).resolves.toMatchObject({ path: '/work/picked-repo' })
+    expect(browsePick).toHaveBeenCalledTimes(3)
+    expect(nativePick).not.toHaveBeenCalled()
+    removeBrowserPicker()
     await expect(client.ctx.uiSpaceMountDirectory()).resolves.toMatchObject({ path: '/work/native' })
     expect(nativePick).toHaveBeenCalledOnce()
-    expect(browsePick).toHaveBeenCalledTimes(2)
+    expect(browsePick).toHaveBeenCalledTimes(3)
   } finally {
     vi.unstubAllGlobals()
   }
+  client.ctx.provide('directoryBrowserPicker' as never, { pick: browsePick } as never)
   mock.load({ unary: { 'space/attachMount': () => refusal('Linked to another Space') } })
   await expect(client.ctx.uiSpaceMountDirectory()).rejects.toThrow('Linked to another Space')
   mock.load({ unary: { 'workspace/create': () => ({ ok: false, error: new RemoteError('workspace/invalid-path', 'ENOENT', { path: '/missing' }) }) } })

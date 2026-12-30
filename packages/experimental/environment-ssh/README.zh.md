@@ -53,6 +53,8 @@ kind: "package-reference"
 | `knownHostsFile` | OpenSSH 默认值 | 部署方指定的 known_hosts 文件绝对路径。仅允许直连并严格校验，忽略本地 SSH 配置，禁用 ProxyJump。`knownHostFingerprint` 仅供展示。 |
 | `sshConfigPath` | `~/.ssh/config` | 导入别名时读取的文件。 |
 | `idleConnectionSeconds` | `300` | 释放后的连接为下次使用保持打开的秒数；`0` 表示立即关闭。默认 300。 |
+| `overlayCacheTtlMs` | `30000` | 已发现的 Tailscale 与 ZeroTier overlay 节点在内存中保持新鲜的毫秒数，过期后在后台刷新；`0` 禁用 overlay 节点发现。 |
+| `overlayTimeoutMs` | `3000` | 后台读取本地 Tailscale 或 ZeroTier CLI 状态时的单次超时毫秒数。 |
 | `aliases.<alias>.launch` | 必填 | `{ kind: executable }` 或 `{ kind: node-script, node, bootstrapPath?, bootstrapHash? }`，使用远端绝对路径，且引导路径与哈希成对出现。 |
 | `aliases.<alias>.helper` | 必填 | 已安装辅助程序入口的远端绝对路径。 |
 | `aliases.<alias>.helperHash` | 必填 | 该辅助程序的小写 SHA-256；摘要不同则拒绝连接。 |
@@ -84,7 +86,7 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'ssh'
 
 **GPU 主机与集群。** 指向 GPU 服务器的别名声明其 `gpus` 供给，其上的环境请求不超过该值的数量；该数量是工作的上限，不是预留也不是设备过滤，设备由智能体所运行的命令自行选择（`CUDA_VISIBLE_DEVICES`）。指向集群调度器（Ray、Nomad、Slurm）头节点的别名把 `gpus` 保持为 0 或节点自身持有的数量，并用调度器自己的命令提交集群工作，例如 `ray job submit --no-wait`；GPU 工作由调度器安排。在环境中以后台任务启动的命令，在智能体的环境租约持续期间保持运行，智能体的绑定在其整个生命周期内持有租约，因此之后的轮次可用 `job_output` 收取其输出。释放最后一个租约后，环境在 `idleSuspendMinutes` 之后挂起，并结束其在主机上仍在运行的任务。
 
-配置档案服务的 `listConfigHosts()` 返回用户 SSH 配置中的主机名。 它会展开 `Include`。从该文件导入的配置按别名连接，因此系统自带的 OpenSSH 客户端会应用整个主机条目，并使用本人的代理与 known_hosts；设置了 `sshConfigPath` 时改读该文件。条目中的端口转发与 `RemoteCommand` 不会使用。修改此类配置的主机、端口、用户、密钥或跳板机后，它变为手动配置。会话绑定失败时返回 `ssh-profiles/connect-failed`，并附带 SSH 客户端的原文。
+配置档案服务的 `listConfigHosts()` 返回用户 SSH 配置中的主机名，展开 `Include` 并按文件元数据缓存解析结果。`listProfiles()` 直接基于已存配置与内存缓存的 overlay 发现结果立即返回，过期时在后台刷新并通过 `follow()` 推送变更通知。从 SSH 配置文件导入的配置按别名连接，因此系统自带的 OpenSSH 客户端会应用整个主机条目，并使用本人的代理与 known_hosts；设置了 `sshConfigPath` 时改读该文件。条目中的端口转发与 `RemoteCommand` 不会使用。修改此类配置的主机、端口、用户、密钥或跳板机后，它变为手动配置。会话绑定失败时返回 `ssh-profiles/connect-failed`，并附带 SSH 客户端的原文。每次变化还会在根总线上发出 `ssh-profiles/changed` 事件，包含 `kind`（变化内容），以及仅涉及单台主机时的 `profileId` 或 `alias`。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
