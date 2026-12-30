@@ -268,7 +268,7 @@ export function WorkerTab({
       void chooseModel(run.runId, null)
       return
     }
-    if (retryText !== undefined && retryText.trim() !== '') {
+    if (retryText.trim() !== '') {
       void send(run.runId, retryText)
     }
   }
@@ -295,7 +295,7 @@ export function WorkerTab({
             t={t}
             onSignIn={agent?.signInCommand === undefined ? undefined : () => { signIn(agent.signInCommand ?? '') }}
             onUpdate={agent?.updateCommand === undefined ? undefined : () => { signIn(agent.updateCommand ?? '') }}
-            onRetry={!live && retryText !== undefined ? retryRun : undefined}
+            onRetry={live ? undefined : retryRun}
           />
         ))}
         {asking.map(question => (

@@ -130,7 +130,7 @@ export function resolveBundledMessageConfig(
 ): Config {
   const home = config.home === '' && defaultHome !== undefined && defaultHome !== '' ? defaultHome : config.home
   if (assets === undefined) {
-    return home === config.home ? config : { ...config, home }
+    return home === config.home ? config : Object.assign({}, config, { home })
   }
   const native = config.native === undefined
     ? { ...DEFAULT_NATIVE_LIMITS, ...assets.service }

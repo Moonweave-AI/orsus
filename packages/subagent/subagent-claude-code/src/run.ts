@@ -833,7 +833,7 @@ export async function startClaudeCodeRun(
           facts = {
             ...error.facts,
             outcome: processOutcome,
-            ...(combined !== undefined && combined.length > 0 ? { output: combined } : {}),
+            ...(combined.length > 0 ? { output: combined } : {}),
           }
         } else {
           const output = stderrOutput

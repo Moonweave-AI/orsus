@@ -170,7 +170,7 @@ function start(ctx: Context, config: Config, options: EnvironmentDockerPluginOpt
     void runtimeService.reprobe().catch((error: unknown) => {
       ctx.logger('environment-docker').warn(error instanceof Error ? error.message : String(error))
     })
-    void ctx.environments.probeRuntimeAvailability?.().catch((error: unknown) => {
+    void ctx.environments.probeRuntimeAvailability().catch((error: unknown) => {
       ctx.logger('environment-docker').warn(error instanceof Error ? error.message : String(error))
     })
     if (reconciling) return

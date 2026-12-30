@@ -25,7 +25,7 @@ export interface AuthBrokerStatement {
   /** @returns the first row, or null when none match. */
   first<T>(): Promise<T | null>
   /** @returns all matching rows when supported by the database driver. */
-  all?<T>(): Promise<{ readonly results: readonly T[] }>
+  all?(): Promise<{ readonly results: readonly unknown[] }>
   /** @returns the write result. */
   run(): Promise<unknown>
 }

@@ -298,7 +298,7 @@ export function base64Of(bytes: Uint8Array): string {
  * @returns Whether the attached browser belongs to the native sign-in window.
  */
 export function hasNativeSignIn(state: EnvironmentViewState): boolean {
-  return state.signIn?.active === true && state.signIn.reparentedToDock === true
+  return state.signIn?.active === true && state.signIn.reparentedToDock
 }
 
 const CONTROL_PLANE_CACHE_TTL_MS = 15_000
@@ -606,7 +606,7 @@ export class EnvironmentViewModel {
       })
       return true
     }
-    if (environment?.surfaces.includes('browser') !== true) {
+    if (!environment.surfaces.includes('browser')) {
       this.detach()
       this.patch({ activeDeskId: desk.id, deskError: undefined, previewOnly: true, connection: 'idle' })
       return true
@@ -1103,7 +1103,7 @@ export class EnvironmentViewModel {
         if (this.viewers > 0 || this.lifetime !== undefined) this.reload()
       } else {
         const failure = sshConnectErrorOf(result.error)
-        const details = typeof result.error.details === 'object' && result.error.details !== null
+        const details = typeof result.error.details === 'object'
           ? result.error.details as Record<string, unknown>
           : undefined
         const reasonCode = typeof details?.reasonCode === 'string' ? details.reasonCode : undefined

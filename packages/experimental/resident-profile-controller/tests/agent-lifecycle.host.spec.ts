@@ -646,9 +646,9 @@ describe('capability-to-plugin mapping', () => {
     }))).toMatchObject({ code: 'resident-profile/invalid-agent' })
 
     const before = host.ctx.residents.get(ResidentId(created.residentId))!
-    const amendCharter = host.ctx.agentManagement.amendCharter
-    if (amendCharter === undefined) throw new Error('expected agentManagement.amendCharter')
-    await amendCharter(
+    const management = host.ctx.agentManagement
+    if (management.amendCharter === undefined) throw new Error('expected agentManagement.amendCharter')
+    await management.amendCharter(
       { spaceId: host.identity.spaceId, principalId: host.identity.owner.principalId },
       before.id,
       before.charterRevision,

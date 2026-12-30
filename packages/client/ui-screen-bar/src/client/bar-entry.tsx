@@ -59,7 +59,7 @@ export function mountScreenBarApp(
     }
   }
   syncTheme()
-  palette?.addEventListener?.('change', syncTheme)
+  palette?.addEventListener('change', syncTheme)
   const root: Root = createRoot(container)
   root.render(
     <ScreenBarApp
@@ -71,7 +71,7 @@ export function mountScreenBarApp(
     />,
   )
   return () => {
-    palette?.removeEventListener?.('change', syncTheme)
+    palette?.removeEventListener('change', syncTheme)
     root.unmount()
   }
 }

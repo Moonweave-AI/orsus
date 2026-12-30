@@ -351,7 +351,7 @@ describe('WeChat pure wechatauto-replica integration', () => {
   it('preserves rich attachments and structured metadata in WeChat messages.list and decodes all non-text XML types', async () => {
     expect(WECHATAUTO_WORKER_PY).not.toContain('`')
     const mock = createMockWechatauto()
-    mock.client.listMessages = vi.fn(async chat => ({
+    mock.client.listMessages = vi.fn<WechatautoClient['listMessages']>(async chat => ({
       chat,
       items: [{
         id: 'c:0:9:9',

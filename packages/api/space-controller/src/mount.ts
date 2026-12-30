@@ -172,7 +172,7 @@ export async function readProjectFile(
   try {
     const info = await file.stat()
     if (!info.isFile()) return { kind: 'unavailable', reason: 'binary' }
-    if ((info.size ?? 0) > maxInlineBytes) return { kind: 'unavailable', reason: 'too-large' }
+    if (info.size > maxInlineBytes) return { kind: 'unavailable', reason: 'too-large' }
     // A bounded read also protects against a file growing after stat.
     const bytes = Buffer.alloc(maxInlineBytes + 1)
     let length = 0

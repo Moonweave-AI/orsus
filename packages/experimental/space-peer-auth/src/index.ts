@@ -202,7 +202,7 @@ function cookieProof(headers: Headers): string | undefined {
 
 function proofHash(headers: Headers): string | undefined {
   const proof = headers.get(spacePeerProofHeader) ?? cookieProof(headers)
-  return proof === null || proof === undefined || !spacePeerProofPattern.test(proof) ? undefined : hash(proof)
+  return proof === undefined || !spacePeerProofPattern.test(proof) ? undefined : hash(proof)
 }
 
 function hash(proof: string): string {

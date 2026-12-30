@@ -131,7 +131,7 @@ export function SpaceMembers({
   }
   const submitEdit = async (): Promise<void> => {
     if (editor === undefined || editor.kind === 'description' || selected === undefined || busy || editPending.current) return
-    if (editor.kind !== 'remove' && (field.trim() === '' || editor.kind === 'name' && field.trim() === selected.name)) return
+    if (editor.kind !== 'remove' && (field.trim() === '' || field.trim() === selected.name)) return
     editPending.current = true
     setBusy(true)
     try {

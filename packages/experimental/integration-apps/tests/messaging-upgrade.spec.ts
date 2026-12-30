@@ -736,7 +736,8 @@ describe('real Cordis Host + Integrations + EventHub + Messages bridge end-to-en
 
       const observedInbound: { readonly connection: string; readonly app: string; readonly trigger: string; readonly text: string }[] = []
       ctx.integrations.onEvent(async (ev) => {
-        const text = typeof ev.data === 'object' && ev.data !== null && 'text' in ev.data ? String((ev.data as { text?: unknown }).text ?? '') : ''
+        const rawText = typeof ev.data === 'object' && ev.data !== null && 'text' in ev.data ? ev.data.text : undefined
+        const text = typeof rawText === 'string' ? rawText : ''
         observedInbound.push({ connection: ev.connection, app: ev.app, trigger: ev.trigger, text })
       })
 

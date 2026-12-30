@@ -577,8 +577,8 @@ export class PlatformAccount extends OrsusAccount {
         }
         const payload: unknown = await response.json().catch(() => undefined)
         if (typeof payload === 'object' && payload !== null && Reflect.get(payload, 'ok') === true) {
-          const version = Reflect.get(payload, 'version')
-          const rawFeatures = Reflect.get(payload, 'features')
+          const version: unknown = Reflect.get(payload, 'version')
+          const rawFeatures: unknown = Reflect.get(payload, 'features')
           const features = Array.isArray(rawFeatures)
             ? rawFeatures.filter((item): item is string => typeof item === 'string')
             : undefined

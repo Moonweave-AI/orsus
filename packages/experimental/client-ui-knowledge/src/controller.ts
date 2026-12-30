@@ -2455,7 +2455,7 @@ export class KnowledgeController extends TypertRemoteService {
       .filter(space => !space.deleted && !space.archived && space.lifecycle === 'active')
       .sort((a, b) =>
         Number(a.titleSource !== 'automatic') - Number(b.titleSource !== 'automatic')
-        || (a.createdAt ?? '').localeCompare(b.createdAt ?? '')
+        || a.createdAt.localeCompare(b.createdAt)
         || a.id.localeCompare(b.id),
       )
     return active[0]?.id === spaceId

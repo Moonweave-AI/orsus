@@ -1064,15 +1064,12 @@ export class HarnessRegistry extends Service {
         const [program, ...rest] = launchArgv(resolvedBinary, args, at)
         return this.runProbe(program as string, rest, stop)
       }, signal, force)
-      const [versionAnswer, helpAnswer, signInAnswer] = await Promise.allSettled([
-        preProbedVersion !== undefined
-          ? (preProbedVersion.status === 'fulfilled'
-            ? Promise.resolve(preProbedVersion.value)
-            : Promise.reject(preProbedVersion.reason))
-          : entry.versionArgs.length > 0 ? ask(entry.versionArgs) : Promise.resolve(undefined),
+      const [askedVersion, helpAnswer, signInAnswer] = await Promise.allSettled([
+        preProbedVersion !== undefined || entry.versionArgs.length === 0 ? Promise.resolve(undefined) : ask(entry.versionArgs),
         entry.helpProbeArgs === undefined ? Promise.resolve(undefined) : ask(entry.helpProbeArgs),
         entry.authCheckArgs === undefined ? Promise.resolve(undefined) : run(entry.authCheckArgs),
       ])
+      const versionAnswer = preProbedVersion ?? askedVersion
       if (versionAnswer.status === 'rejected') {
         const error: unknown = versionAnswer.reason
         entry.health = 'degraded'

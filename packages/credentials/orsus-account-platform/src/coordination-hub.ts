@@ -862,8 +862,8 @@ async function loadInvitationsForSpaces(
 
 async function queryAll<T>(stmt: AuthBrokerStatement): Promise<readonly T[]> {
   if (stmt.all !== undefined) {
-    const result = await stmt.all<T>()
-    return result.results
+    const result = await stmt.all()
+    return result.results as readonly T[]
   }
   const first = await stmt.first<T>()
   return first === null ? [] : [first]

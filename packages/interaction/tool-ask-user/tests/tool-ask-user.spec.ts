@@ -401,25 +401,28 @@ describe('ask_user_question tool', () => {
     }])
   })
 
-  it('passes the tool abort signal to the user-questions request', async () => {
+  it('stops the question when the tool call is aborted', async () => {
     const ctx = await setup()
-    const seen: AskUserQuestionRequest[] = []
+    const controller = new AbortController()
+    const reason = new Error('the turn was stopped')
+    const seen: { before: boolean | undefined; after: boolean | undefined; reason: unknown }[] = []
     registerQuestionAnswerer(ctx, {
-      async ask(request) {
-        seen.push(request)
+      async ask({ signal }) {
+        const before = signal?.aborted
+        controller.abort(reason)
+        seen.push({ before, after: signal?.aborted, reason: signal?.reason })
         return { answers: [{ id: 'continue', selected: ['ok'] }] }
       },
     })
-    const controller = new AbortController()
 
-    await ctx.tools.execute({
+    await Promise.allSettled([ctx.tools.execute({
       callId: ToolCallId('ask-2'),
       name: 'ask_user_question',
       arguments: { questions: [{ id: 'continue', question: 'Continue?' }] },
       signal: controller.signal,
-    })
+    })])
 
-    expect(seen[0]?.signal).toBe(controller.signal)
+    expect(seen).toEqual([{ before: false, after: true, reason }])
   })
 
   it('passes optional header and a resumed runtime root through to the user-questions request', async () => {

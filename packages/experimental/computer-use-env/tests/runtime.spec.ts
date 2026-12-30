@@ -312,10 +312,10 @@ describe('computer-use-env plugin', () => {
     const agent = agentOf('alice')
     const app = await execute(agent, { method: 'getApp', params: { selector: 'Files' } }) as { appHandle: string }
     expect(app.appHandle).toBe('app:1:4')
-    ctx.emit('environment/changed', sid('nobody'), { reason: 'command', previous: undefined as never })
+    ctx.emit('environment/changed', sid('nobody'), { reason: 'command', previous: undefined })
     await execute(agent, { method: 'listWindows', params: { appHandle: app.appHandle } })
     const prior = await execute(agent, { method: 'getState', params: { appHandle: app.appHandle } }) as { snapshotId: string }
-    ctx.emit('environment/changed', agent.id, { reason: 'command', previous: undefined as never })
+    ctx.emit('environment/changed', agent.id, { reason: 'command', previous: undefined })
     await expect(execute(agent, { method: 'click', params: { appHandle: app.appHandle, snapshotId: prior.snapshotId, elementIndex: 0 } })).rejects.toMatchObject({ code: 'STALE_SNAPSHOT' })
   })
 
