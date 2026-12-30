@@ -10,6 +10,7 @@ import { dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { x as extractTar } from 'tar'
 import { copyPrimaryRuntime, parsePrimaryRuntime, workspaceDependencyPaths, type PrimaryRuntimeManifest } from '@moonweaveai/orsus-tool-workspace-dependencies'
+import { startsOnBuildHost } from '../build-host.ts'
 import { buildTimeLimit } from '../build-time-limit.ts'
 import { unpackZip } from '../unpack-zip.ts'
 import lock from './lock.json' with { type: 'json' }
@@ -247,7 +248,7 @@ export function smokePrimaryRuntime(root: string, environment: NodeJS.ProcessEnv
   Object.entries(process.env).filter(([name]) => !/(?:KEY|SECRET|TOKEN|PASSWORD)/iu.test(name)),
 )): void {
   const manifest = parsePrimaryRuntime(JSON.parse(readFileSync(join(root, 'runtime.json'), 'utf8')))
-  if (manifest.platform !== process.platform || manifest.arch !== process.arch) return
+  if (!startsOnBuildHost(manifest.platform, manifest.arch)) return
   if (Object.keys(manifest.pythonPackages).length === 0) throw new Error('primary runtime: missing Python distribution versions; prepare the payload before running its smoke checks.')
   const entries = workspaceDependencyPaths(root, manifest)
   if (manifest.platform !== 'win32') {

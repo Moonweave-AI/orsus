@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { x as extractTar } from 'tar'
+import { startsOnBuildHost } from '../../../scripts/build-host.ts'
 
 /** SearXNG commit installed beside primary-runtime. */
 export const SEARXNG_COMMIT = '10db664f14bc34565d4fd6ca6d846b6f932976aa'
@@ -101,7 +102,7 @@ export function patchSearxngCrossPlatform(searxDirectory: string): void {
 
 /**
  * Install SearXNG into `<runtime>/searxng/packages` when that tree is absent.
- * A runtime built for another platform is left untouched because its interpreter cannot run here.
+ * A runtime whose interpreter cannot run here is left untouched.
  * SearXNG's setup imports the package before its dependencies exist, so this copies the
  * package tree after installing the versions locked in searxng-requirements.txt into the target directory.
  * A frozen version module keeps later imports from reading git metadata.
@@ -111,7 +112,7 @@ export function patchSearxngCrossPlatform(searxDirectory: string): void {
  * @returns Resolves once SearXNG packages are installed.
  */
 export async function prepareSearxngRuntime(runtimeRoot: string, platform: NodeJS.Platform, arch: string): Promise<void> {
-  if (platform !== process.platform || arch !== process.arch) return
+  if (!startsOnBuildHost(platform, arch)) return
   const packages = join(runtimeRoot, 'searxng', 'packages')
   if (existsSync(join(packages, 'searx', 'webapp.py'))) return
   const python = join(runtimeRoot, 'primary-runtime', 'dependencies', 'python',

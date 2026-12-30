@@ -698,8 +698,6 @@ jobs:
       - uses: actions/setup-node@v7.0.0
         with:
           node-version: '24'
-          # Several parts follow the architecture of the Node that builds them, so an Apple Silicon Mac uses an x64 Node.
-          architecture: ${{ matrix.arch }}
           cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
 
       - name: Restore Desktop runtime downloads cache

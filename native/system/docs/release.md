@@ -40,6 +40,8 @@ node native/system/scripts/pack-release.mjs native/system/.release/npm --current
 node native/system/scripts/verify-packed-install.mjs native/system/.release/npm --current-platform-only
 ```
 
+An Apple Silicon Mac also builds the Intel addon: pass `--arch x64` to `build:native` and `--platform=darwin-x64` to `pack-release.mjs`.
+
 ## Publish
 
 Use the main repository's `Node Addon System Release` workflow so every binary is built on its matching native runner:

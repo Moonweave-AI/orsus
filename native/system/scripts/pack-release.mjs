@@ -6,10 +6,11 @@
  * the EXACT bytes `pnpm publish` would upload and runs each package's
  * `prepack` gate, so a missing binary or unbuilt `lib/` refuses here.
  *
- * Usage: `node scripts/pack-release.mjs [dest] [--current-platform-only]`.
+ * Usage: `node scripts/pack-release.mjs [dest] [--current-platform-only | --platform=<os>-<arch>]`.
  * The flag packs only THIS host's platform package plus the entries — for
  * per-architecture CI legs, where the other architecture's binary does not
- * exist (the exact refusal its prepack gate exists for).
+ * exist (the exact refusal its prepack gate exists for). `--platform` does the
+ * same for a package that this host built for another processor.
  * Workflow repository metadata is projected only into disposable pack inputs;
  * source manifests retain the public source home. See docs/packaging.md.
  */
@@ -21,12 +22,15 @@ import { spawnSync } from 'node:child_process';
 import { entryDirs, platformDirs, readJson, root } from './repo.mjs';
 
 const args = process.argv.slice(2);
-const currentPlatformOnly = args.includes('--current-platform-only');
+const onlyPlatform = args.find((arg) => arg.startsWith('--platform='))?.slice('--platform='.length)
+  ?? (args.includes('--current-platform-only') ? `${process.platform}-${process.arch}` : undefined);
 const destination = path.resolve(args.find((arg) => !arg.startsWith('--')) || path.join(root, 'dist', 'npm'));
 
-function hostPlatformDirs() {
-  const hostPlatform = `${process.platform}-${process.arch}`;
-  return platformDirs().filter((dir) => readJson(path.join(root, dir, 'prebuilds.json')).platform === hostPlatform);
+function selectedPlatformDirs() {
+  if (onlyPlatform === undefined) return platformDirs();
+  const selected = platformDirs().filter((dir) => readJson(path.join(root, dir, 'prebuilds.json')).platform === onlyPlatform);
+  if (selected.length === 0 && args.some((arg) => arg.startsWith('--platform='))) throw new Error(`no platform package for ${onlyPlatform}`);
+  return selected;
 }
 
 function run(command, args, cwd) {
@@ -91,7 +95,7 @@ try {
   fs.rmSync(destination, { recursive: true, force: true });
   fs.mkdirSync(destination, { recursive: true });
 
-  const dirs = [...(currentPlatformOnly ? hostPlatformDirs() : platformDirs()), ...entryDirs()];
+  const dirs = [...selectedPlatformDirs(), ...entryDirs()];
   const platformSet = new Set(platformDirs());
   const publishOrder = [];
   for (const dir of dirs) {

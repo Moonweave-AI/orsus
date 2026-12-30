@@ -60,7 +60,7 @@ function fixture(t) {
   Object.assign(env, { TMPDIR: scratch, TMP: scratch, TEMP: scratch, npm_config_cache: path.join(dir, 'npm-cache') });
   return {
     dir, binary,
-    pack: (extra = {}) => spawnSync(process.execPath, ['scripts/pack-release.mjs', 'output'], {
+    pack: (extra = {}, options = []) => spawnSync(process.execPath, ['scripts/pack-release.mjs', 'output', ...options], {
       cwd: dir, env: { ...env, ...extra }, encoding: 'utf8', timeout: 120_000,
     }),
     unchanged() {
@@ -111,6 +111,17 @@ for (const workflow of [false, true]) {
     if (process.platform !== 'win32') assert.notEqual(fs.statSync(path.join(extracted, 'package/bin/landlock-run')).mode & 0o111, 0);
   });
 }
+
+test('a named platform is packed on any host, and an unknown one is refused', { timeout: 180_000 }, (t) => {
+  const f = fixture(t);
+  completed(f.pack({}, ['--platform=linux-x64']));
+  const files = fs.readFileSync(path.join(f.dir, 'output/publish-order.txt'), 'utf8').trim().split('\n');
+  assert.deepEqual(files, ['fixture-native-linux-x64-1.2.3.tgz', 'fixture-native-1.2.3.tgz']);
+  const refused = f.pack({}, ['--platform=plan9-x64']);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /no platform package for plan9-x64/);
+  f.unchanged();
+});
 
 test('a package-local license takes precedence over the workspace license during workflow packing', { timeout: 180_000 }, (t) => {
   const f = fixture(t);

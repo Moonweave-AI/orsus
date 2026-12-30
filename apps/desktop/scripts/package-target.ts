@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { join, resolve } from 'node:path'
+import { startsOnBuildHost } from '../../../scripts/build-host.ts'
 import {
   desktopBuildRecordFilename,
   resolveDesktopAutoUpdateConfig,
@@ -579,9 +580,10 @@ export async function packageTarget(
   if (!invocation.prebuiltCore) {
     await execute(['--dir', 'native/system', 'run', 'build:ts'], buildEnv, REPOSITORY_ROOT)
   }
-  if ((target.platform === 'darwin' || target.platform === 'linux') && target.arch === process.arch) {
-    await execute(['--dir', 'native/system', 'run', 'build:native'], buildEnv, REPOSITORY_ROOT)
-    await runNode(['native/system/scripts/pack-release.mjs', buildPaths.packedLandlock, '--current-platform-only'], buildEnv, REPOSITORY_ROOT, run)
+  if (target.platform !== 'win32' && startsOnBuildHost(target.platform, target.arch)) {
+    await execute(['--dir', 'native/system', 'run', 'build:native', '--arch', target.arch], buildEnv, REPOSITORY_ROOT)
+    await runNode(['native/system/scripts/pack-release.mjs', buildPaths.packedLandlock, `--platform=${target.platform}-${target.arch}`],
+      buildEnv, REPOSITORY_ROOT, run)
   } else if (invocation.prebuiltCore && existsSync(prebuiltLandlock)) {
     cpSync(prebuiltLandlock, buildPaths.packedLandlock, { recursive: true })
   } else {

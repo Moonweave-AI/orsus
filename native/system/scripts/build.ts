@@ -2,6 +2,7 @@
  * Build this host's declared system binaries. Landlock is a static musl
  * executable; flock uses stable Node-API with separate Linux libc builds.
  * Node headers come from the Node installation running this script.
+ * `--arch x64|arm64` builds a macOS addon for the other processor; Linux builds only for its own.
  */
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
@@ -9,7 +10,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
 const root = resolve(import.meta.dirname, '..')
-const { values } = parseArgs({ options: { 'host-addon-only': { type: 'boolean' } }, allowPositionals: false })
+const { values } = parseArgs({ options: { 'host-addon-only': { type: 'boolean' }, arch: { type: 'string' } }, allowPositionals: false })
 const hostAddonOnly = values['host-addon-only'] === true
 const sources: Record<string, string> = {
   'landlock-run': 'packages/entry/src/main.c',
@@ -28,7 +29,11 @@ if (process.platform !== 'linux' && process.platform !== 'darwin') {
   if (hostAddonOnly) process.exit(0)
   throw new Error('build: system binaries are built on Linux or macOS; no native target for this host')
 }
-const host = `${process.platform}-${process.arch}`
+const arch = values.arch ?? process.arch
+if (arch !== process.arch && (process.platform !== 'darwin' || (arch !== 'x64' && arch !== 'arm64'))) {
+  throw new Error(`build: ${process.platform}-${process.arch} cannot build ${arch} binaries`)
+}
+const host = `${process.platform}-${arch}`
 const libc = process.platform === 'linux'
   ? ((process.report.getReport() as { header: { glibcVersionRuntime?: string } }).header.glibcVersionRuntime ? 'glibc' : 'musl')
   : undefined
@@ -62,7 +67,7 @@ for (const name of readdirSync(join(root, 'packages')).sort()) {
       flags = ['-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-fPIC', '-fvisibility=hidden', '-DNAPI_VERSION=8', '-I', headers]
       if (process.platform === 'darwin') {
         if (binary.libc !== undefined) throw new Error('build: macOS flock does not select a Linux libc')
-        flags.push('-bundle', '-undefined', 'dynamic_lookup', '-mmacosx-version-min=11.0')
+        flags.push('-arch', arch === 'x64' ? 'x86_64' : 'arm64', '-bundle', '-undefined', 'dynamic_lookup', '-mmacosx-version-min=11.0')
       } else {
         if (binary.libc !== 'glibc' && binary.libc !== 'musl') {
           throw new Error('build: Linux flock must select glibc or musl')
