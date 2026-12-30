@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-file-reference-local",
   "description": "Local-filesystem ctx.fileReferences provider with bounded fuzzy indexes",
-  "version": "0.2.0-beta.8",
+  "version": "0.2.0-beta.9",
   "publishConfig": {
     "access": "public"
   },
