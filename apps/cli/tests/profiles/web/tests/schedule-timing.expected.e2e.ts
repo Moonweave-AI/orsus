@@ -1,8 +1,10 @@
-/** Built CLI, public Remote requests, and persisted task files; seeded receipts are not delivery evidence. */
+/** Built CLI, public Remote requests, and persisted tasks taken over from an older task file; seeded receipts are not delivery evidence. */
 
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import type { DailyScheduleRecord, ScheduleCatalogEntry } from '@moonweaveai/orsus-schedule'
 import { expect, it } from 'vitest'
 import { withDefaultWeb, webGet, webRequest } from './default-web-process.ts'
@@ -21,6 +23,7 @@ const task = {
   deliveryHistory: { earlierRecordsUnavailable: false, records: [{ ...lastDelivery, prompt: record.prompt }] },
 }
 const taskPath = (root: string) => join(root, 'home', 'storages', 'schedule.json')
+const databasePath = (root: string) => join(root, 'home', 'storages', 'orsus.sqlite')
 
 async function seed(root: string, bytes: string): Promise<void> {
   await mkdir(join(root, 'home', 'storages'), { recursive: true })
@@ -29,6 +32,16 @@ async function seed(root: string, bytes: string): Promise<void> {
 
 function encoded(value: unknown): string {
   return `${JSON.stringify({ unit: { name: 'schedule', version: 1 }, global: null, tables: { tasks: { [id]: value } } }, null, 2)}\n`
+}
+
+/** Write a consistent copy of the database that the running application has open. */
+function copyDatabase(root: string, target: string): void {
+  const source = new DatabaseSync(databasePath(root), { readOnly: true })
+  try {
+    source.prepare('VACUUM INTO ?').run(target)
+  } finally {
+    source.close()
+  }
 }
 
 async function connect(url: string, signal: AbortSignal) {
@@ -49,7 +62,11 @@ async function connect(url: string, signal: AbortSignal) {
 }
 
 it('edits a retained task through built Remote bindings and preserves its identity and seeded history after cold startup', async (test) => {
-  let persisted = encoded(task)
+  // The database takes the older file over once; the file itself is never written again.
+  const olderFile = encoded(task)
+  const saved = await mkdtemp(join(tmpdir(), 'orsus-schedule-timing-'))
+  test.onTestFinished(() => rm(saved, { recursive: true, force: true }))
+  const savedDatabase = join(saved, 'orsus.sqlite')
   let updated = record
   const historyRequest = { request: { sessionId, id, limit: 20 } }
   const expectedHistory = {
@@ -72,21 +89,17 @@ it('edits a retained task through built Remote bindings and preserves its identi
     const change = { kind: 'daily', daily: { time: updated.time, time_zone: 'UTC' } }
     expect(await rpc('schedule/update', { request: { sessionId, id, expected: record, change } }))
       .toEqual({ ok: true, value: { id, updated: true, record: updated } })
-    persisted = await readFile(taskPath(root), 'utf8')
-    expect(JSON.parse(persisted)).toEqual({
-      unit: { name: 'schedule', version: 1 },
-      global: null,
-      tables: { tasks: { [id]: { ...task, record: updated } } },
-    })
     expect(await rpc('schedule/history', historyRequest)).toEqual(expectedHistory)
 
     expect(await rpc('schedule/update', { request: { sessionId, id, expected: record, change } }))
       .toEqual({ ok: true, value: { id, updated: false, code: 'schedule_conflict' } })
     expect(await rpc('schedule/update', { request: { sessionId: 'other-owner', id, expected: updated, change } }))
       .toEqual({ ok: true, value: { id, updated: false, code: 'schedule_not_found' } })
-    expect(await readFile(taskPath(root), 'utf8')).toBe(persisted)
-  }, { prepare: root => seed(root, persisted) })
+    expect(await readFile(taskPath(root), 'utf8')).toBe(olderFile)
+    copyDatabase(root, savedDatabase)
+  }, { prepare: root => seed(root, olderFile) })
 
+  // A start with the saved database keeps the edit, although the older file with the earlier time is still beside it.
   await withDefaultWeb(test, async ({ root, url }) => {
     const rpc = await connect(url, test.signal)
     expect(await rpc('schedule/catalog', {})).toEqual({
@@ -97,8 +110,13 @@ it('edits a retained task through built Remote bindings and preserves its identi
     expect(await rpc('schedule/update', { request: {
       sessionId, id, expected: updated, change: { kind: 'daily', daily: { time: updated.time, time_zone: 'Etc/UTC' } },
     } })).toEqual({ ok: true, value: { id, updated: false, record: updated } })
-    expect(await readFile(taskPath(root), 'utf8')).toBe(persisted)
-  }, { prepare: root => seed(root, persisted) })
+    expect(await readFile(taskPath(root), 'utf8')).toBe(olderFile)
+  }, {
+    prepare: async (root) => {
+      await seed(root, olderFile)
+      await copyFile(savedDatabase, databasePath(root))
+    },
+  })
 })
 
 it('creates and idempotently adopts the explicit Session id bound to seeded task data without touching its task file', async (test) => {
