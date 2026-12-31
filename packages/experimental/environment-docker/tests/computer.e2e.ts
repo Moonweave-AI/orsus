@@ -1,14 +1,18 @@
 /**
- * A whole agent computer on this machine's engine, without the app: start, import, create, run, open a page, take a
- * picture of the desktop, stop, remove. It only creates and removes objects under its own name prefix.
+ * A whole agent computer on this machine's engine, without the app: start, import, create, run, open a terminal,
+ * convert office files, reach a website, take a picture of the desktop, stop, remove. It only creates and removes
+ * objects under its own name prefix, and reads one public page (`example.com`) through the egress service.
  * `ORSUS_E2E_COMPUTER_PIN` names a `computer-image.json` with its archive in `computer-image/` beside it.
  */
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { Context } from '@moonweaveai/cordis'
+import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
 import { expect, it } from 'vitest'
 import { EnvironmentId, ImageRef, type EnvironmentSpec } from '@moonweaveai/orsus-experimental-environment'
+import { Config as EgressConfig, createEnvironmentEgressPlugin } from '@moonweaveai/orsus-experimental-environment-egress'
 import { createComputerEngine } from '../src/computer-engine.ts'
 import { COMPUTER_IMAGE_BUNDLE_DIRECTORY, ComputerImages, parseComputerImagePin } from '../src/computer-image.ts'
 import { Config, resolveDockerSpec } from '../src/config.ts'
@@ -16,6 +20,7 @@ import { EngineClient } from '../src/engine.ts'
 import { DockerEnvironmentProvider } from '../src/provider.ts'
 import { normalizeContainerArch } from '../src/runtime.ts'
 import type { HostFacts } from '../src/types.ts'
+import { FixedCredentials } from './support/egress-host.ts'
 
 const pinFile = process.env.ORSUS_E2E_COMPUTER_PIN
 
@@ -33,6 +38,27 @@ const PICTURE = [
   'sleep 2',
   'import -window root png:/tmp/screen.png',
   'base64 -w0 /tmp/screen.png',
+].join('\n')
+
+/** Make a Word, a PowerPoint and an Excel file, turn each into a PDF, and print the text of the Word file. */
+const OFFICE = [
+  'set -e',
+  'mkdir -p /workspace/office/pdf && cd /workspace/office',
+  'printf "# Orsus office check\\n\\nForty-two\\n" >note.md',
+  'pandoc note.md -o note.docx',
+  'pandoc note.md -o slides.pptx',
+  'printf "Name,Value\\nOrsus,42\\n" >table.csv',
+  'soffice --headless --convert-to xlsx table.csv >/tmp/office.log 2>&1',
+  'soffice --headless --convert-to pdf --outdir pdf note.docx slides.pptx table.xlsx >>/tmp/office.log 2>&1',
+  'for name in note slides table; do head -c 5 "pdf/$name.pdf" | grep -q "%PDF-" || { cat /tmp/office.log >&2; exit 1; }; done',
+  'pandoc note.docx -t plain',
+].join('\n')
+
+/** Read a public page with the command line and with the browser, both over HTTPS and only through the computer's own proxy. */
+const INTERNET = [
+  'export HOME=/tmp',
+  'curl -fsS --retry 3 --retry-all-errors --max-time 30 https://example.com/ | grep -o "Example Domain" | head -1',
+  'chromium --headless --no-sandbox --no-first-run --user-data-dir=/tmp/net-profile --dump-dom https://example.com/ 2>/tmp/net.log | grep -o "Example Domain" | head -1',
 ].join('\n')
 
 /** Fails a step that stands still with its name, before the time of the whole test is used up. */
@@ -67,7 +93,14 @@ it('runs one agent computer from import to removal', async (test) => {
     pinFile, bundledDirectory: join(dirname(pinFile ?? ''), COMPUTER_IMAGE_BUNDLE_DIRECTORY),
     cacheDirectory: spec.computer.cacheDirectory, attempts: spec.computer.downloadAttempts,
   })
-  const provider = new DockerEnvironmentProvider({ spec, host, images, ...(managed === undefined ? {} : { managed }) })
+  // The egress service with its own defaults, as the app mounts it.
+  const ctx = new Context()
+  await mountMemoryStorageDomain(ctx, { media: new MemoryStorageMedia() })
+  await ctx.plugin(FixedCredentials)
+  await ctx.plugin(createEnvironmentEgressPlugin({}), EgressConfig({}))
+  const provider = new DockerEnvironmentProvider({
+    spec, host, images, egress: () => ctx.egress, ...(managed === undefined ? {} : { managed }),
+  })
   const environmentId = EnvironmentId(`env_${randomUUID().slice(0, 8)}`)
   let instance: string | undefined
   try {
@@ -87,7 +120,7 @@ it('runs one agent computer from import to removal', async (test) => {
     if (entry === undefined) skip(`the pin has no image for ${arch ?? 'this machine'}`)
     const environment: EnvironmentSpec = {
       provider: 'docker', isolation: 'container', image: ImageRef(`orsus/env-gui@${entry?.ids[0] ?? ''}`),
-      volumes: [], network: { posture: 'disabled' }, resources: { cpus: 2, memoryMiB: 4096, gpus: 0 },
+      volumes: [], network: { posture: 'balanced' }, resources: { cpus: 2, memoryMiB: 4096, gpus: 0 },
       idleSuspendMinutes: 5, destroyAfterDays: 1, guiIdleStopMinutes: 10,
     }
     instance = (await within(8, 'the import of the image', provider.create(environment, environmentId))).instanceId
@@ -97,10 +130,19 @@ it('runs one agent computer from import to removal', async (test) => {
     const detection = await within(1, 'the second search for the engine', provider.detectRuntime())
     if (detection.status !== 'available') throw new Error('The engine stopped answering.')
     engine.setSocketPath(detection.runtime.socketPath)
-    const signal = AbortSignal.timeout(180_000)
-    const command = await engine.exec(instance, ['sh', '-c', 'echo "$((6 * 7))"'], { signal })
+    const computer = instance
+    const run = (step: string, argv: readonly string[]) =>
+      within(4, step, engine.exec(computer, argv, { signal: AbortSignal.timeout(230_000) }))
+    const command = await run('the first command', ['sh', '-c', 'echo "$((6 * 7))"'])
     expect(command.stdout.trim()).toBe('42')
-    const picture = await engine.exec(instance, ['sh', '-c', PICTURE], { signal })
+    const terminal = await run('the terminal', ['node', '/opt/orsus/helper-terminal-smoke.mjs', '/opt/orsus/helper'])
+    expect(terminal.exitCode, terminal.stderr).toBe(0)
+    const office = await run('the office files', ['sh', '-c', OFFICE])
+    expect(office.exitCode, office.stderr).toBe(0)
+    expect(office.stdout).toContain('Forty-two')
+    const internet = await run('the website', ['sh', '-c', INTERNET])
+    expect(internet.stdout.trim().split('\n'), internet.stderr).toEqual(['Example Domain', 'Example Domain'])
+    const picture = await run('the picture of the desktop', ['sh', '-c', PICTURE])
     expect(picture.exitCode, picture.stderr).toBe(0)
     const png = Buffer.from(picture.stdout.trim(), 'base64')
     expect(png.subarray(1, 4).toString()).toBe('PNG')
@@ -114,6 +156,7 @@ it('runs one agent computer from import to removal', async (test) => {
       if (instance !== undefined) await provider.remove(instance, false)
     } finally {
       await provider.dispose()
+      await ctx.fiber.dispose()
       await rm(root, { recursive: true, force: true })
     }
   }
