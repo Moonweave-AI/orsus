@@ -4,5 +4,6 @@
   "AutofillAddressEnabled": false,
   "PaymentMethodQueryEnabled": false,
   "BrowserSignin": 0,
-  "SyncDisabled": true
+  "SyncDisabled": true,
+  "EncryptedClientHelloEnabled": false
 }

@@ -9,7 +9,13 @@ describe('env-gui image', () => {
 
   it('carries the managed Chromium policy that browser-use-env requires, hashed into the build report', () => {
     expect(recipe.contextFiles).toContain('chromium-policy.json')
-    expect(JSON.parse(readFileSync(`${IMAGES_DIR}env-gui/chromium-policy.json`, 'utf8'))).toEqual(PROFILE_POLICY)
+    expect(JSON.parse(readFileSync(`${IMAGES_DIR}env-gui/chromium-policy.json`, 'utf8'))).toMatchObject(PROFILE_POLICY)
+  })
+
+  it('turns off encrypted server names, which the egress proxy refuses on every HTTPS connection', () => {
+    expect(JSON.parse(readFileSync(`${IMAGES_DIR}env-gui/chromium-policy.json`, 'utf8'))).toEqual({
+      ...PROFILE_POLICY, EncryptedClientHelloEnabled: false,
+    })
   })
 
   it('matches the committed env-gui build report policy digest and omits hardcoded proxy flags from browser argv', () => {

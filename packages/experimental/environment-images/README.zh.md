@@ -171,7 +171,7 @@ MCP 服务器连接期间，一个工具的模式与描述计入请求，含一�
 - **已固定的摘要构建到了一个已不存在的本地仓库。** 把同样的清单推送到部署仓库（例如 `docker buildx imagetools create`），或设置 `REGISTRY` 重建；只有辅助程序文件与固定的基础镜像都相同，重建才会复现这些摘要。
 - **没有任何路径自动添加缓存卷。** 调用方或章程必须在环境请求中列出 `cachePlan().volume`；Apple container 提供方不共享所有者卷。
 - **Chromium 以 `--no-sandbox` 运行。** 它自带的沙箱需要用户命名空间，而容器会去掉它；容器本身（只读根、无能力、`no-new-privileges`）就是沙箱，冒烟测试会启动它并确认其保持存活。
-- **托管 Chromium 策略固定在镜像内。** `env-gui` 把 `chromium-policy.json` 复制到 `/etc/chromium/policies/managed/orsus-profile.json`，归 root 所有且只读，冒烟工具在 `agent` 可写它时令构建失败。`browser-use-env` 只读取并检查该文件，因此修改策略意味着重建镜像；该文件必须与 `browser-use-env` 的 `PROFILE_POLICY` 相等（有测试比较二者）。`browser-use-env` 把配置保存在 `/workspace/.chromium-profile`，需要工作区卷。
+- **托管 Chromium 策略固定在镜像内。** `env-gui` 把 `chromium-policy.json` 复制到 `/etc/chromium/policies/managed/orsus-profile.json`，归 root 所有且只读，冒烟工具在 `agent` 可写它时令构建失败。`browser-use-env` 只读取并检查该文件，因此修改策略意味着重建镜像；该文件必须包含 `browser-use-env` 的 `PROFILE_POLICY` 以及 `EncryptedClientHelloEnabled: false`（有测试比较二者）。缺少后者时，Chromium 会在每个 HTTPS 连接中发送加密的服务器名称字段，而出站代理会拒绝这类连接。`browser-use-env` 把配置保存在 `/workspace/.chromium-profile`，需要工作区卷。
 - **`env-core` 附带 scholar MCP 包的副本。** `images/env-core/scholar-mcp-server.mjs` 是构建时的 `packages/experimental/scholar/lib/mcp-server.js`，安装为 `/opt/orsus/scholar-mcp-server.mjs`；scholar 包变化时需刷新该副本并重建。冒烟工具对其运行 `node --check`。含有未处理装饰器的包无法被普通 Node 解析，会使该检查失败；该包必须构建为可解析。
 - **`env-core` 带有终端冒烟检查。** `helper-terminal-smoke.mjs` 通过一条伪终端命令驱动 `/opt/orsus/helper`；打包的 node-pty 插件无法加载时它会失败。helper 从其旁边的 `native/node-pty/pty.node` 加载该插件，因为单文件可执行包默认把它解压到 `$HOME/.cache`，而只读主目录会拒绝写入。
 - **GUI 服务需要可写的 `/tmp` 与 `/workspace` 挂载。** `/tmp` 中的会话文件与桌面设置随容器结束；`/workspace/.chromium-profile` 中的 Chromium Cookie 与设置遵循工作区卷的生命周期。
