@@ -60,8 +60,8 @@ const workflow = yaml.load(
 /** GitHub's machine when the switch asks for it, otherwise the self-hosted Linux runner. */
 const LINUX = '${{ fromJSON((inputs.runners || vars.ORSUS_RUNNERS || contains(github.event.head_commit.message, \'Release-Runners=github\') && \'github\') == \'github\' && \'"ubuntu-24.04"\' || \'["self-hosted","linux-x64"]\') }}'
 
-/** Run the planning step with no earlier run to reuse and return the machine of each target. */
-function plannedMachines(runners: string): Record<string, string | string[]> {
+/** Run the planning step for a tagged commit with this message and no earlier run to reuse; return the machine of each target. */
+function plannedMachines(runners: string, message = ''): Record<string, string | string[]> {
   const step = workflow.jobs.preflight!.steps.find(({ id }) => id === 'plan')
   const code = /node -e '\n([\s\S]*)\n'/u.exec(step?.run ?? '')?.[1]
   if (code === undefined) throw new Error('The planning step has no script')
@@ -70,7 +70,7 @@ function plannedMachines(runners: string): Record<string, string | string[]> {
     const output = join(directory, 'output')
     writeFileSync(output, '')
     execFileSync(process.execPath, ['-e', code], {
-      stdio: 'pipe', env: { PATH: process.env.PATH, GITHUB_OUTPUT: output, INPUT_REBUILD_TARGETS: 'all', ORSUS_RUNNERS: runners },
+      stdio: 'pipe', env: { PATH: process.env.PATH, GITHUB_OUTPUT: output, INPUT_REBUILD_TARGETS: 'all', ORSUS_RUNNERS: runners, TAGGED_COMMIT_MESSAGE: message },
     })
     const matrix = /^matrix=(.*)$/mu.exec(readFileSync(output, 'utf8'))?.[1]
     if (matrix === undefined) throw new Error('The plan has no matrix')
@@ -96,6 +96,10 @@ describe('release-desktop workflow', () => {
     expect(plannedMachines('github')).toEqual(hosted)
     expect(plannedMachines('linux-arm64, macos-x64')).toEqual({ ...own, 'linux-arm64': 'ubuntu-24.04-arm', 'macos-x64': 'macos-15-intel' })
     expect(() => plannedMachines('windows')).toThrow('Unknown runners: windows')
+    const message = (targets: string) => `ci: a release\n\nRelease-Runners=github\nRelease-Self-Hosted=${targets}\n\nCo-Authored-By: Someone`
+    expect(plannedMachines('github', message('macos-arm64'))).toEqual({ ...hosted, 'macos-arm64': own['macos-arm64'] })
+    expect(plannedMachines('github', message('linux-x64, macos-arm64'))).toEqual({ ...hosted, 'linux-x64': own['linux-x64'], 'macos-arm64': own['macos-arm64'] })
+    expect(() => plannedMachines('github', message('windows-arm64'))).toThrow('No self-hosted runner for: windows-arm64')
     expect(workflow.env.ORSUS_RUNNERS).toBe("${{ inputs.runners || vars.ORSUS_RUNNERS || contains(github.event.head_commit.message, 'Release-Runners=github') && 'github' || 'self-hosted' }}")
     for (const name of ['preflight', 'computer-image-pin', 'release']) expect(workflow.jobs[name]!['runs-on'], name).toBe(LINUX)
   })

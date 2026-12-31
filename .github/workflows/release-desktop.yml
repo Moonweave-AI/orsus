@@ -125,6 +125,8 @@ jobs:
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
           INPUT_REUSE_RUN_ID: ${{ inputs.reuse_run_id }}
           INPUT_REBUILD_TARGETS: ${{ inputs.rebuild_targets }}
+          # A line `Release-Self-Hosted=macos-arm64` sends the named targets to their self-hosted runners.
+          TAGGED_COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           set -euo pipefail
           node -e '
@@ -155,7 +157,12 @@ jobs:
             const runners = (process.env.ORSUS_RUNNERS || "self-hosted").split(",").map(s => s.trim()).filter(Boolean);
             const unknown = runners.filter(name => name !== "github" && name !== "self-hosted" && !ALL_TARGETS.some(t => t.id === name));
             if (unknown.length > 0) throw new Error(`Unknown runners: ${unknown.join(", ")}`);
+            const ownLine = /^Release-Self-Hosted=(.*)$/m.exec(process.env.TAGGED_COMMIT_MESSAGE || "");
+            const own = (ownLine ? ownLine[1] : "").split(",").map(s => s.trim()).filter(Boolean);
+            const notOwn = own.filter(name => GITHUB_ONLY.includes(name) || !ALL_TARGETS.some(t => t.id === name));
+            if (notOwn.length > 0) throw new Error(`No self-hosted runner for: ${notOwn.join(", ")}`);
             function withRunner(target) {
+              if (own.includes(target.id)) return { ...target, runs_on: ["self-hosted", target.id] };
               if (runners.includes("github") || runners.includes(target.id) || GITHUB_ONLY.includes(target.id)) return target;
               return { ...target, runs_on: ["self-hosted", target.id] };
             }
