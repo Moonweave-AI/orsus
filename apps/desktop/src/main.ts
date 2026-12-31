@@ -1842,6 +1842,13 @@ async function main(): Promise<void> {
       catch (error) { welcomeRegistrationPending = false; throw error }
     }
     openingWelcome ??= (async () => {
+      let abandoned = false
+      /** A request that waited for the Host ends with its window, so that nothing opens after the person closed it. */
+      const requestBackend = async (): Promise<DesktopWelcomeBackend> => {
+        const ready = await readyWelcomeBackend()
+        if (abandoned) throw new Error('desktop welcome: the window was closed')
+        return ready
+      }
       welcomeWindow = await openWelcomeWindow(locale, {
         analytics: track,
         analyticsEnabled: () => Promise.resolve(analyticsEnabled),
@@ -1851,48 +1858,48 @@ async function main(): Promise<void> {
           return Promise.resolve(notice)
         },
         getAccountState: async () => {
-          return (await readyWelcomeBackend()).account.state()
+          return (await requestBackend()).account.state()
         },
         startSignIn: async () => {
-          return (await readyWelcomeBackend()).account.start(desktopClientMetadata(locale.id))
+          return (await requestBackend()).account.start(desktopClientMetadata(locale.id))
         },
         register: async (email, password) => {
-          const { account } = await readyWelcomeBackend()
+          const { account } = await requestBackend()
           return register(() => account.register(desktopClientMetadata(locale.id), email, password))
         },
         signInWithPassword: async (email, password) => {
-          const { account } = await readyWelcomeBackend()
+          const { account } = await requestBackend()
           welcomeRegistrationPending = false
           return account.signInWithPassword(desktopClientMetadata(locale.id), email, password)
         },
         requestPasswordReset: async (email) => {
-          return (await readyWelcomeBackend()).account.requestPasswordReset(email)
+          return (await requestBackend()).account.requestPasswordReset(email)
         },
         resetPassword: async (token, password) => {
-          await (await readyWelcomeBackend()).account.resetPassword(token, password)
+          await (await requestBackend()).account.resetPassword(token, password)
         },
         startOAuth: async (provider, intent) => {
-          const { account } = await readyWelcomeBackend()
+          const { account } = await requestBackend()
           const start = () => account.startOAuth(desktopClientMetadata(locale.id), provider, intent)
           if (intent === 'register') return register(start)
           welcomeRegistrationPending = false
           return start()
         },
         configureOAuthProvider: async (input) => {
-          return (await readyWelcomeBackend()).account.configureOAuthProvider(input)
+          return (await requestBackend()).account.configureOAuthProvider(input)
         },
         signInWithVerifiedToken: async (provider, token) => {
-          const { account } = await readyWelcomeBackend()
+          const { account } = await requestBackend()
           welcomeRegistrationPending = false
           return account.signInWithVerifiedToken(provider, token)
         },
         startDeviceFlow: async (provider, clientId) => {
-          const { account } = await readyWelcomeBackend()
+          const { account } = await requestBackend()
           welcomeRegistrationPending = false
           return account.startDeviceFlow(provider, clientId)
         },
         cancelSignIn: async (id) => {
-          return (await readyWelcomeBackend()).account.cancel(id)
+          return (await requestBackend()).account.cancel(id)
         },
         copySignInLink: async (id) => { await clipboard.writeText(await currentSignInLink(id)) },
         reopenSignInLink: async (id) => { await shell.openExternal(await currentSignInLink(id)) },
@@ -1919,8 +1926,8 @@ async function main(): Promise<void> {
           if (change !== null) await welcomeBackend.account.saveProfile(change)
           await enterWorkspace()
         },
-        listProviders: async () => (await readyWelcomeBackend()).providers(),
-        listModels: async (providerId, apiKey) => (await readyWelcomeBackend()).models(providerId, apiKey),
+        listProviders: async () => (await requestBackend()).providers(),
+        listModels: async (providerId, apiKey) => (await requestBackend()).models(providerId, apiKey),
         saveApiKey: async (providerId, apiKey, modelId) => {
           if (backend.host === undefined || welcomeBackend === undefined) return { ok: false }
           const saved = await welcomeBackend.saveProvider(providerId, apiKey, modelId)
@@ -1928,10 +1935,11 @@ async function main(): Promise<void> {
           await enterWorkspace()
           return { ok: true }
         },
-        skip: async () => { await welcomeReady.promise; await enterWorkspace() },
+        skip: async () => { await requestBackend(); await enterWorkspace() },
       })
       const window = welcomeWindow
       window.once('closed', () => {
+        abandoned = true
         void welcomeBackend?.account.state().then((state) => {
           if (state.attempt !== null && !enteredWorkspace) return welcomeBackend?.account.cancel(state.attempt.id)
           return undefined
@@ -1993,8 +2001,8 @@ async function main(): Promise<void> {
       // A later login must retain its own activation policy instead of replaying startup focus.
       raiseAfterUpdate = false
       // The welcome window hides a main window shown during the start once it has opened. One that opened before the
-      // Host stays as it is, because the person may already be working in another application.
-      if (welcomeWindow?.isVisible() !== true) await showWelcome()
+      // Host stays as it is, also minimized or hidden, because the person may already be working in another application.
+      if (welcomeWindow === undefined || welcomeWindow.isDestroyed()) await showWelcome()
     } else {
       await enterWorkspace()
     }

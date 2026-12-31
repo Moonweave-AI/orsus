@@ -39,6 +39,9 @@ const state = vi.hoisted(() => ({
   preference: 'zh',
   hasApiKey: false,
   userData: '',
+  startSignIn: vi.fn(),
+  welcomeVisible: true,
+  focusWelcome: vi.fn(),
   destroyWorkspace: vi.fn(),
   handlers: new Map<string, (...args: unknown[]) => unknown>(),
   listeners: new Map<string, (...args: unknown[]) => void>(),
@@ -174,6 +177,7 @@ vi.mock('../src/welcome-backend.ts', () => ({
         return () => {}
       },
       state: state.accountState,
+      start: state.startSignIn,
     },
   }),
 }))
@@ -196,8 +200,8 @@ vi.mock('../src/welcome-window.ts', () => ({
     state.operations = operations
     await state.beforeWelcome()
     return { once: (_name: 'closed', closed: () => void) => { state.welcomeClosed.push(closed) }, close: state.closeWelcome, isDestroyed: () => false, isMinimized: () => false, restore: vi.fn(),
-      isVisible: () => true, getBounds: () => ({ x: 0, y: 0, width: 960, height: 640 }),
-      show: vi.fn(), focus: vi.fn(), webContents: { send: vi.fn() } }
+      isVisible: () => state.welcomeVisible, getBounds: () => ({ x: 0, y: 0, width: 960, height: 640 }),
+      show: vi.fn(), focus: state.focusWelcome, webContents: { send: vi.fn() } }
   },
 }))
 
@@ -365,6 +369,7 @@ function prepareWelcomeStart(): void {
   state.hasApiKey = false
   state.operations = undefined
   state.welcomeClosed.length = 0
+  state.welcomeVisible = true
   state.accountState.mockResolvedValue({ status: 'signed-out', attempt: null, links: { usageUrl: '', topUpUrl: '' } })
   vi.useFakeTimers()
   vi.stubEnv('ORSUS_DESKTOP_SEARXNG', '0')
@@ -532,14 +537,32 @@ it('opens no window by itself after the early start page was closed on macOS, an
   await import('../src/main.ts')
   await vi.waitFor(() => { expect(state.hideWorkspace).toHaveBeenCalledOnce() })
   await vi.waitFor(() => { expect(state.startHost).toHaveBeenCalledOnce() })
+  const waiting = Promise.allSettled([state.operations!.skip(), state.operations!.startSignIn()])
   for (const closed of state.welcomeClosed.splice(0)) closed()
   expect(state.destroyWorkspace).not.toHaveBeenCalled()
   host.resolve({ url: 'http://127.0.0.1:3080/?token=test', injections: [] })
   await vi.waitFor(() => { expect(lastStart()).toEqual({ welcome: true, locale: 'zh' }) })
   await vi.advanceTimersByTimeAsync(10_000)
+  expect((await waiting).map(result => result.status)).toEqual(['rejected', 'rejected'])
+  expect(state.startSignIn).not.toHaveBeenCalled()
   expect(state.beforeWelcome).toHaveBeenCalledOnce()
   expect(state.showWorkspace).not.toHaveBeenCalled()
   state.appListeners.get('second-instance')!()
   await vi.waitFor(() => { expect(state.beforeWelcome).toHaveBeenCalledTimes(2) })
+  expect(state.showWorkspace).not.toHaveBeenCalled()
+}, 30_000)
+
+it('leaves an early start page minimized when the Host becomes ready', async () => {
+  prepareWelcomeStart()
+  recordLastStart({ welcome: true, locale: null })
+  const host = Promise.withResolvers<{ url: string; injections: never[] }>()
+  state.startHost.mockReturnValueOnce(host.promise)
+  await import('../src/main.ts')
+  await vi.waitFor(() => { expect(state.hideWorkspace).toHaveBeenCalledOnce() })
+  state.welcomeVisible = false
+  host.resolve({ url: 'http://127.0.0.1:3080/?token=test', injections: [] })
+  await vi.waitFor(() => { expect(lastStart()).toEqual({ welcome: true, locale: 'zh' }) })
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(state.focusWelcome).not.toHaveBeenCalled()
   expect(state.showWorkspace).not.toHaveBeenCalled()
 }, 30_000)
