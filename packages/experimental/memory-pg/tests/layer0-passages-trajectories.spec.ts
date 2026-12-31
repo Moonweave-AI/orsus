@@ -30,7 +30,7 @@ import {
 const execFileAsync = promisify(execFile)
 const HERE = dirname(fileURLToPath(import.meta.url))
 const INFRA_DIR = resolve(HERE, '../../../../memory-system/infra')
-const FUTURE_CUTOFF = '2026-12-31T23:59:59.000Z'
+const FUTURE_CUTOFF = '2999-12-31T23:59:59.000Z'
 
 describe('Real PostgreSQL 17 Migration 003: Layer 0 Passages & Trajectories', () => {
   let engine: PgMemoryEngine

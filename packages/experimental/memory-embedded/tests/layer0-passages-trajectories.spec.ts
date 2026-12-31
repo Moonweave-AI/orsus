@@ -27,7 +27,7 @@ import { setHistoricalFixtureSchema } from './historical-schema.ts'
 
 const tempDirs: string[] = []
 const VALID_ANY: ValidTimeFilter = { relation: 'any' }
-const FUTURE_CUTOFF = '2026-12-31T23:59:59.000Z'
+const FUTURE_CUTOFF = '2999-12-31T23:59:59.000Z'
 
 function makeTempDir(): string {
   const dir = mkdtempSync(join(tmpdir(), 'orsus-mem-l0-'))

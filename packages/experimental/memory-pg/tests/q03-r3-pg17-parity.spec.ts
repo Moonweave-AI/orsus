@@ -431,7 +431,7 @@ describe('Q03 r3 PG17 parity, migration 038, locking, and restore replay', () =>
 
     const denseHits = await engine.v9.searchUnifiedDense(tenant, {
       namespaces: [ns], queryVector: vec, embeddingSpaceId: 'test-1024',
-      temporalWindow: { startUtc: null, endUtc: null }, recordedCutoffIso: '2027-01-01T00:00:00Z',
+      temporalWindow: { startUtc: null, endUtc: null }, recordedCutoffIso: '2999-01-01T00:00:00Z',
       granularities: ['synthesis'], limit: 5,
     })
     expect(denseHits).toHaveLength(1)
@@ -440,14 +440,14 @@ describe('Q03 r3 PG17 parity, migration 038, locking, and restore replay', () =>
 
     const bm25Hits = await engine.v9.searchUnifiedBm25(tenant, {
       namespaces: [ns], query: 'beta', temporalWindow: { startUtc: null, endUtc: null },
-      recordedCutoffIso: '2027-01-01T00:00:00Z', granularities: ['synthesis'], limit: 5,
+      recordedCutoffIso: '2999-01-01T00:00:00Z', granularities: ['synthesis'], limit: 5,
     })
     expect(bm25Hits.map(h => h.nodeId)).toEqual(['L3:syn_shared:v2'])
 
     // Q03-R3-020: reject L0/L1 rev != 1 in getV9NodesByIds.
     const badRevMap = await engine.v9.getV9NodesByIds(tenant, {
       namespaces: [ns], nodeIds: ['L1:ep_live_tomb:v2', 'L1:ep_live_tomb:v1'],
-      temporalWindow: { startUtc: null, endUtc: null }, recordedCutoffIso: '2027-01-01T00:00:00Z',
+      temporalWindow: { startUtc: null, endUtc: null }, recordedCutoffIso: '2999-01-01T00:00:00Z',
     })
     expect(badRevMap.has('L1:ep_live_tomb:v2')).toBe(false)
     expect(badRevMap.has('L1:ep_live_tomb:v1')).toBe(true)

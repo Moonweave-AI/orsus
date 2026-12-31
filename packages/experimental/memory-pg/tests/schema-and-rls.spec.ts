@@ -1126,7 +1126,7 @@ describe('Real PostgreSQL + pgvector + ParadeDB BM25 Schema & RLS', () => {
     const eu = await stored('Green', 'eu')
     const us = await stored('Amber', 'us')
     const bounded = await commit({
-      ...base, value: 'Blue', statement: 'Blue', validTo: '2027-01-01T00:00:00Z', qualifiers: { region: 'eu' },
+      ...base, value: 'Blue', statement: 'Blue', validTo: '2999-01-01T00:00:00Z', qualifiers: { region: 'eu' },
       claimApplicability: { qualifiers: { region: 'eu' }, sourceQualifiers: ['source_session'], authoredHypothesis: false },
       onConflictValue: 'record_disputed',
     })

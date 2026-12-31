@@ -643,7 +643,7 @@ describe('Orsus Cordis Engine Plugin & Service Bridge (applyMemoryPipelineBridge
           namespace: NS,
           query: 'TLS 1.3 strict cipher policy',
           valid_time: { relation: 'as_of', at_utc: '2026-10-02T00:00:00Z' },
-          recorded_time_cutoff: '2026-12-31T00:00:00Z',
+          recorded_time_cutoff: '2999-12-31T00:00:00Z',
           channels: ['bm25'],
           disable_reranker: true,
         }),
@@ -792,7 +792,7 @@ describe('Orsus Cordis Engine Plugin & Service Bridge (applyMemoryPipelineBridge
       namespace: NS,
       query: 'Where is the current Project Orion director located?',
       valid_time: { relation: 'at', at_utc: '2026-03-01T00:00:00.000Z' },
-      recorded_time_cutoff: '2026-12-31T00:00:00.000Z',
+      recorded_time_cutoff: '2999-12-31T00:00:00.000Z',
       graph_expansion: true,
     })
     expect(mhSearch.candidates.some(c => c.text.includes('Kenji'))).toBe(true)
@@ -802,7 +802,7 @@ describe('Orsus Cordis Engine Plugin & Service Bridge (applyMemoryPipelineBridge
       namespace: NS,
       query: 'Project Orion director Kenji',
       valid_time: { relation: 'at', at_utc: '2026-03-01T00:00:00.000Z' },
-      recorded_time_cutoff: '2026-12-31T00:00:00.000Z',
+      recorded_time_cutoff: '2999-12-31T00:00:00.000Z',
     }, { evidenceMode: 'fact' })
     expect(factSearch.chronological_chains).toEqual([expect.objectContaining({
       superseded_entries: [expect.objectContaining({ fact_id: oldDirFact.fact_id, timeline_status: 'superseded' })],
@@ -1152,7 +1152,7 @@ describe('Orsus Cordis Engine Plugin & Service Bridge (applyMemoryPipelineBridge
       namespace: NS,
       query: 'Where is current Project Helios director?',
       valid_time: { relation: 'at', at_utc: '2026-07-01T00:00:00.000Z' },
-      recorded_time_cutoff: '2026-12-31T00:00:00.000Z',
+      recorded_time_cutoff: '2999-12-31T00:00:00.000Z',
       graph_expansion: true,
     })
     expect(searchGraphOn.candidates.some(c => c.text.includes('Mina'))).toBe(true)
@@ -1163,7 +1163,7 @@ describe('Orsus Cordis Engine Plugin & Service Bridge (applyMemoryPipelineBridge
       namespace: NS,
       query: 'Where is current Project Helios director?',
       valid_time: { relation: 'at', at_utc: '2026-07-01T00:00:00.000Z' },
-      recorded_time_cutoff: '2026-12-31T00:00:00.000Z',
+      recorded_time_cutoff: '2999-12-31T00:00:00.000Z',
       graph_expansion: false,
       retrieval_mode: 'bm25_only',
     })
