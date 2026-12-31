@@ -2,16 +2,19 @@
  * A whole agent computer on this machine's engine, without the app: start, import, create, run, open a terminal,
  * convert office files, reach a website, take a picture of the desktop, stop, remove. It only creates and removes
  * objects under its own name prefix, and reads one public page (`example.com`) through the egress service.
+ * On Linux it also starts the image's browser without the managed policy, as in a computer made from an older image.
  * `ORSUS_E2E_COMPUTER_PIN` names a `computer-image.json` with its archive in `computer-image/` beside it.
  */
+import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { promisify } from 'node:util'
 import { Context } from '@moonweaveai/cordis'
 import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
 import { expect, it } from 'vitest'
-import { EnvironmentId, ImageRef, type EnvironmentSpec } from '@moonweaveai/orsus-experimental-environment'
+import { EnvironmentId, ImageRef, withClearServerNames, type EnvironmentSpec } from '@moonweaveai/orsus-experimental-environment'
 import { Config as EgressConfig, createEnvironmentEgressPlugin } from '@moonweaveai/orsus-experimental-environment-egress'
 import { createComputerEngine } from '../src/computer-engine.ts'
 import { COMPUTER_IMAGE_BUNDLE_DIRECTORY, ComputerImages, parseComputerImagePin } from '../src/computer-image.ts'
@@ -60,6 +63,47 @@ const INTERNET = [
   'curl -fsS --retry 3 --retry-all-errors --max-time 30 https://example.com/ | grep -o "Example Domain" | head -1',
   'chromium --headless --no-sandbox --no-first-run --user-data-dir=/tmp/net-profile --dump-dom https://example.com/ 2>/tmp/net.log | grep -o "Example Domain" | head -1',
 ].join('\n')
+
+/**
+ * Node program: starts each browser command of its JSON argument in turn against its own listener, and prints for each
+ * whether the first TLS message carries the encrypted server name field (extension 0xfe0d), or `silent`.
+ */
+const HELLO = `
+const { spawn } = require('node:child_process')
+const { createServer } = require('node:net')
+const encrypted = (hello) => {
+  let at = 5 + 4 + 2 + 32
+  at += 1 + hello.readUInt8(at)
+  at += 2 + hello.readUInt16BE(at)
+  at += 1 + hello.readUInt8(at)
+  const end = at + 2 + hello.readUInt16BE(at)
+  for (at += 2; at < end; at += 4 + hello.readUInt16BE(at + 2)) if (hello.readUInt16BE(at) === 0xfe0d) return true
+  return false
+}
+const first = (command) => new Promise((resolve) => {
+  let browser
+  const finish = (answer) => { clearTimeout(limit); server.close(); browser?.kill('SIGKILL'); resolve(answer) }
+  const limit = setTimeout(() => finish('silent'), 45000)
+  const server = createServer((socket) => {
+    let hello = Buffer.alloc(0)
+    socket.on('error', () => {}).on('data', (chunk) => {
+      hello = Buffer.concat([hello, chunk])
+      if (hello.length < 5 || hello.length < 5 + hello.readUInt16BE(3)) return
+      socket.destroy()
+      finish(encrypted(hello))
+    })
+  }).listen(0, '127.0.0.1', () => {
+    const [name, ...rest] = command
+    browser = spawn(name, [...rest, 'https://names.test:' + server.address().port + '/'], { stdio: ['ignore', 'ignore', 'inherit'] })
+  })
+})
+;(async () => {
+  const answers = []
+  for (const command of JSON.parse(process.argv[1])) answers.push(await first(command))
+  console.log(JSON.stringify(answers))
+  process.exit(0)
+})()
+`
 
 /** Fails a step that stands still with its name, before the time of the whole test is used up. */
 async function within<T>(minutes: number, step: string, work: Promise<T>): Promise<T> {
@@ -161,3 +205,24 @@ it('runs one agent computer from import to removal', async (test) => {
     }
   }
 }, 1_800_000)
+
+it.skipIf(process.platform !== 'linux' || !pinFile)('turns encrypted server names off in a computer whose image has no policy for them', async () => {
+  const run = promisify(execFile)
+  const pin = parseComputerImagePin(await readFile(pinFile ?? '', 'utf8'))
+  const entry = pin.images[normalizeContainerArch(process.arch) === 'arm64' ? 'linux/arm64' : 'linux/amd64']
+  if (entry === undefined) throw new Error('The pin has no image for this machine.')
+  const archive = join(dirname(pinFile ?? ''), COMPUTER_IMAGE_BUNDLE_DIRECTORY, entry.archive)
+  const loaded = await within(8, 'the load of the image', run('docker', ['load', '--input', archive]))
+  const image = /^Loaded image(?: ID)?: (\S+)$/mu.exec(loaded.stdout)?.[1]
+  if (image === undefined) throw new Error(`docker load named no image: ${loaded.stdout}`)
+  const browser = (profile: string): string[] => [
+    'chromium', '--headless=new', '--no-sandbox', '--no-first-run', `--user-data-dir=/tmp/${profile}`, '--host-resolver-rules=MAP names.test 127.0.0.1',
+  ]
+  const commands = [browser('plain'), withClearServerNames(browser('cleared'))]
+  const { stdout, stderr } = await within(4, 'the two browser starts', run('docker', [
+    'run', '--rm', '--name', `orsus-e2e-${randomUUID().slice(0, 8)}`, '--tmpfs', '/etc/chromium/policies/managed', '--entrypoint', 'node', image,
+    '-e', HELLO, '--', JSON.stringify(commands),
+  ]))
+  // The first answer shows that the test sees the field at all.
+  expect(JSON.parse(stdout), stderr).toEqual([true, false])
+}, 900_000)

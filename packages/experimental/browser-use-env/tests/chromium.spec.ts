@@ -3,6 +3,7 @@ import { lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { withClearServerNames } from '@moonweaveai/orsus-experimental-environment'
 import type { SubprocessHandle, SubprocessSpawnSpec } from '@moonweaveai/orsus-subprocess'
 import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
 import { BrowserEnvironmentError } from '../src/errors.ts'
@@ -34,6 +35,7 @@ describe('EnvironmentBrowser', () => {
       'fake-chromium', '--remote-debugging-address=127.0.0.1', `--remote-debugging-port=${rig.config.cdpPort}`, `--user-data-dir=${rig.config.profileDir}`,
       '--no-first-run', '--no-default-browser-check', '--headless=new', '--no-sandbox', 'about:blank',
     ])
+    expect(launch?.command).toEqual(withClearServerNames(launch?.argv ?? []))
     expect(launch?.env).toEqual({ XDG_CONFIG_HOME: `${rig.config.profileDir}/xdg-config`, XDG_CACHE_HOME: `${rig.config.profileDir}/xdg-cache` })
     expect(browser.alive).toBe(true)
     expect(browser.wsPath).toBe('/devtools/browser/fake')

@@ -11,6 +11,7 @@ import {
   EnvironmentError,
   ImageRef,
   usageOwnerOf,
+  withClearServerNames,
   type EnvironmentActor,
   HostEnvironmentProvider,
   type EnvironmentApprovalOutcome,
@@ -320,10 +321,11 @@ describe('environment lifecycle controller', () => {
     const SERVICES: readonly EnvironmentLazyService[] = [
       { name: 'display', argv: ['Xvfb', ':99'], settleMs: 500 },
       { name: 'vnc', argv: ['x11vnc'], settleMs: 500 },
-      { name: 'browser', argv: ['chromium'], settleMs: 1_000 },
+      { name: 'browser', argv: ['env', 'DISPLAY=:99', 'chromium', '--user-data-dir=/workspace/.chromium-profile'], settleMs: 1_000 },
     ]
     let processes: FakeProcess[]
     let spawned: string[]
+    const commands = new Map<string, readonly string[]>()
     let failOn: string | undefined
     let unwaitable: string | undefined
     let order: string[]
@@ -332,6 +334,7 @@ describe('environment lifecycle controller', () => {
       return {
         spawn: (spec) => {
           spawned.push(spec.name)
+          commands.set(spec.name, spec.argv)
           const exited = Promise.withResolvers<EnvironmentProcessExit>()
           const fake: FakeProcess = {
             name: spec.name,
@@ -381,6 +384,11 @@ describe('environment lifecycle controller', () => {
 
       const status = await startGui(env.id)
       expect(spawned).toEqual(['display', 'vnc', 'browser'])
+      expect(commands.get('display')).toEqual(['Xvfb', ':99'])
+      expect(commands.get('browser')).toEqual(withClearServerNames([
+        'env', 'HTTP_PROXY=http://127.0.0.1:3128', 'HTTPS_PROXY=http://127.0.0.1:3128', 'NO_PROXY=localhost,127.0.0.1',
+        'DISPLAY=:99', 'chromium', '--user-data-dir=/workspace/.chromium-profile',
+      ]))
       expect(status.services).toEqual(['display', 'vnc', 'browser'])
       expect(ctx.environments.activeLeaseCount(env.id)).toBe(1)
       expect(events.at(-1)).toMatchObject({ kind: 'gui-started', services: ['display', 'vnc', 'browser'] })

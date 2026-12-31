@@ -11,7 +11,10 @@ import { CHROMIUM_MANAGED_POLICY_DIR } from '../../src/policy.ts'
 
 /** One Chromium launch the fake world saw. */
 export interface Launch {
+  /** The Chromium command itself, without a step that runs before it. */
   readonly argv: readonly string[]
+  /** The whole command the process service received. */
+  readonly command: readonly string[]
   readonly env: NodeJS.ProcessEnv
   /** Ends the fake Chromium as a crash or exit would. */
   readonly exit: (code: number, stderr?: string) => void
@@ -65,7 +68,7 @@ function handleOf(
 /**
  * Build a world whose `chromiumCommand` launches are fakes.
  * @param workspace - existing directory used as the working directory.
- * @param chromiumCommand - argv[0] that identifies the Chromium launch.
+ * @param chromiumCommand - argument that identifies the Chromium launch and starts its command.
  * @param relayPort - port the relay processes connect to instead of the one they are asked for.
  * @returns the world and its observations.
  */
@@ -77,12 +80,13 @@ export function fakeWorld(workspace: string, chromiumCommand = 'fake-chromium', 
       subprocess: {
         spawn: (spec: SubprocessSpawnSpec): SubprocessHandle => {
           const [command, ...rest] = spec.argv
-          if (command === chromiumCommand) {
+          const start = spec.argv.indexOf(chromiumCommand)
+          if (start >= 0) {
             const stderr = new PassThrough()
             const resolved = Promise.withResolvers<SubprocessOutcome>()
             void resolved.promise.catch(() => {})
             const launch: Launch = {
-              argv: spec.argv, env: spec.env ?? {}, terminated: false, stubborn: false,
+              argv: spec.argv.slice(start), command: spec.argv, env: spec.env ?? {}, terminated: false, stubborn: false,
               lose: () => { resolved.reject(new Error('process lost')) },
               exit: (code, text) => {
                 if (text !== undefined) stderr.write(text)

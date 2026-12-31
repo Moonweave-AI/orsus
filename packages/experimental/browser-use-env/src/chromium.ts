@@ -6,6 +6,7 @@ import { createServer } from 'node:net'
 import { homedir, tmpdir } from 'node:os'
 import { join, posix, win32 } from 'node:path'
 import type { EnvironmentOwner } from '@moonweaveai/orsus-experimental-environment'
+import { withClearServerNames } from '@moonweaveai/orsus-experimental-environment'
 import type { SubprocessHandle, SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
 import type { Clock } from '@moonweaveai/orsus-util-time'
 import type { RawData, WebSocket } from 'ws'
@@ -711,7 +712,8 @@ export class EnvironmentBrowser {
         try {
           signal.throwIfAborted()
           const initialStartUrl = options.startUrl?.trim() || 'about:blank'
-          const argv = chromiumArgv(effectiveConfig, profileDir, cdpPort, hostWorld, command, initialStartUrl)
+          const chromium = chromiumArgv(effectiveConfig, profileDir, cdpPort, hostWorld, command, initialStartUrl)
+          const argv = hostWorld ? chromium : withClearServerNames(chromium)
           const spawnEnv = hostWorld
             ? (command === process.execPath ? { ...process.env, ELECTRON_RUN_AS_NODE: '' } : undefined)
             : chromiumEnv(effectiveConfig, profileDir)

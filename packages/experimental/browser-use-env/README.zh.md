@@ -63,7 +63,7 @@ const { contextId } = await browser.ready()
 
 **每个环境一个浏览器。** 任一智能体的首次 `ready()` 或连接会租用环境，在其连接上挂载远程辅助子进程运行时，检查 profile 策略，并以 `--remote-debugging-port` 在环境回环地址上启动 Chromium。浏览器须在 `startTimeoutMs` 内返回有效的调试 URL。取消、进程退出或超时会中断仍在进行的发现请求。绑定到同一环境的智能体通过引用计数共享进程。最后一个智能体离开时，运行时停止 Chromium 及其中继，并释放租约。Chromium 崩溃后，运行时会在下次使用时重新启动。
 
-**Profile 策略。** 镜像在所用 Chromium 发行版的托管策略目录内提供归 root 所有的策略文件 `policyFileName`。每次启动前，运行时读取该文件，要求 `PasswordManagerEnabled`、`AutofillCreditCardEnabled`、`AutofillAddressEnabled` 与 `PaymentMethodQueryEnabled` 为 `false`，`BrowserSignin` 为 `0`，`SyncDisabled` 为 `true`（`PROFILE_POLICY`）。文件不可用或 `policyDir` 指向其他目录时，以 `BROWSER_ENV_POLICY` 失败。
+**Profile 策略。** 镜像在所用 Chromium 发行版的托管策略目录内提供归 root 所有的策略文件 `policyFileName`。每次启动前，运行时读取该文件，要求 `PasswordManagerEnabled`、`AutofillCreditCardEnabled`、`AutofillAddressEnabled` 与 `PaymentMethodQueryEnabled` 为 `false`，`BrowserSignin` 为 `0`，`SyncDisabled` 为 `true`（`PROFILE_POLICY`）。文件不可用或 `policyDir` 指向其他目录时，以 `BROWSER_ENV_POLICY` 失败。启动命令还会在 profile 中关闭加密的服务器名称（`environment` 的 `withClearServerNames()`），使 HTTPS 页面能够通过出站代理。
 
 **每个智能体一个上下文。** 每个会话在共享浏览器中创建一个浏览器上下文。宿主机网关通过环境内的中继进程桥接每条 DevTools WebSocket 连接。目标创建、存储和权限调用使用分配的上下文。网关检查浏览器级请求和附加会话请求中的上下文、目标和附加会话 ID。`Page.screencastFrameAck` 的 `params.sessionId` 携带数字帧 ID，且请求必须通过获准的页面会话发送。网关筛选目标列表和事件。Chromium 自动附加其他上下文的目标时，网关会恢复并分离这些目标。
 

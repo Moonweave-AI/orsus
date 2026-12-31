@@ -5,6 +5,7 @@
  */
 
 import type { Clock, TimerHandle } from '@moonweaveai/orsus-util-time'
+import { withClearServerNames } from './browser-server-names.ts'
 import { abortErrorOf } from './capacity.ts'
 import { EnvironmentError } from './errors.ts'
 import type { EnvironmentLease, EnvironmentProcessLauncherResolver } from './host-types.ts'
@@ -230,7 +231,7 @@ export class GuiController {
     signal: AbortSignal,
   ): Promise<void> {
     const attempts = this.deps.startAttempts ?? 1
-    const argv = withGuiProxyEnv(service.argv)
+    const argv = withClearServerNames(withGuiProxyEnv(service.argv))
     for (let attempt = 1; ; attempt += 1) {
       const handle = launcher.spawn({ name: service.name, argv })
       const launched = { name: service.name, handle }
