@@ -75,10 +75,10 @@ describe('goal actions', () => {
     const h = await fixture()
     const plain = await newGoal(h)
     expect(h.goal(plain)).toMatchObject({ title: 'Grow', owner: h.owner, people: [], projects: [], krs: [], checkins: [], state: 'active', by: h.owner })
-    const rich = await newGoal(h, { title: 'Rich', desc: 'why', owner: h.member, people: [h.owner, 'scout'], projects: [h.atlas], end: '2027-01-31' })
+    const rich = await newGoal(h, { title: 'Rich', desc: 'why', owner: h.member, people: [h.owner, 'scout'], projects: [h.atlas], end: '2999-01-31' })
     const entity = h.goal(rich)!
     expect(entity).toMatchObject({ owner: h.member, people: [h.owner, 'scout'], projects: [h.atlas], desc: 'why' })
-    expect(entity.endsAt).toBe(Date.parse('2027-01-31T23:59:59.999Z'))
+    expect(entity.endsAt).toBe(Date.parse('2999-01-31T23:59:59.999Z'))
     const blank = await newGoal(h, { desc: '  ' })
     expect(h.goal(blank)).not.toHaveProperty('desc')
     const unassigned = await newGoal(h, { title: 'No owner', owner: null })
@@ -113,17 +113,17 @@ describe('goal actions', () => {
 
   it('updates every goal field and undoes the update', async () => {
     const h = await fixture()
-    const id = await newGoal(h, { desc: 'old', people: [h.member], end: '2027-01-01' })
+    const id = await newGoal(h, { desc: 'old', people: [h.member], end: '2999-01-01' })
     const done = applied(await h.act('updateGoal', {
-      id, patch: { title: 'New', desc: '', owner: h.member, people: [h.owner], end: '2027-02-02', done: true },
+      id, patch: { title: 'New', desc: '', owner: h.member, people: [h.owner], end: '2999-02-02', done: true },
     }, h.human(h.owner)))
     expect(h.goal(id)).toMatchObject({ title: 'New', owner: h.member, people: [h.owner], state: 'achieved' })
     expect(h.goal(id)).not.toHaveProperty('desc')
-    expect(h.goal(id)!.endsAt).toBe(Date.parse('2027-02-02T23:59:59.999Z'))
+    expect(h.goal(id)!.endsAt).toBe(Date.parse('2999-02-02T23:59:59.999Z'))
     expect((await h.domain.undo(done.undo!.id, h.human(h.owner))).ok).toBe(true)
     expect(h.goal(id)).toMatchObject({ title: 'Grow', owner: h.owner, people: [h.member], state: 'active', desc: 'old' })
     expect(h.goal(id)).not.toHaveProperty('confidence')
-    expect(h.goal(id)!.endsAt).toBe(Date.parse('2027-01-01T23:59:59.999Z'))
+    expect(h.goal(id)!.endsAt).toBe(Date.parse('2999-01-01T23:59:59.999Z'))
   })
 
   it('keeps a participant who left while the list is edited and does not undo a first confidence', async () => {

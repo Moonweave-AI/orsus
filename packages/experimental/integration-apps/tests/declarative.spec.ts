@@ -416,7 +416,7 @@ describe('full N2.2 end-to-end stand-in verification across all 11 featured apps
               text: 'WeChat inbound hi',
               rawType: '文本',
               messageType: 'text',
-              occurredAt: '2026-12-26T00:01:00Z',
+              occurredAt: new Date().toISOString(),
               sortSeq: 91,
             },
           })
