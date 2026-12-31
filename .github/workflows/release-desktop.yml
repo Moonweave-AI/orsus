@@ -22,7 +22,7 @@ on:
         default: ''
         type: string
       runners:
-        description: 'Machines to build on: self-hosted, github, or a comma-separated list of target IDs to build on GitHub (empty: variable ORSUS_RUNNERS, then self-hosted)'
+        description: 'Machines to build on: self-hosted, github, or a comma-separated list of target IDs to build on GitHub (empty: variable ORSUS_RUNNERS, then the line Release-Runners in the message of the tagged commit, then self-hosted)'
         required: false
         default: ''
         type: string
@@ -36,13 +36,14 @@ concurrency:
 
 env:
   ORSUS_TELEMETRY_DISABLED: '1'
-  ORSUS_RUNNERS: ${{ inputs.runners || vars.ORSUS_RUNNERS || 'self-hosted' }}
+  # A tagged commit whose message has the line `Release-Runners=github` is built on GitHub's machines.
+  ORSUS_RUNNERS: ${{ inputs.runners || vars.ORSUS_RUNNERS || contains(github.event.head_commit.message, 'Release-Runners=github') && 'github' || 'self-hosted' }}
   NODE_OPTIONS: '--max-old-space-size=8192'
 
 jobs:
   preflight:
     name: Preflight & Build Core
-    runs-on: ${{ fromJSON((inputs.runners || vars.ORSUS_RUNNERS) == 'github' && '"ubuntu-24.04"' || '["self-hosted","linux-x64"]') }}
+    runs-on: ${{ fromJSON((inputs.runners || vars.ORSUS_RUNNERS || contains(github.event.head_commit.message, 'Release-Runners=github') && 'github') == 'github' && '"ubuntu-24.04"' || '["self-hosted","linux-x64"]') }}
     permissions:
       contents: read
       actions: write
@@ -374,7 +375,7 @@ jobs:
     needs: preflight
     if: needs.preflight.outputs.reuse_run_id == ''
     # Both images are built on the x64 runner: only their own build steps need emulation, not the tools around them.
-    runs-on: ${{ fromJSON((inputs.runners || vars.ORSUS_RUNNERS) == 'github' && format('"{0}"', matrix.runs_on) || '["self-hosted","linux-x64"]') }}
+    runs-on: ${{ fromJSON((inputs.runners || vars.ORSUS_RUNNERS || contains(github.event.head_commit.message, 'Release-Runners=github') && 'github') == 'github' && format('"{0}"', matrix.runs_on) || '["self-hosted","linux-x64"]') }}
     timeout-minutes: 240
     permissions:
       contents: read
@@ -429,7 +430,7 @@ jobs:
     name: Pin computer images
     needs: [preflight, computer-image]
     if: always() && needs.preflight.result == 'success' && needs.computer-image.result == 'success'
-    runs-on: ${{ fromJSON((inputs.runners || vars.ORSUS_RUNNERS) == 'github' && '"ubuntu-24.04"' || '["self-hosted","linux-x64"]') }}
+    runs-on: ${{ fromJSON((inputs.runners || vars.ORSUS_RUNNERS || contains(github.event.head_commit.message, 'Release-Runners=github') && 'github') == 'github' && '"ubuntu-24.04"' || '["self-hosted","linux-x64"]') }}
     permissions:
       contents: read
     steps:
@@ -969,7 +970,7 @@ jobs:
       always() && needs.preflight.result == 'success'
       && (needs.computer-image-pin.result == 'success' || needs.preflight.outputs.reuse_run_id != '')
       && (needs.build.result == 'success' || needs.build.result == 'skipped')
-    runs-on: ${{ fromJSON((inputs.runners || vars.ORSUS_RUNNERS) == 'github' && '"ubuntu-24.04"' || '["self-hosted","linux-x64"]') }}
+    runs-on: ${{ fromJSON((inputs.runners || vars.ORSUS_RUNNERS || contains(github.event.head_commit.message, 'Release-Runners=github') && 'github') == 'github' && '"ubuntu-24.04"' || '["self-hosted","linux-x64"]') }}
     permissions:
       contents: write
       actions: write

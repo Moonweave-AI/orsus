@@ -58,7 +58,7 @@ const workflow = yaml.load(
 }
 
 /** GitHub's machine when the switch asks for it, otherwise the self-hosted Linux runner. */
-const LINUX = '${{ fromJSON((inputs.runners || vars.ORSUS_RUNNERS) == \'github\' && \'"ubuntu-24.04"\' || \'["self-hosted","linux-x64"]\') }}'
+const LINUX = '${{ fromJSON((inputs.runners || vars.ORSUS_RUNNERS || contains(github.event.head_commit.message, \'Release-Runners=github\') && \'github\') == \'github\' && \'"ubuntu-24.04"\' || \'["self-hosted","linux-x64"]\') }}'
 
 /** Run the planning step with no earlier run to reuse and return the machine of each target. */
 function plannedMachines(runners: string): Record<string, string | string[]> {
@@ -96,7 +96,7 @@ describe('release-desktop workflow', () => {
     expect(plannedMachines('github')).toEqual(hosted)
     expect(plannedMachines('linux-arm64, macos-x64')).toEqual({ ...own, 'linux-arm64': 'ubuntu-24.04-arm', 'macos-x64': 'macos-15-intel' })
     expect(() => plannedMachines('windows')).toThrow('Unknown runners: windows')
-    expect(workflow.env.ORSUS_RUNNERS).toBe("${{ inputs.runners || vars.ORSUS_RUNNERS || 'self-hosted' }}")
+    expect(workflow.env.ORSUS_RUNNERS).toBe("${{ inputs.runners || vars.ORSUS_RUNNERS || contains(github.event.head_commit.message, 'Release-Runners=github') && 'github' || 'self-hosted' }}")
     for (const name of ['preflight', 'computer-image-pin', 'release']) expect(workflow.jobs[name]!['runs-on'], name).toBe(LINUX)
   })
 
