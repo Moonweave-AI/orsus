@@ -6,32 +6,32 @@
   en: 3e22dde1e946dddf
   zh: 3e22dde1e946dddf
 /orsus:
-  en: ffa9ce7f7f607f0f
-  zh: 6bb8f9f5e914b8bb
+  en: f418f749a767cc21
+  zh: 7de9b8ae5ef6b8b8
 /orsus/features:
   en: f0580dc0ffc289e6
   zh: 4588ebbca7133225
 /orsus/features/meet-your-team:
-  en: 5ac61d216b6b1e84
-  zh: 2e26f7c0e4218622
+  en: 4ea70eaa34ca4059
+  zh: d82b0fa93a6a2565
 /orsus/features/tools-and-workspaces:
-  en: d9cfeebeaf51ef8b
-  zh: 4d1e241aa0680fe7
+  en: ac17fe714ae13cc7
+  zh: 51e1ce7b6363773b
 /orsus/features/pick-up-where-you-left-off:
-  en: 36fcab734bd4a03b
-  zh: 64a3aa0a020b8736
+  en: a751779d299e6501
+  zh: dca4af0069f694c5
 /orsus/why-orsus:
-  en: 621f3cd03b6a3b1a
-  zh: 55de42b8f2051951
+  en: b20e86e7e2b7fe4a
+  zh: c163a6b9a9a1c1fe
 /orsus/integrations:
   en: e161f7b5606b0a33
   zh: 255ca8e1e4052770
 /orsus/integrations/cli-agents:
-  en: a4d271322c21de11
-  zh: 174ba2919500e5b3
+  en: b7291c831a60f2a1
+  zh: 41a7db4d72e71cfb
 /orsus/integrations/plugins:
-  en: d55333b205923d4f
-  zh: ed4be54e3bd2b604
+  en: c48ffe6abf5bf781
+  zh: 1a169206e2b8d3e2
 /orsus/get-started:
   en: 367e8db94543e9bc
   zh: 3365f775a24e1484
@@ -39,13 +39,13 @@
   en: 688ea3959a7d315f
   zh: 9054ec4c658cd052
 /orsus/get-started/your-first-session:
-  en: bc6970bf596a2ba4
-  zh: edc9f3a0b7b669d1
+  en: 83ccf138d4659dd0
+  zh: e2575962a50ad115
 /orsus/get-started/run-the-web-app-from-source:
   en: 69ec4cad5060b60a
-  zh: 981937584d2b9196
+  zh: 43cc5a8f6d01b082
 /orsus/progress-and-roadmap:
-  en: 0b56a226e9f33091
+  en: 0644fa2b12930b7a
   zh: 175b5ecc03497505
 /orsus/dev-log:
   en: 92f27a41b991e266

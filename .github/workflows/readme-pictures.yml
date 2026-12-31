@@ -1,4 +1,4 @@
-# Keeps the pictures of the root READMEs as files of the `readme-pictures` release entry.
+# Keeps the pictures and the film of the root READMEs as files of the `readme-pictures` release entry.
 # GitHub's raw file server, which serves relative README pictures, answers uncached files with 503 on some
 # connections, and its cache lasts five minutes. Release files are not affected.
 name: README Pictures
@@ -40,7 +40,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/pictures"
-          find docs/assets/readme -type f \( -name '*.webp' -o -name '*.png' \) > "$RUNNER_TEMP/files.txt"
+          find docs/assets/readme -type f \( -name '*.webp' -o -name '*.png' -o -name '*.avif' -o -name '*.mp4' \) > "$RUNNER_TEMP/files.txt"
           repeated="$(sed 's#.*/##' "$RUNNER_TEMP/files.txt" | sort | uniq -d)"
           if [ -n "$repeated" ]; then
             echo "::error::Release files have no folders, so picture names must be unique: $repeated"

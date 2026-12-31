@@ -24,7 +24,9 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
-async function reasons(readme: string, files: Record<string, { color: string; width?: number }> = {}): Promise<string[]> {
+async function reasons(
+  readme: string, files: Record<string, { color: string; width?: number }> = {}, written: Record<string, Uint8Array> = {},
+): Promise<string[]> {
   const root = mkdtempSync(join(tmpdir(), 'readme-images-'))
   roots.push(root)
   writeFileSync(join(root, 'README.md'), readme)
@@ -33,6 +35,7 @@ async function reasons(readme: string, files: Record<string, { color: string; wi
     mkdirSync(dirname(join(root, path)), { recursive: true })
     writeFileSync(join(root, path), await sharp({ create: { width, height: 30, channels: 3, background: color } }).png().toBuffer())
   }
+  for (const [path, data] of Object.entries(written)) writeFileSync(join(root, path), data)
   return (await findViolations(root, 'README.md')).map(violation => `${violation.path} ${violation.reason}`)
 }
 
@@ -72,6 +75,21 @@ describe('verify-readme-images', () => {
 
   it('rejects files of different pixel sizes', async () => {
     expect(await reasons(picture(), { [DARK]: { color: '#101013', width: 41 } })).toEqual([`${DARK} is 41x30, its light version is 40x30`])
+  })
+
+  it('compares the stated size of moving AVIF files', async () => {
+    const film = (width: number): Uint8Array => {
+      const box = Buffer.alloc(20)
+      box.writeUInt32BE(20, 0)
+      box.write('ispe', 4, 'latin1')
+      box.writeUInt32BE(width, 12)
+      box.writeUInt32BE(540, 16)
+      return box
+    }
+    const readme = '<picture><source type="image/avif" media="(prefers-color-scheme: dark)" srcset="film-dark.avif"><img src="film.avif" alt="Film"></picture>\n'
+    expect(await reasons(readme, {}, { 'film.avif': film(960), 'film-dark.avif': film(960) })).toEqual([])
+    expect(await reasons(readme, {}, { 'film.avif': film(960), 'film-dark.avif': film(1280) })).toEqual(['film-dark.avif is 1280x540, its light version is 960x540'])
+    expect(await reasons(readme, {}, { 'film.avif': film(960), 'film-dark.avif': new Uint8Array(8) })).toEqual([expect.stringContaining('without a stated size')])
   })
 
   it('rejects a light file offered as dark and a dark file offered as light', async () => {

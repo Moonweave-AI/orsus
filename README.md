@@ -22,11 +22,21 @@ English | [中文](README.zh.md)
 
 <p align="center">Give each agent a virtual desktop. They can look things up and run programs while you write, without fighting over the mouse.</p>
 
-<p align="center">Orsus is an open-source workspace for desktop and web where Claude Code, Codex, and Gemini CLI can work in the same group chat. Assign tasks on a board, then open Swarm to go from a team overview to a single tool call. Weeks later, the memory graph can take you back to the discussion behind a decision.</p>
+<p align="center">Orsus is an open-source workspace for desktop and web where Claude Code, Codex, and Gemini CLI can work in the same group chat. Assign tasks on a board, then open Agent cluster to go from a team overview to a single tool call. Weeks later, the memory graph can take you back to the discussion behind a decision.</p>
 
 <!-- orsus-film:begin -->
 
-<p align="center"><a href="docs/assets/readme/team/poster.webp" title="Enlarge Home"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/poster-dark.webp"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/poster.webp" alt="Orsus Home with active sessions, approval requests, and available agents." width="100%"></picture></a></p>
+<p align="center"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/team/poster.webp" title="Enlarge Home"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/poster-dark.webp"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/poster.webp" alt="Orsus Home in v0.2.0-beta.10, with a request waiting for approval, sessions by folder, and agents that are free. Three characters look over the top of the window." width="100%"></picture></a></p>
+
+<br>
+
+<p align="center"><b>Say hi. Hand something over. Go get a coffee.</b></p>
+
+<p align="center">The crew is already on it. Come along, it only takes two minutes.</p>
+
+<p align="center"><a href="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/orsus-film-light.mp4" title="Get the film with music (MP4)"><picture><source type="image/avif" media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/film-dark.avif"><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/film-dark.webp"><source type="image/avif" media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/film.avif"><source media="(prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/film.webp"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/film.webp" alt="The Orsus film. Characters fly through the app, from chat and tasks to pages, memory, apps and computer use." width="100%"></picture></a></p>
+
+<p align="center"><sub>It plays here without sound. With music: <a href="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/orsus-film-light.mp4">light film</a> · <a href="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/orsus-film-dark.mp4">dark film</a></sub></p>
 
 <!-- orsus-film:end -->
 
@@ -43,17 +53,17 @@ English | [中文](README.zh.md)
 <td width="39%" valign="middle">
 <sub>Messages</sub>
 <h4>Bring the whole conversation along</h4>
-<p>Want another opinion? Mention an agent in the group chat and attach the session. It can read the original exchange, so you can skip the recap.</p>
+<p>Want another opinion? Mention an agent in the group chat and attach the session. It can read the recent messages, so your recap can be short.</p>
 </td>
-<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/messages.png" title="Open full-size still"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/messages-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/messages-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/messages.webp"><source media="(prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/messages.png"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/messages.webp" alt="Messages · Bring the whole conversation along" width="100%"></picture></a></td>
+<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/messages.png" title="Open full-size still"><picture><source type="image/avif" media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/messages-dark.avif"><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/messages-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/messages-dark.png"><source type="image/avif" media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/messages.avif"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/messages.webp"><source media="(prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/messages.png"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/messages.webp" alt="Messages · Bring the whole conversation along" width="100%"></picture></a></td>
 </tr>
 <tr>
 <td width="39%" valign="middle">
-<sub>Swarm · CLI agents</sub>
+<sub>Agent cluster · CLI agents</sub>
 <h4>Get a second take</h4>
-<p>Let Claude Code and Codex try different approaches. Follow both in Swarm and open a tool call to see exactly what each agent tried.</p>
+<p>Let Claude Code and Codex try different approaches. Follow both in Agent cluster and open a tool call to see exactly what each agent tried.</p>
 </td>
-<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/cli-agents.png" title="Open full-size still"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cli-agents-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cli-agents-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cli-agents.webp"><source media="(prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cli-agents.png"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cli-agents.webp" alt="Swarm · CLI agents · Get a second take" width="100%"></picture></a></td>
+<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/cli-agents.png" title="Open full-size still"><picture><source type="image/avif" media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cli-agents-dark.avif"><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cli-agents-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cli-agents-dark.png"><source type="image/avif" media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cli-agents.avif"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cli-agents.webp"><source media="(prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cli-agents.png"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cli-agents.webp" alt="Agent cluster · CLI agents · Get a second take" width="100%"></picture></a></td>
 </tr>
 <tr>
 <td width="39%" valign="middle">
@@ -61,7 +71,7 @@ English | [中文](README.zh.md)
 <h4>Will it fit this week?</h4>
 <p>Spot the tasks that haven’t moved on the board. Switch to the timeline to see how close their deadlines are, then check the calendar for a free afternoon.</p>
 </td>
-<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/work.png" title="Open full-size still"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/work-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/work-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/work.webp"><source media="(prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/work.png"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/work.webp" alt="Projects · Goals · Calendar · Will it fit this week?" width="100%"></picture></a></td>
+<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/work.png" title="Open full-size still"><picture><source type="image/avif" media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/work-dark.avif"><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/work-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/work-dark.png"><source type="image/avif" media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/work.avif"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/work.webp"><source media="(prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/work.png"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/work.webp" alt="Projects · Goals · Calendar · Will it fit this week?" width="100%"></picture></a></td>
 </tr>
 </table>
 
@@ -74,15 +84,15 @@ English | [中文](README.zh.md)
 <h4>Leave your notes where they are</h4>
 <p>Connect GitHub for code and Joplin for notes. Give agents access to what they need, and bring your own tools through MCP.</p>
 </td>
-<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/plugins.png" title="Open full-size still"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/plugins-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/plugins-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/plugins.webp"><source media="(prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/plugins.png"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/plugins.webp" alt="Apps · Skills · MCP · Leave your notes where they are" width="100%"></picture></a></td>
+<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/plugins.png" title="Open full-size still"><picture><source type="image/avif" media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/plugins-dark.avif"><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/plugins-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/plugins-dark.png"><source type="image/avif" media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/plugins.avif"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/plugins.webp"><source media="(prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/plugins.png"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/plugins.webp" alt="Apps · Skills · MCP · Leave your notes where they are" width="100%"></picture></a></td>
 </tr>
 <tr>
 <td width="39%" valign="middle">
 <sub>Devices</sub>
 <h4>A computer of its own</h4>
-<p>Keep writing on your laptop while an agent works on its own container desktop. For a job that needs a server, choose an SSH host for the session.</p>
+<p>Keep writing on your laptop while an agent works on its own container desktop. For a job that needs a server, choose an SSH host before your first message.</p>
 </td>
-<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/devices.png" title="Open full-size still"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/devices-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/devices-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/devices.webp"><source media="(prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/devices.png"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/devices.webp" alt="Devices · A computer of its own" width="100%"></picture></a></td>
+<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/devices.png" title="Open full-size still"><picture><source type="image/avif" media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/devices-dark.avif"><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/devices-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/devices-dark.png"><source type="image/avif" media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/devices.avif"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/devices.webp"><source media="(prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/devices.png"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/devices.webp" alt="Devices · A computer of its own" width="100%"></picture></a></td>
 </tr>
 <tr>
 <td width="39%" valign="middle">
@@ -90,15 +100,15 @@ English | [中文](README.zh.md)
 <h4>A question about that line</h4>
 <p>Open a side conversation while you read a diff. The changes, commands, and output stay in the original session, right where you left them.</p>
 </td>
-<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/sessions.png" title="Open full-size still"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/sessions-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/sessions-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/sessions.webp"><source media="(prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/sessions.png"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/sessions.webp" alt="Work sessions · A question about that line" width="100%"></picture></a></td>
+<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/sessions.png" title="Open full-size still"><picture><source type="image/avif" media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/sessions-dark.avif"><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/sessions-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/sessions-dark.png"><source type="image/avif" media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/sessions.avif"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/sessions.webp"><source media="(prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/sessions.png"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/sessions.webp" alt="Work sessions · A question about that line" width="100%"></picture></a></td>
 </tr>
 <tr>
 <td width="39%" valign="middle">
 <sub>Computer use</sub>
 <h4>Take it from here</h4>
-<p>When a form reaches a field you want to check, take over the very same tab. You can also follow an agent on the desktop and stop it at any point.</p>
+<p>When a form reaches a field you want to check, take over the very same tab. You can also follow an agent on the desktop and stop it at any point. A small bar at the top of the screen shows its steps and its answer, and stays until you close it.</p>
 </td>
-<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/computer-use.png" title="Open full-size still"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/computer-use-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/computer-use-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/computer-use.webp"><source media="(prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/computer-use.png"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/computer-use.webp" alt="Computer use · Take it from here" width="100%"></picture></a></td>
+<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/computer-use.png" title="Open full-size still"><picture><source type="image/avif" media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/computer-use-dark.avif"><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/computer-use-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/computer-use-dark.png"><source type="image/avif" media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/computer-use.avif"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/computer-use.webp"><source media="(prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/computer-use.png"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/computer-use.webp" alt="Computer use · Take it from here" width="100%"></picture></a></td>
 </tr>
 </table>
 
@@ -111,7 +121,7 @@ English | [中文](README.zh.md)
 <h4>One list, several views</h4>
 <p>Write up the idea on a project page and keep the tasks in a table. A board groups the same records by status. A calendar puts them in date order.</p>
 </td>
-<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/pages.png" title="Open full-size still"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/pages-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/pages-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/pages.webp"><source media="(prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/pages.png"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/pages.webp" alt="Pages · Databases · One list, several views" width="100%"></picture></a></td>
+<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/pages.png" title="Open full-size still"><picture><source type="image/avif" media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/pages-dark.avif"><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/pages-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/pages-dark.png"><source type="image/avif" media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/pages.avif"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/pages.webp"><source media="(prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/pages.png"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/pages.webp" alt="Pages · Databases · One list, several views" width="100%"></picture></a></td>
 </tr>
 <tr>
 <td width="39%" valign="middle">
@@ -119,7 +129,7 @@ English | [中文](README.zh.md)
 <h4>Why did we decide that?</h4>
 <p>Follow a project’s connections to the people and topics behind it. Check where a memory came from, correct an old detail, or ask Orsus to forget it.</p>
 </td>
-<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/memory-map.png" title="Open full-size still"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/memory-map-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/memory-map-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/memory-map.webp"><source media="(prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/memory-map.png"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/memory-map.webp" alt="Memory map · Why did we decide that?" width="100%"></picture></a></td>
+<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/memory-map.png" title="Open full-size still"><picture><source type="image/avif" media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/memory-map-dark.avif"><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/memory-map-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/memory-map-dark.png"><source type="image/avif" media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/memory-map.avif"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/memory-map.webp"><source media="(prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/memory-map.png"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/memory-map.webp" alt="Memory map · Why did we decide that?" width="100%"></picture></a></td>
 </tr>
 <tr>
 <td width="39%" valign="middle">
@@ -127,7 +137,7 @@ English | [中文](README.zh.md)
 <h4>Wake up to a digest</h4>
 <p>Set up a morning roundup or start a run when a task changes. You choose the trigger and can look back at the result of each run.</p>
 </td>
-<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/automations.png" title="Open full-size still"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/automations-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/automations-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/automations.webp"><source media="(prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/automations.png"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/automations.webp" alt="Automations · Wake up to a digest" width="100%"></picture></a></td>
+<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/automations.png" title="Open full-size still"><picture><source type="image/avif" media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/automations-dark.avif"><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/automations-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/automations-dark.png"><source type="image/avif" media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/automations.avif"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/automations.webp"><source media="(prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/automations.png"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/automations.webp" alt="Automations · Wake up to a digest" width="100%"></picture></a></td>
 </tr>
 </table>
 
@@ -137,7 +147,7 @@ English | [中文](README.zh.md)
 
 **Claude Code and Codex are teammates in Orsus.**
 
-Let each try a different approach. Want a third opinion? Share the session in chat so the next agent can see what worked and what you’ve already ruled out.
+Let each try a different approach. Want a third opinion? Share the session in chat so the next agent can see where things stand.
 
 <table>
 <thead>
@@ -243,7 +253,7 @@ Let each try a different approach. Want a third opinion? Share the session in ch
 
 | Tool | Details |
 | --- | --- |
-| **Orsus** | Orsus supports 18 CLIs. Mention a tool you’ve signed in to. Attach a session so the next agent can read the original exchange. |
+| **Orsus** | Orsus supports 18 CLIs. Mention a tool you’ve signed in to. A few that can’t ask before they act stay off until you switch them on in Settings. Attach a session so the next agent can read its recent messages. |
 | **Claude Code** | A lead assigns tasks to independent teammates who can message each other. Agent teams are opt-in and experimental. |
 | **Codex** | Delegate independent tasks to parallel subagents and collect their results in one response. |
 | **OpenClaw** | Route messages by account, channel, or sender to a specific agent. Agents can also delegate subtasks. |
@@ -265,7 +275,7 @@ Let each try a different approach. Want a third opinion? Share the session in ch
 
 | Tool | Details |
 | --- | --- |
-| **Orsus** | Open a task in Swarm and drill down to individual steps and tool calls. When priorities change, pause work or reorder the queue. |
+| **Orsus** | Open a task in Agent cluster and drill down to individual steps and tool calls. When priorities change, pause work or reorder the queue. |
 | **Claude Code** | Teammates share a task list. They can claim work, update status, and check dependencies. |
 | **Codex** | Switch to a subagent thread in the CLI to see progress or add instructions. |
 | **OpenClaw** | Check current runs and their status in the subagent panel. |
@@ -347,7 +357,7 @@ Let each try a different approach. Want a third opinion? Share the session in ch
 
 The table highlights representative workflows. Orsus refers to [v0.2.0-beta.10](https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.10). Install and sign in to each CLI locally. Other entries follow official documentation consulted on December 27, 2026.
 
-- **Orsus**　[CLI catalog](https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/packages/subagent/subagent/src/harness-catalog.ts) · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/packages/experimental/client-ui-agent-team/README.md">Swarm</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/packages/experimental/computer-use-env/README.md">Agent desktops</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/docs/subsystems/memory.md">Memory</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/packages/experimental/automations/README.md">Automations</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/docs/user/guide/providers.md">Models</a>
+- **Orsus**　[CLI catalog](https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/packages/subagent/subagent/src/harness-catalog.ts) · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/packages/experimental/client-ui-agent-team/README.md">Agent cluster</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/packages/experimental/computer-use-env/README.md">Agent desktops</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/docs/subsystems/memory.md">Memory</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/packages/experimental/automations/README.md">Automations</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/docs/user/guide/providers.md">Models</a>
 - **Claude Code**　[Agent teams](https://code.claude.com/docs/en/agent-teams) · [Auto memory](https://code.claude.com/docs/en/memory) · [Scheduling](https://code.claude.com/docs/en/scheduled-tasks) · [Models](https://code.claude.com/docs/en/model-config)
 - **Codex**　[Subagents](https://developers.openai.com/codex/subagents/) · [Local memory](https://developers.openai.com/codex/memories/) · [Scheduling](https://developers.openai.com/codex/app/automations/) · [Configuration](https://developers.openai.com/codex/config-reference/)
 - **OpenClaw**　[Routing](https://docs.openclaw.ai/concepts/multi-agent) · [Memory](https://docs.openclaw.ai/concepts/memory) · [Automations](https://docs.openclaw.ai/automation/cron-jobs) · [Sandboxing](https://docs.openclaw.ai/gateway/sandboxing) · [Subagents](https://docs.openclaw.ai/tools/subagents)
@@ -362,7 +372,7 @@ The table highlights representative workflows. Orsus refers to [v0.2.0-beta.10](
 
 ### CLI agents
 
-Install and sign in to your preferred CLI, then open **Settings → CLI agents**. Type `@` in a chat or work session to bring it in.
+Install and sign in to your preferred CLI, then open **Settings → CLI agents**. Type `@` in a chat or work session to bring it in. It works in the folder of that chat. Chats on an SSH host or an agent computer can’t use the CLIs installed on this computer.
 
 <p align="center"><a href="#cli-list"><picture><source media="(min-width: 601px) and (prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cards-cli-dark.webp"><source media="(min-width: 601px) and (prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cards-cli.webp"><source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cards-cli-phone-dark.webp"><source media="(max-width: 600px) and (prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cards-cli-phone.webp"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cards-cli.webp" alt="Claude Code, Codex, Gemini CLI, Antigravity, OpenCode, Cursor, Grok, GitHub Copilot, Qwen Code, Kimi, Goose, Amp, Cline, Auggie, Crush, Droid, Pi, Aider" width="780"></picture></a></p>
 
@@ -386,7 +396,7 @@ Install the vendor program first. Check CLI agents in Settings and type `@` in a
 | **Grok** | `grok` | `acp` | `grok login` | [Program documentation](https://docs.x.ai/build) |
 | **GitHub Copilot** | `copilot` | `acp` | `copilot login` | [Program documentation](https://docs.github.com/en/copilot/concepts/agents/about-copilot-cli) |
 | **Qwen Code** | `qwen` | `acp` | `qwen` | [Program documentation](https://github.com/QwenLM/qwen-code) |
-| **Kimi** | `kimi` | `acp` | `kimi login` | [Program documentation](https://github.com/MoonshotAI/kimi-cli) |
+| **Kimi** | `kimi` | `acp` | `kimi login` | [Program documentation](https://moonshotai.github.io/kimi-code/en/guides/getting-started.html) |
 | **Goose** | `goose` | `acp` | `goose configure` | [Program documentation](https://block.github.io/goose/docs) |
 | **Amp** | `amp` | `stream-json` | `amp login` | [Program documentation](https://ampcode.com/docs/cli) |
 | **Cline** | `cline` | `acp` | `cline auth` | [Program documentation](https://docs.cline.bot) |
@@ -400,18 +410,18 @@ Install the vendor program first. Check CLI agents in Settings and type `@` in a
 
 ### Plugins
 
-Find a paper in Zotero, catch up on GitHub, or look for an opening in your calendar. The list below shows how to connect each of these 24 apps.
+Find a paper in Zotero, catch up on GitHub, or look for an opening in your calendar. **Plugins** lists 269 apps. Here is how to connect 24 common ones.
 
 <p align="center"><a href="#apps-list"><picture><source media="(min-width: 601px) and (prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cards-apps-dark.webp"><source media="(min-width: 601px) and (prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cards-apps.webp"><source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cards-apps-phone-dark.webp"><source media="(max-width: 600px) and (prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cards-apps-phone.webp"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cards-apps.webp" alt="GitHub, GitLab, PostgreSQL, Grafana, Prometheus, Ollama, Hugging Face, Kaggle, Zotero, Notion, Obsidian, Joplin, QQ, WeChat, Feishu, Slack, Telegram, Discord, Gmail, Calendar, Google Docs, Nextcloud, Paperless-ngx, Pinterest" width="780"></picture></a></p>
 
-QQ connects through bots and WeChat through Official Accounts. On macOS, Orsus can also follow chats, groups and friends live and read-only, for WeChat accounts it already has access to. Connections have only been tested with simulated services. Available actions depend on your account and permissions. <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/packages/experimental/integration-apps/README.md">All integrations</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/.github/release-notes/v0.2.0-beta.10.md">Known limits</a>
+QQ connects through a bot, a OneBot bridge, or QQ on your computer. WeChat connects through the WeChat app on Windows. Most connections have only been tested with simulated services. Available actions depend on your account and permissions. <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/packages/experimental/integration-apps/README.md">All integrations</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/.github/release-notes/v0.2.0-beta.10.md">Known limits</a>
 
 <a id="apps-list"></a>
 
 <details>
 <summary><b>What each of the 24 apps does and how to connect it</b></summary>
 
-Tested with a simulated service. Check your account permissions before connecting.
+Most of these have only been tested with a simulated service. Check your account permissions before connecting.
 
 **Engineering**
 
@@ -432,18 +442,18 @@ Tested with a simulated service. Check your account permissions before connectin
 | **Kaggle** | Public catalogue | Search the public dataset catalogue by keyword. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/packages/experimental/integration-apps/ai.md">Connection guide</a> |
 | **Zotero** | Local library | Read library items, collections, tags and saved searches. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
 | **Notion** | Integration token | Read shared pages, preview text and append a paragraph. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/packages/experimental/integration-apps/knowledge.md">Connection guide</a> |
-| **Obsidian** | Local REST API | Read notes and inspect links between selected notes. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/packages/experimental/integration-apps/README.md#connect-by-task">Connection guide</a> |
+| **Obsidian** | Local REST API | Read notes, inspect the links between them, and append to notes with approval. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/packages/experimental/integration-apps/README.md#connect-by-task">Connection guide</a> |
 | **Joplin** | Desktop token | Browse notebooks, search notes and update their contents. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
 
 **Messaging**
 
 | App | Connection | What it does | Guide |
 | --- | --- | --- | --- |
-| **QQ** | Bot AppID and AppSecret | Use a recent message ID and its openid for a single reply to a direct or group message. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
-| **WeChat** | Official Account token | Send customer-service text to an openid in the interaction window. Official Accounts only. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
-| **Feishu** | Access token | List conversations and read or send messages by conversation ID. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
+| **QQ** | Bot AppID and AppSecret, OneBot bridge, or QQ on this computer | Read chats, groups, and friends, and send messages or files with approval. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
+| **WeChat** | WeChat on this computer (Windows, 4.1.12 or newer) | Read chats, groups, friends, and Moments, and send messages or files with approval. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
+| **Feishu** | App ID and Secret, group bot, or token | List conversations and read or send messages by conversation ID. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
 | **Slack** | Bot token | List conversations and read or send messages in a selected conversation. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
-| **Telegram** | BotFather token | Send to an existing direct chat, group or channel by chat ID. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
+| **Telegram** | BotFather token | Read new messages in the bot’s chats and send messages with approval. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
 | **Discord** | Bot token | Read recent messages or send a message by channel ID. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
 
 **Content**
@@ -455,7 +465,7 @@ Tested with a simulated service. Check your account permissions before connectin
 | **Google Docs** | Google OAuth | Read paragraphs in the first tab and append text to the end. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/packages/experimental/integration-apps/office.md">Connection guide</a> |
 | **Nextcloud** | WebDAV credentials | Browse folders, read or write files and view shares. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
 | **Paperless-ngx** | Access token | Find OCR documents, inspect tags and correspondents and add notes. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
-| **Pinterest** | OAuth token | Browse boards and saved Pins and search within the connected account. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/packages/experimental/integration-apps/README.md#connect-by-task">Connection guide</a> |
+| **Pinterest** | OAuth token | Browse and search boards and saved Pins, and create boards or save Pins with approval. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.10/packages/experimental/integration-apps/README.md#connect-by-task">Connection guide</a> |
 
 </details>
 
@@ -477,13 +487,13 @@ Choose a build for your system and processor. Preview builds may be unsigned. If
 
 ### Your first session <a id="run"></a>
 
-1. Choose a provider in **Settings → Models** and enter your credentials.
+1. When the desktop app first opens, sign in, create an account, or choose **Use my own API key**. If you haven’t added a model yet, pick a provider in **Settings → Models** and enter your credentials.
 2. Pick a project folder you’re comfortable sharing with the agent. In a browser, start with **Choose workspace**.
-3. Send your first message from Home. For a project you’re getting to know, try asking this.
+3. Send your first message from Home. In a browser, six short cards show you around first, and you can skip them. For a project you’re getting to know, try asking this.
 
 > Read the README for me. What do I need to install to run this locally? Please leave the files alone and don’t run any commands.
 
-A **space** is where people, agents, and projects come together. A **workspace** is the folder a session uses.
+A **space** is where people, agents, and projects come together. A **workspace** is the folder a session uses. After your first message, a conversation keeps its device and folder.
 
 ### Run the web app from source <a id="build-on-orsus"></a><a id="run-from-source"></a>
 
@@ -534,7 +544,7 @@ Checked items are in beta.10. Experimental components are optional. Each group e
 
 **Agent systems**
 
-- [x] **Swarm**　Share a task board and inspect individual tool calls.
+- [x] **Agent cluster**　Share a task board and inspect individual tool calls.
 - [x] **Autonomy**　Set a cadence and daily limit per agent. Questions arrive in your inbox.
 - [x] **Memory**　Store facts and sources locally, look back in time, and correct or remove memories.
 - [ ] **Handoffs**　Trace a reply back through each teammate’s part in the conversation.

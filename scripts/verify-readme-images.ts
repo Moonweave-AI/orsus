@@ -85,7 +85,7 @@ function collect(source: string): { pairs: Pair[]; violations: Violation[] } {
     const fallback = attribute(/<img\b[^>]*>/.exec(block)?.[0] ?? '', 'src')
     const sources = [...block.matchAll(/<source\b[^>]*>/g)].map(([tag]) => {
       const media = attribute(tag, 'media') ?? ''
-      return { path: attribute(tag, 'srcset') ?? '', scheme: SCHEME.exec(media)?.[1], condition: media.replace(SCHEME, '').replace(/\(\)| and /g, '') }
+      return { path: attribute(tag, 'srcset') ?? '', scheme: SCHEME.exec(media)?.[1], condition: `${attribute(tag, 'type') ?? ''} ${media.replace(SCHEME, '').replace(/\(\)| and /g, '')}` }
     })
     if (fallback !== undefined && !EXTERNAL.test(fallback)) {
       for (const source of sources.filter(item => item.scheme === undefined)) {
@@ -113,6 +113,19 @@ function withSourceFiles(root: string, source: string): string {
   const files = readdirSync(resolve(root, PICTURES), { recursive: true, encoding: 'utf8' }).map(file => file.replaceAll('\\', '/'))
   return source.replaceAll(new RegExp(`${RELEASE.replaceAll('.', '\\.')}([^"\\s)]+)`, 'g'), (_url, name: string) =>
     `${PICTURES}/${files.find(file => posix.basename(file) === name) ?? name}`)
+}
+
+/** Pixel size as `<width>x<height>`. A moving AVIF, which `sharp` cannot open, states it in its image size (`ispe`) box. */
+async function pixelSize(sharp: Sharp, file: string): Promise<string> {
+  if (!file.endsWith('.avif')) {
+    const { width, height, pageHeight } = await sharp(file).metadata()
+    return `${width}x${pageHeight ?? height}`
+  }
+  const data = readFileSync(file)
+  const box = data.indexOf('ispe', 0, 'latin1')
+  if (box < 0 || box + 16 > data.length) return 'without a stated size'
+  // The box name is followed by four bytes of version and flags, then width and height.
+  return `${data.readUInt32BE(box + 8)}x${data.readUInt32BE(box + 12)}`
 }
 
 /** Mean luminance of the whole picture and of its outer two percent, over the first, middle and last frame. */
@@ -161,10 +174,7 @@ export async function findViolations(root: string, readme: string): Promise<Viol
       violations.push(...missing.map(path => ({ line, path, reason: 'file does not exist' })))
       continue
     }
-    const [lightSize, darkSize] = await Promise.all([light, dark].map(async (path) => {
-      const { width, height, pageHeight } = await sharp(resolve(root, path)).metadata()
-      return `${width}x${pageHeight ?? height}`
-    }))
+    const [lightSize, darkSize] = await Promise.all([light, dark].map(async path => await pixelSize(sharp, resolve(root, path))))
     if (lightSize !== darkSize) violations.push({ line, path: dark, reason: `is ${darkSize}, its light version is ${lightSize}` })
     for (const [path, theme] of [[light, 'light'], [dark, 'dark']] as const) {
       if (!/^docs\/assets\/readme\/[^/]+\.(?:png|webp)$/.test(posix.normalize(path))) continue
