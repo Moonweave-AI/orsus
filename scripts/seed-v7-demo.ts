@@ -209,7 +209,15 @@ const V7_CREDENTIALS: readonly { readonly name: string; readonly provider: strin
   { name: 'Spare API key', provider: 'custom', ageDays: 90 },
 ]
 
-const SEED_SUPPORT_PLUGINS = ['@moonweaveai/orsus-skill-filesystem'] as const
+const SEED_SUPPORT_PLUGINS = [
+  '@moonweaveai/orsus-skill-filesystem',
+  '@moonweaveai/orsus-agent-instructions',
+  '@moonweaveai/orsus-time-context',
+  '@moonweaveai/orsus-tool-jobs',
+  '@moonweaveai/orsus-compaction-basic',
+  '@moonweaveai/orsus-compaction-tool-result-pruner',
+  '@moonweaveai/orsus-workflow-ptc',
+] as const
 
 function canonicalSeedPluginPermissions(
   perms: Readonly<Record<string, 'read' | 'ask' | 'write'>> | undefined,

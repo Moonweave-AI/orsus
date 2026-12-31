@@ -122,8 +122,14 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
+/* The badge fills only the width the folder name leaves free. */
 .locationBadge {
-  flex: none;
+  flex: 1 1 0;
+  min-width: 48px;
+  max-width: max-content;
+  box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
   margin-left: 6px;
   padding: 1px 6px;
   border-radius: var(--dsw-radius-full);
