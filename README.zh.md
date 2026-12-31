@@ -36,7 +36,7 @@
 
 <p align="center"><a href="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/orsus-film-light.mp4" title="下载带音乐的短片（MP4）"><picture><source type="image/avif" media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/film-dark.avif"><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/film-dark.webp"><source type="image/avif" media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/film.avif"><source media="(prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/film.webp"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/film.webp" alt="Orsus 短片。小伙伴们穿过整个应用，从聊天、任务，到页面、记忆、应用和电脑操作。" width="100%"></picture></a></p>
 
-<p align="center"><sub>这里播放的是无声版。想听音乐：<a href="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/orsus-film-light.mp4">浅色版</a> · <a href="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/orsus-film-dark.mp4">深色版</a><br>音乐：mewtype「Keep On」</sub></p>
+<p align="center"><sub>这里播放的是无声版。想听音乐：<a href="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/orsus-film-light.mp4">浅色版</a> · <a href="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/orsus-film-dark.mp4">深色版</a><br>音乐：MewType「KEEP ON」</sub></p>
 
 <!-- orsus-film:end -->
 
