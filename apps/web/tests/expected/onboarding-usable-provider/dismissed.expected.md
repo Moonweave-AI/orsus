@@ -9,9 +9,10 @@
       - button "快捷键"
       - button "通用设置"
     - group "工作区":
+      - button "CLI 智能体"
       - button "模型"
       - button "会话预设"
-      - button "Agent 循环"
+      - button "智能体循环"
       - button "终端"
       - button "网页搜索"
       - button "会话日志"

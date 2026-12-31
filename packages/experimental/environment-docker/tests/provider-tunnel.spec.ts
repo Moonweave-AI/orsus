@@ -3,6 +3,7 @@ import type { Duplex } from 'node:stream'
 import { PassThrough } from 'node:stream'
 import type { Socket } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import {
   DockerEnvironmentProvider,
   encodeFrame,
@@ -96,11 +97,12 @@ function attachment(withRelays = true): FakeAttachment {
   return { seam: { attach: () => Promise.resolve(attached) }, connects, connections, releases }
 }
 
-function build(egress: EgressSeam | undefined, config: ConfigInput = {}): DockerEnvironmentProvider {
+function build(egress: EgressSeam | undefined, config: ConfigInput = {}, warn?: (message: string) => void): DockerEnvironmentProvider {
   const provider = new DockerEnvironmentProvider({
     spec: dockerSpec(engine.socketPath, root, { dataStreams: 'admin-only', egressTunnelRestartDelayMs: 1, ...config }),
     helpers: helpers.factory,
     egress,
+    warn,
   })
   providers.push(provider)
   return provider
@@ -119,9 +121,11 @@ function open(index: number, id: number, route: number): void {
   fromContainer(index, FRAME.OPEN, id, payload)
 }
 
-async function started(config: ConfigInput = {}): Promise<{ provider: DockerEnvironmentProvider; egress: FakeAttachment }> {
+async function started(
+  config: ConfigInput = {}, warn?: (message: string) => void,
+): Promise<{ provider: DockerEnvironmentProvider; egress: FakeAttachment }> {
   const egress = attachment()
-  const provider = build(egress.seam, config)
+  const provider = build(egress.seam, config, warn)
   await provider.create(strict(), ENV_ID)
   await provider.start(NAME)
   return { provider, egress }
@@ -231,19 +235,45 @@ describe('egress tunnel', () => {
     await vi.waitFor(() => { expect(egress.connects).toEqual([PROXY]) })
   })
 
-  it('stops the environment with a typed failure when the relay cannot be restarted', async () => {
-    const { provider } = await started({ egressTunnelRestarts: 1 })
+  it('keeps the environment when the relay cannot be restarted, and starts it at the next use', async () => {
+    const warn = vi.fn()
+    const { provider } = await started({ egressTunnelRestarts: 1 }, warn)
     engine.upgradeStatus = 500
     relays[0]?.socket.destroy()
-    await vi.waitFor(() => { expect(engine.containers.get(NAME)?.running).toBe(false) })
-    const error = await expectCode(provider.connect(NAME), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
-    expect(error.message).toContain('egress relay ended and could not be restarted')
-    expect(error.cause).toMatchObject({ kind: 'lost', cause: { kind: 'exec' } })
-    expect(error.message).not.toContain('/')
-    engine.upgradeStatus = undefined
-    await provider.start(NAME)
-    await provider.connect(NAME)
+    await vi.waitFor(() => { expect(warn).toHaveBeenCalledWith(expect.stringContaining('egress relay')) })
     expect(engine.containers.get(NAME)?.running).toBe(true)
+    const error = await expectCode(provider.exec(NAME, ['true']), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    expect(error.message).toContain('could not start its egress relay')
+    engine.upgradeStatus = undefined
+    await provider.exec(NAME, ['true'])
+    expect(relays).toHaveLength(2)
+    await provider.connect(NAME)
+    expect(relays).toHaveLength(2)
+  })
+
+  it('keeps a running command within reach while the relay is lost, and starts the relay for the next one', async () => {
+    const warn = vi.fn()
+    const { provider } = await started({ egressTunnelRestarts: 1 }, warn)
+    const answer = z.object({ id: z.string() })
+    const access = await provider.connect(NAME)
+    if (access.kind !== 'remote-helper') throw new Error('expected a helper connection')
+    const helper = helpers.clients[0]!
+    const asked: string[] = []
+    helper.request = (method, _params, result) => {
+      asked.push(method)
+      return Promise.resolve(result.parse({ id: 'p1' }))
+    }
+    await access.connection.request('process.prepare', {}, answer)
+    engine.upgradeStatus = 500
+    relays[0]?.socket.destroy()
+    await vi.waitFor(() => { expect(warn).toHaveBeenCalledWith(expect.stringContaining('egress relay')) })
+    await access.connection.request('process.terminate', { id: 'p1' }, answer)
+    await expectCode(access.connection.request('process.prepare', {}, answer), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    engine.upgradeStatus = undefined
+    await access.connection.request('process.prepare', {}, answer)
+    expect(asked).toEqual(['process.prepare', 'process.terminate', 'process.prepare'])
+    expect(relays).toHaveLength(2)
+    expect(helpers.clients).toHaveLength(1)
   })
 
   it('resets a stream the container opens after the attachment was detached', async () => {

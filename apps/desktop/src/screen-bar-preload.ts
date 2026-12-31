@@ -9,6 +9,7 @@ import type {
   ScreenPermissionKind,
   ScreenPermissionsReport,
   ScreenQuestionItemAnswerWire,
+  ScreenReplyWire,
   ScreenReviewScope,
   ScreenSpeechReadinessPhase,
 } from './host-protocol.ts'
@@ -28,6 +29,8 @@ export const SCREEN_BAR_EXTENDED_IPC = {
   firstUse: 'orsus-screen-bar:first-use',
   firstUseChanged: 'orsus-screen-bar:first-use-changed',
   voiceEvent: 'orsus-screen-bar:voice-event',
+  reply: 'orsus-screen-bar:reply',
+  answerAction: 'orsus-screen-bar:answer-action',
   audioPort: 'orsus-screen-bar:audio-port',
   focusRequest: 'orsus-screen-bar:focus-request',
   dragMove: 'orsus-screen-bar:drag-move',
@@ -102,6 +105,7 @@ export interface ScreenBarExtendedPreloadApi extends ScreenBarPreloadApi {
       getFirstUse(): Promise<ScreenBarFirstUseState>
       subscribeFirstUse(listener: (state: ScreenBarFirstUseState) => void): () => void
       subscribeVoice(listener: (event: ScreenBarVoiceEvent) => void): () => void
+      subscribeReply(listener: (reply: ScreenReplyWire | undefined) => void): () => void
       setOrbMode(orbMode: boolean): void
       /** Open the bar from its icon now. */
       expandDock(): void
@@ -116,6 +120,10 @@ export interface ScreenBarExtendedPreloadApi extends ScreenBarPreloadApi {
       refreshPermissions(): Promise<ScreenPermissionsReport>
       revealApp(): Promise<ScreenPermissionsReport>
       relaunchApp(): Promise<ScreenPermissionsReport>
+      /** Copy text through the main process, which needs no keyboard focus in the bar. */
+      copyText(text: string): Promise<void>
+      /** Open an `http`, `https`, or `mailto` address outside Orsus. */
+      openLink(url: string): Promise<void>
       completeFirstUse(): Promise<void>
       showFirstUseAgain(): Promise<void>
       dragMove(screenX: number, grabOffsetX: number): void
@@ -201,6 +209,13 @@ export function createScreenBarPreloadApi(ipc: ScreenBarIpcRenderer = ipcRendere
           ipc.on(SCREEN_BAR_EXTENDED_IPC.voiceEvent, handle)
           return () => { ipc.off(SCREEN_BAR_EXTENDED_IPC.voiceEvent, handle) }
         },
+        subscribeReply: (listener) => {
+          const handle = (_event: unknown, reply: unknown): void => {
+            listener((reply ?? undefined) as ScreenReplyWire | undefined)
+          }
+          ipc.on(SCREEN_BAR_EXTENDED_IPC.reply, handle)
+          return () => { ipc.off(SCREEN_BAR_EXTENDED_IPC.reply, handle) }
+        },
         setOrbMode: (orbMode: boolean) => {
           ipc.send(SCREEN_BAR_EXTENDED_IPC.orbMode, orbMode)
         },
@@ -245,6 +260,12 @@ export function createScreenBarPreloadApi(ipc: ScreenBarIpcRenderer = ipcRendere
           ipc.invoke(SCREEN_BAR_EXTENDED_IPC.permissionsAction, { action: 'reveal-app' }) as Promise<ScreenPermissionsReport>,
         relaunchApp: () =>
           ipc.invoke(SCREEN_BAR_EXTENDED_IPC.permissionsAction, { action: 'relaunch' }) as Promise<ScreenPermissionsReport>,
+        copyText: async (text: string) => {
+          await ipc.invoke(SCREEN_BAR_EXTENDED_IPC.answerAction, { action: 'copy', text })
+        },
+        openLink: async (url: string) => {
+          await ipc.invoke(SCREEN_BAR_EXTENDED_IPC.answerAction, { action: 'open', url })
+        },
         completeFirstUse: async () => {
           await ipc.invoke(SCREEN_BAR_EXTENDED_IPC.firstUse, { action: 'complete' })
         },

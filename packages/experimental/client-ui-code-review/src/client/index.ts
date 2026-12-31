@@ -93,7 +93,8 @@ function register(ctx: Context): void {
     }, 'client-ui-code-review: MCP code servers')
   })
 
-  const Page = kit.memberPage(access, CodeReviewPage, () => t('error.unauthenticated'))
+  const help = kit.memberPageHelp(name => (typeof ctx.get === 'function' ? kit.optionalService(ctx, name) : undefined))
+  const Page = kit.memberPage(access, CodeReviewPage, () => t('error.unauthenticated'), help)
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main', key: CODE_REVIEW_PANEL_ID, locale: NS,
     inject: () => ({ hooks: { model: controller.source }, commands: controller, connect }),

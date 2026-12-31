@@ -16,6 +16,7 @@ import {
   gateHelperConnection,
   isCurrentOpenGeneration,
   openSingleFlight,
+  reopeningHelperConnection,
   waitUnlessAborted,
   type EnvironmentExecOptions,
   type EnvironmentExecResult,
@@ -31,6 +32,7 @@ import {
   ExecStdioTransport,
   RemoteHelperClient,
   resolveExecStdioTransportConfig,
+  type ExecSession,
   type HelperTransport,
   type RemoteHelperConnection as HelperConnection,
   type RemoteHelperConnectionConfig,
@@ -58,12 +60,14 @@ import { EngineClient } from './engine.ts'
 import { volumeOwnershipContainerBody } from './volume-ownership.ts'
 import { EngineError, TunnelError } from './errors.ts'
 import { createSubnettedNetwork, type Ipv4Block } from './network-subnets.ts'
+import { SharedExec } from './shared-streams.ts'
 import { COMPUTER_IMAGE_REPOSITORY, type ComputerImages } from './computer-image.ts'
 import { engineLabel, normalizeContainerArch } from './runtime.ts'
 import { probeContainerRuntimeDetailed, socketsProblem, type DetailedContainerRuntimeProbe } from './runtime-detection.ts'
 import { prepareSocketDirectory, removeSocketDirectory, socketDirectoryOf } from './socket-directory.ts'
 import { EgressTunnelLease } from './tunnel.ts'
 import type {
+  ContainerState,
   DockerPlatform,
   ContainerRuntimeDetectionResult,
   DockerSnapshotMetadata,
@@ -86,6 +90,14 @@ const HELPER_ENV: readonly string[] = ['NODE_OPTIONS=--disable-sigusr1']
 const HELPER_HASH = /^[0-9a-f]{64}$/
 /** Engine wording of a failed GPU device request (`nvidia` driver, CDI, or `nvml`). */
 const GPU_REFUSAL = /gpu|device driver|cdi|nvidia|nvml/iu
+
+/** What the Engine's own words mean for the person; the words themselves may name Host paths. */
+const ENGINE_REASONS: readonly (readonly [RegExp, string])[] = [
+  [/no space left on device|disk quota exceeded/iu, 'The disk of the container engine is full; free some space and try again.'],
+  [/cannot allocate memory|out of memory|not enough memory/iu, 'The container engine has too little free memory; close other programs or computers and try again.'],
+  [/toomanyrequests|too many requests/iu, 'The registry limits downloads at the moment; try again later or set a registry mirror.'],
+  [/no such host|i\/o timeout|connection refused|TLS handshake timeout|network is unreachable/iu, 'The container engine could not reach the network; check the connection and the proxy.'],
+]
 
 /** Mount paths are positional arguments; only root-owned unwritable directory roots may be repaired. */
 const VOLUME_WRITE_PROBE = `set -eu
@@ -155,7 +167,10 @@ interface DockerInstance {
   reattach: Promise<void> | undefined
   /** Cancels `reattach` when the instance is stopped, reconfigured, removed, or disposed. */
   reattachAbort: AbortController | undefined
-  /** Why the last re-attachment failed and stopped the container; cleared by the next successful attachment. */
+  /**
+   * Why the container has no egress: a re-attachment failed and stopped it, or its relay ended for good. The next use
+   * attaches again, and success clears it.
+   */
   egressFailure: unknown
   /** Egress relay exec of an `admin-only` environment, from the first start or connect until the container stops. */
   tunnel: EgressTunnelLease | undefined
@@ -164,6 +179,12 @@ interface DockerInstance {
   /** Cancels `tunnelOpening` and the tunnel's restarts when the instance is released. */
   tunnelAbort: AbortController | undefined
   helper: HelperConnection | undefined
+  /** Digest of the image's helper, read once per container; nothing in the container can change it. */
+  helperHash: string | undefined
+  /** One start of the container and its relay after either was lost; halt cancels it. */
+  readonly revival: OpenSlot<void>
+  /** Settles when the last requested start of the container is over; starts run one after another. */
+  starting: Promise<void> | undefined
   /** Handshake in flight; shared by every caller and owned by the instance, never by one caller's signal. */
   opening: Promise<HelperConnection> | undefined
   /** Cancels `opening` when the instance is released. */
@@ -237,6 +258,8 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   private engineArch: string | undefined
   private readonly lifetime = new AbortController()
   private readonly imports = new Map<string, Promise<string>>()
+  /** Digests of helpers that cannot share one exec among their streams. */
+  private readonly helpersWithoutSharing = new Set<string>()
   private preparing: Promise<ProbeResult> | undefined
   private managedSocket: string | undefined
   private onRuntimeReady: (() => void) | undefined
@@ -466,7 +489,8 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     } else {
       this.runtimeReadyNotified = false
       this.storageQuotaSupported = false
-      if (this.docker.socketPath === '') {
+      // An open session shows that the Engine is there; one probe it answered too late must not cut it off.
+      if (this.docker.socketPath === '' && ![...this.instances.values()].some(instance => instance.helper !== undefined)) {
         this.engine.setSocketPath('')
       }
     }
@@ -638,9 +662,9 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   /**
    * Open a `remote-helper` connection with transport `'exec-stdio'`. All handles of one instance share
    * one helper session: an exec of the in-image helper whose stdout and stdin carry framed RPC while
-   * data streams use the bind-mounted socket directory. The helper digest read from the image is verified
-   * before the connection is ready. A session lost to a helper crash fails requests until the
-   * environment is suspended and leased again.
+   * data streams use the bind-mounted socket directory, or the same exec where the Engine cannot deliver sockets.
+   * The helper digest read from the image is verified before the connection is ready. After a lost session the next
+   * operation opens a new one and first starts whatever stopped: the Engine, the container, or its relay.
    * @param id - provider instance identifier.
    * @param signal - cancels connection establishment.
    * @returns a connection whose helper connection forwards to the instance's shared session until closed.
@@ -650,7 +674,16 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   async connect(id: string, signal?: AbortSignal): Promise<RemoteHelperConnection> {
     if (signal?.aborted) throw abortErrorOf(signal)
     const instance = this.require(id)
-    if (!instance.running) throw instance.egressFailure === undefined ? this.notRunning(instance) : this.egressUnavailable(instance)
+    if (!instance.running) {
+      if (instance.egressFailure === undefined) throw this.notRunning(instance)
+      try {
+        await this.revive(instance, signal)
+      } catch (error: unknown) {
+        if (signal?.aborted) throw abortErrorOf(signal)
+        instance.egressFailure = error
+        throw this.egressUnavailable(instance)
+      }
+    }
     const helper = await this.openHelper(instance, signal)
     /* v8 ignore next -- only a stop that lands between the shared open settling and this resumption reaches it. */
     if (instance.helper !== helper) throw this.releasedWhileOpening(instance)
@@ -663,7 +696,14 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     return {
       kind: 'remote-helper',
       transport: 'exec-stdio',
-      connection: gateHelperConnection(helper, () => {
+      connection: gateHelperConnection(reopeningHelperConnection(helper, {
+        current: () => instance.helper,
+        prepare: async (openSignal) => {
+          if (closed) throw this.notRunning(instance)
+          if (instance.egressFailure !== undefined) await this.revive(instance, openSignal)
+        },
+        open: openSignal => this.openHelper(instance, openSignal),
+      }), () => {
         if (closed) throw this.notRunning(instance)
       }, () => {
         onClose()
@@ -835,7 +875,8 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   }
 
   /**
-   * Run a command directly inside a running container over the Docker Engine exec API.
+   * Run a command directly inside a running container over the Docker Engine exec API. An Engine or a container that
+   * stopped in the meantime is started first.
    * @param id - provider instance identifier.
    * @param command - executable and arguments run without a shell.
    * @param options - optional working directory, environment overrides, and cancellation signal.
@@ -853,12 +894,36 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
       const envEntries = options.env === undefined
         ? undefined
         : Object.entries(options.env).map(([key, value]) => `${key}=${value}`)
-      return this.engine.exec(instance.name, command, {
+      return this.reviving(instance, () => this.engine.exec(instance.name, command, {
         workingDir: options.cwd,
         env: envEntries,
         signal: options.signal,
-      })
+      }), options.signal)
     }, options.signal)
+  }
+
+  /**
+   * Run `work`, whose first request creates an exec. When that request finds no Engine or no running container, nothing
+   * has run yet: both are started and the work runs once more.
+   */
+  private async reviving<T>(instance: DockerInstance, work: () => Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+    if (instance.egressFailure !== undefined) await this.revive(instance, signal)
+    try {
+      return await work()
+    } catch (error: unknown) {
+      const nothingRan = error instanceof EngineError && error.operation === 'create exec'
+        && (error.kind === 'unreachable' || error.status === 404 || error.status === 409)
+      if (!nothingRan || signal?.aborted === true || !instance.running) throw error
+      await this.revive(instance, signal)
+      return await work()
+    }
+  }
+
+  /** Bring a container that should run, and its relay, back; concurrent callers share one attempt. */
+  private revive(instance: DockerInstance, signal: AbortSignal | undefined): Promise<void> {
+    return openSingleFlight(instance.revival, openSignal => this.guard(
+      instance.id, 'start again', () => this.ensureContainerRunning(instance, openSignal), openSignal,
+    ), signal)
   }
 
   /**
@@ -919,6 +984,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
         instance.egress = staged.egress
         instance.usingFallbackNetwork = staged.usingFallbackNetwork
         instance.spec = spec
+        instance.helperHash = undefined
         instance.committedImage = undefined
         if (movedOriginal) {
           // Best-effort cleanup of the replaced backup container after the new container is committed.
@@ -940,7 +1006,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
    * mounted socket directory; if egress has not mounted yet (for example while `environment-egress` is still starting
    * asynchronously), running containers are left running and attach when {@link reattachPendingEgress} runs or lazily
    * on the next {@link start} / {@link connect}. When a mounted egress service fails to attach, the container is
-   * stopped and {@link connect} fails with `ENVIRONMENT_PROVIDER_UNAVAILABLE` until {@link start} retries.
+   * stopped, and the next {@link start} or {@link connect} tries again.
    * @param instanceId - stored provider instance id.
    * @param id - durable environment id.
    * @param spec - reconstructed spec.
@@ -1083,8 +1149,9 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
 
   private translate(error: unknown, id: EnvironmentId | undefined, action: string): unknown {
     if (!(error instanceof EngineError)) return error
+    const reason = ENGINE_REASONS.find(([words]) => words.test(error.detail ?? ''))?.[1]
     return new EnvironmentError(
-      `Docker environment could not ${action}: ${error.message}`,
+      `Docker environment could not ${action}: ${error.message}${reason === undefined ? '' : ` ${reason}`}`,
       'ENVIRONMENT_PROVIDER_UNAVAILABLE',
       { environmentId: id, provider: this.kind, cause: error },
     )
@@ -1266,6 +1333,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     const names = namesOf(this.docker.namePrefix, instance.id)
     const created = await this.attachAndCreateContainer(names.container, instance.id, spec, seam, signal, overrides)
     instance.volumeReadiness.ready = false
+    instance.helperHash = undefined
     instance.egress = created.egress
     instance.usingFallbackNetwork = created.usingFallbackNetwork
   }
@@ -1361,32 +1429,86 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   private egressUnavailable(instance: DockerInstance): EnvironmentError {
     return new EnvironmentError(
       instance.egressFailure instanceof TunnelError
-        ? `Docker environment instance '${instance.name}' was stopped because its egress relay ended and could not be restarted; start it again.`
+        ? `Docker environment instance '${instance.name}' has no egress because its relay ended and could not be restarted; start it again.`
         : `Docker environment instance '${instance.name}' was stopped because its egress could not be re-attached after a restart; start it again once the egress service is available.`,
       'ENVIRONMENT_PROVIDER_UNAVAILABLE',
       { environmentId: instance.id, provider: this.kind, cause: instance.egressFailure },
     )
   }
 
+  /**
+   * Start or build again whatever the running container lacks. A start, a new helper session, and a command can ask at
+   * the same time; each waits for the one before it, so that a removed container is built once.
+   */
   private async ensureContainerRunning(instance: DockerInstance, signal?: AbortSignal): Promise<void> {
+    const previous = instance.starting
+    const own = (async () => {
+      if (previous !== undefined) await waitUnlessAborted(previous, signal)
+      await this.startContainer(instance, signal)
+    })()
+    // A caller that stops waiting leaves its place to the start before it, which the next caller still waits for.
+    const over: Promise<void> = Promise.allSettled([previous, own]).then(() => {
+      if (instance.starting === over) instance.starting = undefined
+    })
+    instance.starting = over
+    await own
+  }
+
+  private async startContainer(instance: DockerInstance, signal: AbortSignal | undefined): Promise<void> {
     await instance.reattach
     if (this.engine.socketPath === '') await this.requireRuntime(instance.id, signal)
     if (instance.egress === undefined && !instance.usingFallbackNetwork && instance.spec.network.posture !== 'disabled') {
       await this.attachEgress(instance, signal)
     }
-    const state = await this.engine.inspectContainer(instance.name, signal)
-    if (state === undefined) {
-      throw new EnvironmentError(
-        `Docker environment instance '${instance.name}' no longer exists on the container engine; destroy the environment and provision it again.`,
-        'ENVIRONMENT_PROVIDER_UNAVAILABLE',
-        { environmentId: instance.id, provider: this.kind },
-      )
+    const state = await this.inspectReachable(instance, signal)
+    if (state === undefined) await this.rebuildContainer(instance, signal)
+    if (state?.running !== true) {
+      // A relay of the stopped run cannot serve the next one.
+      await this.dropTunnel(instance)
+      await this.startWithGpus(instance, signal)
     }
-    if (!state.running) await this.startWithGpus(instance, signal)
     await this.ensureVolumeReadiness(instance, signal)
     await this.ensureTunnel(instance, signal)
+    if (signal?.aborted) throw abortErrorOf(signal)
     instance.running = true
     instance.egressFailure = undefined
+  }
+
+  /** The container's state; an Engine that stopped, or that another program replaced, is looked for or started once. */
+  private async inspectReachable(instance: DockerInstance, signal: AbortSignal | undefined): Promise<ContainerState | undefined> {
+    try {
+      return await this.engine.inspectContainer(instance.name, signal)
+    } catch (error: unknown) {
+      if (!(error instanceof EngineError) || error.kind !== 'unreachable') throw error
+      await this.requireRuntime(instance.id, signal)
+      return await this.engine.inspectContainer(instance.name, signal)
+    }
+  }
+
+  /**
+   * Build a container that someone removed from the Engine again, for example by a clean-up of stopped containers. Its
+   * files are in the named volumes, which such a clean-up keeps.
+   */
+  private async rebuildContainer(instance: DockerInstance, signal?: AbortSignal): Promise<void> {
+    this.warn(`Container '${instance.name}' was removed from the engine; it is built again with its volumes.`)
+    const { seam, fallbackNetwork } = this.egressFor(instance.spec, instance.id)
+    const imageOverride = instance.committedImage ?? await this.ensureImage(instance.spec.image, signal)
+    const previous = instance.egress
+    instance.egress = undefined
+    await previous?.release()
+    if (this.docker.dataStreams === 'sockets') await prepareSocketDirectory(this.docker.socketRoot, instance.id)
+    if (fallbackNetwork === undefined) {
+      await this.engine.removeNetwork(namesOf(this.docker.namePrefix, instance.id).network, signal)
+      await this.createNetwork(instance.id, () => undefined, signal)
+    }
+    for (const volume of effectiveVolumes(this.docker, instance.spec)) {
+      await this.engine.createVolume(
+        volumeNameOf(this.docker.namePrefix, instance.id, volume),
+        volumeLabelsOf(this.docker.namePrefix, instance.id, volume),
+        signal,
+      )
+    }
+    await this.buildContainer(instance, instance.spec, seam, signal, { imageOverride, networkModeOverride: fallbackNetwork })
   }
 
   private async ensureVolumeReadiness(instance: DockerInstance, signal?: AbortSignal): Promise<void> {
@@ -1491,11 +1613,20 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     }
   }
 
-  /** The relay exec ended and could not be restarted: stop the environment instead of leaving it without egress. */
+  /**
+   * The relay exec ended and quick restarts failed, usually because the container or the Engine stopped. The next use
+   * starts what is missing; until then the container's internal network reaches nothing.
+   */
   private tunnelLost(instance: DockerInstance, error: TunnelError): void {
     instance.egressFailure = error
-    // A stop that fails leaves the container as the Engine has it; `egressFailure` already reports the cause to `connect()`.
-    void Promise.allSettled([this.halt(instance)])
+    this.warn(`The egress relay of '${instance.name}' was lost; the next use starts it again.`)
+    void Promise.allSettled([this.dropTunnel(instance)])
+  }
+
+  private async dropTunnel(instance: DockerInstance): Promise<void> {
+    const tunnel = instance.tunnel
+    instance.tunnel = undefined
+    await tunnel?.close()
   }
 
   /** Start the container; an Engine refusal of a GPU environment becomes an error that says how to fix the GPU setup. */
@@ -1523,8 +1654,11 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     for (const close of [...instance.connections]) close()
     const pendingHelper = instance.opening
     const pendingReadiness = instance.volumeReadiness.opening
+    const pendingRevival = instance.revival.opening
     const releaseGen = cancelOpenFlight(instance, new Error('Docker environment instance was released.'))
     cancelOpenFlight(instance.volumeReadiness, new Error('Docker environment instance was released.'))
+    cancelOpenFlight(instance.revival, new Error('Docker environment instance was released.'))
+    await pendingRevival?.then(undefined, () => undefined)
     await pendingReadiness?.then(undefined, () => undefined)
     await this.cancelReattach(instance)
     instance.tunnelAbort?.abort(new Error('Docker environment instance was released.'))
@@ -1558,8 +1692,8 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     let client: HelperConnection | undefined
     try {
       await this.ensureContainerRunning(instance, signal)
-      const helperHash = await this.readHelperHash(instance, signal)
-      client = this.helpers(this.transportOf(instance), {
+      const helperHash = instance.helperHash ??= await this.readHelperHash(instance, signal)
+      const connectOver = (transport: HelperTransport): HelperConnection => this.helpers(transport, {
         launch: { kind: 'executable' },
         helperHash,
         workspace: this.docker.workspacePath,
@@ -1568,7 +1702,19 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
         maxPending: this.docker.maxPending,
         leaseMs: this.docker.leaseMs,
       })
-      await waitUnlessAborted(client.ready, signal)
+      const shared = this.docker.dataStreams === 'sockets' || this.helpersWithoutSharing.has(helperHash)
+        ? undefined
+        : this.sharedExec(instance)
+      client = connectOver(shared === undefined ? this.transportOf(instance) : shared.carry(this.execTransport(instance, shared.open)))
+      try {
+        await waitUnlessAborted(client.ready, signal)
+      } catch (error: unknown) {
+        if (shared?.unsupported() !== true || signal.aborted) throw error
+        this.helpersWithoutSharing.add(helperHash)
+        await client.dispose().then(undefined, () => undefined)
+        client = connectOver(this.transportOf(instance))
+        await waitUnlessAborted(client.ready, signal)
+      }
       if (!isCurrentOpenGeneration(instance, generation)) throw this.releasedWhileOpening(instance)
       this.forgetWhenLost(instance, client)
     } catch (error: unknown) {
@@ -1615,9 +1761,9 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     if (!instance.running) throw this.notRunning(instance)
     const runtime = this.docker.bridgeRuntime === '' ? 'node' : this.docker.bridgeRuntime
     const command = portRelayCommandOf(runtime, port)
-    const session = await this.guard(instance.id, 'open a port', () => this.engine.openExecSession(
+    const session = await this.guard(instance.id, 'open a port', () => this.reviving(instance, () => this.engine.openExecSession(
       instance.name, command, { env: HELPER_ENV }, signal ?? new AbortController().signal,
-    ), signal)
+    ), signal), signal)
     const stream = new Duplex({
       read: () => { session.input.resume() },
       write: (chunk: Buffer, _encoding, callback) => { session.output.write(chunk, callback) },
@@ -1647,17 +1793,30 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     return stream
   }
 
-  private transportOf(instance: DockerInstance): HelperTransport {
-    const transport = new ExecStdioTransport(resolveExecStdioTransportConfig({
+  private execTransport(instance: DockerInstance, openExec: (signal: AbortSignal) => Promise<ExecSession>): ExecStdioTransport {
+    return new ExecStdioTransport(resolveExecStdioTransportConfig({
       socketDirectory: socketDirectoryOf(this.docker.socketRoot, instance.id),
       requestTimeoutMs: this.docker.requestTimeoutMs,
-      openExec: signal => this.engine.openExecSession(
-        instance.name,
-        [this.docker.helperPath],
-        { env: HELPER_ENV },
-        signal,
-      ),
+      openExec,
     }))
+  }
+
+  private sharedExec(instance: DockerInstance): SharedExec {
+    return new SharedExec(
+      (command, signal) => this.engine.openExecSession(instance.name, command, { env: HELPER_ENV }, signal),
+      this.docker.helperPath,
+      process.platform,
+    )
+  }
+
+  /** Data streams over the bind-mounted sockets, or over one Engine exec each for a helper that cannot share. */
+  private transportOf(instance: DockerInstance): HelperTransport {
+    const transport = this.execTransport(instance, signal => this.engine.openExecSession(
+      instance.name,
+      [this.docker.helperPath],
+      { env: HELPER_ENV },
+      signal,
+    ))
     return this.docker.dataStreams === 'sockets'
       ? transport
       : withEngineStreams(transport, {
@@ -1749,7 +1908,10 @@ function newInstance(id: EnvironmentId, name: string, spec: EnvironmentSpec, run
   return {
     id, name, spec, running, removed: false, usingFallbackNetwork: false, committedImage: undefined, egress: undefined,
     reattach: undefined, reattachAbort: undefined, egressFailure: undefined, tunnel: undefined, tunnelOpening: undefined,
-    tunnelAbort: undefined, helper: undefined, opening: undefined, openAbort: undefined, generation: undefined, connections: new Set(),
+    tunnelAbort: undefined, helper: undefined, helperHash: undefined,
+    revival: { opening: undefined, openAbort: undefined },
+    starting: undefined,
+    opening: undefined, openAbort: undefined, generation: undefined, connections: new Set(),
     volumeReadiness: { ready: false, opening: undefined, openAbort: undefined, generation: undefined },
   }
 }

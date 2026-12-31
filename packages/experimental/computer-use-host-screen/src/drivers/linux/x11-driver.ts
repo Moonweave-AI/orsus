@@ -469,14 +469,10 @@ export class LinuxX11HostScreenDriver extends LinuxScreenDriverBase<'x11', X11Ta
     this.lastNonOrsusTarget = raw
   }
 
-  private async restoreFromOrsusFocus(signal: AbortSignal): Promise<X11TargetInfo> {
+  /** Return the keyboard to the window the agent works in; without one, the focused Orsus window takes the input. */
+  private async restoreFromOrsusFocus(focused: X11TargetInfo, signal: AbortSignal): Promise<X11TargetInfo> {
     const candidate = this.lastTarget ?? this.lastNonOrsusTarget
-    if (candidate === undefined) {
-      throw new HostScreenDriverError(
-        'ORSUS_WINDOW',
-        'Focus is on an Orsus window, which the agent never operates. Select another window first.',
-      )
-    }
+    if (candidate === undefined || this.isOrsusPid(candidate.app.pid)) return focused
     if (candidate.windowId === undefined || this.backend.activateWindow === undefined) {
       throw new HostScreenDriverError(
         'WINDOW_CHANGED',
@@ -524,7 +520,7 @@ export class LinuxX11HostScreenDriver extends LinuxScreenDriverBase<'x11', X11Ta
     let target = remembered?.windowId !== undefined ? remembered : await this.backend.inspectFocusedTarget(combined)
     const hasEarlierTarget = this.lastTarget !== undefined || this.lastNonOrsusTarget !== undefined
     if (target !== undefined && hasEarlierTarget && this.isOrsusPid(target.app.pid)) {
-      target = await this.restoreFromOrsusFocus(combined)
+      target = await this.restoreFromOrsusFocus(target, combined)
     } else {
       this.rememberNonOrsusTarget(target)
     }
@@ -546,14 +542,8 @@ export class LinuxX11HostScreenDriver extends LinuxScreenDriverBase<'x11', X11Ta
     const point = targetCoordinatesOf(action)
     let target: X11TargetInfo | undefined
     if (point !== undefined) {
-      target = await this.backend.inspectTargetAt(point.x, point.y, display, combined)
-      combined.throwIfAborted()
-      if (this.isOrsusPid(target.app.pid)) {
-        throw new HostScreenDriverError(
-          'ORSUS_WINDOW',
-          'This point is on an Orsus window, which the agent never operates. Work in another window.',
-        )
-      }
+      const inspect = async () => await this.backend.inspectTargetAt(point.x, point.y, display, combined)
+      target = await this.inspectWithoutOrsus(inspect, combined)
       this.rememberNonOrsusTarget(target)
     }
 
@@ -566,7 +556,7 @@ export class LinuxX11HostScreenDriver extends LinuxScreenDriverBase<'x11', X11Ta
         focused = await this.backend.inspectFocusedTarget(combined)
         combined.throwIfAborted()
         if (focused !== undefined && this.isOrsusPid(focused.app.pid)) {
-          focused = await this.restoreFromOrsusFocus(combined)
+          focused = await this.restoreFromOrsusFocus(focused, combined)
         } else {
           this.rememberNonOrsusTarget(focused)
         }

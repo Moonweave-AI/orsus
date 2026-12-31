@@ -191,8 +191,6 @@ class FanOutHarnessesArgs(TypedDict):
     priority: NotRequired[Literal["urgent", "high", "normal", "low"]]
     # Provision an isolated Git worktree for each harness (default true).
     isolate_worktree: NotRequired[bool]
-    # Optional base repository directory override.
-    cwd: NotRequired[str]
     # Optional per-branch USD budget cap.
     budget_usd: NotRequired[float]
     # Additional keys beyond those declared are allowed.

@@ -52,6 +52,8 @@ export interface WebTerminalInfo {
   readonly state: 'running' | 'exited' | 'failed'
   readonly exitCode: number | null
   readonly error?: string
+  /** The connection to the computer that ran the terminal ended, and the shell with it; a new terminal connects again. */
+  readonly lost?: true
 }
 
 /** Create is idempotent for an open identity; closed identities cannot be recreated. */

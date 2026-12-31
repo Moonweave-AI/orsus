@@ -59,6 +59,9 @@ import type {
   SpaceScreen,
 } from './store-types.ts'
 
+/** A carrier answers a caller without a current sign-in with HTTP 401. */
+const REFUSED = /HTTP 401\b/
+
 const EMPTY: SpaceScreen = {
   referenceAccessVersion: 0,
   memberAccessVersion: 0,
@@ -295,10 +298,13 @@ export class SpaceScreenStore {
         await this.readScreen()
         return
       }
-      const currentStillListed = this.screen.spaceId !== null && listed.value.spaces.some(space => space.id === this.screen.spaceId)
-      const spaceId = (currentStillListed ? this.screen.spaceId : null) ?? listed.value.spaces.find(space => !space.archived)?.id ?? null
+      // An archived Space cannot be opened, so it does not stay the current one.
+      const open = listed.value.spaces.filter(space => !space.archived)
+      const spaceId = (open.find(space => space.id === this.screen.spaceId) ?? open[0])?.id ?? null
       if (spaceId === null) {
-        this.replace({ ...EMPTY, actorId: this.screen.actorId, memberName: this.screen.memberName, status: 'ready',
+        const { surface } = this.screen
+        this.replace({ ...EMPTY, actorId: this.screen.actorId, memberName: this.screen.memberName, status: 'ready', noneOpen: true,
+          ...surface === undefined ? {} : { surface },
           spaces: listed.value.spaces, bindings: this.screen.bindings, bindingsReady: this.screen.bindingsReady,
           bindingsError: this.screen.bindingsError, managedSessionIds: this.screen.managedSessionIds,
           spaceWorkspaces: this.screen.spaceWorkspaces ?? {},
@@ -306,10 +312,21 @@ export class SpaceScreenStore {
           projectWorkspaces: this.screen.projectWorkspaces ?? {} })
         return
       }
+      if (this.screen.spaceId !== null && this.screen.spaceId !== spaceId) {
+        // The open Space was archived or deleted, and the Host answers for the next one only after a switch.
+        await this.loadReferenceSelectSpace(spaceId)
+        return
+      }
+      // The Host refuses the content of a Space until its member signs in; the member still needs the list to choose it.
+      if (this.screen.snapshot === null) this.replace({ ...this.screen, spaces: listed.value.spaces, spaceId })
       await this.api.watchMount({ spaceId })
       if (generation !== this.refreshGeneration) return
       const snapshot = await this.loadSnapshot(spaceId, this.screen.actorId)
       if (generation !== this.refreshGeneration) return
+      if (!snapshot.ok && this.screen.snapshot === null && REFUSED.test(snapshot.error.message)) {
+        this.replace({ ...this.screen, status: 'ready', error: null, signInNeeded: true })
+        return
+      }
       if (!snapshot.ok) {
         this.failRefresh(snapshot.error)
         return

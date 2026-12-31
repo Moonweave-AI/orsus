@@ -42,7 +42,8 @@ describe('EnvironmentViewController', () => {
   let channel: Duplex
   let vnc: () => Promise<VncChannel>
   let channelClosed: number
-  let touched: string[]
+  /** Computers whose screen a view holds open now. */
+  let held: string[]
   let withBrowserService: boolean
   let openBrowser: () => Promise<{ endpoint: string; bearerSecret?: string }>
   let controller: EnvironmentViewController
@@ -57,7 +58,7 @@ describe('EnvironmentViewController', () => {
     provideRequestContext(ctx)
     ctx.provide('environments', environmentsOf(clock, {
       ensureGui: () => Promise.resolve({ services: guiServices }),
-      touchGui: (id: string) => { touched.push(id) },
+      holdGui: (id: string) => { held.push(id); return () => { held.splice(held.indexOf(id), 1) } },
     }).service)
     if (withBrowserService) ctx.provide('browserEnvironment', fakeOf<Context['browserEnvironment']>({ open: () => openBrowser() }))
     const parsed = Config(config)
@@ -89,7 +90,7 @@ describe('EnvironmentViewController', () => {
       socket: channel,
       close: () => { channelClosed += 1; return Promise.resolve() },
     })
-    touched = []
+    held = []
     withBrowserService = true
     openBrowser = async () => ({ endpoint: (await startBrowser()).endpoint })
     await mount()
@@ -689,7 +690,7 @@ describe('EnvironmentViewController', () => {
       channel.emit('data', Buffer.alloc(4))
       send(Buffer.from([1]))
       await vi.waitFor(() => { expect(write).toHaveBeenCalledTimes(3) })
-      expect(touched).toEqual([])
+      expect(held).toEqual(['env-a'])
       // The viewer offers its clipboard formats and a screen size by itself; neither reaches the desktop or asks the person.
       const clipboardOffer = Buffer.from([6, 0, 0, 0, 0xff, 0xff, 0xff, 0xfc, 1, 0, 0, 1])
       const screenSize = Buffer.from([251, 0, 0, 8, 0, 8, 1, 0, ...Buffer.alloc(16)])
@@ -697,19 +698,18 @@ describe('EnvironmentViewController', () => {
       await vi.waitFor(() => { expect(write).toHaveBeenCalledTimes(4) })
       expect(write).toHaveBeenLastCalledWith(update, expect.any(Function))
       expect(kinds(collector)).not.toContain('refused')
-      touched.length = 0
       send(pointer.subarray(0, 3))
       send(Buffer.concat([pointer.subarray(3), update]))
       await vi.waitFor(() => { expect(kinds(collector)).toContain('refused') })
       expect(write.mock.calls.map((args): unknown => args[0])).toEqual([greeting, Buffer.from([1]), Buffer.from([1]), update, update])
-      expect(touched).toEqual(['env-a'])
-      send(update)
-      await vi.waitFor(() => { expect(touched).toEqual(['env-a', 'env-a']) })
 
       controller.startTakeover(fake.agent, 'desktop', viewId, signal())
       send(pointer)
       await vi.waitFor(() => { expect(write).toHaveBeenLastCalledWith(pointer, expect.any(Function)) })
-      expect(touched).toEqual(['env-a', 'env-a', 'env-a'])
+      expect(held).toEqual(['env-a'])
+      uplink.end()
+      signals.forEach((abort) => { abort.abort() })
+      await vi.waitFor(() => { expect(held).toEqual([]) })
     })
 
     it.each(['human', 'timeout'] as const)('releases held desktop buttons before resuming the Agent on %s return', async (reason) => {
@@ -1010,7 +1010,7 @@ describe('EnvironmentViewController', () => {
       ctx.root.accessor('invocation', { get: () => current })
       ctx.provide('environmentBindings', bindingsOf(places))
       provideRequestContext(ctx)
-      ctx.provide('environments', fakeOf<Context['environments']>({ ensureGui: () => Promise.resolve({ services: ['vnc'] }), touchGui: () => {} }))
+      ctx.provide('environments', fakeOf<Context['environments']>({ ensureGui: () => Promise.resolve({ services: ['vnc'] }), holdGui: () => () => {} }))
       const logged = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
       controller = new EnvironmentViewController(ctx, Config({}), { vnc: () => Promise.resolve({ socket: channel, close: () => Promise.reject(new Error('stuck')) }) })
       const abort = new AbortController()
@@ -1033,7 +1033,7 @@ describe('EnvironmentViewController', () => {
       ctx.root.accessor('invocation', { get: () => current })
       ctx.provide('environmentBindings', bindingsOf(places))
       provideRequestContext(ctx)
-      ctx.provide('environments', fakeOf<Context['environments']>({ ensureGui: () => Promise.resolve({ services: ['display'] }), touchGui: () => {} }))
+      ctx.provide('environments', fakeOf<Context['environments']>({ ensureGui: () => Promise.resolve({ services: ['display'] }), holdGui: () => () => {} }))
       controller = new EnvironmentViewController(ctx, Config({}), { worlds: () => Promise.resolve(world.world) })
       const abort = new AbortController()
       const collector = attach('desktop', abort.signal)
@@ -1054,7 +1054,7 @@ describe('EnvironmentViewController', () => {
       const lease = vi.fn(() => Promise.resolve(fakeOf<EnvironmentLease>({
         connection: { kind: 'remote-helper', connection: {} }, release,
       })))
-      ctx.provide('environments', fakeOf<Context['environments']>({ ensureGui: () => Promise.resolve({ services: ['vnc'] }), lease }))
+      ctx.provide('environments', fakeOf<Context['environments']>({ ensureGui: () => Promise.resolve({ services: ['vnc'] }), holdGui: () => () => {}, lease }))
       if (registered) ctx.provide('remoteHelper', fakeOf<Context['remoteHelper']>({
         registerConnection: () => { throw new Error('registration failed') },
       }))

@@ -3,7 +3,7 @@
   - button "Workspace actions for Default workspace"
   - button "New session · Default workspace"
   - group:
-    - button "Idle Ask a research subagent to":
-      - img "Idle"
+    - button "Chat Ask a research subagent to":
+      - img "Chat"
       - text: Ask a research subagent to
     - button "Session options · Ask a research subagent to"

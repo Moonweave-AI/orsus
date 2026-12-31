@@ -470,7 +470,7 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
 
   const layout = () => ctx.get('layout')
   const hasPanel = (id: string): boolean => ctx.slots.entries('main').some(entry => entry.options.key === id)
-  const openSignIn = kit.signInOpener(name => optionalService(ctx, name))
+  const help = kit.memberPageHelp(name => optionalService(ctx, name))
   const openSessionDirect = (sessionId: string): void => {
     layout()?.selectPanel(null)
     const sessions = optionalService(ctx, 'sessions') as {
@@ -625,7 +625,7 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
       reload: () => { void store.refetch('home') },
       memberAccess: ctx.uiSpaceMemberAccess,
       signInMessage: t('error.unauthenticated'),
-      onSignIn: openSignIn,
+      help,
       openItem: focusInboxPanel,
       activityTitle: (activity: InboxActivity) => activityTitle(activity, tInbox),
       requestTitle: (request: InboxRequest) => requestWords(request, tInbox).title,
@@ -776,13 +776,13 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
       ...inbox,
       hooks: { ...inbox.hooks, locale, members },
       t: tInbox,
-      cards: { t: ctx.locale.bind('approval'), resolveText: text => ctx.locale.resolveText(text) },
+      cards: { t: ctx.locale.bind('approval'), resolveText: (text: { readonly en: string; readonly [locale: string]: string }) => ctx.locale.resolveText(text) },
       onFocusItem,
       onOpenNotifications: openSettings('general'),
       onOpenAgentSettings: openSettings('agents'),
       onOpenSource: openApprovalSource,
     }),
-  }, InboxHost))
+  }, kit.memberGate(name => optionalService(ctx, name), InboxHost)))
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
     name: 'sidebar.panellist', id: PANEL_ID, order: 5, locale: NS, label: () => t('panel'),
   }, HomeIcon))

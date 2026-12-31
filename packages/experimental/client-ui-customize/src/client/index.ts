@@ -613,8 +613,7 @@ export function apply(ctx: Context): void {
   }
 
   ctx.effect(() => { customize.start(); settings.start(); return () => undefined }, 'client-ui-customize: load the kinds')
-  const openSignIn = kit.signInOpener(name => (typeof ctx.get === 'function' ? kit.optionalService(ctx, name) : undefined))
-  const authOptions = { onSignIn: openSignIn }
+  const authOptions = kit.memberPageHelp(name => (typeof ctx.get === 'function' ? kit.optionalService(ctx, name) : undefined))
   const Authorized = kit.memberPage(ctx.uiSpaceMemberAccess, Customize, () => t('error.unauthenticated'), authOptions)
   const AuthorizedAutomations = kit.memberPage(
     ctx.uiSpaceMemberAccess, AutomationsPage, () => t('error.unauthenticated'), authOptions,

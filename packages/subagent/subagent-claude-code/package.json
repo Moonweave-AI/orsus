@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-subagent-claude-code",
   "description": "One-shot Claude Code subagent provider over the official Agent SDK",
-  "version": "0.2.0-beta.9",
+  "version": "0.2.0-beta.10",
   "publishConfig": {
     "access": "public"
   },

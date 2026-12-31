@@ -127,6 +127,7 @@ export function createLocalOwnerSwitch(): LocalOwnerSwitch {
     isUnbound: () => bound?.isUnbound?.() ?? false,
     isPending: () => bound?.isPending?.() ?? false,
     selectSpace: spaceId => bound?.selectSpace?.(spaceId) ?? Promise.resolve(),
+    refresh: () => { bound?.refresh?.() },
     subscribe: (listener) => {
       listeners.add(listener)
       return () => { listeners.delete(listener) }

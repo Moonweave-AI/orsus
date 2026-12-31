@@ -18,6 +18,8 @@ describe('why a CLI agent failed, in words', () => {
     ['category: process; exit code: 7', 'exit code 7', '退出代码 7'],
     ['category: time-limit', 'in time', '时限'],
     ['category: protocol', 'does not expect', '不一致'],
+    ['category: folder; code: ENOENT', 'cannot work in the current folder', '无法在当前文件夹中工作'],
+    ['category: folder-remote', 'on another computer', '另一台电脑'],
   ])('%s', (fields, english, chinese) => {
     expect(cliFailureWords(recorded(fields), 'Codex', translate(en))?.text).toContain(english)
     expect(cliFailureWords(recorded(fields), 'Codex', translate(zh))?.text).toContain(chinese)

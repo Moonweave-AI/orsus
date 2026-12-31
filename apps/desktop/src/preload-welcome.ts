@@ -4,7 +4,7 @@ import type { AccountAuthIntent, AccountOAuthProvider, AccountView, ConfigureOAu
 import { contextBridge, ipcRenderer } from 'electron'
 import { desktopClientVersion } from './client-metadata.ts'
 import { resolveDesktopLocale } from './locale.ts'
-import { WELCOME_IPC, type WelcomeApi, type WelcomeModel, type WelcomeNotice, type WelcomeProvider, type WelcomeSaveResult } from './welcome-api.ts'
+import { WELCOME_IPC, type WelcomeApi, type WelcomeModel, type WelcomeNotice, type WelcomeProfileStart, type WelcomeProvider, type WelcomeSaveResult } from './welcome-api.ts'
 
 const prefix = '--orsus-welcome-locale='
 const locale = process.argv.find(argument => argument.startsWith(prefix))?.slice(prefix.length)
@@ -35,7 +35,8 @@ const api: WelcomeApi = {
   cancelSignIn: (id: SignInAttemptId) => ipcRenderer.invoke(WELCOME_IPC.cancel, id) as Promise<AccountView>,
   copySignInLink: (id: SignInAttemptId) => ipcRenderer.invoke(WELCOME_IPC.copyLink, id) as Promise<void>,
   reopenSignInLink: id => ipcRenderer.invoke(WELCOME_IPC.reopenLink, id) as Promise<void>,
-  readProfile: () => ipcRenderer.invoke(WELCOME_IPC.readProfile) as Promise<string>,
+  readProfile: () => ipcRenderer.invoke(WELCOME_IPC.readProfile) as Promise<WelcomeProfileStart>,
+  readAccountPicture: () => ipcRenderer.invoke(WELCOME_IPC.readAccountPicture) as Promise<string | null>,
   finishProfile: change => ipcRenderer.invoke(WELCOME_IPC.finishProfile, change) as Promise<void>,
   onAccountState: (listener) => {
     const receive = (_event: Electron.IpcRendererEvent, state: AccountView): void =>{  listener(state) }

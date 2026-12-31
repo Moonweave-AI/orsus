@@ -340,4 +340,50 @@ describe('an agent computer whose screen is late or lost', () => {
     await b.view.findByText(en['connection.step.retry'])
     await waitFor(() => { expect(b.remote.handles.length).toBe(2) }, { timeout: 3000 })
   })
+
+  it('keeps trying and keeps the last picture until the screen is back, then returns control to the person who had it', async () => {
+    vi.useFakeTimers()
+    try {
+      const b = mount({ surface: 'desktop', setup: remote => remote.status.mockResolvedValue(ok(COMPUTER)) })
+      await vi.waitFor(() => { expect(b.remote.handles.length).toBe(1) })
+      const mine = takeoverOf('desktop')
+      const shown = () => b.model.state.getSnapshot()
+      act(() => { b.remote.handle.emit({ type: 'ready', surface: 'desktop', viewId: VIEW, takeover: mine, controlling: true }) })
+      await vi.waitFor(() => { expect(shown().controlling).toBe(true) })
+      act(() => { b.model.desktopReady() })
+      act(() => { b.remote.handle.emit({ type: 'closed', reason: 'ended' }) })
+      await vi.waitFor(() => { expect(shown().step).toBe('retry') })
+      act(() => { b.model.keepPicture({ data: 'cGlj', width: 4, height: 3 }) })
+      // Every attempt until the computer answers again ends in the next one, not in an error.
+      for (const [index, delay] of [1000, 3000, 8000].entries()) {
+        await act(async () => { await vi.advanceTimersByTimeAsync(delay) })
+        expect(b.remote.handles.length).toBe(index + 2)
+        expect(shown().screen).toMatchObject({ data: 'cGlj' })
+        if (index < 2) {
+          act(() => { b.remote.handle.emit({ type: 'closed', reason: 'failed', failure: 'runtime' }) })
+          await vi.waitFor(() => { expect(shown().step).toBe('retry') })
+        }
+      }
+      expect(b.view.container.querySelector('[data-kept-picture]')).not.toBeNull()
+      act(() => { b.remote.handle.emit({ type: 'ready', surface: 'desktop', viewId: VIEW, takeover: { ...mine, claimable: true }, controlling: false }) })
+      await vi.waitFor(() => { expect(b.remote.startTakeover).toHaveBeenCalledOnce() })
+      act(() => { b.model.desktopReady() })
+      expect(shown()).toMatchObject({ connection: 'live', screen: undefined })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('offers to connect again first and to restart the computer only when that did not help', async () => {
+    const b = mount({ surface: 'desktop', setup: (remote) => {
+      remote.status.mockResolvedValue(ok(COMPUTER))
+      Object.assign(remote, { listDesks: vi.fn(async () => ok(desks({ desks: [desk] } as never))) })
+    } })
+    await waitFor(() => { expect(b.remote.handles.length).toBe(1) })
+    act(() => { b.remote.handle.emit({ type: 'closed', reason: 'failed' }) })
+    fireEvent.click(await b.view.findByRole('button', { name: en['action.reconnect'] }))
+    await waitFor(() => { expect(b.remote.handles.length).toBe(2) })
+    act(() => { b.remote.handle.emit({ type: 'closed', reason: 'failed' }) })
+    await b.view.findByRole('button', { name: en['action.repair'] })
+  })
 })

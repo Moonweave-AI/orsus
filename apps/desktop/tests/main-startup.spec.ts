@@ -502,6 +502,9 @@ beforeEach(() => {
   harness.reset()
   const userData = mkdtempSync(join(tmpdir(), 'orsus-main-user-data-'))
   onTestFinished(() => { rmSync(userData, { recursive: true, force: true }) })
+  // These starts belong to a person who already works in Orsus; `welcome-startup.spec.ts` covers the others.
+  mkdirSync(join(userData, 'desktop'))
+  writeFileSync(join(userData, 'desktop', 'start-window.json'), '{"welcome":false,"locale":null}')
   harness.app.getPath.mockImplementation(name => name === 'userData' ? userData : `desktop-test-${name}`)
   harness.dialog.showMessageBox.mockImplementation((options: { title?: string }) => {
     if (options.title !== en.startupFailed) return Promise.resolve({ response: 1 })

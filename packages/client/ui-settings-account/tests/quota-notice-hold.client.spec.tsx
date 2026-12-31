@@ -68,7 +68,7 @@ function sectionOperations(account: AccountSnapshot, pages: PlatformPages): Acco
     avatarFailed: () => {},
     bonusNoticeShown: () => {}, bonusNoticeDismissed: () => {},
     hasRunningAccountTasks: async () => false,
-    contactUs: () => {}, showLogin: () => {}, setOnboarding: () => {},
+    contactUs: () => {}, showLogin: () => {}, openStart: () => {}, setOnboarding: () => {},
     start: async () => {}, cancel: async () => {}, signOut: async () => {},
     registerAccount: async () => {}, signInWithPassword: async () => {}, startOAuth: async () => {},
     recovery: { requestPasswordReset: vi.fn(async () => 60), resetPassword: vi.fn(async () => undefined) },

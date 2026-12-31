@@ -274,7 +274,7 @@ describe('openSessionWithPrompt', () => {
   })
 })
 
-describe('crumbSource, signInOpener and icons', () => {
+describe('crumbSource, memberPageHelp and icons', () => {
   it('re-reads crumbs on refresh and notifies subscribers until unsubscribed', () => {
     let label = 'a'
     const source = kit.crumbSource(() => [{ label }])
@@ -289,15 +289,14 @@ describe('crumbSource, signInOpener and icons', () => {
     expect(listener).toHaveBeenCalledTimes(1)
   })
 
-  it('opens sign-in through the members service, else the account service, else nothing', () => {
-    const account = vi.fn()
-    const members = vi.fn()
-    kit.signInOpener(name => (name === 'uiSettingsAccount' ? { openSignIn: account } : { openSignIn: members }))()
-    expect(members).toHaveBeenCalled()
-    expect(account).not.toHaveBeenCalled()
-    kit.signInOpener(name => (name === 'uiSettingsAccount' ? { openSignIn: account } : undefined))()
-    expect(account).toHaveBeenCalled()
-    expect(() => { kit.signInOpener(() => undefined)() }).not.toThrow()
+  it('asks the members service again, and does nothing without it', () => {
+    const retry = vi.fn()
+    kit.memberPageHelp(() => ({ retry })).onRetry?.()
+    expect(retry).toHaveBeenCalledOnce()
+    const absent = kit.memberPageHelp(() => undefined)
+    expect(() => { absent.onRetry?.(); absent.noSpace?.create() }).not.toThrow()
+    expect(absent.noSpace?.source.getSnapshot()).toBe(false)
+    expect(() => { absent.noSpace?.source.subscribe(() => {})() }).not.toThrow()
   })
 
   it('renders the arrow icons at the requested size', () => {

@@ -53,6 +53,7 @@
     "packages/client/*/tests/**/*.host.e2e.ts",
     "packages/client/*/tests/**/*.host.ts",
     "packages/client/ui-screen-bar/tests/host-ipc-bridge.spec.ts",
+    "packages/client/ui-screen-bar/tests/reply-stream.spec.ts",
     "packages/client/ui-screen-bar/tests/voice-bridge.spec.ts"
   ],
   "references": [

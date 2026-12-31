@@ -260,9 +260,30 @@ export type ScreenBarState =
     readonly kind: 'finished'
     readonly outcome: 'done' | 'stopped' | 'failed'
     readonly summary?: string
+    /** Why the turn ended before the agent was done. */
+    readonly failure?: ScreenBarFailure
     readonly unverifiedInputNotice?: string
     readonly checks?: readonly ScreenBarFinishedCheck[]
   }
+
+/** Reasons a turn can end early that the bar names in its own words; any other reason reads as `error`. */
+export type ScreenBarFailureKind = 'error' | 'step-cap' | 'max-tokens' | 'blocked' | 'interrupted'
+
+/** Why a turn ended early. */
+export interface ScreenBarFailure {
+  readonly kind: ScreenBarFailureKind
+  /** Message of the program that failed, shown on request. */
+  readonly detail?: string
+}
+
+/** What the agent says in the current turn, with its line breaks and markdown. */
+export interface ScreenBarReply {
+  readonly text: string
+  /** More words of the same message are arriving. */
+  readonly streaming: boolean
+  /** The message is longer than the bar shows; the conversation has all of it. */
+  readonly truncated?: boolean
+}
 
 /** Cross-platform OS permission identifiers displayed in the first-use sheet. */
 export type ScreenBarPermissionKind = 'screen-recording' | 'accessibility' | 'input-monitoring' | 'microphone'
@@ -451,6 +472,8 @@ export interface ScreenBarStateSnapshot {
   readonly speechReadiness?: ScreenBarVoiceReadinessEvent
   /** Latest task, thought, and operation of the bound work Session. */
   readonly live?: ScreenBarLiveActivity
+  /** What the agent says in the current turn; it stays after the turn ended. */
+  readonly reply?: ScreenBarReply
 }
 
 /** Sandboxed preload bridge exposed on `window.orsusScreenBar` or injected in tests. */
@@ -467,6 +490,8 @@ export interface ScreenBarPreloadBridge {
       getFirstUse?(): Promise<ScreenBarFirstUseState>
       subscribeFirstUse?(listener: (state: ScreenBarFirstUseState) => void): () => void
       subscribeVoice?(listener: (event: ScreenBarVoiceEvent) => void): () => void
+      /** Receives the words of the agent while they arrive; `undefined` when the previous answer leaves the bar. */
+      subscribeReply?(listener: (reply: ScreenBarReply | undefined) => void): () => void
       setOrbMode?(orbMode: boolean): void
       /** Open the bar from its icon now. */
       expandDock?(): void
@@ -490,6 +515,10 @@ export interface ScreenBarPreloadBridge {
       cancelSpeechPreparation?(): Promise<void>
       continueNow?(): Promise<void>
       askAgain?(): Promise<void>
+      /** Copy text through the main process, which needs no keyboard focus in the bar. */
+      copyText?(text: string): Promise<void>
+      /** Open an `http`, `https`, or `mailto` address outside Orsus. */
+      openLink?(url: string): Promise<void>
       snapPosition(position: ScreenBarSnapPosition): Promise<void>
       dragMove?(screenX: number, grabOffsetX: number): void
       dragEnd?(screenX: number, grabOffsetX: number): Promise<ScreenBarSnapPosition>
@@ -538,6 +567,10 @@ export interface ResolvedScreenBarConfig {
   readonly defaultAgentName: string
   /** Most characters of each live task or thought text sent to the bar and the Orsus window (default 280). */
   readonly liveTextMaxChars: number
+  /** Most characters of one answer shown under the bar (default 16000). */
+  readonly replyMaxChars: number
+  /** Milliseconds between two updates of an answer that is being written (default 80). */
+  readonly replyIntervalMs: number
   /** Longest wait in milliseconds for screen control to finish starting before the bar says why it cannot (default 30000). */
   readonly screenReadyWaitMs: number
   /** How long the agent for this computer may take to get ready. */

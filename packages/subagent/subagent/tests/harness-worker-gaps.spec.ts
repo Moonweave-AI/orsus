@@ -163,7 +163,7 @@ describe('a worker’s model and permission', () => {
       steer: (message: unknown) => { steered.push(message) },
     } as never as Agent
     ctx.provide('agents', { get: () => parent } as never)
-    ctx.provide('workingDirectory', { ensure: () => Promise.resolve(tmpdir()) } as never)
+    ctx.provide('workingDirectory', { get: () => tmpdir(), location: () => ({ kind: 'host' }), ensure: () => Promise.resolve(tmpdir()) } as never)
     ctx.provide('sessionProjections', loggedWorkerResults as never)
     connectHarnessConversations(ctx)
     await ctx.fiber.await()

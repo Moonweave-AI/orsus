@@ -74,6 +74,19 @@ export class RemoteHelperTransportError extends Error {
   }
 }
 
+/**
+ * Whether an operation failed because its helper session ended. Everything the session ran ended with it, and a new
+ * session knows none of its processes.
+ * @param error - failure of a helper operation.
+ * @returns `true` when the error or one of its causes is a lost connection.
+ */
+export function isConnectionLoss(error: unknown): boolean {
+  for (let cause = error; cause instanceof Error; cause = cause.cause) {
+    if (cause instanceof RemoteHelperTransportError && cause.code === 'TRANSPORT_DISCONNECTED') return true
+  }
+  return false
+}
+
 /** A remote error retains its typed filesystem or sandbox code. */
 export class RemoteOperationError extends Error {
   constructor(message: string, readonly code?: string) {

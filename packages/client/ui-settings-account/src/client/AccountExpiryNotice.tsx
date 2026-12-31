@@ -1,14 +1,14 @@
-/** Inline recovery action for a rejected Platform credential. */
-import { Button, IconWarningTriangleOutlineMedium } from '@moonweaveai/orsus-client-ui-primitives'
+/** Inline notice for a rejected Platform credential. */
+import { IconWarningTriangleOutlineMedium } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InjectFace, PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import type { AccountSectionInjected } from './AccountSection.tsx'
 import css from './AccountExpiryNotice.module.css'
 
 type AccountExpiryNoticeProps = PropsLocale<'settings.account'>
-  & InjectFace<Pick<AccountSectionInjected, 'showLogin'> & { hooks: Pick<AccountSectionInjected['hooks'], 'account'> }>
+  & InjectFace<{ hooks: Pick<AccountSectionInjected['hooks'], 'account'> }>
 
-/** @param props - current account state and sign-in action. @returns the expiry recovery notice. */
-export function AccountExpiryNotice({ useAccount, showLogin, t }: AccountExpiryNoticeProps) {
+/** @param props - current account state. @returns the expiry notice. */
+export function AccountExpiryNotice({ useAccount, t }: AccountExpiryNoticeProps) {
   const expired = useAccount(snapshot => snapshot.view?.expired === true)
   if (!expired) return null
   return <div className={css.notice} role="status">
@@ -17,6 +17,5 @@ export function AccountExpiryNotice({ useAccount, showLogin, t }: AccountExpiryN
       <strong>{t('sessionExpired')}</strong>
       <span>{t('sessionExpiredDescription')}</span>
     </div>
-    <Button size="sm" onClick={() => { showLogin(true) }}>{t('reauthTitle')}</Button>
   </div>
 }

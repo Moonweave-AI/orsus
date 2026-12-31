@@ -147,6 +147,7 @@ function mount(overrides: Partial<WorkspaceBrowserProps> = {}) {
     useHostInfo: selector => selector({ home: undefined, isLoopback: true }),
     useSessionHierarchy: selector => selector({ paths: new Map(), executions: new Set(), hidden: new Set(), pending: false, error: null }),
     useSpaceScope: hook(UNSCOPED_WORKSPACE_SPACE_SCOPE),
+    useUnbound: hook(false),
     retrySessionHierarchy: () => { throw new Error('No hierarchy retry requested') },
     renderSlot: renderDirectoryFlowOnly,
     t,
@@ -1500,6 +1501,20 @@ describe('WorkspaceBrowser', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('shows an empty Session list instead of endless loading in a window without an open Space', () => {
+    const waiting = {
+      useSessions: hook({ ...sessionState([]), phase: 'pending' as const }),
+      useWorkspaces: hook({ ...workspaceState([]), phase: 'pending' as const, state: 'loading' as const }),
+    }
+    const b = mount(waiting)
+    expect(screen.getByRole('status', { name: zh['manager.loading'] })).toBeTruthy()
+    expect(screen.getByRole('button', { name: zh['workspace.add'] })).toBeTruthy()
+    rerender(b, { ...waiting, useUnbound: hook(true) })
+    expect(screen.queryByRole('status', { name: zh['manager.loading'] })).toBeNull()
+    expect(screen.queryByRole('button', { name: zh['workspace.add'] })).toBeNull()
+    expect(screen.getByText(zh['empty.none'])).toBeTruthy()
   })
 
   it('waits for authoritative Workspace membership before revealing a grouped search result', async () => {

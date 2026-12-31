@@ -258,11 +258,10 @@ export async function connectFreshWorkspace(
   const viaChip = await openWorkspacePicker(page)
   const dialog = page.getByRole('dialog', { name: 'Select Workspace Directory' })
   await dialog.waitFor({ timeout: 10_000 })
-  await dialog.getByRole('button', { name: 'Edit path' }).click()
   const pathInput = dialog.getByRole('textbox', { name: 'Edit path' })
   await pathInput.fill(join(root, name))
   await pathInput.press('Enter')
-  await dialog.getByRole('button', { name: 'Open', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Use this folder', exact: true }).click()
   // Over the organization bundle the previous Session's composer stays editable while the pick connects,
   // so wait for the chip to name the folder.
   if (viaChip) {
@@ -292,11 +291,10 @@ export async function connectFreshWorkspaceZh(page: Page, root: string, name = '
   const viaChip = await openWorkspacePicker(page, 'zh')
   const dialog = page.getByRole('dialog', { name: '选择工作区目录' })
   await dialog.waitFor({ timeout: 10_000 })
-  await dialog.getByRole('button', { name: '编辑路径' }).click()
   const pathInput = dialog.getByRole('textbox', { name: '编辑路径' })
   await pathInput.fill(join(root, name))
   await pathInput.press('Enter')
-  await dialog.getByRole('button', { name: '打开', exact: true }).click()
+  await dialog.getByRole('button', { name: '使用此文件夹', exact: true }).click()
   if (viaChip) {
     await page.getByRole('button', { name: '选择工作区', exact: true }).filter({ hasText: name }).waitFor({ timeout: 15_000 })
   }

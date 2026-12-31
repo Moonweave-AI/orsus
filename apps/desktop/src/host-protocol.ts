@@ -134,8 +134,25 @@ export type ScreenState =
     readonly kind: 'finished'
     readonly outcome: 'done' | 'stopped' | 'failed'
     readonly summary?: string
+    readonly failure?: ScreenFailureWire
     readonly unverifiedInputNotice?: string
   }
+
+/** Why a turn ended before the agent was done; the bar has its own words for each kind. */
+export interface ScreenFailureWire {
+  readonly kind: 'error' | 'step-cap' | 'max-tokens' | 'blocked' | 'interrupted'
+  /** Message of the program that failed. */
+  readonly detail?: string
+}
+
+/** What the agent says in the current turn, with its line breaks and markdown. */
+export interface ScreenReplyWire {
+  readonly text: string
+  /** More words of the same message are arriving. */
+  readonly streaming: boolean
+  /** The message is longer than the bar shows. */
+  readonly truncated?: boolean
+}
 
 /** Visual activity kinds rendered by the per-display screen overlay canvas. */
 export type ScreenOverlayActivityKind = 'idle' | 'move' | 'click' | 'type' | 'drag' | 'scroll' | 'annotate' | 'capture' | 'think' | 'read'
@@ -427,6 +444,13 @@ export interface ScreenVoiceHostMessage {
   readonly event: ScreenVoiceEventWire
 }
 
+/** Host-to-Main message carrying the words of the agent while they arrive; an empty text clears the previous answer. */
+export interface ScreenReplyHostMessage {
+  readonly type: 'screen.reply'
+  readonly sessionId: string
+  readonly reply: ScreenReplyWire
+}
+
 /** Host-to-Main message requesting the first-use sheet to be shown again (`Settings › Computer use`). */
 export interface ScreenFirstUseResetMessage {
   readonly type: 'screen.first-use.reset'
@@ -465,8 +489,20 @@ export interface ScreenShortcutConfigureMessage {
 /** Host-to-Main request to leave Orsus's own windows out of the screen picture it is about to take. */
 export interface ScreenProtectWindowsMessage {
   readonly type: 'screen.protect-windows'
-  /** Also minimize the main window: an action would land on it. */
-  readonly stepAside: boolean
+  /**
+   * Which windows also move out of the way of an action: the bar lets it through, `all` also minimizes the main window,
+   * and `done` ends the way through the bar once the action was sent.
+   */
+  readonly stepAside: ScreenStepAside
+}
+
+/** Orsus windows that make room for an action of the agent. */
+export type ScreenStepAside = 'none' | 'bar' | 'all' | 'done'
+
+const SCREEN_STEP_ASIDE: ReadonlySet<unknown> = new Set<ScreenStepAside>(['none', 'bar', 'all', 'done'])
+
+function isScreenStepAside(value: unknown): value is ScreenStepAside {
+  return SCREEN_STEP_ASIDE.has(value)
 }
 
 /** Union of all screen-session control messages sent from the Host to Electron main. */
@@ -474,6 +510,7 @@ export type HostToDesktopScreenMessage =
   | ScreenProtectWindowsMessage
   | ScreenStateMessage
   | ScreenVoiceHostMessage
+  | ScreenReplyHostMessage
   | ScreenFirstUseResetMessage
   | ScreenOpenConversationHostMessage
   | ScreenOverlayMessage
@@ -984,15 +1021,36 @@ export function parseScreenState(value: unknown): ScreenState | undefined {
     case 'finished': {
       if ((value.outcome !== 'done' && value.outcome !== 'stopped' && value.outcome !== 'failed')
         || !optionalText(value.summary) || !optionalText(value.unverifiedInputNotice)) return undefined
+      const failure = parseScreenFailure(value.failure)
       return {
         kind: 'finished', outcome: value.outcome,
         ...(value.summary === undefined ? {} : { summary: value.summary }),
+        ...(failure === undefined ? {} : { failure }),
         ...(value.unverifiedInputNotice === undefined ? {} : { unverifiedInputNotice: value.unverifiedInputNotice }),
       }
     }
     default:
       return undefined
   }
+}
+
+const SCREEN_FAILURE_KINDS: ReadonlySet<unknown> = new Set<ScreenFailureWire['kind']>([
+  'error', 'step-cap', 'max-tokens', 'blocked', 'interrupted',
+])
+
+function isScreenFailureKind(value: unknown): value is ScreenFailureWire['kind'] {
+  return SCREEN_FAILURE_KINDS.has(value)
+}
+
+/** A malformed reason is dropped: the finished state still says that the turn failed. */
+function parseScreenFailure(value: unknown): ScreenFailureWire | undefined {
+  if (!isRecord(value) || !isScreenFailureKind(value.kind)) return undefined
+  return { kind: value.kind, ...(typeof value.detail === 'string' ? { detail: value.detail } : {}) }
+}
+
+function parseScreenReply(value: unknown): ScreenReplyWire | undefined {
+  if (!isRecord(value) || typeof value.text !== 'string' || typeof value.streaming !== 'boolean') return undefined
+  return { text: value.text, streaming: value.streaming, ...(value.truncated === true ? { truncated: true } : {}) }
 }
 
 /**
@@ -1391,10 +1449,16 @@ export function parseHostToDesktopScreenMessage(value: unknown): HostToDesktopSc
       const event = parseVoiceEventWire(value.event)
       return event === undefined ? undefined : { type: 'screen.voice', event }
     }
+    case 'screen.reply': {
+      const reply = parseScreenReply(value.reply)
+      return reply === undefined || typeof value.sessionId !== 'string'
+        ? undefined
+        : { type: 'screen.reply', sessionId: value.sessionId, reply }
+    }
     case 'screen.first-use.reset':
       return { type: 'screen.first-use.reset' }
     case 'screen.protect-windows':
-      return typeof value.stepAside === 'boolean' ? { type: 'screen.protect-windows', stepAside: value.stepAside } : undefined
+      return isScreenStepAside(value.stepAside) ? { type: 'screen.protect-windows', stepAside: value.stepAside } : undefined
     case 'screen.open-conversation':
       if (value.sessionId !== undefined && typeof value.sessionId !== 'string') return undefined
       return value.sessionId === undefined

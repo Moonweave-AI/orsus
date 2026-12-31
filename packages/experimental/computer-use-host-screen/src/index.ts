@@ -16,6 +16,7 @@ import type { Clock } from '@moonweaveai/orsus-util-time'
 import { Config, resolveConfig, type ConfigInput, type ResolvedConfig } from './config.ts'
 import { createLinuxHostScreenDriver } from './drivers/linux/index.ts'
 import { createMacosHostScreenDriver } from './drivers/macos/index.ts'
+import { endStepAsideAfterInput, type RequestOrsusStepAside } from './drivers/step-aside.ts'
 import { createWindowsHostScreenDriver } from './drivers/windows/index.ts'
 import { mountHostScreenProvider } from './provider.ts'
 import { HostScreenDriverError, type HostScreenDriver, type HostScreenProblem, type HostScreenService } from './types.ts'
@@ -105,11 +106,12 @@ export interface HostScreenPluginOptions {
 declare module '@moonweaveai/cordis' {
   interface Events {
     /**
-     * A screen picture or action is about to meet an Orsus window that this process cannot protect.
-     * @param request - whether the main window must also move out of the way.
+     * A screen picture or action is about to meet an Orsus window that this process cannot protect, or an action that
+     * did was sent.
+     * @param request - which Orsus windows must also move out of the way of the action; `done` ends that.
      * @mode emit
      */
-    'screen/protect-windows'(request: { readonly stepAside: boolean }): void
+    'screen/protect-windows'(request: { readonly stepAside: 'none' | 'bar' | 'all' | 'done' }): void
   }
 }
 
@@ -141,6 +143,29 @@ async function resolveDefaultDriver(
       ? await options.driver(ctx, config, signal)
       : options.driver
   }
+  // Only the Desktop can move or protect its own windows; its screen bar bridge forwards this.
+  const { request, around } = endStepAsideAfterInput((stepAside) => {
+    ctx.emit('screen/protect-windows', { stepAside })
+    return Promise.resolve()
+  })
+  const driver = await createPlatformDriver(ctx, config, options, request, signal)
+  const dispatchInput = driver.dispatchInput.bind(driver)
+  driver.dispatchInput = (...input) => around(() => dispatchInput(...input))
+  // An approval on the bar follows the inspection, so the bar must take the person's click by then.
+  const inspectFocusedTarget = driver.inspectFocusedTarget?.bind(driver)
+  if (inspectFocusedTarget !== undefined) {
+    driver.inspectFocusedTarget = (...target) => around(() => inspectFocusedTarget(...target))
+  }
+  return driver
+}
+
+async function createPlatformDriver(
+  ctx: Context,
+  config: ResolvedConfig,
+  options: HostScreenPluginOptions,
+  requestStepAside: RequestOrsusStepAside,
+  signal: AbortSignal,
+): Promise<HostScreenDriver> {
   const platform = options.platform ?? process.platform
   if (platform === 'darwin') {
     const subprocess = ctx.get('subprocess')
@@ -155,6 +180,7 @@ async function resolveDefaultDriver(
       config,
       clock: options.clock,
       resolveExcludedPids: options.resolveExcludedPids,
+      requestStepAside,
       log: (message) => { ctx.logger.debug(message) },
     }, signal)
   }
@@ -163,16 +189,13 @@ async function resolveDefaultDriver(
       clock: options.clock,
       resolveExcludedPids: options.resolveExcludedPids,
       log: (message) => { ctx.logger.warn(message) },
-      // Only the Desktop can protect its own windows; its screen bar bridge forwards this.
-      requestWindowProtection: (stepAside) => {
-        ctx.emit('screen/protect-windows', { stepAside })
-        return Promise.resolve()
-      },
+      requestWindowProtection: requestStepAside,
     })
   }
   if (platform === 'linux') {
     return createLinuxHostScreenDriver(config, {
       resolveExcludedPids: options.resolveExcludedPids,
+      requestStepAside,
       log: (message) => { ctx.logger.warn(message) },
     })
   }

@@ -906,11 +906,21 @@ describe('DesktopScreenHostBridge', () => {
     activeSession = { ...activeSession, state: { kind: 'working' } }
     emitScreen()
 
-    // Finishing drops the live progress.
+    // Finishing drops the live progress; the answer travels on screen.reply so markdown streams and persists without bloating screen.state.
     emitSessionEvent('turn/end', { reason: { kind: 'completed' } })
     await vi.waitFor(() => { expect(activeSession?.state.kind).toBe('finished') })
-    expect(lastState()).toMatchObject({ state: { summary: 'Done.' }, barVisible: true })
+    expect(lastState()).toMatchObject({ state: { kind: 'finished', outcome: 'done' }, barVisible: true })
+    expect(lastState()).not.toHaveProperty('state.summary')
     expect(lastState()).not.toHaveProperty('live')
+    const sess1Replies = ipc.sent.filter(
+      m => (m as { readonly type?: string; readonly sessionId?: string }).type === 'screen.reply'
+        && (m as { readonly sessionId?: string }).sessionId === 'sess-1',
+    )
+    expect(sess1Replies.at(-1)).toEqual({
+      type: 'screen.reply',
+      sessionId: 'sess-1',
+      reply: { text: 'Done.', streaming: false },
+    })
     emitSessionEvent('assistant/message', { message: { role: 'assistant', content: 'Late text.' } })
     expect(lastState()).not.toHaveProperty('live')
 
@@ -928,6 +938,263 @@ describe('DesktopScreenHostBridge', () => {
     const afterDispose = ipc.sent.length
     emitSessionEvent('assistant/message', { message: { role: 'assistant', content: 'After dispose.' } })
     expect(ipc.sent).toHaveLength(afterDispose)
+  })
+
+  it('streams assistant frames to the bound bar with streaming: true, settles them, and ignores Sessions without a bar', async () => {
+    const ctx = new Context()
+    const ipc = createFakeChannel()
+    let activeSession: {
+      id: string
+      spec: { session: string }
+      state: { readonly kind: string }
+      hidden: boolean
+    } = {
+      id: 'screen-1',
+      spec: { session: 'sess-1' },
+      state: { kind: 'working' },
+      hidden: false,
+    }
+    ctx.provide('screenSession' as never, {
+      displayProvider: () => ({}),
+      resolveWithModelCheck: async () => ({ session: 'sess-1' }),
+      open: async () => ({ id: 'screen-1', session: 'sess-1' }),
+      list: () => [activeSession],
+      findBySession: (sessionId: string) => activeSession.spec.session === sessionId ? activeSession : undefined,
+      finish: vi.fn(),
+    } as never)
+
+    const bridge = new DesktopScreenHostBridge(ctx, { channel: ipc.channel, replyIntervalMs: 15 })
+    const bus: { emit(eventName: string, session: { id: string }, event: unknown): void } = ctx.root
+    const replies = () => ipc.sent.filter(m => (m as { readonly type?: string }).type === 'screen.reply')
+
+    // Sessions without an open bar emit no screen.reply traffic.
+    emitRoot(ctx, 'agent/assistant-stream', {
+      agent: { session: { id: 'no-bar-sess' } },
+      frame: { type: 'chunk', chunk: { type: 'text-delta', index: 0, text: 'Hidden stream' } },
+    })
+    bus.emit('session/event', { id: 'no-bar-sess' }, {
+      type: 'assistant/message',
+      data: { message: { role: 'assistant', content: 'Hidden message' } },
+    })
+    await new Promise(resolve => setTimeout(resolve, 30))
+    expect(replies()).toEqual([])
+
+    // Streamed frames for the bound work Session reach the bar with streaming: true and settle on end.
+    emitRoot(ctx, 'agent/assistant-stream', { agent: { session: { id: 'sess-1' } }, frame: { type: 'start' } })
+    emitRoot(ctx, 'agent/assistant-stream', {
+      agent: { session: { id: 'sess-1' } },
+      frame: { type: 'chunk', chunk: { type: 'text-delta', index: 0, text: 'Exporting ' } },
+    })
+    emitRoot(ctx, 'agent/assistant-stream', {
+      agent: { session: { id: 'sess-1' } },
+      frame: { type: 'chunk', chunk: { type: 'text-delta', index: 0, text: 'slides…' } },
+    })
+    await vi.waitFor(() => {
+      expect(replies()).toContainEqual({
+        type: 'screen.reply',
+        sessionId: 'sess-1',
+        reply: { text: 'Exporting slides…', streaming: true },
+      })
+    })
+
+    emitRoot(ctx, 'agent/assistant-stream', { agent: { session: { id: 'sess-1' } }, frame: { type: 'end' } })
+    expect(replies().at(-1)).toEqual({
+      type: 'screen.reply',
+      sessionId: 'sess-1',
+      reply: { text: 'Exporting slides…', streaming: false },
+    })
+
+    // A second message streams and then settles authoritatively on assistant/message.
+    emitRoot(ctx, 'agent/assistant-stream', { agent: { session: { id: 'sess-1' } }, frame: { type: 'start' } })
+    emitRoot(ctx, 'agent/assistant-stream', {
+      agent: { session: { id: 'sess-1' } },
+      frame: { type: 'chunk', chunk: { type: 'text-delta', index: 0, text: 'All slides ' } },
+    })
+    await vi.waitFor(() => {
+      expect(replies().at(-1)).toEqual({
+        type: 'screen.reply',
+        sessionId: 'sess-1',
+        reply: { text: 'All slides', streaming: true },
+      })
+    })
+    bus.emit('session/event', { id: 'sess-1' }, {
+      type: 'assistant/message',
+      data: { message: { role: 'assistant', content: 'All slides exported.' } },
+    })
+    expect(replies().at(-1)).toEqual({
+      type: 'screen.reply',
+      sessionId: 'sess-1',
+      reply: { text: 'All slides exported.', streaming: false },
+    })
+
+    // Idle bars do not forward replies.
+    activeSession = { ...activeSession, state: { kind: 'idle' } }
+    emitRoot(ctx, 'screen/state', { id: 'screen-1', session: 'sess-1', state: { kind: 'idle' }, hidden: true })
+    const beforeIdleMsg = replies().length
+    bus.emit('session/event', { id: 'sess-1' }, {
+      type: 'assistant/message',
+      data: { message: { role: 'assistant', content: 'After idle' } },
+    })
+    expect(replies()).toHaveLength(beforeIdleMsg)
+
+    await bridge.dispose()
+    await ctx.fiber.dispose()
+  })
+
+  it('maps error, max-tokens, step-cap, and aborted turn/end reasons to finished failure or stopped outcome', async () => {
+    const ctx = new Context()
+    const ipc = createFakeChannel()
+    let activeSession = {
+      id: 'screen-1',
+      spec: { session: 'sess-1' },
+      state: { kind: 'working' } as { readonly kind: string; readonly [key: string]: unknown },
+      hidden: false,
+    }
+    ctx.provide('screenSession' as never, {
+      displayProvider: () => ({}),
+      resolveWithModelCheck: async () => ({ session: 'sess-1' }),
+      open: async () => ({ id: 'screen-1', session: 'sess-1' }),
+      list: () => [activeSession],
+      findBySession: (sessionId: string) => activeSession.spec.session === sessionId ? activeSession : undefined,
+      finish: (_id: string, outcome: 'done' | 'failed') => {
+        activeSession = { ...activeSession, state: { kind: 'finished', outcome } }
+        emitRoot(ctx, 'screen/state', {
+          id: activeSession.id,
+          session: activeSession.spec.session,
+          state: activeSession.state,
+          hidden: false,
+        })
+      },
+    } as never)
+
+    const bridge = new DesktopScreenHostBridge(ctx, { channel: ipc.channel, liveTextMaxChars: 80 })
+    const bus: { emit(eventName: string, session: { id: string }, event: unknown): void } = ctx.root
+    const lastState = () => ipc.sent.filter(m => (m as { readonly type?: string }).type === 'screen.state').at(-1)
+
+    const finishWithReason = async (reason: Record<string, unknown>) => {
+      activeSession = { ...activeSession, state: { kind: 'working' } }
+      bus.emit('session/event', { id: 'sess-1' }, { type: 'turn/end', data: { reason } })
+      await vi.waitFor(() => { expect(activeSession.state.kind).toBe('finished') })
+      return lastState()
+    }
+
+    expect(await finishWithReason({
+      kind: 'error',
+      error: { message: 'Upstream gateway timeout', code: 'ETIMEDOUT' },
+    })).toMatchObject({
+      state: {
+        kind: 'finished',
+        outcome: 'failed',
+        failure: { kind: 'error', detail: 'Upstream gateway timeout' },
+      },
+    })
+
+    expect(await finishWithReason({ kind: 'max-tokens' })).toMatchObject({
+      state: {
+        kind: 'finished',
+        outcome: 'failed',
+        failure: { kind: 'max-tokens' },
+      },
+    })
+    expect(lastState()).not.toHaveProperty('state.failure.detail')
+
+    expect(await finishWithReason({ kind: 'step-cap' })).toMatchObject({
+      state: {
+        kind: 'finished',
+        outcome: 'failed',
+        failure: { kind: 'step-cap' },
+      },
+    })
+
+    const stopped = await finishWithReason({ kind: 'aborted' })
+    expect(stopped).toMatchObject({
+      state: {
+        kind: 'finished',
+        outcome: 'stopped',
+      },
+    })
+    expect(stopped).not.toHaveProperty('state.failure')
+
+    await bridge.dispose()
+    await ctx.fiber.dispose()
+  })
+
+  it('forwards the asking Session answer to the helper Session bar after the helper finished', async () => {
+    const ctx = new Context()
+    const ipc = createFakeChannel()
+    let activeSession = {
+      id: 'screen-helper',
+      spec: { session: 'helper-sess' },
+      state: { kind: 'working' } as { readonly kind: string; readonly [key: string]: unknown },
+      hidden: false,
+    }
+    ctx.provide('screenSession' as never, {
+      displayProvider: () => ({}),
+      resolveWithModelCheck: async () => ({ session: 'helper-sess' }),
+      open: async () => ({ id: 'screen-helper', session: 'helper-sess' }),
+      list: () => [activeSession],
+      findBySession: (sessionId: string) => activeSession.spec.session === sessionId ? activeSession : undefined,
+      finish: (_id: string, outcome: 'done' | 'failed') => {
+        activeSession = { ...activeSession, state: { kind: 'finished', outcome } }
+        emitRoot(ctx, 'screen/state', {
+          id: activeSession.id,
+          session: activeSession.spec.session,
+          state: activeSession.state,
+          hidden: false,
+        })
+      },
+    } as never)
+
+    const bridge = new DesktopScreenHostBridge(ctx, { channel: ipc.channel, replyIntervalMs: 15 })
+    const bus: {
+      emit(eventName: string, session: { id: string; header?: { parentSession?: string } }, event: unknown): void
+    } = ctx.root
+    const replies = () => ipc.sent.filter(m => (m as { readonly type?: string }).type === 'screen.reply')
+
+    // Helper finishes its screen turn and records parentSession -> helper-sess.
+    bus.emit(
+      'session/event',
+      { id: 'helper-sess', header: { parentSession: 'asking-sess' } },
+      { type: 'turn/end', data: { reason: { kind: 'completed' } } },
+    )
+    await vi.waitFor(() => { expect(activeSession.state.kind).toBe('finished') })
+
+    // The asking Session now writes the final answer; its stream and final message go to helper-sess's bar.
+    emitRoot(ctx, 'agent/assistant-stream', { agent: { session: { id: 'asking-sess' } }, frame: { type: 'start' } })
+    emitRoot(ctx, 'agent/assistant-stream', {
+      agent: { session: { id: 'asking-sess' } },
+      frame: { type: 'chunk', chunk: { type: 'text-delta', index: 0, text: 'Sent the report ' } },
+    })
+    await vi.waitFor(() => {
+      expect(replies()).toContainEqual({
+        type: 'screen.reply',
+        sessionId: 'helper-sess',
+        reply: { text: 'Sent the report', streaming: true },
+      })
+    })
+
+    bus.emit('session/event', { id: 'asking-sess' }, {
+      type: 'assistant/message',
+      data: { message: { role: 'assistant', content: 'Sent the report to Yuki.' } },
+    })
+    expect(replies().at(-1)).toEqual({
+      type: 'screen.reply',
+      sessionId: 'helper-sess',
+      reply: { text: 'Sent the report to Yuki.', streaming: false },
+    })
+
+    // Closing the helper bar back to idle clears the parent -> helper routing.
+    activeSession = { ...activeSession, state: { kind: 'idle' } }
+    emitRoot(ctx, 'screen/state', { id: 'screen-helper', session: 'helper-sess', state: { kind: 'idle' }, hidden: true })
+    const afterCloseCount = replies().length
+    bus.emit('session/event', { id: 'asking-sess' }, {
+      type: 'assistant/message',
+      data: { message: { role: 'assistant', content: 'Later unrelated turn.' } },
+    })
+    expect(replies()).toHaveLength(afterCloseCount)
+
+    await bridge.dispose()
+    await ctx.fiber.dispose()
   })
 })
 
@@ -1040,8 +1307,8 @@ describe('DesktopScreenHostBridge without an injected channel', () => {
     const ctx = new Context()
     const ipc = createFakeChannel()
     const bridge = new DesktopScreenHostBridge(ctx, { channel: ipc.channel })
-    emitRoot(ctx, 'screen/protect-windows', { stepAside: true })
-    expect(ipc.sent).toEqual([{ type: 'screen.protect-windows', stepAside: true }])
+    emitRoot(ctx, 'screen/protect-windows', { stepAside: 'all' })
+    expect(ipc.sent).toEqual([{ type: 'screen.protect-windows', stepAside: 'all' }])
     await bridge.dispose()
     await ctx.fiber.dispose()
   })

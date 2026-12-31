@@ -492,15 +492,44 @@ describe('cwd resolution', () => {
     expect(text(result.output)).toBe(`${absolute}\n${absolute}`)
   })
 
+  it('refuses the folder of another computer, which may name something else on this one', async () => {
+    const ctx = await setup({ MOCK_ECHO_CWD: '1' })
+    vi.spyOn(ctx.workingDirectory, 'location').mockReturnValue({ kind: 'ssh', hostId: 'build-server' } as never)
+    await expect(startExternalActivation(ctx, 'acp', request('p'))).rejects.toThrow('it is on another computer, and this program runs only on this one')
+  })
+
   it('rejects a missing selected directory before process startup', async () => {
     const root = mkdtempSync(join(tmpdir(), 'acp-missing-cwd-'))
     try {
       const ctx = await setup({})
       await expect(startExternalActivation(ctx, 'acp', { ...request('p'), cwd: join(root, 'missing') }))
-        .rejects.toThrow(`subagent-acp: ${expectedFailure('stage: initialize; category: configuration')}`)
+        .rejects.toThrow(`subagent-acp: ${expectedFailure('stage: initialize; category: folder')}\nError output:\n`
+          + `${join(root, 'missing')}: it does not exist on this computer`)
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
+  })
+})
+
+describe('an ACP agent that asks for its sign-in step', () => {
+  it('opens the session after the only step it offers', async () => {
+    const ctx = await setup({ MOCK_SIGN_IN: 'works', MOCK_TEXT: 'signed in' })
+    const run = await startExternalActivation(ctx, 'acp', request())
+    expect(text((await run.result).output)).toBe('signed in')
+    await run.dispose()
+  })
+
+  it('names what the program said when the step fails', async () => {
+    const ctx = await setup({ MOCK_SIGN_IN: 'fails' })
+    await expect(startExternalActivation(ctx, 'acp', request())).rejects.toThrow(
+      `${expectedFailure('stage: new-session; category: sign-in')}\nError output:\n`
+      + "Authentication required\nPlease run 'agent login' first\nno login for stored-login")
+  })
+
+  it('leaves the choice between several accounts to the person', async () => {
+    const ctx = await setup({ MOCK_SIGN_IN: 'choice' })
+    await expect(startExternalActivation(ctx, 'acp', request())).rejects.toThrow(
+      `${expectedFailure('stage: new-session; category: sign-in')}\nError output:\nAuthentication required\nPlease run 'agent login' first`)
   })
 })
 
@@ -1024,13 +1053,12 @@ describe('orsus-subagent-acp', () => {
     }
   })
 
-  it('auto-rejects a permission prompt by default (child settles cancelled→aborted)', async () => {
+  it('refuses a permission prompt by default and lets the child finish its turn', async () => {
     const ctx = await setup({ MOCK_TEXT: 'x', MOCK_PERMISSION: '1', MOCK_TOOL_KIND: 'execute' }, 'reject')
     const run = await startExternalActivation(ctx, 'acp', request())
     const result = await run.result
-    // The child asked permission, the backend rejected, the child returned cancelled.
-    expect(result.stopReason).toBe('aborted')
-    expect(result.diagnostic).toBe(expectedPermission('reject', 'execute', 'denied'))
+    expect(result.stopReason).toBe('completed')
+    expect(text(result.output)).toBe('refused, so I went on without it')
     await run.dispose()
   })
 
@@ -1044,14 +1072,12 @@ describe('orsus-subagent-acp', () => {
     await run.dispose()
   })
 
-  it('falls back to cancelled under the allow policy when the child offers no allow option', async () => {
-    // The child asks permission but offers ONLY reject-shaped options, so an
-    // allow-policy client finds nothing to select and must answer cancelled.
+  it('refuses under the allow policy when the child offers no allow option', async () => {
     const ctx = await setup({ MOCK_PERMISSION: '1', MOCK_NO_ALLOW: '1' }, 'allow')
     const run = await startExternalActivation(ctx, 'acp', request())
     const result = await run.result
-    expect(result.stopReason).toBe('aborted')
-    expect(result.diagnostic).toBe(expectedPermission('allow', 'unknown', 'denied'))
+    expect(result.stopReason).toBe('completed')
+    expect(text(result.output)).toBe('refused, so I went on without it')
     await run.dispose()
   })
 

@@ -1,22 +1,17 @@
 - region "你希望看到多少工作过程？":
-  - complementary:
-    - strong: Orsus
-    - list:
-      - listitem: 欢迎
-      - listitem: 额度
-      - listitem: 用途
-      - listitem: 过程
-      - listitem: 完成
-    - heading "一分钟完成设置" [level=2]
-    - paragraph: 选择智能体如何与你协作，这些设置之后都可以更改。
-  - progressbar "你希望看到多少工作过程？"
-  - text: 4 / 5
   - heading "你希望看到多少工作过程？" [level=1]
   - paragraph: 这只会影响工作过程的展示方式，不会影响 Orsus 的工作能力。
   - radiogroup "你希望看到多少工作过程？":
-    - radio "聚焦结果 只看结果，保持界面简洁明了"
-    - radio "关键细节 结果优先，仅展示重要步骤和关键操作"
-    - radio "完整过程 查看完整工作过程，方便调试和排查问题" [checked]
-  - button "继续"
-  - button "上一步"
+    - radio "聚焦结果 只看结果，保持界面简洁明了":
+      - strong: 聚焦结果
+      - text: 只看结果，保持界面简洁明了
+    - radio "关键细节 结果优先，仅展示重要步骤和关键操作":
+      - strong: 关键细节
+      - text: 结果优先，仅展示重要步骤和关键操作
+    - radio "完整过程 查看完整工作过程，方便调试和排查问题" [checked]:
+      - strong: 完整过程
+      - text: 查看完整工作过程，方便调试和排查问题
+  - button "进入应用"
   - button "跳过"
+  - button "上一步"
+  - img "第 4 步，共 4 步"

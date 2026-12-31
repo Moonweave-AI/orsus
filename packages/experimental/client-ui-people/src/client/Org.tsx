@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type KeyboardEvent, type Rea
 import { Bot, Clock, Inbox, MessageSquare, Network, Pencil, Plus, Users } from 'lucide-react'
 import {
   Button, CliMark, EmptyState, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular,
-  IconNetworkOutlineRegular, IconPlusOutlineRegular, IconTrashOutlineRegular, IconUsersOutlineRegular,
+  IconNetworkOutlineRegular, IconPlusOutlineRegular, IconTrashOutlineRegular,
   IconUserOutlineRegular, SearchField, Skeleton, Spark, StatCard, StatRow, Tabs, TrayCard,
   isComposingKey, kit, popupSelector, useRowWindow, type ChangeChipProps, type FigurePart, type WeekFigure,
 } from '@moonweaveai/orsus-client-ui-primitives'
@@ -54,8 +54,6 @@ export interface MemberPageOpenTrigger {
 /** Services the registration injects. */
 export interface OrgInjected {
   readonly commands: OrgController
-  /** Opens the Space member sign-in dialog; absent without a Space member directory. */
-  readonly openMemberSignIn?: (() => void) | undefined
   /** Active BCP 47 locale. */
   readonly locale?: string | undefined
   /** Opens Settings -> Models when no model provider is configured. */
@@ -88,8 +86,6 @@ export interface OrgInjected {
 export interface OrgProps extends OrgInjected {
   readonly t: PeopleT
   readonly useModel: SnapshotSelectorHook<OrgModel>
-  /** Whether this Space has a member to switch to or from, from the `switchOffered` source. */
-  readonly useSwitchOffered: SnapshotSelectorHook<boolean>
 }
 
 type View = 'chart' | 'graph' | 'teams' | 'roles' | 'roster' | 'activity'
@@ -1530,10 +1526,9 @@ function Roster({
  */
 export function Org({
   t, useModel, commands, locale, worksAlone, openModelSettings, openMessages, openInbox, openEntity,
-  inviteTrigger, profileTrigger, memberPageTrigger, launchSwarm, openMemberSignIn, useSwitchOffered, openComputer,
+  inviteTrigger, profileTrigger, memberPageTrigger, launchSwarm, openComputer,
 }: OrgProps): ReactNode {
   const model = useModel(state => state)
-  const switchOffered = useSwitchOffered(offered => offered)
   const [view, setView] = useState<View>('chart')
   const [filters, setFilters] = useState<Filters>({ team: 'all', kind: 'all', q: '' })
   const [creating, setCreating] = useState<'agent' | 'role' | 'team' | 'invite' | null>(null)
@@ -1858,14 +1853,8 @@ export function Org({
     }
   }
 
-  const signedInMember = people.some(item => item.self === true)
   const newMenu = (
     <div className={css.headActions}>
-      {!signedInMember && switchOffered && openMemberSignIn !== undefined && (
-        <Button size="sm" variant="ghost" aria-label={t('member.switch')} icon={<IconUsersOutlineRegular size={16} />} onClick={openMemberSignIn}>
-          <span className={css.wideLabel}>{t('member.switch')}</span>
-        </Button>
-      )}
       <Button size="sm" variant="ghost" aria-label={t('swarm.launch')} icon={<IconNetworkOutlineRegular size={16} />} onClick={dispatchOrgSwarm}>
         <span className={css.wideLabel}>{t('swarm.launch')}</span>
       </Button>

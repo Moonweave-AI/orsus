@@ -99,27 +99,31 @@ it.skipIf(webSnapshotMode() === 'record')('signs a member in after selecting a S
   await page.emulateMedia({ colorScheme: 'light' })
   await openSpaceMembers(page, title)
   await page.getByText(`Signed in as ${name}`, { exact: true }).waitFor()
-  await page.getByRole('button', { name: 'Switch member', exact: true }).waitFor()
   await capture(page, 'A7-01-bound-member.png')
 
   const email = 'ari@example.invalid'
   const newMember = await host.ctx.spaceRegistry.inviteMember(space.id, 'owner', 'Ari Kim', 'member', fixturePassword, email)
-  const invitation = await openSpaceMemberSignIn(page, title)
+  // The invited member starts Orsus in a browser of their own; a signed-in member is offered no other sign-in.
+  const guest = await newEnglishPage(browser, 900)
+  guest.setDefaultTimeout(12_000)
+  await guest.setViewportSize({ width: 1440, height: 900 })
+  await openAndReadOwner(guest, host.authenticatedUrl)
+  const invitation = await openSpaceMemberSignIn(guest, title)
   await invitation.getByRole('button', { name: 'Use an invitation', exact: true }).click()
   expect(await invitation.locator('svg[data-variant="people"]').isVisible()).toBe(true)
   expect(await invitation.locator('svg[data-variant="tasks"]').count()).toBe(0)
   await invitation.getByRole('textbox', { name: 'Email', exact: true }).fill(email)
   await invitation.getByLabel('Temporary password', { exact: true }).fill(fixturePassword)
-  await capture(page, 'B4-03-invitation.png')
+  await capture(guest, 'B4-03-invitation.png')
   await invitation.getByRole('button', { name: 'Sign in', exact: true }).click()
-  const replacement = page.getByRole('dialog', { name: 'Choose your password', exact: true })
+  const replacement = guest.getByRole('dialog', { name: 'Choose your password', exact: true })
   await replacement.waitFor()
-  await capture(page, 'B4-03-password-replacement.png')
+  await capture(guest, 'B4-03-password-replacement.png')
   const newPassword = 'replacement-space-password'
   await replacement.getByLabel('New password', { exact: true }).fill(newPassword)
   await replacement.getByLabel('Confirm password', { exact: true }).fill(newPassword)
   await Promise.all([
-    page.waitForResponse(response => response.ok() && new URL(response.url()).pathname === spacePeerBindRoute),
+    guest.waitForResponse(response => response.ok() && new URL(response.url()).pathname === spacePeerBindRoute),
     replacement.getByRole('button', { name: 'Open Space', exact: true }).click(),
   ])
   await replacement.waitFor({ state: 'detached' })

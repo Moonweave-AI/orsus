@@ -138,6 +138,18 @@ describe('local owner binding', () => {
     expect(binding.getIdentity?.('space-1')).not.toBe(identity)
   })
 
+  it('asks the Host again on request, so a page without a member can open', async () => {
+    let answer: Answer = { ok: true, value: { owner: null } }
+    const { remote, calls } = fakeRemote(async () => answer)
+    const binding = createLocalOwnerBinding(fakeGeneration(1).generation, remote, new AbortController().signal)
+    await vi.waitFor(() => { expect(binding.isUnbound?.()).toBe(true) })
+    answer = { ok: true, value: owner }
+    binding.refresh?.()
+    expect(binding.isPending?.()).toBe(true)
+    await vi.waitFor(() => { expect(binding.getSnapshot('space-1')).toBeDefined() })
+    expect(calls).toHaveLength(2)
+  })
+
   it('keeps only the old render identity through transport loss and withdraws it before validating a replacement', async () => {
     const connection = fakeGeneration(1)
     const next = Promise.withResolvers<Answer>()

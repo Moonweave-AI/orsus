@@ -172,6 +172,7 @@ export async function apply(ctx: Context): Promise<void> {
     let active = true
     let current: { signal: AbortSignal; thread: QuestionThread } | undefined
     const access = ctx.uiSpaceMemberAccess
+    const help = kit.memberPageHelp(name => kit.optionalService(ctx, name))
     const threadListeners = new Set<() => void>()
     let unsubThread: (() => void) | undefined
     const notifyThread = (): void => {
@@ -256,6 +257,7 @@ export async function apply(ctx: Context): Promise<void> {
         prefix: '#',
         render: view => withReads(createElement(AuthorizedMemoryExplorer, {
           access,
+          help,
           kept,
           port: knowledgePage,
           t,
@@ -291,6 +293,7 @@ export async function apply(ctx: Context): Promise<void> {
     if (typeof slots.inject !== 'function' || typeof slots.register !== 'function') return
     const registerSlot = slots.register.bind(slots)
     const access = ctx.uiSpaceMemberAccess
+    const help = kit.memberPageHelp(name => kit.optionalService(ctx, name))
     const openEpisodeSession = async (sessionId: string, seq: number, navigation: AbortSignal): Promise<void> => {
       const { signal: memberSignal } = access.getSnapshot()
       if (memberSignal === undefined || memberSignal.aborted) throw new Error(t('error.unauthenticated'))
@@ -387,6 +390,7 @@ export async function apply(ctx: Context): Promise<void> {
       const hash = useSyncExternalStore(subscribeHash, () => window.location.hash)
       return withReads(createElement(AuthorizedMemoryExplorer, {
         access,
+        help,
         kept,
         port: knowledgePage,
         t,
@@ -403,6 +407,7 @@ export async function apply(ctx: Context): Promise<void> {
     }
     const SettingsMemoryView = (): ReactElement => withReads(createElement(AuthorizedMemorySettingsSection, {
       access,
+      help,
       port: knowledgePage,
       t,
       onOpenOrsusModelSettings: () => {
@@ -458,8 +463,9 @@ interface MemoryPanelNavigation {
   readonly route: MemoryRoute | null
 }
 
-function AuthorizedMemoryExplorer({ access, kept, port, t, initialSearch, panel, onOpenSession, onOpenOrsusModelSettings, onClose }: {
+function AuthorizedMemoryExplorer({ access, help, kept, port, t, initialSearch, panel, onOpenSession, onOpenOrsusModelSettings, onClose }: {
   readonly access: Context['uiSpaceMemberAccess']
+  readonly help: kit.MemberPageHelp
   readonly kept: MemoryPageKeep
   readonly port: KnowledgePort
   readonly t: KnowledgeTranslate
@@ -477,7 +483,7 @@ function AuthorizedMemoryExplorer({ access, kept, port, t, initialSearch, panel,
   const signal = membership.signal
   if (signal === undefined || signal.aborted) {
     if (membership.pending === true) return createElement(kit.MemberPageWait)
-    return createElement('p', { role: 'status' }, t('error.unauthenticated'))
+    return createElement(kit.MemberPageNotice, { message: t('error.unauthenticated'), ...help })
   }
   return createElement(MemoryExplorer, {
     key: membership.revision,
@@ -495,8 +501,9 @@ function AuthorizedMemoryExplorer({ access, kept, port, t, initialSearch, panel,
   })
 }
 
-function AuthorizedMemorySettingsSection({ access, port, t, onOpenOrsusModelSettings, onOpenWorkspace }: {
+function AuthorizedMemorySettingsSection({ access, help, port, t, onOpenOrsusModelSettings, onOpenWorkspace }: {
   readonly access: Context['uiSpaceMemberAccess']
+  readonly help: kit.MemberPageHelp
   readonly port: KnowledgePort
   readonly t: KnowledgeTranslate
   readonly onOpenOrsusModelSettings: () => void
@@ -507,7 +514,7 @@ function AuthorizedMemorySettingsSection({ access, port, t, onOpenOrsusModelSett
   const signal = membership.signal
   if (signal === undefined || signal.aborted) {
     if (membership.pending === true) return createElement(kit.MemberPageWait)
-    return createElement('p', { role: 'status' }, t('error.unauthenticated'))
+    return createElement(kit.MemberPageNotice, { message: t('error.unauthenticated'), ...help })
   }
   return createElement(MemorySettingsSection, {
     key: membership.revision,

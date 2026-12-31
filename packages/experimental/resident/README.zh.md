@@ -147,7 +147,7 @@ kind: "package-reference"
 
 线程是为一个常驻 agent 处理一个主题键的一个 Agent 与 Session。主题键决定线程种类：`main` 是该常驻 agent 唯一的直接对话线程，`triage:YYYY-MM-DD` 与 `maintenance:YYYY-MM-DD` 每天各一个线程，其他任何键都是 `work` 线程。空键，或不带日历日期的 `triage:` 或 `maintenance:` 键，以 `ThreadTopicInvalid` 拒绝。
 
-`openThread` 返回该键对应线程的在线 Agent；否则恢复线程已存的 Session；否则存入一个新的打开线程，并以章程的 `presetId`（通过 `agentPresets` 绑定）和 `agentDefaultModel` 的选择创建它的 Agent。同一个键的调用一次只运行一个，因此并发调用方得到同一个 Agent。缺少 `agents`、`agentPresets` 或 `agentDefaultModel` 时，调用以 `ResidentThreadsUnavailable` 拒绝，其 `missing` 列出缺少的服务。记录在其 Agent 存在之前写入：创建失败时记录保持打开，下一次调用会以同一个 id 创建 Session。
+`openThread` 返回该键对应线程的在线 Agent；否则恢复线程已存的 Session；否则存入一个新的打开线程，并以章程的 `presetId`（通过 `agentPresets` 绑定）和 `agentDefaultModel` 的选择创建它的 Agent。 Space 的主关联文件夹在本机时，新线程在该文件夹中工作，否则在 `$ORSUS_HOME/workspaces/<space>` 中工作。同一个键的调用一次只运行一个，因此并发调用方得到同一个 Agent。缺少 `agents`、`agentPresets` 或 `agentDefaultModel` 时，调用以 `ResidentThreadsUnavailable` 拒绝，其 `missing` 列出缺少的服务。记录在其 Agent 存在之前写入：创建失败时记录保持打开，下一次调用会以同一个 id 创建 Session。
 
 Duty 通过受限 Agent 打开每日分流 Session。其工具掩码覆盖继承工具和本地注册工具，包括之后添加的工具。普通打开、恢复和分叉会拒绝这些 Session ID。对受管常驻 Session 的可写访问要求当前配置加载 Resident 所有者。现有调用方参见[升级指南](../../../docs/upgrade-guide/v0.2.1-rc.2/resident-triage-access/guide.zh.md)。
 

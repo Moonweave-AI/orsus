@@ -141,8 +141,8 @@ export interface Config {
   /** Bytes of data each side may have outstanding per tunnel connection (`admin-only` only); at least 16384. */
   egressTunnelWindowBytes: number
   /**
-   * Restarts of an egress relay whose exec ended, one per `egressTunnelRestartDelayMs`, before the environment stops with a
-   * typed failure; also the retries of its first start.
+   * Quick restarts of an egress relay whose exec ended, one per `egressTunnelRestartDelayMs`; also the retries of its
+   * first start. When all fail, the environment stops until its next use starts it again.
    */
   egressTunnelRestarts: number
   /** Pause in milliseconds before each egress relay restart. */
@@ -204,6 +204,8 @@ export interface Config {
   tmpfsSizeMiB: number
   /** Deadline of one Engine API request in milliseconds. */
   requestTimeoutMs: number
+  /** Milliseconds an unused Engine connection stays open for the next request. */
+  connectionIdleMs: number
   /** Deadline of one image pull in milliseconds. */
   pullTimeoutMs: number
   /** Pin file of the release's computer image; empty reads the Desktop runtime's own `computer-image.json`. */
@@ -212,7 +214,7 @@ export interface Config {
   computerDirectory: string
   /** Tries of one computer image download, each resuming where the last stopped. */
   imageDownloadAttempts: number
-  /** Linux: time allowed for the rootless Podman service Orsus starts to answer. */
+  /** Time the container engine Orsus starts gets to answer: the rootless Podman service on Linux, Docker in WSL2 on Windows. */
   engineStartTimeoutMs: number
   /** Windows: name of the WSL2 distribution Orsus creates for agent computers. */
   wslDistribution: string
@@ -307,6 +309,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   tmpfs: z.array(z.string()).default(['/tmp', '/var/tmp']),
   tmpfsSizeMiB: z.number().step(1).default(256),
   requestTimeoutMs: z.number().step(1).default(30_000),
+  connectionIdleMs: z.number().step(1).default(60_000),
   pullTimeoutMs: z.number().step(1).default(600_000),
   computerImagePin: z.string().default(''),
   computerDirectory: z.string().default(''),
@@ -362,6 +365,7 @@ export const CONFIG_KEYS: readonly string[] = [
   'tmpfs',
   'tmpfsSizeMiB',
   'requestTimeoutMs',
+  'connectionIdleMs',
   'pullTimeoutMs',
   'computerImagePin',
   'computerDirectory',
@@ -646,11 +650,13 @@ export function resolveDockerSpec(config: Config, host: HostFacts): DockerSpec {
     tmpfs,
     tmpfsSizeMiB: integer('tmpfsSizeMiB', config.tmpfsSizeMiB, 1, 65_536),
     requestTimeoutMs: integer('requestTimeoutMs', config.requestTimeoutMs, 1, MAX_TIMER_MS),
+    connectionIdleMs: integer('connectionIdleMs', config.connectionIdleMs, 1, MAX_TIMER_MS),
     pullTimeoutMs: integer('pullTimeoutMs', config.pullTimeoutMs, 1, MAX_TIMER_MS),
     wsl: {
       distribution: wslName('wslDistribution', config.wslDistribution),
       source: wslName('wslSource', config.wslSource),
       setupTimeoutMs: integer('wslSetupTimeoutMs', config.wslSetupTimeoutMs, 1, MAX_TIMER_MS),
+      startTimeoutMs: integer('engineStartTimeoutMs', config.engineStartTimeoutMs, 1, MAX_TIMER_MS),
       // Named pipes are shared by all users of the PC; WSL distributions belong to one.
       pipePath: `${WSL_ENGINE_PIPE}-${createHash('sha256').update(host.homeDir).digest('hex').slice(0, 8)}`,
     },

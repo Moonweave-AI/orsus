@@ -5,7 +5,7 @@ import type {} from '@moonweaveai/orsus-api-remotes/client'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import type { ISessions, SessionBinding } from '@moonweaveai/orsus-api-session-controller/client'
-import { IconPaperclipOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconPaperclipOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { createSnapshotStore, type BoundActions, type ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import { resolveSlotLabel } from '@moonweaveai/orsus-client-ui-slots'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
@@ -442,7 +442,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
       'conversation.header': { kind: 'single', scope: 'session-maybe' },
     },
     inject: (): MainConversationInjected => ({ opensNewSession: workspaceNavigation.opensNewSession === true }),
-  }, ConversationRoot)
+  }, kit.memberGate(name => kit.optionalService(ctx, name), ConversationRoot))
 
   const registerConversationContent = (conversation: ConversationController) => slots.registerFactory({
     name: 'conversation.content',

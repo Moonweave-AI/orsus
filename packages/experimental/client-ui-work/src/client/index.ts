@@ -1,7 +1,7 @@
 /** Browser entry of the work pages: registers the Projects and Calendar main panels and their sidebar entries. */
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import { createElement, type ReactNode } from 'react'
+import { createElement, type ComponentType, type ReactNode } from 'react'
 import type {} from '@moonweaveai/orsus-client-locale/client'
 import type {} from '@moonweaveai/orsus-client-ui-entity-surface/client'
 import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
@@ -16,7 +16,6 @@ import type { WorkTab } from './projects/Workspace.tsx'
 import { registerWorkEntityAdapters } from './entity-adapters.tsx'
 import { en, NS, zh, type WorkKey } from './locales.ts'
 import type {} from '@moonweaveai/orsus-client-ui-space/client'
-import { memberGate } from './member-gate.ts'
 
 import type {
   AttachmentEntity, AutomationEntity, BlockEntity, BoardPager, MilestoneEntity,
@@ -494,7 +493,7 @@ export function apply(ctx: ClientContext): void {
         const resolvedSessionId = resolveWorkSessionId(rawSessionId)
         const { agent } = request
 
-        const signal = access()?.getSnapshot().signal
+        const signal = (kit.optionalService(ctx, 'uiSpaceMemberAccess') as ClientContext['uiSpaceMemberAccess'] | undefined)?.getSnapshot().signal
         if (resolvedSessionId !== undefined) {
           const turnSeq = request.turnSeq ?? (typeof taskRow?.sessionTurnSeq === 'number' ? taskRow.sessionTurnSeq : undefined)
           const anchor = {
@@ -607,16 +606,12 @@ export function apply(ctx: ClientContext): void {
       t, locale: ctx.locale.getLocale().active, now: () => Date.now(),
     }
   }
-  const noAccess = {
-    title: () => t('noAccess.title'),
-    body: () => t('noAccess.body'),
-    signIn: () => t('noAccess.signIn'),
-    onSignIn: kit.signInOpener(name => kit.optionalService(ctx, name)),
-  }
-  const access = (): ClientContext['uiSpaceMemberAccess'] | undefined => kit.optionalService(ctx, 'uiSpaceMemberAccess') as ClientContext['uiSpaceMemberAccess'] | undefined
+  const noAccess = { title: () => t('noAccess.title'), body: () => t('noAccess.body') }
+  const guarded = <Props extends object>(Page: ComponentType<Props>) =>
+    kit.memberGate(name => kit.optionalService(ctx, name), Page, noAccess)
   const panels = [
-    { id: PROJECTS_PANEL, order: 20, label: 'panel.projects', page: memberGate(access, ProjectsPanel, noAccess), icon: IconFolderKanbanOutlineRegular },
-    { id: CALENDAR_PANEL, order: 26, label: 'panel.calendar', page: memberGate(access, CalendarContainer, noAccess), icon: IconCalendarOutlineRegular },
+    { id: PROJECTS_PANEL, order: 20, label: 'panel.projects', page: guarded(ProjectsPanel), icon: IconFolderKanbanOutlineRegular },
+    { id: CALENDAR_PANEL, order: 26, label: 'panel.calendar', page: guarded(CalendarContainer), icon: IconCalendarOutlineRegular },
   ] as const
   for (const panel of panels) {
     ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: panel.id, locale: NS, inject: injected }, panel.page))

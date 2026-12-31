@@ -718,7 +718,7 @@ describe('orsus-subagent-orsus-sdk provider', () => {
       }
       rmSync(cwd, { recursive: true })
       expect(() => ctx.subagents.getProvider('orsus-sdk')!.start!(resolved))
-        .toThrow(expectedFailure('stage: initialize; category: configuration'))
+        .toThrow(`${expectedFailure('stage: initialize; category: folder')}\nError output:\n${cwd}: it does not exist on this computer`)
       expect(createdHarnessOptions).toEqual([])
       expect(warn).toHaveBeenCalledWith('subagent-orsus-sdk "orsus-sdk": child start failed: %o', expect.any(Error))
     } finally {

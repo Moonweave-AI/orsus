@@ -56,8 +56,8 @@ it('runs the wsl.exe commands as real processes, relays the engine pipe and leav
     start: (file, args) => wslProcesses.start(process.execPath, [program, root, file, ...args]),
   }
   const pipePath = process.platform === 'win32' ? `\\\\.\\pipe\\orsus-engine-test-${randomUUID()}` : join(root, 'e.sock')
-  const spec = { distribution: 'orsus-computer', source: 'Ubuntu-24.04', setupTimeoutMs: 60_000, pipePath }
-  const engine = new WslEngine(spec, processes, 10)
+  const spec = { distribution: 'orsus-computer', source: 'Ubuntu-24.04', setupTimeoutMs: 60_000, startTimeoutMs: 60_000, pipePath }
+  const engine = new WslEngine(spec, processes)
   onTestFinished(() => engine.stop())
   expect(await engine.ensure()).toBe(pipePath)
   expect(await echo(pipePath)).toBe('GET /_ping')

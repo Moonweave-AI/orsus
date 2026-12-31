@@ -29,7 +29,7 @@ export function AccountMenu(props: AccountMenuProps) {
   const {
     subscribeModelSignInRequired, wide, settingsShortcut, openSettings, openOnboarding, settingsOpen,
     useAccount, useTheme, signOut, hasRunningAccountTasks, refreshAccount, bonusNoticeShown, bonusNoticeDismissed,
-    showLogin, clearLoginFailure, start, cancel, registerAccount, signInWithPassword, startOAuth,
+    showLogin, openStart, clearLoginFailure, start, cancel, registerAccount, signInWithPassword, startOAuth,
     configureOAuthProvider, configureAndStartOAuth, signInWithVerifiedToken, startDeviceFlow,
     setCoordinationServer, probeCoordinationServer, recovery, avatarFailed,
     spaceName = EMPTY_NAME, t,
@@ -56,7 +56,6 @@ export function AccountMenu(props: AccountMenuProps) {
   const identity = signedIn ? label : memberName
   const secondary = contact != null && contact !== identity ? contact : null
   const [open, setOpen] = useState(false)
-  const [switchingAccount, setSwitchingAccount] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const [busy, setBusy] = useState(false)
   const [signOutImpact, setSignOutImpact] = useState<boolean | 'unknown'>()
@@ -66,8 +65,6 @@ export function AccountMenu(props: AccountMenuProps) {
     catch (_error) { setSignOutImpact('unknown'); setOpen(false) }
     finally { setBusy(false) }
   }
-  // The plugin's start publishes `loginFailed` before it rejects, so the dialog owns the report.
-  const beginSignIn = (): void => { setOpen(false); setSwitchingAccount(signedIn); showLogin(true) }
   return <div ref={anchor} className={css.root}>
     {signInNotice > 0 && <Toast key={signInNotice} text={t('modelSignInRequired')} onDone={() => { setSignInNotice(0) }} />}
     {signedIn && !settingsOpen && !account.desktopOnboardingVisible && !account.onboarding && account.notices && <AccountNoticeStack
@@ -112,33 +109,27 @@ export function AccountMenu(props: AccountMenuProps) {
       </MenuItemButton>
       {signedIn
         ? (
-          <>
-            <MenuItemButton separatorBefore onSelect={beginSignIn}>
-              {t('switchAccount')}
-            </MenuItemButton>
-            <MenuItemButton danger disabled={busy} onSelect={() => { void requestSignOut() }}>
-              {t('signOut')}
-            </MenuItemButton>
-          </>
+          <MenuItemButton separatorBefore danger disabled={busy} onSelect={() => { void requestSignOut() }}>
+            {t('signOut')}
+          </MenuItemButton>
         )
         : (
-          <MenuItemButton separatorBefore onSelect={beginSignIn}>
-            {t('signIn')}
+          <MenuItemButton separatorBefore onSelect={() => { setOpen(false); openStart() }}>
+            {t('startPage')}
           </MenuItemButton>
         )}
     </Menu>
     {account.loginVisible && !account.onboarding && <SignInDialog account={account} colorScheme={colorScheme}
       start={start} cancel={cancel} clearLoginFailure={clearLoginFailure} registerAccount={registerAccount}
       reauthenticating={account.view?.expired === true}
-      switchingAccount={switchingAccount}
       signInWithPassword={signInWithPassword}
       {...pickAccountOAuthProps({
         startOAuth, configureOAuthProvider, configureAndStartOAuth,
         signInWithVerifiedToken, startDeviceFlow, setCoordinationServer, probeCoordinationServer,
       })}
       recovery={recovery} t={t}
-      close={() => { setSwitchingAccount(false); showLogin(false) }}
-      useApiKey={() => { setSwitchingAccount(false); showLogin(false); openOnboarding('orsus-official') }} />}
+      close={() => { showLogin(false) }}
+      useApiKey={() => { showLogin(false); openOnboarding('orsus-official') }} />}
     {signedIn && signOutImpact !== undefined && <SignOutDialog running={signOutImpact} signOut={signOut}
       close={() => { setSignOutImpact(undefined) }} t={t} />}
   </div>

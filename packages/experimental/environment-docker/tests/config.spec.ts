@@ -74,8 +74,9 @@ describe('docker provider configuration', () => {
       tmpfs: ['/tmp', '/var/tmp'],
       tmpfsSizeMiB: 256,
       requestTimeoutMs: 30_000,
+      connectionIdleMs: 60_000,
       pullTimeoutMs: 600_000,
-      wsl: { distribution: 'orsus-computer', source: 'Ubuntu-24.04', setupTimeoutMs: 1_800_000, pipePath: expect.stringMatching(/^\\\\\.\\pipe\\orsus-engine-[0-9a-f]{8}$/u) as string },
+      wsl: { distribution: 'orsus-computer', source: 'Ubuntu-24.04', setupTimeoutMs: 1_800_000, startTimeoutMs: 60_000, pipePath: expect.stringMatching(/^\\\\\.\\pipe\\orsus-engine-[0-9a-f]{8}$/u) as string },
       computer: {
         imagePinFile: '', cacheDirectory: posix.join('/home/orsus', '.orsus', 'computer', 'images'), downloadAttempts: 5,
         markerFile: posix.join('/home/orsus', '.orsus', 'computer', 'engine-state'),

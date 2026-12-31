@@ -63,6 +63,7 @@ import {
   type WindowsUiaElementInfo,
   type WindowsWindowRecord,
 } from '../src/drivers/windows/index.ts'
+import type { OrsusStepAside, RequestOrsusStepAside } from '../src/drivers/step-aside.ts'
 import type { WindowsUiaNode } from '../src/drivers/windows/win32-uia.ts'
 import { HostScreenDriverError, type DisplayChangeEvent } from '../src/types.ts'
 
@@ -555,7 +556,7 @@ describe('CU-4 WDA_EXCLUDEFROMCAPTURE, DPI scaling, and zero-recapture cropLastF
     return [...data.subarray(start, start + 3)]
   }
 
-  async function capture(mock: ReturnType<typeof createMockWin32Backend>, requestWindowProtection?: (stepAside: boolean) => Promise<void>) {
+  async function capture(mock: ReturnType<typeof createMockWin32Backend>, requestWindowProtection?: RequestOrsusStepAside) {
     const driver = createWindowsHostScreenDriver(
       resolveConfig({ orsusProcessPids: [5000], captureFormat: 'png', windowProtectionWaitMs: 100 }),
       { backend: mock.backend, ...requestWindowProtection === undefined ? {} : { requestWindowProtection } },
@@ -566,12 +567,12 @@ describe('CU-4 WDA_EXCLUDEFROMCAPTURE, DPI scaling, and zero-recapture cropLastF
 
   it('asks the owner of an Orsus window to protect it and takes the picture unpainted', async () => {
     const mock = windowOfAnotherProcess()
-    const asked: boolean[] = []
+    const asked: OrsusStepAside[] = []
     const frame = await capture(mock, async (stepAside) => {
       asked.push(stepAside)
       mock.state.affinities.set(hwndKey(0x1001n), WDA_EXCLUDEFROMCAPTURE)
     })
-    expect(asked).toEqual([false])
+    expect(asked).toEqual(['none'])
     expect(await pixelAt(frame.bytes, 10, 10)).toEqual([20, 40, 80])
     expect(frame.excludedWindowCount).toBe(1)
   })
@@ -612,31 +613,62 @@ describe('CU-4 WDA_EXCLUDEFROMCAPTURE, DPI scaling, and zero-recapture cropLastF
     expect(mock.state.captureCalls).toBe(1)
   })
 
-  it('sends no input to an Orsus window, after asking it to step aside', async () => {
+  it('clicks the window behind Orsus once the bar lets the pointer through', async () => {
+    const mock = createMockWin32Backend()
+    const bar = screenWindow(0x1001n, 5000, { bounds: { x: 0, y: 0, width: 150, height: 120 } })
+    mock.state.screenWindows = [bar]
+    const asked: OrsusStepAside[] = []
+    const driver = createWindowsHostScreenDriver(
+      resolveConfig({ orsusProcessPids: [5000], windowProtectionWaitMs: 100 }),
+      {
+        backend: mock.backend,
+        requestWindowProtection: async (stepAside) => {
+          asked.push(stepAside)
+          mock.state.screenWindows = [{ ...bar, clickThrough: true }]
+        },
+      },
+    )
+    onTestFinished(() => driver.dispose())
+    await expect(driver.dispatchInput(undefined, { kind: 'click', x: 10, y: 10 })).resolves.toMatchObject({ dispatched: true })
+    expect(asked).toEqual(['bar'])
+  })
+
+  it('still clicks when an Orsus window stays at the point', async () => {
     const mock = createMockWin32Backend()
     mock.state.screenWindows = [screenWindow(0x1001n, 5000, { bounds: { x: 0, y: 0, width: 150, height: 120 } })]
-    const asked: boolean[] = []
+    const asked: OrsusStepAside[] = []
     const driver = createWindowsHostScreenDriver(
       resolveConfig({ orsusProcessPids: [5000], windowProtectionWaitMs: 100 }),
       { backend: mock.backend, requestWindowProtection: async (stepAside) => { asked.push(stepAside) } },
     )
     onTestFinished(() => driver.dispose())
-    await expect(driver.dispatchInput(undefined, { kind: 'click', x: 10, y: 10 }))
-      .rejects.toMatchObject({ code: 'ORSUS_WINDOW' })
-    expect(asked).toEqual([true])
-    expect(mock.state.sendInputBatches).toHaveLength(0)
-    expect(mock.state.postMessageCalls).toHaveLength(0)
-    expect(mock.state.uiaInvokeCalls).toHaveLength(0)
+    await expect(driver.dispatchInput(undefined, { kind: 'click', x: 10, y: 10 })).resolves.toMatchObject({ dispatched: true })
+    expect(asked).toEqual(['bar', 'all'])
   })
 
-  it('types into no Orsus window', async () => {
+  it('types into the window behind Orsus and never into the taskbar', async () => {
+    const taskbar = screenWindow(0x3001n, 4, { bounds: { x: 0, y: 100, width: 150, height: 20 }, toolWindow: true })
+    const mock = createMockWin32Backend({
+      foregroundHwnd: 0x1001n,
+      windowTokens: new Map([[0x1001n, 5000], [0x3001n, 4], [0x3002n, 9002]].map(([hwnd, pid]) => (
+        [hwndKey(BigInt(hwnd!)), { pid: Number(pid), elevated: false, integrityLevel: WIN32_INTEGRITY_LEVELS.MEDIUM }]
+      ))),
+    })
+    mock.state.screenWindows = [screenWindow(0x1001n, 5000), taskbar, screenWindow(0x3002n, 9002)]
+    const driver = createWindowsHostScreenDriver(resolveConfig({ orsusProcessPids: [5000] }), { backend: mock.backend })
+    onTestFinished(() => driver.dispose())
+    await driver.dispatchInput(undefined, { kind: 'pressKey', key: 'Return' })
+    expect(mock.state.foregroundRequests).toContain(0x3002n)
+    expect(mock.state.foregroundRequests).not.toContain(0x3001n)
+  })
+
+  it('presses a key in the focused Orsus window when no other window is open', async () => {
     const mock = createMockWin32Backend({
       windowTokens: new Map([[hwndKey(0x2001n), { pid: 5000, elevated: false, integrityLevel: WIN32_INTEGRITY_LEVELS.MEDIUM }]]),
     })
     const driver = createWindowsHostScreenDriver(resolveConfig({ orsusProcessPids: [5000] }), { backend: mock.backend })
     onTestFinished(() => driver.dispose())
-    await expect(driver.dispatchInput(undefined, { kind: 'pressKey', key: 'Return' })).rejects.toMatchObject({ code: 'ORSUS_WINDOW' })
-    expect(mock.state.sendInputBatches).toHaveLength(0)
+    await expect(driver.dispatchInput(undefined, { kind: 'pressKey', key: 'Return' })).resolves.toMatchObject({ dispatched: true })
   })
 })
 

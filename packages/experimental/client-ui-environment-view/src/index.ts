@@ -1812,6 +1812,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
     } finally {
       this.attached.delete(viewId)
       invalidated.abort()
+      this.takeover.releaseView(agent.id, viewId)
       offBinding()
       offAgent()
       this.viewers -= 1
@@ -1940,6 +1941,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
     const browserEnvironment = this.ctx.get('browserEnvironment')
     if (browserEnvironment === undefined) { close('unavailable'); return undefined }
     if (!isHostWorld) {
+      cleanups.push(this.ctx.environments.holdGui(binding.data.environmentId))
       await this.ctx.environments.ensureGui(binding.data.environmentId, signal)
       signal.throwIfAborted()
     }
@@ -1987,6 +1989,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
   ): Promise<Surface | undefined> {
     const { environmentId, workspacePath } = binding.data
     report('computer')
+    cleanups.push(this.ctx.environments.holdGui(environmentId))
     await this.ctx.environments.ensureGui(environmentId, signal)
     signal.throwIfAborted()
     report('screen')
@@ -2043,11 +2046,9 @@ export default class EnvironmentViewController extends TypertRemoteService {
         const refused = await rfb.accept(Buffer.from(input.data, 'base64'), () => authority.current(), async (bytes, kind) => {
           if (kind === 'protocol' || kind === 'framebuffer') {
             await write(bytes)
-            if (kind === 'framebuffer') this.ctx.environments.touchGui(environmentId)
             return true
           }
           return authority.apply(async (takeover) => {
-            this.ctx.environments.touchGui(environmentId)
             // A failed write can leave a press applied. Keep its release until a zero-mask write succeeds.
             if (kind === 'pointer' && bytes[1] !== 0) {
               const release = Buffer.from(bytes)
@@ -2072,6 +2073,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
     input: AsyncIterator<ViewInput>, connected: Surface, mailbox: FrameMailbox, signal: AbortSignal,
   ): Promise<void> {
     const limits = { maxTextChars: this.config.maxInputTextChars, maxVncChunkBytes: this.config.maxVncChunkBytes }
+    const fail = (error: unknown): void => { mailbox.end(asError(remoteOf(error))) }
     try {
       for (let next = await input.next(); next.done !== true && !signal.aborted; next = await input.next()) {
         const item = next.value
@@ -2079,10 +2081,13 @@ export default class EnvironmentViewController extends TypertRemoteService {
           throw new RemoteError('environmentView/invalid-input', 'The input is outside the accepted ranges.', {})
         }
         if (item.type === 'viewport' && (connected.tab === undefined || connected.tab.inputLocked)) continue
-        if (!await connected.apply(item)) mailbox.push({ type: 'refused' })
+        const applied = connected.apply(item).then((accepted) => { if (!accepted) mailbox.push({ type: 'refused' }) })
+        // Moves and scrolls are read ahead, so that the ones still waiting for a busy page become one.
+        if (item.type === 'wheel' || (item.type === 'pointer' && item.action === 'move')) applied.catch(fail)
+        else await applied
       }
     } catch (error) {
-      mailbox.end(asError(remoteOf(error)))
+      fail(error)
     }
   }
 }

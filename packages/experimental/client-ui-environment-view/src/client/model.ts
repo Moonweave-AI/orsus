@@ -170,7 +170,10 @@ export interface FocusedStepFrame {
 }
 
 /** Waits before each automatic reconnection of a picture that stopped. */
-const RECONNECT_DELAYS_MS = [1000, 3000, 8000] as const
+const RECONNECT_DELAYS_MS = [1000, 3000, 8000, 20_000, 40_000] as const
+
+/** Time on screen after which a picture that stops counts as a new loss and gets every delay again. */
+const STEADY_PICTURE_MS = 10_000
 
 /** A connected server whose picture has not appeared by then is reported instead of waiting on. */
 const PICTURE_TIMEOUT_MS = 20_000
@@ -345,6 +348,13 @@ export class EnvironmentViewModel {
    */
   private wantsThisComputer = false
   private retries = 0
+  /** A picture that was on screen stopped and has not come back yet. */
+  private recovering = false
+  /** The person controlled the computer when the picture stopped and gets control back with it. */
+  private regain = false
+  private liveSince = 0
+  /** Attempts of the person, or complete rounds of automatic ones, that brought no picture. */
+  private failedRounds = 0
   private retryTimer: ReturnType<typeof setTimeout> | undefined
   private pictureTimer: ReturnType<typeof setTimeout> | undefined
   private followsThisComputer = false
@@ -898,6 +908,7 @@ export class EnvironmentViewModel {
       return
     }
     this.retries = 0
+    this.failedRounds++
     if (this.bindingChanged) this.reload()
     else this.attach(this.lifetime)
   }
@@ -1354,7 +1365,10 @@ export class EnvironmentViewModel {
     if (this.remote.listDesks !== undefined) void this.refreshDesks()
   }
 
-  private attach(lifetime: AbortController): void {
+  /** @param again - connects for a picture that stopped, which stays on screen until the new one arrives. */
+  private attach(lifetime: AbortController, again = false): void {
+    if (!again) this.recovering = this.regain = false
+    const kept = again ? this.state.getSnapshot().screen : undefined
     this.detach()
     const abort = new AbortController()
     const surface = this.state.getSnapshot().surface
@@ -1365,7 +1379,7 @@ export class EnvironmentViewModel {
       if (!abort.signal.aborted) this.send({ type: 'vnc', data: base64Of(bytes) })
     }) : undefined
     this.attachment = { handle, abort, ...(vnc === undefined ? {} : { vnc }) }
-    this.patch({ connection: 'connecting', step: undefined, failure: undefined, vnc, controlling: false, screen: undefined })
+    this.patch({ connection: 'connecting', step: undefined, failure: undefined, vnc, controlling: false, screen: kept })
     void this.consume(handle, abort)
   }
 
@@ -1388,8 +1402,8 @@ export class EnvironmentViewModel {
   desktopReady(): void {
     if (this.attachment?.vnc === undefined || this.state.getSnapshot().connection !== 'connecting') return
     clearTimeout(this.pictureTimer)
-    this.retries = 0
-    this.patch({ connection: 'live' })
+    this.pictureArrived()
+    this.patch({ connection: 'live', screen: undefined })
     void this.reconcileRuntime()
   }
 
@@ -1421,25 +1435,36 @@ export class EnvironmentViewModel {
 
   /** Detach a desktop whose viewer failed; a picture that was on screen is reconnected by itself. */
   desktopFailed(): void {
-    const wasLive = this.state.getSnapshot().connection === 'live'
+    this.pictureStopped()
+    const { screen } = this.state.getSnapshot()
     this.detach()
-    this.patch({ connection: 'failed' })
-    if (wasLive) this.retrySoon()
+    this.patch({ connection: 'failed', screen })
+    this.retrySoon()
+  }
+
+  /**
+   * Keep the last picture of a desktop on screen while its connection comes back.
+   * @param screen - the picture.
+   */
+  keepPicture(screen: ViewScreen): void {
+    if (this.recovering) this.patch({ screen })
   }
 
   /** Reconnect after the network or the PC came back, when the view had stopped. */
   resume(): void {
     const { connection } = this.state.getSnapshot()
-    if (this.lifetime !== undefined && (connection === 'failed' || connection === 'ended') && this.isolatedDesktop()) this.reconnect()
+    if (this.lifetime !== undefined && (connection === 'failed' || connection === 'ended') && this.isolatedComputer()) this.reconnect()
   }
 
   /**
-   * The computer whose screen this view shows, when restarting it can repair the view.
+   * The computer whose screen this view shows, when restarting it can repair the view. A restart ends what runs on the
+   * computer, so it is offered for a failed screen, or once connecting again did not help.
    * @returns its environment id, or `undefined`.
    */
   repairTarget(): string | undefined {
-    const { desks, activeDeskId } = this.state.getSnapshot()
-    if (!this.isolatedDesktop()) return undefined
+    const { desks, activeDeskId, surface, failure } = this.state.getSnapshot()
+    if (surface !== 'desktop' || !this.isolatedComputer()) return undefined
+    if (failure !== 'display' && failure !== 'screen' && this.failedRounds === 0) return undefined
     const mine = desks?.desks.find(desk => desk.activeSessionId === this.sessionId)
       ?? desks?.desks.find(desk => desk.id === activeDeskId)
     return mine?.environmentId
@@ -1458,20 +1483,40 @@ export class EnvironmentViewModel {
     this.reconnect()
   }
 
-  private isolatedDesktop(): boolean {
-    const { surface, status } = this.state.getSnapshot()
-    const provider = status?.environment?.provider
-    return surface === 'desktop' && provider !== undefined && provider !== 'host' && provider !== 'ssh'
+  private isolatedComputer(): boolean {
+    const provider = this.state.getSnapshot().status?.environment?.provider
+    return provider !== undefined && provider !== 'host' && provider !== 'ssh'
+  }
+
+  private pictureArrived(): void {
+    this.liveSince = Date.now()
+    this.recovering = false
+    this.failedRounds = 0
+  }
+
+  /** Remember a loss before the state changes; a picture that never came is not one. */
+  private pictureStopped(): void {
+    const { connection, controlling } = this.state.getSnapshot()
+    if (connection !== 'live') return
+    if (Date.now() - this.liveSince >= STEADY_PICTURE_MS) this.retries = 0
+    this.recovering = true
+    this.regain = controlling
   }
 
   // A picture that was live and stopped (sleep, a network change, a restarted engine) comes back without a click.
   private retrySoon(): void {
     const delay = RECONNECT_DELAYS_MS[this.retries]
-    if (this.lifetime === undefined || delay === undefined || !this.isolatedDesktop()) return
+    if (!this.recovering || this.bindingChanged || this.lifetime === undefined || delay === undefined || !this.isolatedComputer()) {
+      if (this.recovering) this.failedRounds++
+      this.recovering = false
+      this.regain = false
+      this.patch({ screen: undefined })
+      return
+    }
     this.retries++
     const lifetime = this.lifetime
     this.patch({ connection: 'connecting', step: 'retry', failure: undefined })
-    this.retryTimer = setTimeout(() => { if (this.lifetime === lifetime) this.attach(lifetime) }, delay)
+    this.retryTimer = setTimeout(() => { if (this.lifetime === lifetime) this.attach(lifetime, true) }, delay)
   }
 
   private async consume(handle: RemoteStreamHandle<ViewFrame, ViewInput>, abort: AbortController): Promise<void> {
@@ -1494,10 +1539,18 @@ export class EnvironmentViewModel {
 
   private connectionEnded(connection: 'ended' | 'failed' | 'unavailable', failure?: Extract<ViewFrame, { type: 'closed' }>['failure']): void {
     if (this.attachment !== undefined) delete this.attachment.viewId
-    const wasLive = this.state.getSnapshot().connection === 'live'
+    if (connection === 'unavailable') this.recovering = false
+    else this.pictureStopped()
     clearTimeout(this.pictureTimer)
-    this.patch({ connection, failure, controlling: false, vnc: undefined, screen: undefined, cursor: undefined })
-    if (wasLive && connection !== 'unavailable' && !this.bindingChanged) this.retrySoon()
+    this.patch({ connection, failure, controlling: false, vnc: undefined, cursor: undefined })
+    this.retrySoon()
+  }
+
+  /** Take control again for a person who had it when the picture stopped. */
+  private regainControl(frame: Extract<ViewFrame, { type: 'ready' | 'takeover' }>): void {
+    if (!this.regain || frame.takeover?.claimable !== true || frame.takeover.surface !== this.state.getSnapshot().surface) return
+    this.regain = false
+    void this.takeOver()
   }
 
   private apply(frame: ViewFrame): void {
@@ -1515,12 +1568,15 @@ export class EnvironmentViewModel {
           clearTimeout(this.pictureTimer)
           this.pictureTimer = setTimeout(() => {
             if (this.state.getSnapshot().connection !== 'connecting') return
+            const { screen } = this.state.getSnapshot()
             this.detach()
-            this.patch({ connection: 'failed', failure: 'screen' })
+            this.patch({ connection: 'failed', failure: 'screen', screen })
+            this.retrySoon()
           }, PICTURE_TIMEOUT_MS)
         }
         if (frame.controlling) this.flushPendingInputs()
         this.followTakeover(frame.takeover)
+        this.regainControl(frame)
         return
       case 'takeover':
         if (frame.takeover === null) this.pendingInputs = []
@@ -1531,6 +1587,7 @@ export class EnvironmentViewModel {
         })
         if (frame.controlling) this.flushPendingInputs()
         this.followTakeover(frame.takeover)
+        this.regainControl(frame)
         return
       case 'progress':
         this.patch({ step: frame.step })
@@ -1540,6 +1597,7 @@ export class EnvironmentViewModel {
         return
       case 'frame':
         if (hasNativeSignIn(this.state.getSnapshot())) return
+        if (this.state.getSnapshot().connection !== 'live') this.pictureArrived()
         this.patch({ connection: 'live', screen: { data: frame.data, width: frame.width, height: frame.height } })
         if (!this.attachment?.runtimeChecked) void this.reconcileRuntime()
         return

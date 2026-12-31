@@ -189,7 +189,7 @@ export async function launchAcpHarnessRun(
 ): Promise<HarnessExecutionHandle> {
   let cwd: string
   try {
-    cwd = assertUsableCwd('subagent-acp', 'child cwd', request.cwd)
+    cwd = assertUsableCwd('subagent-acp', request.cwd)
   } catch (error: unknown) {
     throw acpConfigurationFailure(error)
   }

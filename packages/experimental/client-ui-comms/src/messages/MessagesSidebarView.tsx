@@ -31,6 +31,8 @@ export interface MessagesSidebarViewProps extends Partial<PropsRenderSlots<'mess
   readonly usePeople: UseKindView<PersonEntity>
   readonly useRailState: <T>(select: (state: MessagesRailSnapshot) => T) => T
   readonly railState: MessagesRailState
+  /** Whether this window acts as no member of a Space, so no conversation ever arrives. */
+  readonly useUnbound?: (<T>(select: (unbound: boolean) => T) => T) | undefined
   readonly onOpenChannel: (channelId: string) => void
   /** Inbox items, for the preview of a direct message that needs the viewer. */
   readonly useInbox?: UseKindView<InboxEntity> | undefined
@@ -49,13 +51,14 @@ export interface MessagesSidebarViewProps extends Partial<PropsRenderSlots<'mess
  */
 export function MessagesSidebarView({
   t, self, activePanelId, panelId, dismissDrawer, useGroups, useMessages, usePeople,
-  useRailState, railState, onOpenChannel, useInbox, act, reload, renderSlot, cards,
+  useRailState, railState, useUnbound, onOpenChannel, useInbox, act, reload, renderSlot, cards,
 }: MessagesSidebarViewProps) {
   const groupsView = useGroups(view => view)
   const messagesView = useMessages(view => view)
   const peopleView = usePeople(view => view)
   const selectedChannelId = useRailState(state => state.selectedChannelId)
-  const viewer = isSpaceViewer(peopleView.items)
+  const unbound = useUnbound?.(value => value) === true
+  const viewer = isSpaceViewer(peopleView.items) || unbound
   const [query, setQuery] = useState('')
   const [pinError, setPinError] = useState('')
   const toast = kit.useLabToast()
@@ -117,7 +120,7 @@ export function MessagesSidebarView({
   return (
     <Rail
       t={t}
-      pending={groupsView.status === 'ready' || groupsView.items.length > 0 ? undefined : groupsView.status === 'error' ? 'failed' : 'loading'}
+      pending={unbound || groupsView.status === 'ready' || groupsView.items.length > 0 ? undefined : groupsView.status === 'error' ? 'failed' : 'loading'}
       onRetry={reload}
       badge={renderSlot === undefined ? undefined : channelId => renderSlot('messages.row.badge', { channelId })}
       footer={renderSlot?.('messages.sidebar.footer', { dismissDrawer })}

@@ -1,25 +1,13 @@
 - region "你希望 Orsus 帮你做什么？":
-  - complementary:
-    - strong: Orsus
-    - list:
-      - listitem: 欢迎
-      - listitem: 额度
-      - listitem: 用途
-      - listitem: 过程
-      - listitem: 完成
-    - heading "一分钟完成设置" [level=2]
-    - paragraph: 选择智能体如何与你协作，这些设置之后都可以更改。
-  - progressbar "你希望 Orsus 帮你做什么？"
-  - text: 3 / 5
-  - heading "你希望 Orsus 帮你做什么？" [level=1]:
-    - text: 你希望
-    - emphasis: Orsus
-    - text: 帮你做什么？
+  - heading "你希望 Orsus 帮你做什么？" [level=1]
   - paragraph: 我们会根据你的选择调整界面和工具，以更适合你的工作方式。
   - checkbox "办公与创作"
-  - text: 办公与创作 编辑文档、整理数据和制作演示文稿等
+  - strong: 办公与创作
+  - text: 编辑文档、整理数据和制作演示文稿等
   - checkbox "代码与开发"
-  - text: 代码与开发 修改代码、调试问题、运行命令和管理项目文件等
+  - strong: 代码与开发
+  - text: 修改代码、调试问题、运行命令和管理项目文件等
   - button "继续" [disabled]
-  - button "上一步"
   - button "跳过"
+  - button "上一步"
+  - img "第 3 步，共 4 步"

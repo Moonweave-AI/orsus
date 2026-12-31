@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /** The plugin registers its dictionary, two main panels bound to the store, and two sidebar entries. */
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
@@ -151,7 +152,7 @@ describe('work client entry', () => {
     ctx.provide('uiSpaceDocsOpener', openDocs)
     ctx.provide('workspaceStore', store)
     const openSection = vi.fn()
-    const openSignIn = vi.fn()
+    const retry = vi.fn()
     ctx.provide('settingsNavigation' as never, { openSection } as never)
     await ctx.plugin({ inject, apply }).await()
     expect(register).toHaveBeenCalledWith('work', expect.anything())
@@ -229,14 +230,14 @@ describe('work client entry', () => {
     expect(side.map(entry => entry.slot.label?.())).toEqual(['Projects & tasks', 'Calendar'])
     const Icon = side[0]?.component as (props: { size: number }) => React.ReactElement
     expect(render(<Icon size={16} />).container.querySelector('svg')).not.toBeNull()
-    // Without a signed-in member the page is replaced by a notice that offers sign-in.
+    // Without a signed-in member the page is replaced by a notice that offers another try.
     ctx.provide('uiSpaceMemberAccess' as never, { subscribe: () => () => {}, getSnapshot: () => ({ unbound: true, signal: undefined }) } as never)
-    ctx.provide('uiSpaceMembers' as never, { openSignIn } as never)
+    ctx.provide('uiSpaceMembers' as never, { retry } as never)
     const gate = render(<ProjectsComp />)
     expect(gate.container.textContent).toContain(t('noAccess.title'))
     expect(gate.container.textContent).toContain(t('noAccess.body'))
-    fireEvent.click(gate.getByRole('button', { name: t('noAccess.signIn') }))
-    expect(openSignIn).toHaveBeenCalledOnce()
+    fireEvent.click(gate.getByRole('button', { name: kit.en.memberPageRetry }))
+    expect(retry).toHaveBeenCalledOnce()
     gate.unmount()
     hostApply(new Context())
   })

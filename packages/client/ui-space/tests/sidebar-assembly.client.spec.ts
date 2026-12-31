@@ -548,15 +548,13 @@ test('cancels a private page share preview and confirms the retained edit grant'
   }
 }, 60_000)
 
-test('invites, promotes, and signs in a Space administrator who removes a guest', async ({ mock, start }) => {
+test('invites a guest and promotes a member to administrator', async ({ mock, start }) => {
   const host = await guardedHost()
   const { whileOpen } = host
   try {
     const space = await host.space.createSpace('Membership review')
-    const observer = await host.space.inviteMember(space.id, null, 'Former observer', 'guest', 'fixture-observer')
     const name = 'New administrator'
     const password = 'fixture-invite'
-    const replacement = 'fixture-chosen-password'
     const email = 'administrator@example.invalid'
     // The invitation form sets no password, so the administrator who signs in holds a Host-issued temporary one.
     const invited = await host.space.inviteMember(space.id, null, name, 'guest', password, email)
@@ -619,7 +617,44 @@ test('invites, promotes, and signs in a Space administrator who removes a guest'
     expect(setRole).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, actorId: 'owner', principalId: invited.principalId, role: 'admin' })
     expect(host.space.snapshot(space.id).members.find(item => item.principalId === invited.principalId)?.role).toBe('admin')
 
-    client.ctx.uiSpaceMembers.openSignIn()
+  } finally {
+    await host.dispose()
+  }
+}, 60_000)
+
+test('asks a browser without a member to sign in once at the start, and signs in an invited administrator', async ({ mock, start }) => {
+  const host = await guardedHost()
+  const { whileOpen } = host
+  try {
+    const space = await host.space.createSpace('Membership review')
+    const observer = await host.space.inviteMember(space.id, null, 'Former observer', 'guest', 'fixture-observer')
+    const name = 'New administrator'
+    const password = 'fixture-invite'
+    const replacement = 'fixture-chosen-password'
+    const email = 'administrator@example.invalid'
+    // The invitation form sets no password, so the administrator who signs in holds a Host-issued temporary one.
+    const invited = await host.space.inviteMember(space.id, null, name, 'admin', password, email)
+    const login = vi.fn(host.api.login)
+    const verifyInvitation = vi.fn(host.api.verifyInvitation)
+    const remove = vi.fn(host.api.removeMember)
+    const snapshot = whileOpen(host.api.snapshot)
+    mock.load({ unary: {
+      'space/listSpaces': whileOpen(host.api.listSpaces), 'space/watchMount': whileOpen(host.api.watchMount),
+      // The Host refuses the content of a Space to a browser that has no member yet.
+      'space/snapshot': (input: Parameters<typeof host.api.snapshot>[0]) => {
+        if (input.actorId === null) throw new Error('HTTP 401 Unauthorized')
+        return snapshot(input)
+      },
+      'space/snapshotChanges': whileOpen(host.api.snapshotChanges), 'space/pageRevision': whileOpen(host.api.pageRevision), 'space/bindings': whileOpen(host.api.bindings),
+      'space/login': whileOpen(login), 'space/verifyInvitation': whileOpen(verifyInvitation),
+      'space/removeMember': whileOpen(remove),
+      'space/listAccessRequests': () => ({ requests: [] }),
+    } })
+
+    const client = await start()
+    if (client.container === undefined) throw new Error('The Web shell did not mount')
+    const web = within(client.container)
+    const menus = within(document.body)
     const signIn = within(await menus.findByRole('dialog', { name: en['space.loginTitle'].replace('{space}', space.title) }, { timeout: 5000 }))
     expect(signIn.getByRole('textbox', { name: en['space.joinLoginName'] })).toBeDefined()
     fireEvent.click(signIn.getByRole('button', { name: en['space.joinUseInvitation'] }))

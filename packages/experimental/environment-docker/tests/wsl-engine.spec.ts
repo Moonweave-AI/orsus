@@ -1,4 +1,5 @@
-import { spawn } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
+import { once } from 'node:events'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -22,6 +23,8 @@ interface Facts {
   broken?: string
   wsl1?: boolean
   infoFails?: boolean
+  /** The distribution cannot be started, as while Windows updates WSL. */
+  asleep?: boolean
 }
 
 const cleanup: (() => Promise<void>)[] = []
@@ -40,8 +43,9 @@ async function setup(facts: Facts, setupTimeoutMs = 10_000, proxy?: string) {
     if (args.includes('--verbose')) return { code: 0, output: `  NAME              STATE           VERSION\r\n* docker-desktop    Running         2\r\n  orsus-computer    Stopped         ${facts.wsl1 ? 1 : 2}\r\n` }
     if (args[0] === '--unregister') { facts.distribution = false; delete facts.broken; return { code: 0, output: '' } }
     if (args[0] === '--set-version') { facts.wsl1 = false; return { code: 0, output: '' } }
-    if (facts.broken !== undefined && line.endsWith('sh -c true')) return { code: 1, output: facts.broken }
-    if (facts.infoFails && line.endsWith('docker info >/dev/null')) return { code: 1, output: 'Cannot connect to the Docker daemon' }
+    if (facts.broken !== undefined && line.includes(' sh -c ')) return { code: 1, output: facts.broken }
+    if (facts.infoFails && line.includes('service docker start')) return { code: 3, output: 'Cannot connect to the Docker daemon' }
+    if (facts.asleep && line.includes('service docker start')) return { code: 1, output: 'Wsl/Service/E_UNEXPECTED' }
     if (args[0] === '--status') return { code: facts.wsl ? 0 : 1, output: '' }
     if (file === 'powershell.exe' && facts.declined) return { code: 1223, output: '' }
     if (file === 'powershell.exe') { facts.wsl = !facts.installNeedsRestart; return { code: 0, output: '' } }
@@ -76,19 +80,37 @@ async function setup(facts: Facts, setupTimeoutMs = 10_000, proxy?: string) {
       calls.push(`start ${file} ${args.join(' ')}`)
       // No python3: the tunnel into WSL cannot start.
       const program = args.includes('python3') ? 'process.exit(127)' : 'process.stdin.pipe(process.stdout)'
-      return spawn(process.execPath, ['-e', program], { stdio: ['pipe', 'pipe', 'ignore'] })
+      const child = spawn(process.execPath, ['-e', program], { stdio: ['pipe', 'pipe', 'ignore'] })
+      if (args.includes('sleep')) keepAlive.push(child)
+      return child
     },
   }
   const shares: (number | undefined)[] = []
+  const keepAlive: ChildProcess[] = []
   const engine: WslEngine = new WslEngine({
-    distribution: 'orsus-computer', source: 'Ubuntu-24.04', setupTimeoutMs, pipePath: join(directory, 'engine.sock'),
-  }, processes, 1, { read: () => marks.at(-1), write: (state) => { marks.push(state) } },
+    distribution: 'orsus-computer', source: 'Ubuntu-24.04', setupTimeoutMs, startTimeoutMs: 5000, pipePath: join(directory, 'engine.sock'),
+  }, processes, { read: () => marks.at(-1), write: (state) => { marks.push(state) } },
   () => Promise.resolve(proxy))
   cleanup.push(() => engine.stop())
-  return { engine, calls, marks, shares }
+  /** What `wsl --shutdown` and an update of WSL do to the running distribution. */
+  const shutdown = async (): Promise<void> => {
+    const child = keepAlive.at(-1) as ChildProcess
+    const ended = once(child, 'exit')
+    child.kill()
+    await ended
+  }
+  return { engine, calls, marks, shares, shutdown }
 }
 
 const signal = (): AbortSignal => new AbortController().signal
+
+/** Send one request through the relay; a connection the relay closes answers nothing. */
+const ask = (pipe: string): Promise<string> => new Promise((resolve) => {
+  const socket = connect(pipe, () => { socket.write('GET /_ping') })
+  socket.once('data', (chunk) => { resolve(chunk.toString()); socket.destroy() })
+  socket.once('close', () => { resolve('') })
+  socket.on('error', () => undefined)
+})
 
 // Windows names are case-insensitive: Node passes only the first of two spellings, `HTTPS_PROXY` before `https_proxy`.
 it('hands the distribution its proxy variables when Windows already has them under another spelling', async () => {
@@ -112,13 +134,8 @@ describe('WslEngine', () => {
       'wsl.exe --install --distribution Ubuntu-24.04 --name orsus-computer --no-launch',
       expect.stringContaining('apt-get install -y docker.io'),
       expect.stringContaining('service docker start'),
-      expect.stringContaining('docker info'),
     ])
-    const reply = await new Promise<string>((resolve) => {
-      const socket = connect(pipe, () => { socket.write('GET /_ping') })
-      socket.once('data', (chunk) => { resolve(chunk.toString()); socket.destroy() })
-    })
-    expect(reply).toBe('GET /_ping')
+    expect(await ask(pipe)).toBe('GET /_ping')
     expect(calls).toContain('start wsl.exe --distribution orsus-computer --user root --exec docker system dial-stdio')
     expect(engine.status()).toBeUndefined()
   })
@@ -181,6 +198,43 @@ describe('WslEngine', () => {
     const { engine } = await setup({ wsl: true, distribution: true, infoFails: true }, 300)
     await expect(engine.ensure()).rejects.toThrow('Cannot connect to the Docker daemon')
     expect(engine.status()).toMatchObject({ stage: 'start-engine', failed: true, problem: 'engine-start' })
+  })
+
+  it('starts an engine that was set up before with one command', async () => {
+    const { engine, calls } = await setup({ wsl: true, distribution: true })
+    const pipe = await engine.ensure()
+    await engine.stop()
+    calls.length = 0
+    expect(await engine.ensure()).toBe(pipe)
+    expect(calls.filter(call => !call.startsWith('start '))).toEqual([expect.stringContaining('service docker start')])
+    expect(await ask(pipe)).toBe('GET /_ping')
+  })
+
+  it('goes through every step when the quick start of a finished setup fails', async () => {
+    const facts: Facts = { wsl: true, distribution: true }
+    const { engine, calls } = await setup(facts)
+    await engine.ensure()
+    await engine.stop()
+    facts.infoFails = true
+    calls.length = 0
+    await expect(engine.ensure()).rejects.toThrow('Cannot connect to the Docker daemon')
+    expect(calls).toContain('wsl.exe --status')
+  })
+
+  it('starts the distribution again at the next connection after Windows ended it', async () => {
+    const facts: Facts = { wsl: true, distribution: true }
+    const { engine, calls, shutdown } = await setup(facts)
+    const pipe = await engine.ensure()
+    await shutdown()
+    calls.length = 0
+    expect(await Promise.all([ask(pipe), ask(pipe), ask(pipe)])).toEqual(['GET /_ping', 'GET /_ping', 'GET /_ping'])
+    // One start serves every connection that waited for it.
+    expect(calls.filter(call => call.includes('service docker start'))).toHaveLength(1)
+    await shutdown()
+    facts.asleep = true
+    expect(await ask(pipe)).toBe('')
+    facts.asleep = false
+    expect(await ask(pipe)).toBe('GET /_ping')
   })
 
   it('installs directly and says what was read when the proxy cannot be brought into WSL', async () => {

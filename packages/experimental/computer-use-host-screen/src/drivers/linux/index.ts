@@ -155,6 +155,17 @@ export function createLinuxHostScreenDriver(
     )
   }
 
+  const tuning: LinuxDriverTuningOptions = {
+    overlayVisibilityController: options.overlayVisibilityController,
+    overlayHideBudgetMs: options.overlayHideBudgetMs,
+    monotonicNowMs: options.monotonicNowMs,
+    epochNowMs: options.epochNowMs,
+    onOverlayHideTiming: options.onOverlayHideTiming,
+    resolveExcludedPids: options.resolveExcludedPids,
+    requestStepAside: options.requestStepAside,
+    sleep: options.sleep,
+    log: options.log,
+  }
   if (options.x11Backend !== undefined) {
     if (options.sessionType !== undefined && options.sessionType !== 'x11') {
       throw new HostScreenDriverError(
@@ -164,14 +175,8 @@ export function createLinuxHostScreenDriver(
     }
     return new LinuxX11HostScreenDriver(config, {
       backend: options.x11Backend,
-      overlayVisibilityController: options.overlayVisibilityController,
-      overlayHideBudgetMs: options.overlayHideBudgetMs,
       xtestDeviceIds: options.xtestDeviceIds,
-      monotonicNowMs: options.monotonicNowMs,
-      epochNowMs: options.epochNowMs,
-      onOverlayHideTiming: options.onOverlayHideTiming,
-      resolveExcludedPids: options.resolveExcludedPids,
-      log: options.log,
+      ...tuning,
     })
   }
 
@@ -185,13 +190,7 @@ export function createLinuxHostScreenDriver(
     return new LinuxWaylandHostScreenDriver(config, {
       backend: options.waylandBackend,
       restoreTokenStore: options.restoreTokenStore,
-      overlayVisibilityController: options.overlayVisibilityController,
-      overlayHideBudgetMs: options.overlayHideBudgetMs,
-      monotonicNowMs: options.monotonicNowMs,
-      epochNowMs: options.epochNowMs,
-      onOverlayHideTiming: options.onOverlayHideTiming,
-      resolveExcludedPids: options.resolveExcludedPids,
-      log: options.log,
+      ...tuning,
     })
   }
 
@@ -206,26 +205,14 @@ export function createLinuxHostScreenDriver(
     case 'x11':
       return new LinuxX11HostScreenDriver(config, {
         backend: createLiveX11NativeBackend(config, liveAdapterOptions),
-        overlayVisibilityController: options.overlayVisibilityController,
-        overlayHideBudgetMs: options.overlayHideBudgetMs,
         xtestDeviceIds: options.xtestDeviceIds,
-        monotonicNowMs: options.monotonicNowMs,
-        epochNowMs: options.epochNowMs,
-        onOverlayHideTiming: options.onOverlayHideTiming,
-        resolveExcludedPids: options.resolveExcludedPids,
-        log: options.log,
+        ...tuning,
       })
     case 'wayland':
       return new LinuxWaylandHostScreenDriver(config, {
         backend: createLiveWaylandPortalBackend(config, liveAdapterOptions),
         restoreTokenStore: options.restoreTokenStore ?? new FileRestoreTokenStore({ env: options.env }),
-        overlayVisibilityController: options.overlayVisibilityController,
-        overlayHideBudgetMs: options.overlayHideBudgetMs,
-        monotonicNowMs: options.monotonicNowMs,
-        epochNowMs: options.epochNowMs,
-        onOverlayHideTiming: options.onOverlayHideTiming,
-        resolveExcludedPids: options.resolveExcludedPids,
-        log: options.log,
+        ...tuning,
       })
     case 'unknown': {
       const platform = options.platform ?? process.platform

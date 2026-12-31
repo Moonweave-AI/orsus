@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import type { BrowserWindowConstructorOptions, IpcMainEvent, IpcMainInvokeEvent } from 'electron'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import {
   decodeScreenAudioFrame,
   type ScreenCommandMessage,
@@ -333,7 +333,7 @@ describe('ScreenBarWindow', () => {
     bar.dispose()
   })
 
-  it('caps sheet height at 360 px and remembers snap positions per display across display moves and removals', () => {
+  it('caps sheet height at 480 px and remembers snap positions per display across display moves and removals', () => {
     const screen = new FakeScreenFacade([DISPLAY_PRIMARY, DISPLAY_SECONDARY])
     const ipc = createFakeIpcMain()
     let win!: FakeBrowserWindow
@@ -350,7 +350,7 @@ describe('ScreenBarWindow', () => {
     // Default snap on display 1 is center: (1920 - 406) / 2 = 757, y = 24 + 16 = 40.
     expect(bar.bounds).toEqual({ x: 757, y: 40, width: 406, height: DEFAULT_SCREEN_BAR_PILL_HEIGHT })
 
-    // Sheet height caps at 360 px below the bar itself.
+    // Sheet height caps at 480 px below the bar itself.
     expect(bar.setSheetHeight(999)).toEqual({
       x: 757,
       y: 40,
@@ -1101,6 +1101,46 @@ describe('screen window level policy', () => {
     bar.dispose()
   })
 
+  it('lets an action of the agent through the bar for a moment without hiding it', () => {
+    vi.useFakeTimers()
+    onTestFinished(() => { vi.useRealTimers() })
+    const bars: FakeBrowserWindow[] = []
+    const onProtectWindows = vi.fn()
+    const shell = new DesktopScreenShell({
+      barPreloadPath: '/tmp/bar.cjs',
+      overlayPreloadPath: '/tmp/overlay.cjs',
+      firstUseCompleted: true,
+      shortcutBackend: { register: () => true, unregister: () => {}, isRegistered: () => true },
+      screenFacade: new FakeScreenFacade([DISPLAY_PRIMARY]),
+      ipcMainFacade: createFakeIpcMain().facade,
+      createBarWindow: (options) => { const win = new FakeBrowserWindow(options); bars.push(win); return win },
+      createOverlayWindow: options => new FakeBrowserWindow(options),
+      sendToHost: vi.fn(),
+      onProtectWindows,
+    })
+    onTestFinished(() => { shell.dispose() })
+    shell.handleHostMessage({ type: 'screen.state', sessionId: 's1', state: { kind: 'working' } })
+    const ignored = bars.at(-1)!.setIgnoreMouseEvents
+    shell.handleHostMessage({ type: 'screen.protect-windows', stepAside: 'none' })
+    expect(ignored).not.toHaveBeenCalled()
+    shell.handleHostMessage({ type: 'screen.protect-windows', stepAside: 'bar' })
+    expect(ignored).toHaveBeenLastCalledWith(true)
+    expect(shell.inspect().bar.visible).toBe(true)
+    vi.advanceTimersByTime(2_000)
+    expect(ignored).toHaveBeenLastCalledWith(false)
+    // Once the action was sent, Stop on the bar works again without waiting for the time limit.
+    shell.handleHostMessage({ type: 'screen.protect-windows', stepAside: 'bar' })
+    shell.handleHostMessage({ type: 'screen.protect-windows', stepAside: 'done' })
+    expect(ignored).toHaveBeenLastCalledWith(true)
+    vi.advanceTimersByTime(120)
+    expect(ignored).toHaveBeenLastCalledWith(false)
+    const calls = ignored.mock.calls.length
+    shell.handleHostMessage({ type: 'screen.protect-windows', stepAside: 'done' })
+    vi.advanceTimersByTime(2_000)
+    expect(ignored).toHaveBeenCalledTimes(calls)
+    expect(onProtectWindows.mock.calls).toEqual([['none'], ['bar'], ['bar']])
+  })
+
   it('leaves the bar where the person drags it while the watchdog runs, also when the release got lost', () => {
     const screen = new FakeScreenFacade([DISPLAY_PRIMARY])
     let now = 10_000
@@ -1127,9 +1167,9 @@ describe('screen window level policy', () => {
     bar.dispose()
   })
 
-  it('keeps the 390 px bar (406 px window) and up-to-360 px card inside displays at 100-200% scaling and negative coordinates', () => {
+  it('keeps the 390 px bar (406 px window) and up-to-480 px card inside displays at 100-200% scaling and negative coordinates', () => {
     expect(DEFAULT_SCREEN_BAR_PILL_WIDTH).toBe(406)
-    expect(DEFAULT_SCREEN_BAR_MAX_SHEET_HEIGHT).toBe(360)
+    expect(DEFAULT_SCREEN_BAR_MAX_SHEET_HEIGHT).toBe(480)
     const layout = resolveScreenBarLayoutConfig({ topMargin: 8 })
 
     const displays: readonly ScreenDisplayInfo[] = [
@@ -1148,7 +1188,7 @@ describe('screen window level policy', () => {
 
     for (const display of displays) {
       for (const snap of ['left', 'center', 'right'] as const) {
-        const rect = computeScreenBarBounds(display, snap, 360, layout)
+        const rect = computeScreenBarBounds(display, snap, 480, layout)
         expect(rect.width).toBeLessThanOrEqual(406)
         expect(rect.x).toBeGreaterThanOrEqual(display.workArea.x)
         expect(rect.y).toBeGreaterThanOrEqual(display.workArea.y)
@@ -1171,7 +1211,7 @@ describe('screen window level policy', () => {
     })
     bar.show()
     bar.setState({ kind: 'review', approval: 'appr-1' }, { barVisible: true })
-    bar.setSheetHeight(360)
+    bar.setSheetHeight(480)
 
     const shortBounds = bar.dragAlongTopRail(200, 30)
     expect(shortBounds.y + shortBounds.height).toBeLessThanOrEqual(primary.workArea.y + primary.workArea.height)
@@ -1292,7 +1332,7 @@ describe('DesktopScreenShell single-rule reconciliation (B3 table x win32 & darw
       expectedBar: true,
       expectedExpanded: true,
       expectedBorder: false,
-      expectedWatchdog: false,
+      expectedWatchdog: true,
       run: ({ shell }) => {
         shell.handleHostMessage({ type: 'screen.state', sessionId: 's1', state: { kind: 'working' }, orbMode: true })
         shell.hostLost()
@@ -1334,10 +1374,13 @@ describe('DesktopScreenShell single-rule reconciliation (B3 table x win32 & darw
       expectedBar: true,
       expectedExpanded: true,
       expectedBorder: false,
-      expectedWatchdog: false,
-      run: ({ shell }) => {
+      expectedWatchdog: true,
+      run: ({ shell, barWindows, tickWatchdog }) => {
         shell.handleHostMessage({ type: 'screen.state', sessionId: 's1', state: { kind: 'working' } })
         shell.handleHostMessage({ type: 'screen.state', sessionId: 's1', state: { kind: 'finished', outcome: 'done', summary: 'Sent' } })
+        // Another program hides the finished answer: only the person may close it.
+        barWindows.at(-1)!.visible = false
+        tickWatchdog()
       },
     },
     {
@@ -1510,5 +1553,156 @@ describe('DesktopScreenShell single-rule reconciliation (B3 table x win32 & darw
       expect(shell.inspect().watchdogActive).toBe(false)
       shell.dispose()
     })
+  })
+})
+
+describe('ScreenBarWindow reply lifecycle and answerAction safety', () => {
+  it('delivers pushReply to the renderer and snapshot for the bound Session, keeps it on finished, and clears it on idle, ready, empty text, or Session switch', () => {
+    const screen = new FakeScreenFacade([DISPLAY_PRIMARY])
+    const ipc = createFakeIpcMain()
+    let win!: FakeBrowserWindow
+    const shell = new DesktopScreenShell({
+      barPreloadPath: '/tmp/bar.cjs',
+      overlayPreloadPath: '/tmp/overlay.cjs',
+      platform: 'darwin',
+      firstUseCompleted: true,
+      shortcutBackend: { register: () => true, unregister: () => {}, isRegistered: () => true },
+      screenFacade: screen,
+      ipcMainFacade: ipc.facade,
+      createBarWindow: (options) => { win = new FakeBrowserWindow(options); return win },
+      createOverlayWindow: options => new FakeBrowserWindow(options),
+      sendToHost: vi.fn(),
+    })
+    onTestFinished(() => { shell.dispose() })
+
+    const ownedEvent = { sender: win.webContents, senderFrame: win.webContents.mainFrame }
+    const snapshot = () => ipc.invoke(SCREEN_BAR_IPC.stateGet, ownedEvent) as { readonly reply?: unknown }
+    const replySends = () => win.webContents.send.mock.calls.filter(call => call[0] === 'orsus-screen-bar:reply')
+
+    shell.handleHostMessage({ type: 'screen.state', sessionId: 'sess-1', state: { kind: 'working' } })
+    shell.handleHostMessage({
+      type: 'screen.reply',
+      sessionId: 'sess-1',
+      reply: { text: 'Writing summary…', streaming: true },
+    })
+    expect(replySends().at(-1)).toEqual(['orsus-screen-bar:reply', { text: 'Writing summary…', streaming: true }])
+    expect(snapshot().reply).toEqual({ text: 'Writing summary…', streaming: true })
+
+    // Another Session's reply is ignored completely.
+    const countBeforeForeign = replySends().length
+    shell.handleHostMessage({
+      type: 'screen.reply',
+      sessionId: 'sess-other',
+      reply: { text: 'Wrong session', streaming: false },
+    })
+    expect(replySends()).toHaveLength(countBeforeForeign)
+    expect(snapshot().reply).toEqual({ text: 'Writing summary…', streaming: true })
+
+    // Settling and finishing preserves the reply in the snapshot so the person can read it.
+    shell.handleHostMessage({
+      type: 'screen.reply',
+      sessionId: 'sess-1',
+      reply: { text: 'Final summary.', streaming: false },
+    })
+    shell.handleHostMessage({
+      type: 'screen.state',
+      sessionId: 'sess-1',
+      state: { kind: 'finished', outcome: 'done' },
+    })
+    expect(snapshot().reply).toEqual({ text: 'Final summary.', streaming: false })
+
+    // Empty reply text clears the stored answer and notifies the renderer with undefined.
+    shell.handleHostMessage({
+      type: 'screen.reply',
+      sessionId: 'sess-1',
+      reply: { text: '', streaming: false },
+    })
+    expect(snapshot().reply).toBeUndefined()
+    expect(replySends().at(-1)).toEqual(['orsus-screen-bar:reply', undefined])
+
+    // Entering ready clears any retained reply.
+    shell.handleHostMessage({ type: 'screen.state', sessionId: 'sess-1', state: { kind: 'working' } })
+    shell.handleHostMessage({
+      type: 'screen.reply',
+      sessionId: 'sess-1',
+      reply: { text: 'Cleared on ready', streaming: false },
+    })
+    expect(snapshot().reply).toEqual({ text: 'Cleared on ready', streaming: false })
+    shell.handleHostMessage({ type: 'screen.state', sessionId: 'sess-1', state: { kind: 'ready' } })
+    expect(snapshot().reply).toBeUndefined()
+
+    // Switching to another Session clears the previous Session's reply.
+    shell.handleHostMessage({ type: 'screen.state', sessionId: 'sess-1', state: { kind: 'working' } })
+    shell.handleHostMessage({
+      type: 'screen.reply',
+      sessionId: 'sess-1',
+      reply: { text: 'Cleared on session switch', streaming: false },
+    })
+    shell.handleHostMessage({ type: 'screen.state', sessionId: 'sess-2', state: { kind: 'working' } })
+    expect(snapshot().reply).toBeUndefined()
+
+    // Entering idle clears the reply.
+    shell.handleHostMessage({
+      type: 'screen.reply',
+      sessionId: 'sess-2',
+      reply: { text: 'Cleared on idle', streaming: false },
+    })
+    expect(snapshot().reply).toEqual({ text: 'Cleared on idle', streaming: false })
+    shell.handleHostMessage({ type: 'screen.state', state: { kind: 'idle' } })
+    expect(snapshot().reply).toBeUndefined()
+  })
+
+  it('copies text, opens only http/https/mailto links, and rejects file:, javascript:, and foreign senders on answerAction', async () => {
+    const screen = new FakeScreenFacade([DISPLAY_PRIMARY])
+    const ipc = createFakeIpcMain()
+    const copied: string[] = []
+    const opened: string[] = []
+    let win!: FakeBrowserWindow
+    const bar = new ScreenBarWindow({
+      preloadPath: '/app/lib/screen-bar-preload.cjs',
+      screenFacade: screen,
+      ipcMainFacade: ipc.facade,
+      copyText: async (text) => { copied.push(text) },
+      openLink: async (url) => { opened.push(url) },
+      createWindow: (options) => { win = new FakeBrowserWindow(options); return win },
+    })
+    onTestFinished(() => { bar.dispose() })
+
+    const ownedEvent = { sender: win.webContents, senderFrame: win.webContents.mainFrame }
+    const foreignSender = { sender: {}, senderFrame: win.webContents.mainFrame }
+    const foreignFrame = { sender: win.webContents, senderFrame: { url: 'https://evil.example/' } }
+
+    await ipc.invoke('orsus-screen-bar:answer-action', ownedEvent, { action: 'copy', text: 'Answer text' })
+    expect(copied).toEqual(['Answer text'])
+
+    await ipc.invoke('orsus-screen-bar:answer-action', ownedEvent, { action: 'open', url: 'http://example.com/a' })
+    await ipc.invoke('orsus-screen-bar:answer-action', ownedEvent, { action: 'open', url: 'https://example.com/b' })
+    await ipc.invoke('orsus-screen-bar:answer-action', ownedEvent, { action: 'open', url: 'mailto:yuki@example.com' })
+    expect(opened).toEqual([
+      'http://example.com/a',
+      'https://example.com/b',
+      'mailto:yuki@example.com',
+    ])
+
+    for (const forbiddenUrl of [
+      'file:///etc/passwd',
+      'javascript:alert(1)',
+      'data:text/html,<script>alert(1)</script>',
+      'not a valid url',
+    ]) {
+      await expect(
+        ipc.invoke('orsus-screen-bar:answer-action', ownedEvent, { action: 'open', url: forbiddenUrl }),
+      ).rejects.toThrow(/invalid answer action/)
+    }
+
+    await expect(
+      ipc.invoke('orsus-screen-bar:answer-action', foreignSender, { action: 'copy', text: 'stolen' }),
+    ).rejects.toThrow(/unowned/)
+    await expect(
+      ipc.invoke('orsus-screen-bar:answer-action', foreignFrame, { action: 'open', url: 'https://example.com/' }),
+    ).rejects.toThrow(/unowned/)
+
+    expect(copied).toEqual(['Answer text'])
+    expect(opened).toHaveLength(3)
   })
 })

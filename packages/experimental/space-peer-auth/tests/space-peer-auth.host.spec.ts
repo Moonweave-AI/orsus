@@ -443,6 +443,27 @@ describe('Space peer authentication', () => {
     expect(await (await rawProfile(fetch)).json()).toMatchObject({ result: { ok: true } })
   })
 
+  it('lists the Spaces to a browser before its member signs in, and refuses their content', async () => {
+    const { ctx, signIn } = await boot(true)
+    class SpaceFixture extends TypertRemoteService {
+      constructor(owner: Context) { super(owner, 'space') }
+
+      @Remote
+      listSpaces() { return { spaces: [] } }
+
+      @Remote
+      snapshot() { return {} }
+    }
+    await ctx.plugin(SpaceFixture)
+    const fetch = await webFetch(ctx)
+    expect(await (await rawCall(fetch, 'space/listSpaces', {})).json()).toMatchObject({ result: { ok: true, value: { spaces: [] } } })
+    expect((await rawCall(fetch, 'space/snapshot', {})).status).toBe(401)
+    expect((await rawCall(fetch, 'space/listSpaces', {}, 'f'.repeat(64))).status).toBe(401)
+    const proof = await exchange(fetch, (await signIn()).token)
+    expect((await rawCall(fetch, 'space/listSpaces', {}, proof)).status).toBe(200)
+    expect((await rawCall(fetch, 'space/snapshot', {}, proof)).status).toBe(200)
+  })
+
   it('exchanges a real member login over native Web and serves only its native profile and page search', async () => {
     const { ctx, signIn, member } = await boot(true)
     const addPage = (spaceId: string, title: string, text: string) => ctx.spaceRegistry.createPage({

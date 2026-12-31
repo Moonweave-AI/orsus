@@ -131,7 +131,8 @@ describe('subagent-acp built-in presets and unified ctx.approval forwarding', ()
     const res2 = await run2.result
     await run2.dispose()
 
-    expect(res2.stopReason).toBe('aborted')
+    // One refused action does not end the worker's turn.
+    expect(res2).toMatchObject({ stopReason: 'completed', output: 'refused, so I went on without it' })
     expect(answerer).not.toHaveBeenCalled()
     expect(deniedEvents.some(event => event.kind === 'approval' && event.decision === 'denied' && event.mode === 'never')).toBe(true)
     disposeAnswerer()

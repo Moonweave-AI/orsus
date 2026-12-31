@@ -13,7 +13,10 @@
 import { execFileSync } from 'node:child_process'
 import { accessSync, constants, statSync } from 'node:fs'
 import { basename, isAbsolute } from 'node:path'
+import type { Agent } from '@moonweaveai/orsus-agent'
 import type { ContentBlock } from '@moonweaveai/orsus-llm'
+import type { WorkingDirectoryService } from '@moonweaveai/orsus-working-directory'
+import { withErrorOutput } from './start-failure.ts'
 import type { SubagentCapabilities, SubagentResult, SubagentRun, SubagentStopReason } from './types.ts'
 
 /** Maximum UTF-8 size of {@link SubagentResult.diagnostic}. */
@@ -75,20 +78,94 @@ export function assertPositiveFinite(prefix: string, name: string, value: number
 }
 
 /**
- * Whether `path` names an existing directory the harness can ENTER. The
- * search-permission probe matters: `statSync().isDirectory()` is true for a
- * mode-600 directory, but a subprocess cwd needs `X_OK` or spawn fails EACCES.
+ * Why an agent program cannot work in a folder. `remote` names a folder of an SSH host or an agent computer; `network`
+ * a Windows network folder for a program that a batch file starts.
  */
-function isEnterableDirectory(path: string): boolean {
+export type UnusableFolderReason = 'relative' | 'missing' | 'not-a-folder' | 'no-access' | 'remote' | 'network'
+
+const FOLDER_REASONS: Record<UnusableFolderReason, string> = {
+  relative: 'it must be an absolute path',
+  missing: 'it does not exist on this computer',
+  'not-a-folder': 'it is a file, not a folder',
+  'no-access': 'Orsus may not open it',
+  remote: 'it is on another computer, and this program runs only on this one',
+  network: 'Windows cannot start this program in a network folder; map the folder to a drive letter',
+}
+
+/** A folder that an agent program cannot start in. */
+export class UnusableFolderError extends Error {
+  /**
+   * @param folder - the folder as given.
+   * @param reason - what is wrong with it.
+   * @param prefix - the consuming plugin's diagnostic prefix.
+   */
+  constructor(readonly folder: string, readonly reason: UnusableFolderReason, prefix?: string) {
+    super(`${prefix === undefined ? '' : `${prefix}: `}cannot work in the folder "${folder}": ${FOLDER_REASONS[reason]}`)
+    this.name = 'UnusableFolderError'
+  }
+}
+
+/**
+ * The part of a start failure that an unusable folder decides. The person needs the folder's name to choose another one,
+ * and the model already knows it as its own working folder.
+ * @param cause - what stopped the start.
+ * @returns the failure category with the folder and the reason, or `undefined` for any other cause.
+ */
+export function folderFailureOf(cause: unknown): { readonly category: 'folder' | 'folder-remote'; readonly output: string } | undefined {
+  if (!(cause instanceof UnusableFolderError)) return undefined
+  return { category: cause.reason === 'remote' ? 'folder-remote' : 'folder', output: `${cause.folder}: ${FOLDER_REASONS[cause.reason]}` }
+}
+
+/**
+ * The folder of a conversation, for a command-line agent that runs on this computer.
+ * @param directory - the working-directory service.
+ * @param agent - agent of the conversation.
+ * @param signal - cancellation of the folder check.
+ * @returns the existing folder.
+ * @throws {UnusableFolderError} when the conversation works on an SSH host or an agent computer.
+ */
+export async function cliWorkFolder(directory: WorkingDirectoryService, agent: Agent, signal?: AbortSignal): Promise<string> {
+  committedHostFolder(directory, agent)
+  return directory.ensure(agent, signal)
+}
+
+/**
+ * The folder a conversation has chosen on this computer, without a look at the disk.
+ * @param directory - the working-directory service.
+ * @param agent - agent of the conversation.
+ * @returns the folder.
+ * @throws {UnusableFolderError} when the conversation works on an SSH host or an agent computer.
+ */
+export function committedHostFolder(directory: WorkingDirectoryService, agent: Agent): string {
+  const folder = directory.get(agent.session)
+  if (directory.location(agent.session).kind !== 'host') throw new UnusableFolderError(folder, 'remote')
+  return folder
+}
+
+/**
+ * Word an unusable folder like every other start failure of a command-line agent.
+ * @param program - name of the program.
+ * @param cause - the folder and the reason.
+ * @returns the failure to report.
+ */
+export function folderStartFailure(program: string, cause: UnusableFolderError): Error {
+  const facts = folderFailureOf(cause)
+  return new Error(withErrorOutput(`Subagent failure (program: ${program}; stage: start; category: ${facts?.category ?? 'folder'})`, facts?.output), { cause })
+}
+
+/**
+ * What keeps a process from starting in `path`. The search-permission probe matters: `statSync().isDirectory()` is true
+ * for a mode-600 directory, but a subprocess cwd needs `X_OK` or spawn fails EACCES.
+ */
+function folderFault(path: string): UnusableFolderReason | undefined {
+  if (!isAbsolute(path)) return 'relative'
   try {
-    if (!statSync(path).isDirectory()) return false
+    if (!statSync(path).isDirectory()) return 'not-a-folder'
     accessSync(path, constants.X_OK)
-    return true
-  } catch {
-    // statSync/accessSync throw only filesystem access errors here
-    // (ENOENT/EACCES/ENOTDIR/…), and every one of them means the path cannot
-    // serve as the child's cwd.
-    return false
+    return undefined
+  } catch (error: unknown) {
+    const code: unknown = error instanceof Error ? Reflect.get(error, 'code') : undefined
+    return code === 'EACCES' || code === 'EPERM' ? 'no-access' : 'missing'
   }
 }
 
@@ -98,18 +175,34 @@ function isEnterableDirectory(path: string): boolean {
  * server process's launch directory) and an existing directory (fail here,
  * before the process boundary, instead of as an ambiguous spawn ENOENT).
  * @param prefix - the consuming plugin's diagnostic prefix.
- * @param label - which source supplied the value, for the diagnostic.
  * @param cwd - the candidate working directory.
+ * @param failure - turns the reason into the plugin's own start failure.
  * @returns `cwd`, validated.
+ * @throws {UnusableFolderError} when a process cannot start in it, or what `failure` makes of it.
  */
-export function assertUsableCwd(prefix: string, label: string, cwd: string): string {
-  if (!isAbsolute(cwd)) {
-    throw new Error(`${prefix}: ${label} must be an absolute path: ${cwd}`)
+export function assertUsableCwd(prefix: string, cwd: string, failure?: (cause: UnusableFolderError) => Error): string {
+  const reason = folderFault(cwd)
+  if (reason === undefined) return cwd
+  const error = new UnusableFolderError(cwd, reason, prefix)
+  throw failure === undefined ? error : failure(error)
+}
+
+/**
+ * Assert that the program about to start keeps `cwd`: `cmd.exe` prints a warning about a network folder and then works
+ * in the Windows folder instead.
+ * @param prefix - the consuming plugin's diagnostic prefix.
+ * @param argv - what is about to be spawned.
+ * @param cwd - its working directory.
+ * @param failure - turns the reason into the plugin's own start failure.
+ * @throws {UnusableFolderError} for a batch file in a network folder, or what `failure` makes of it.
+ */
+export function assertBatchFileFolder(
+  prefix: string, argv: readonly string[], cwd: string, failure?: (cause: UnusableFolderError) => Error,
+): void {
+  if (/(?:^|[\\/])cmd(?:\.exe)?$/iu.test(argv[0] ?? '') && /^[\\/]{2}(?![?.][\\/])/u.test(cwd)) {
+    const error = new UnusableFolderError(cwd, 'network', prefix)
+    throw failure === undefined ? error : failure(error)
   }
-  if (!isEnterableDirectory(cwd)) {
-    throw new Error(`${prefix}: ${label} is not an accessible directory: ${cwd}`)
-  }
-  return cwd
 }
 
 /** Normalize an unknown thrown value to an Error (the catch binding is `unknown`). */

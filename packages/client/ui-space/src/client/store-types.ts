@@ -760,6 +760,10 @@ export interface SpaceScreen {
   readonly body: SpaceBodyValue | null
   readonly selectedViewId: string | null
   readonly view: SpaceView
+  /** The last list of Spaces held none that can be opened; a later failed action keeps this answer. */
+  readonly noneOpen?: boolean
+  /** The Host withholds the selected Space until its member signs in. */
+  readonly signInNeeded?: boolean
   /** Read access changed or was refused, and no snapshot has been loaded under it since. */
   readonly accessStale?: boolean
   /** Another surface manages members, so the Space member entry is hidden. */

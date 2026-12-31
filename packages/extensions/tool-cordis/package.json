@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-tool-cordis",
   "description": "Read-only runtime API inspection for Harness plugin development",
-  "version": "0.2.0-beta.9",
+  "version": "0.2.0-beta.10",
   "publishConfig": {
     "access": "public"
   },

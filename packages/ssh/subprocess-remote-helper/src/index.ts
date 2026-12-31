@@ -9,6 +9,7 @@ import { OutputCollector } from '@moonweaveai/orsus-subprocess-local/output'
 import {
   RemoteHelperProviderBinding,
   remoteHelperProviderConfigSchema,
+  isConnectionLoss,
   RemoteOperationError,
   SshRpcPeer,
   doneSchema,
@@ -57,6 +58,8 @@ class RemoteProcess implements SubprocessHandle {
   private sockets: Socket[] = []
   private quiescent = false
   private committed = false
+  /** The session that ran the process ended, and the process with it; no later session knows its id. */
+  private lost = false
   private termination: Promise<void> | undefined
   private readonly detachAbort: () => void
   private spills: { stdout?: string | undefined; stderr?: string | undefined } = {}
@@ -121,6 +124,7 @@ class RemoteProcess implements SubprocessHandle {
       }
       return { exitCode: result.outcome.exitCode, signal: result.outcome.signal as NodeJS.Signals | null }
     }).catch((error: unknown) => {
+      this.lost ||= isConnectionLoss(error)
       this.terminate()
       for (const socket of this.sockets) socket.destroy()
       for (const stream of [this.inbound, this.out, this.err, this.toControl, this.fromControl]) {
@@ -167,6 +171,7 @@ class RemoteProcess implements SubprocessHandle {
       await this.connection.request('process.start', { id: this.id }, z.object({}).strict(), this.controller.signal)
       this.committed = true
     } catch (error) {
+      this.lost ||= isConnectionLoss(error)
       this.terminate()
       await this.termination?.catch(() => {})
       for (const socket of this.sockets) socket.destroy()
@@ -177,11 +182,14 @@ class RemoteProcess implements SubprocessHandle {
   terminate(): void {
     if (this.quiescent || this.termination !== undefined) return
     if (!this.committed) this.controller.abort(new Error('SSH process terminated before launch acknowledgement'))
+    const settled = (): void => {
+      this.quiescent = true
+      this.detachAbort()
+    }
     if (this.id !== undefined) {
-      this.termination = this.connection.request('process.terminate', { id: this.id }, z.null()).then(() => {
-        this.quiescent = true
-        this.detachAbort()
-      }).catch((error: unknown) => {
+      if (this.lost) { settled(); return }
+      this.termination = this.connection.request('process.terminate', { id: this.id }, z.null()).then(settled).catch((error: unknown) => {
+        if (this.lost || isConnectionLoss(error)) { settled(); return }
         // A connection unable to confirm termination must release its helper lease.
         void this.connection.dispose().catch(() => {})
         throw error
@@ -215,9 +223,17 @@ class RemoteProcess implements SubprocessHandle {
       return true
     }
     if (this.termination !== undefined) { await this.termination; return true }
-    const result = await this.connection.request('process.wait', { id: this.id }, z.boolean(), signal, true)
-    if (result) { this.quiescent = true; this.detachAbort() }
-    return result
+    try {
+      const result = await this.connection.request('process.wait', { id: this.id }, z.boolean(), signal, true)
+      if (result) { this.quiescent = true; this.detachAbort() }
+      return result
+    } catch (error) {
+      if (!isConnectionLoss(error)) throw error
+      this.lost = true
+      this.quiescent = true
+      this.detachAbort()
+      return true
+    }
   }
 
   private async drainOutput(): Promise<void> {
@@ -347,10 +363,13 @@ export class RemoteHelperSubprocessRuntime extends SubprocessRuntime {
       socket.end()
       const output = new PassThrough()
       socket.pipe(output)
+      // A lost connection closes the socket without its end, which would leave the reader waiting.
+      socket.once('close', () => { output.end() })
       const started = await conn.request('process.start', { id }, z.object({ pid: z.number().int().positive() }).strict(), signal)
       signal.throwIfAborted()
       const done = conn.request('process.done', { id }, doneSchema, undefined, true).then(result => ({ exitCode: result.outcome.exitCode, signal: result.outcome.signal as NodeJS.Signals | null }))
-      void done.catch(() => {})
+      let lost = false
+      void done.catch((error: unknown) => { lost = isConnectionLoss(error) })
       let closing: Promise<void> | undefined
       const abort = (): void => { void handle.terminate().catch(() => { void conn.dispose().catch(() => {}) }) }
       const stream = socket
@@ -362,7 +381,9 @@ export class RemoteHelperSubprocessRuntime extends SubprocessRuntime {
         inspectActivity: () => conn.request('terminal.activity', { id }, terminalActivitySchema),
         signalForeground: (sig: SubprocessTerminalSignal) => conn.request('terminal.signal', { id, value: sig }, z.number().int().positive()),
         terminate: () => {
-          closing ??= conn.request('process.terminate', { id }, z.null(), undefined, true).then(() => {
+          closing ??= (lost ? Promise.resolve(null) : conn.request('process.terminate', { id }, z.null(), undefined, true).catch((error: unknown) => {
+            if (!lost && !isConnectionLoss(error)) throw error
+          })).then(() => {
             stream.unpipe(output)
             stream.destroy()
             output.end()
@@ -378,6 +399,7 @@ export class RemoteHelperSubprocessRuntime extends SubprocessRuntime {
     } catch (error) {
       socket?.destroy()
       try { await conn.request('process.terminate', { id }, z.null()) } catch (cleanupError) {
+        if (isConnectionLoss(error) || isConnectionLoss(cleanupError)) throw error
         void conn.dispose().catch(() => {})
         throw new RemoteCleanupError([error, cleanupError], 'SSH terminal allocation failed and remote cleanup is unknown')
       }

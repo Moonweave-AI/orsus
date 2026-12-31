@@ -54,8 +54,8 @@ declare module '@moonweaveai/cordis' {
     'ui-settings-account/identity-changed'(identityKey: string): void
   }
   interface Context {
-    /** Account sign-in dialog opener consumed by member-gated pages via `lab.signInOpener`. */
-    uiSettingsAccount: { readonly openSignIn: () => void }
+    /** Way back to the start of Orsus, the only place that offers an account sign-in. */
+    uiSettingsAccount: { readonly openStart: () => void }
   }
 }
 
@@ -203,7 +203,10 @@ export function apply(ctx: Context): void {
         && attempt?.phase === 'succeeded' && attempt.id !== modelInitializationAttempt
       if (initialize) modelInitializationAttempt = attempt.id
       const { notices: previousNotices, ...previous } = snapshot
+      // Orsus asks for an account only at its start. The Desktop shows its start window; a browser shows the dialog here.
+      const leftAccount = !desktop && previous.view?.status === 'credential-stored' && status !== 'credential-stored'
       publish({ ...previous, view: frame.value, details: undefined, avatar: undefined, failed: false,
+        ...(leftAccount ? { loginVisible: true } : {}),
         ...(frame.value.status === 'credential-stored' && previousNotices ? { notices: previousNotices } : {}) })
       browser.update(frame.value)
       frame.accept()
@@ -301,6 +304,16 @@ export function apply(ctx: Context): void {
       })()
     },
     showLogin(visible) { publish({ ...snapshot, loginVisible: visible }) },
+    openStart() {
+      const openWindow = (globalThis as typeof globalThis & {
+        orsusDesktop?: { openStart?: () => Promise<void> }
+      }).orsusDesktop?.openStart
+      if (openWindow === undefined) {
+        publish({ ...snapshot, loginVisible: true })
+        return
+      }
+      void openWindow().catch((error: unknown) => { console.error('account: the start window did not open', error) })
+    },
     clearLoginFailure() { publish({ ...snapshot, loginFailed: false }) },
     setOnboarding(active) { publish({ ...snapshot, onboarding: active }) },
     bonusNoticeShown(orderId) { notices.shown(orderId) },
@@ -503,8 +516,8 @@ export function apply(ctx: Context): void {
     }, AccountPlatformHost))
   }
   ctx.effect(() => ctx.provide('uiSettingsAccount', {
-    openSignIn: () => { operations.showLogin(true) },
-  }), 'account: sign-in opener')
+    openStart: () => { operations.openStart() },
+  }), 'account: way back to the start')
   ctx.slots.inject('settings.launcher', () => ctx.slots.register({
     name: 'settings.launcher', locale: 'settings.account', inject: () => ({ ...operations, spaceName }),
   }, AccountMenu))

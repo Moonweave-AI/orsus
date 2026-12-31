@@ -454,6 +454,18 @@ export class EnvironmentTakeover extends Service {
   }
 
   /**
+   * Let another view claim a takeover whose view ended, for example after a lost connection. The Agent keeps waiting.
+   * @param sessionId - Session whose takeover it is.
+   * @param viewId - the view that ended; ignored when it did not hold the input.
+   */
+  releaseView(sessionId: SessionId, viewId: ViewId): void {
+    const entry = this.active.get(sessionId)
+    if (entry?.viewId !== viewId || entry.revoked) return
+    entry.viewId = undefined
+    this.notifyInput(sessionId, 'environment/takeover-input-revoked')
+  }
+
+  /**
    * Dispatch one input operation after rechecking ownership. Return waits for the operation to settle.
    * @param sessionId - Session whose environment receives input.
    * @param viewId - attached stream submitting input.

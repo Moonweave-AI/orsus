@@ -3,11 +3,11 @@
   - button "Workspace actions for Default workspace"
   - button "New session · Default workspace"
   - group:
-    - button "Idle Explain event sourcing in one (branch)":
-      - img "Idle"
+    - button "Chat Explain event sourcing in one (branch)":
+      - img "Chat"
       - text: Explain event sourcing in one (branch)
     - button "Session options · Explain event sourcing in one (branch)"
-    - button "Idle Ask a research subagent to":
-      - img "Idle"
+    - button "Chat Ask a research subagent to":
+      - img "Chat"
       - text: Ask a research subagent to
     - button "Session options · Ask a research subagent to"

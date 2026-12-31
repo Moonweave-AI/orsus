@@ -197,7 +197,13 @@ it('displays disconnect, close and exit states and offers explicit reconnection 
   expect(h.view.getByRole('status').textContent).toContain('Process exited (—)')
   expect(h.view.getByRole('alert').textContent).toContain('provider stopped')
   h.update({ ...idle, info: { ...info, state: 'failed', error: 'provider unreachable' }, phase: 'connected' })
-  expect(h.view.getByRole('status').textContent).toBe(en.unavailable)
+  expect(h.view.getByRole('status').textContent).toBe(`${en.unavailable}${en.new}`)
+  expect(h.view.getByRole('alert').textContent).toContain('provider unreachable')
+  // A lost computer is told in one plain sentence, without the connection's own words.
+  h.update({ ...idle, info: { ...info, state: 'failed', error: 'exec-stdio connection is closed', lost: true }, phase: 'connected' })
+  expect(h.view.getByRole('status').textContent).toBe(`${en.lost}${en.new}`)
+  expect(h.view.queryByRole('alert')).toBeNull()
+  expect(h.view.getByRole('button', { name: en.new })).toBeTruthy()
 })
 
 it('updates screen, cursor and selection colors without replacing the terminal or clearing output', () => {

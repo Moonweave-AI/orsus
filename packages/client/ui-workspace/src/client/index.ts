@@ -24,7 +24,7 @@ import type {
 } from '@moonweaveai/orsus-api-workspace-controller/client'
 import type { RemoteEndpoint } from '@moonweaveai/orsus-api-remote-access/client'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
-import { writeClipboard } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit, writeClipboard } from '@moonweaveai/orsus-client-ui-primitives'
 import type { HostObservable, SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
@@ -348,6 +348,7 @@ export function apply(ctx: Context): void {
     },
     reveal: async path => (await sessionRemote?.openWorkspacePath({ path, action: 'reveal' }))?.ok === true,
   }
+  const spaceService: kit.MemberServices = name => kit.optionalService(ctx, name)
   const browserInjected = (): WorkspaceBrowserInjected => ({
     sessionProblems,
     // Explicit group actions keep their target; unscoped New Session inherits
@@ -383,6 +384,7 @@ export function apply(ctx: Context): void {
     closeAddWorkspace: shortcutControls.closeAdd,
     setDirectoryBusy: shortcutControls.directoryBusy,
     hooks: { sessionHierarchy: uiWorkspace.sessionHierarchy, spaceScope: uiWorkspace.spaceScope, directoryFlow: browserFlowSource, hostInfo,
+      unbound: kit.memberUnbound(spaceService),
       workspaceShortcuts: shortcutControls.state, shortcuts: ctx.shortcuts.catalog },
   })
   const pickerInjected = (): WorkspacePickerInjected => ({
@@ -409,7 +411,7 @@ export function apply(ctx: Context): void {
         retrySessionHierarchy: () => { uiWorkspace.sessionHierarchy.retry() },
       }
     },
-  }, SessionManager))
+  }, kit.memberGate(spaceService, SessionManager)))
   // Each registration declares its owned children in the same call; slot
   // injection follows both the owner and declaration HMR lifetimes.
   ctx.slots.inject('sidebar.workspaces', () => ctx.slots.register(

@@ -11,6 +11,7 @@ import type { Agent } from '@moonweaveai/orsus-agent'
 import type {} from '@moonweaveai/orsus-working-directory'
 import type {} from '@moonweaveai/orsus-session-projection'
 import { harnessMentionPattern, type HarnessDescriptor, type HarnessRunRecord } from './harness-types.ts'
+import { cliWorkFolder } from './out-of-process.ts'
 import { workerResultKey } from './projection.ts'
 
 declare module '@moonweaveai/orsus-llm' {
@@ -229,16 +230,15 @@ export function connectHarnessConversations(ctx: Context): void {
               { runId: '', agent: harness, task, state: 'unavailable' }))
             continue
           }
-          const cwd = await scope.workingDirectory.ensure(agent, signal)
           let run: HarnessRunRecord
           try {
+            await cliWorkFolder(scope.workingDirectory, agent, signal)
             run = scope.harnessScheduler.dispatch({
               prompt: rest, label: task, preferredHarness: harness.id, startedBy: 'member',
               ...channelId === undefined ? {} : { channelId },
-              cwd,
             }, { parent: agent })
           } catch (error: unknown) {
-            // A CLI that fails its check cannot take work; the person's turn continues and says so.
+            // A CLI that fails its check, or a folder it cannot work in; the person's turn continues and says so.
             added.push(notice(`The person asked for ${harness.displayName}, but no worker was started: ${error instanceof Error ? error.message : String(error)} Tell them.`,
               { runId: '', agent: harness, task, state: 'unavailable' }))
             continue

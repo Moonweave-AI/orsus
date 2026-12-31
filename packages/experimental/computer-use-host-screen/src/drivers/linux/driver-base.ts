@@ -6,6 +6,7 @@
 
 import type { CuaMouseButton } from '@moonweaveai/orsus-cua/api'
 import type { DisplayId, DisplayInfo } from '@moonweaveai/orsus-experimental-screen-session/types'
+import { systemClock } from '@moonweaveai/orsus-util-time'
 import type { ResolvedConfig } from '../../config.ts'
 import { HostScreenFrameCache } from '../../encode.ts'
 import {
@@ -21,6 +22,7 @@ import {
   type ReleasedHeldInputs,
 } from '../../types.ts'
 import { addExcludedPidsFromEnvironment } from '../excluded-pids.ts'
+import { abortableSleep, clearOrsusAway, type OrsusWindowOptions, type RequestOrsusStepAside } from '../step-aside.ts'
 import { describeLinuxSessionNotice, type LinuxDegradedNotice } from './session-type.ts'
 import {
   encodeAndCacheCapturedFrame,
@@ -35,7 +37,7 @@ import {
 } from './shared.ts'
 
 /** Overlay, clock, and diagnostic overrides accepted by both Linux drivers. */
-export interface LinuxDriverTuningOptions {
+export interface LinuxDriverTuningOptions extends OrsusWindowOptions {
   /** Desktop-shell hook hiding and restoring Orsus overlays around each capture frame. */
   readonly overlayVisibilityController?: LinuxOverlayVisibilityController | undefined
   /** Hide-to-restore duration warning threshold in milliseconds (default `20` ms). */
@@ -46,10 +48,6 @@ export interface LinuxDriverTuningOptions {
   readonly epochNowMs?: (() => number) | undefined
   /** Optional callback receiving hide-to-restore timing diagnostics after every capture with an overlay controller. */
   readonly onOverlayHideTiming?: ((timing: OverlayHideTiming) => void) | undefined
-  /** Optional dynamic provider returning current Orsus process tree PIDs. */
-  readonly resolveExcludedPids?: (() => readonly number[]) | undefined
-  /** Optional diagnostic log sink (never receives captured frame bytes). */
-  readonly log?: ((message: string) => void) | undefined
 }
 
 /** Base of the Linux host-screen drivers; each display protocol supplies sessions and input delivery. */
@@ -78,6 +76,8 @@ export abstract class LinuxScreenDriverBase<
   private readonly epochNowMs: () => number
   private readonly onOverlayHideTiming: ((timing: OverlayHideTiming) => void) | undefined
   private readonly resolveExcludedPids: (() => readonly number[]) | undefined
+  private readonly requestStepAside: RequestOrsusStepAside | undefined
+  private readonly sleep: (ms: number, signal?: AbortSignal) => Promise<void>
   private reconfigurationCount = 0
   private unsubDisplaySource: (() => void) | undefined
   private _lastOverlayHideTiming: OverlayHideTiming | undefined
@@ -92,6 +92,8 @@ export abstract class LinuxScreenDriverBase<
     this.epochNowMs = options.epochNowMs ?? (() => Date.now())
     this.onOverlayHideTiming = options.onOverlayHideTiming
     this.resolveExcludedPids = options.resolveExcludedPids
+    this.requestStepAside = options.requestStepAside
+    this.sleep = options.sleep ?? ((ms, signal) => abortableSleep(systemClock, ms, signal))
     this.log = options.log
     this.frameCache = new HostScreenFrameCache(
       config.maxCachedFrames,
@@ -171,6 +173,46 @@ export abstract class LinuxScreenDriverBase<
    */
   protected describeInspectedTarget(raw: Target, displayId: DisplayId): HostScreenTargetInspection {
     return normalizeTargetInspection(raw, displayId)
+  }
+
+  /**
+   * Ask Orsus to make room when it stands at the target, and look again.
+   * @param target - what is there now.
+   * @param inspect - looks at the same place again.
+   * @param signal - cancels the wait.
+   * @returns the target behind Orsus, or `target` when Orsus stays there.
+   */
+  protected async targetWithoutOrsus(
+    target: Target,
+    inspect: () => Promise<Target | undefined>,
+    signal: AbortSignal,
+  ): Promise<Target> {
+    if (!this.isOrsusPid(target.app.pid)) return target
+    let current = target
+    await clearOrsusAway({
+      request: this.requestStepAside,
+      isClear: async () => {
+        current = await inspect() ?? current
+        signal.throwIfAborted()
+        return !this.isOrsusPid(current.app.pid)
+      },
+      waitMs: this.config.windowProtectionWaitMs,
+      sleep: this.sleep,
+      signal,
+    })
+    return current
+  }
+
+  /**
+   * Look at the target of an action and ask Orsus to make room when it stands there.
+   * @param inspect - looks at the target.
+   * @param signal - cancels the look and the wait.
+   * @returns the target behind Orsus, or Orsus itself when it stays there.
+   */
+  protected async inspectWithoutOrsus(inspect: () => Promise<Target>, signal: AbortSignal): Promise<Target> {
+    const target = await inspect()
+    signal.throwIfAborted()
+    return await this.targetWithoutOrsus(target, inspect, signal)
   }
 
   protected isOrsusPid(pid: number | undefined): boolean {

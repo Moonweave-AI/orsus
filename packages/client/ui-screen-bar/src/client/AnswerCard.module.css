@@ -1,0 +1,232 @@
+.card {
+  width: calc(100% - 18px);
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--dsw-space-2);
+  padding: 10px 6px 12px;
+  border-top: var(--dsw-border-width) solid var(--dsw-border-default);
+  box-sizing: border-box;
+}
+
+/* A finished answer takes the room there is and scrolls inside, so its buttons stay in view. */
+.card:has(> .header) {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--dsw-space-2);
+  min-height: 24px;
+  color: var(--dsw-text-2);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
+  font-weight: var(--dsw-font-weight-medium);
+}
+
+.header > svg {
+  flex: none;
+}
+
+.header[data-outcome='done'] > svg {
+  color: var(--dsw-success-fg);
+}
+
+.header[data-outcome='failed'] > svg {
+  color: var(--dsw-danger-fg);
+}
+
+.outcome {
+  flex: 1;
+  min-width: 0;
+}
+
+.copy {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dsw-radius-full);
+  background: transparent;
+  color: var(--dsw-text-3);
+  cursor: pointer;
+  transition: background var(--dsw-dur-color), color var(--dsw-dur-color);
+}
+
+.copy:hover {
+  background: var(--dsw-bg-subtle);
+  color: var(--dsw-text-1);
+}
+
+.copy[data-copied='true'] {
+  color: var(--dsw-success-fg);
+}
+
+.copy:focus-visible,
+.more:focus-visible,
+.body:focus-visible,
+.text a:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline-offset: 2px;
+}
+
+.body {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: var(--dsw-space-2);
+  border-radius: var(--dsw-radius-4);
+  color: var(--dsw-text-1);
+  font-size: var(--dsw-font-size-13);
+  line-height: 1.55;
+}
+
+/* While words arrive the card stays small enough to see the window the agent works in. */
+.card[data-screen-bar-answer='streaming'] .body {
+  max-height: 220px;
+}
+
+.body[data-compact='true'] {
+  max-height: 60px;
+  overflow: hidden;
+}
+
+.body[data-clamped='true'] {
+  mask-image: linear-gradient(to bottom, #000 55%, transparent);
+}
+
+.body > * {
+  flex: none;
+}
+
+.more {
+  align-self: flex-start;
+  min-height: 24px;
+  padding: 0 var(--dsw-space-1);
+  border: 0;
+  border-radius: var(--dsw-radius-4);
+  background: transparent;
+  color: var(--dsw-text-2);
+  font: inherit;
+  font-size: var(--dsw-font-size-12);
+  cursor: pointer;
+}
+
+.more:hover {
+  color: var(--dsw-text-1);
+}
+
+.note {
+  margin: 0;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-12);
+}
+
+.text {
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+
+.text > :first-child {
+  margin-top: 0;
+}
+
+.text > :last-child {
+  margin-bottom: 0;
+}
+
+.text p,
+.text ul,
+.text ol,
+.text pre,
+.text blockquote {
+  margin: var(--dsw-space-2) 0;
+}
+
+.text .heading {
+  margin-top: var(--dsw-space-3);
+  font-weight: var(--dsw-font-weight-semibold);
+}
+
+.text ul,
+.text ol {
+  padding-left: 20px;
+}
+
+.text li > div > p {
+  margin: 2px 0;
+}
+
+.text li[data-task='true'] {
+  display: flex;
+  align-items: baseline;
+  gap: var(--dsw-space-2);
+  margin-left: -20px;
+  list-style: none;
+}
+
+.text a {
+  color: var(--dsw-info-fg);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.text code {
+  padding: 1px 4px;
+  border-radius: var(--dsw-radius-4);
+  background: var(--dsw-bg-subtle);
+  font-family: var(--dsw-font-mono);
+  font-size: var(--dsw-font-size-12);
+}
+
+.text pre {
+  padding: var(--dsw-space-2);
+  border-radius: var(--dsw-radius-8);
+  background: var(--dsw-bg-subtle);
+  overflow-x: auto;
+}
+
+.text pre code {
+  padding: 0;
+  background: transparent;
+}
+
+.text blockquote {
+  padding-left: var(--dsw-space-2);
+  border-left: 2px solid var(--dsw-border-default);
+  color: var(--dsw-text-2);
+}
+
+.text hr {
+  margin: var(--dsw-space-3) 0;
+  border: 0;
+  border-top: var(--dsw-border-width) solid var(--dsw-border-subtle);
+}
+
+.tableScroll {
+  margin: var(--dsw-space-2) 0;
+  overflow-x: auto;
+}
+
+.tableScroll table {
+  border-collapse: collapse;
+  font-size: var(--dsw-font-size-12);
+}
+
+.tableScroll th,
+.tableScroll td {
+  padding: 4px var(--dsw-space-2);
+  border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  text-align: left;
+  vertical-align: top;
+}

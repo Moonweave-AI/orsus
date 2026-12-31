@@ -22,6 +22,7 @@ import {
 
 export {
   RemoteHelperTransportError,
+  isConnectionLoss,
   RemoteOperationError,
   SSH_MAX_PROCESS_HANDLES,
   SSH_MAX_TEXT_STREAMS,

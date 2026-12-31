@@ -139,8 +139,7 @@ it('renders static Owner · You, real avatar, providers, and hides Sign in / Swi
     spaceId={fixture.spaceId} spaceTitle="Fixture" startSso={undefined} useResource={vi.fn()}
     viewerRole="owner" viewerId="owner" credentialIds={[invited.principalId]} error={null} onBack={vi.fn()} initialInvite={false}
     members={[owner, invited]} saveDescription={undefined} />)
-  expect(screen.queryByRole('button', { name: en['member.login'] })).toBeNull()
-  expect(screen.queryByRole('button', { name: en['space.loginSwitchMember'] })).toBeNull()
+  expect(screen.queryByRole('button', { name: /sign in|switch member/i })).toBeNull()
   expect(screen.getByRole('button', { name: en['space.inviteMember'] })).toBeTruthy()
   expect(screen.getByText(en['roleYou.owner'])).toBeTruthy()
   expect(screen.getByText(en['provider.github'])).toBeTruthy()

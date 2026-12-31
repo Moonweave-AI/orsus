@@ -54,8 +54,13 @@ export function bridgeAddress(platform: NodeJS.Platform, directory: string, inde
   return platform === 'win32' ? `\\\\.\\pipe\\orsus-docker-${randomUUID()}` : join(directory, `b${index}`)
 }
 
-/** Create a connected pair of local sockets: the first goes to the caller, the second is fed by the exec. */
-async function localPair(address: string, signal: AbortSignal): Promise<{ readonly near: Socket; readonly far: Socket }> {
+/**
+ * Create a connected pair of local sockets.
+ * @param address - where to listen for the one connection.
+ * @param signal - cancels the connection attempt.
+ * @returns the socket for the caller (`near`) and the one its carrier feeds (`far`).
+ */
+export async function localPair(address: string, signal: AbortSignal): Promise<{ readonly near: Socket; readonly far: Socket }> {
   const accepted = Promise.withResolvers<Socket>()
   // Only the first connection is bridged; the directory (or the pipe name) is private to this transport.
   const server = createServer({ allowHalfOpen: true }, (socket) => { accepted.resolve(socket) })
@@ -83,8 +88,18 @@ async function localPair(address: string, signal: AbortSignal): Promise<{ readon
   }
 }
 
-function invalidPath(): RemoteHelperTransportError {
-  return new RemoteHelperTransportError('Docker helper returned an invalid stream path', 'TRANSPORT_INVALID_PATH')
+/**
+ * Refuse a stream path that is not a canonical socket path below the helper's directory.
+ * @param path - path the helper published.
+ * @param socketRoot - directory of the helper's sockets, when the transport names one.
+ * @throws RemoteHelperTransportError `TRANSPORT_INVALID_PATH` for any other path.
+ */
+export function checkStreamPath(path: string, socketRoot: string | undefined): void {
+  const segments = path.slice(1).split('/')
+  const canonical = path.startsWith('/') && !/[:\r\n\0]/u.test(path)
+    && !segments.some(segment => segment === '' || segment === '.' || segment === '..')
+  if (canonical && (socketRoot === undefined || path.startsWith(`${socketRoot}/`))) return
+  throw new RemoteHelperTransportError('Docker helper returned an invalid stream path', 'TRANSPORT_INVALID_PATH')
 }
 
 /** Owns the exec sessions and local sockets of one transport's data streams. */
@@ -102,11 +117,7 @@ class StreamBridges<Session extends ExecSession> {
     const combined = signal === undefined ? this.lifetime.signal : AbortSignal.any([signal, this.lifetime.signal])
     combined.throwIfAborted()
     // The path becomes one argv element of a command run without a shell; the checks mirror the SSH transport's.
-    const segments = endpoint.path.slice(1).split('/')
-    if (!endpoint.path.startsWith('/') || /[:\r\n\0]/u.test(endpoint.path) || segments.some(segment => segment === '' || segment === '.' || segment === '..')) {
-      throw invalidPath()
-    }
-    if (socketRoot !== undefined && !endpoint.path.startsWith(`${socketRoot}/`)) throw invalidPath()
+    checkStreamPath(endpoint.path, socketRoot)
     const command = this.bridgeCommand(endpoint.path)
     let session: Session
     try {

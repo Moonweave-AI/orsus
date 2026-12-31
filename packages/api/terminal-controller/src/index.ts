@@ -9,7 +9,7 @@ import type {} from '@moonweaveai/orsus-agent-preset-registry'
 import type { WorkspaceLocation } from '@moonweaveai/orsus-workspace'
 import { Remote, RemoteError, TypertRemoteService, type RemoteStream } from '@moonweaveai/orsus-typert-protocol'
 import { discoverShells, resolveShell } from './shells.ts'
-import { BrowserTerminal } from './terminal.ts'
+import { BrowserTerminal, failure } from './terminal.ts'
 import { TerminalRetention } from './retention.ts'
 import type {
   TerminalShell, TerminalInput, TerminalCreateRequest, TerminalEnvironment, TerminalFrame, TerminalRetentionFrame,
@@ -499,7 +499,7 @@ export class TerminalController extends TypertRemoteService {
         owner.allocations.delete(request.id)
       }, (cleanupError) => { this.ctx.logger.error('Browser terminal allocation cleanup failed', cleanupError) })
       owner.allocations.set(request.id, {
-        info: { ...info, state: 'failed', error: error instanceof Error ? error.message : String(error) }, cleanup,
+        info: { ...info, ...failure(error) }, cleanup,
       })
       try {
         await cleanup.close()

@@ -3,7 +3,7 @@ import type { SignInAttemptId } from '@moonweaveai/orsus-account/types'
 
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { app, BrowserWindow, ipcMain, type BrowserWindowConstructorOptions, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, ipcMain, nativeTheme, type BrowserWindowConstructorOptions, type IpcMainInvokeEvent } from 'electron'
 import type { DesktopLocale } from './locale.ts'
 import { revealWindow } from './reveal-window.ts'
 import { WELCOME_IPC, type WelcomeOperations } from './welcome-api.ts'
@@ -36,7 +36,7 @@ export function welcomeWindowOptions(platform: NodeJS.Platform, locale: DesktopL
     } as const : {}),
     ...(platform === 'win32' ? {
       titleBarStyle: 'hidden',
-      titleBarOverlay: { color: '#00000000', symbolColor: '#222227', height: 42 },
+      titleBarOverlay: { color: '#00000000', symbolColor: nativeTheme.shouldUseDarkColors ? '#f2f2f6' : '#222227', height: 42 },
       backgroundMaterial: 'acrylic',
     } as const : {}),
     ...(platform === 'linux' ? {
@@ -76,7 +76,7 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
       WELCOME_IPC.skip, WELCOME_IPC.start, WELCOME_IPC.register, WELCOME_IPC.password, WELCOME_IPC.oauth,
       WELCOME_IPC.configureOAuth, WELCOME_IPC.verifyToken, WELCOME_IPC.startDeviceFlow,
       WELCOME_IPC.cancel, WELCOME_IPC.copyLink, WELCOME_IPC.requestReset, WELCOME_IPC.resetPassword,
-      WELCOME_IPC.reopenLink, WELCOME_IPC.readProfile, WELCOME_IPC.finishProfile,
+      WELCOME_IPC.reopenLink, WELCOME_IPC.readProfile, WELCOME_IPC.readAccountPicture, WELCOME_IPC.finishProfile,
     ]) {
       ipcMain.removeHandler(channel)
     }
@@ -209,17 +209,20 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
     assertSender(event)
     return operations.readProfile()
   })
+  ipcMain.handle(WELCOME_IPC.readAccountPicture, (event) => {
+    assertSender(event)
+    return operations.readAccountPicture()
+  })
   ipcMain.handle(WELCOME_IPC.finishProfile, (event, change: unknown) => {
     assertSender(event)
     if (change === null) return operations.finishProfile(null)
-    if (typeof change !== 'object' || !('name' in change) || typeof change.name !== 'string'
-      || change.name.trim() === '' || change.name.length > 200) throw new Error('desktop welcome: invalid profile name')
-    const avatar = 'avatar' in change ? change.avatar : undefined
-    if (avatar !== undefined && (typeof avatar !== 'string' || avatar.length > 200_000
-      || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/u.test(avatar))) {
+    if (typeof change !== 'object' || !('name' in change) || !(change.name === null || (typeof change.name === 'string'
+      && change.name.trim() !== '' && change.name.length <= 200))) throw new Error('desktop welcome: invalid profile name')
+    if (!('avatar' in change) || !(change.avatar === null || (typeof change.avatar === 'string' && change.avatar.length <= 200_000
+      && /^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+=*$/u.test(change.avatar)))) {
       throw new Error('desktop welcome: invalid profile avatar')
     }
-    return operations.finishProfile({ name: change.name, ...(avatar === undefined ? {} : { avatar }) })
+    return operations.finishProfile({ name: change.name, avatar: change.avatar })
   })
   window.once('closed', disposeHandlers)
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))

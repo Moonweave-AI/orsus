@@ -598,7 +598,7 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
       key: SWARM_PANEL_ID,
       locale: NS,
       inject: () => pageActions,
-    }, SwarmPage),
+    }, kit.memberGate(name => kit.optionalService(ctx, name), SwarmPage)),
   )
 
   ctx.slots.inject(

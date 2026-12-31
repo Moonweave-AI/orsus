@@ -1,6 +1,6 @@
 /** Welcome page with a required explicit start. */
 import type { RefObject } from 'react'
-import { Button, IconCheckOutlineRegular, IconShieldOutlineRegular, IconSparkleRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, IconCheckOutlineRegular, IconFolderOpenOutlineRegular, IconShieldCheckOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { DesktopOnboardingProps } from './onboarding-contract.ts'
 import css from './DesktopOnboarding.module.css'
 
@@ -12,19 +12,19 @@ export function OnboardingWelcomeStep({ t, heading, busy, onStart }: Pick<Deskto
 }) {
   const features = [
     { title: t('onboardingFeatureReview'), description: t('onboardingFeatureReviewDescription'), Icon: IconCheckOutlineRegular },
-    { title: t('onboardingFeatureSpace'), description: t('onboardingFeatureSpaceDescription'), Icon: IconSparkleRegular },
-    { title: t('onboardingFeatureAccess'), description: t('onboardingFeatureAccessDescription'), Icon: IconShieldOutlineRegular },
+    { title: t('onboardingFeatureSpace'), description: t('onboardingFeatureSpaceDescription'), Icon: IconFolderOpenOutlineRegular },
+    { title: t('onboardingFeatureAccess'), description: t('onboardingFeatureAccessDescription'), Icon: IconShieldCheckOutlineRegular },
   ]
-  return <div className={css.content}>
-    <div className={css.copy}>
-      <h1 id="desktop-onboarding-title" ref={heading} tabIndex={-1}>{t('onboardingWelcome')} <em className={css.brand}>{t('onboardingBrand')}</em></h1>
-      <p className={css.heroDescription}>{t('onboardingIntroduction')}</p>
-      <ul className={css.features}>
-        {features.map(({ title, description, Icon }) => <li key={title}><Icon size={16} />
-          <div><strong>{title}</strong><p>{description}</p></div>
-        </li>)}
-      </ul>
-      <Button variant="primary" className={`${css.action} ${css.start}`} disabled={busy} onClick={onStart}>{t('onboardingStart')}</Button>
-    </div>
-  </div>
+  return <>
+    <header className={css.copy}>
+      <h1 id="desktop-onboarding-title" ref={heading} tabIndex={-1}>{t('onboardingWelcome')} {t('onboardingBrand')}</h1>
+      <p>{t('onboardingIntroduction')}</p>
+    </header>
+    <ul className={css.features}>
+      {features.map(({ title, description, Icon }) => <li key={title}><span aria-hidden="true"><Icon size={18} /></span>
+        <div><strong>{title}</strong><p>{description}</p></div>
+      </li>)}
+    </ul>
+    <Button variant="primary" className={css.action} disabled={busy} onClick={onStart}>{t('onboardingStart')}</Button>
+  </>
 }

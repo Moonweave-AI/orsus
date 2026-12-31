@@ -29,6 +29,12 @@ export const spaceMemberSearchEndpoint = 'spaceMemberSearch/search'
 /** Unary read of the Space owner member that the Host binds to this Connection without a sign-in. */
 export const spaceLocalOwnerEndpoint = 'spaceMemberSearch/localOwner'
 
+/** Creates a Space; the local owner's page also calls it while no Space is open. */
+export const spaceCreateEndpoint = 'space/createSpace'
+
+/** Unary list of the Host's Spaces; a browser reads it before its member signs in. */
+export const spaceListEndpoint = 'space/listSpaces'
+
 /** Exact unary routes that can carry a verified Space proof. */
 export const spacePeerUnaryEndpoints = [
   ...residentProfileEndpoints,
@@ -104,9 +110,9 @@ export const spacePeerUnaryEndpoints = [
   'session/closeSideChat',
   'session/attachment',
   'session/modelCatalog',
-  'space/listSpaces',
+  spaceListEndpoint,
   'space/snapshot',
-  'space/createSpace',
+  spaceCreateEndpoint,
   'space/renameSpace',
   'space/inviteMember',
   'space/removeMember',

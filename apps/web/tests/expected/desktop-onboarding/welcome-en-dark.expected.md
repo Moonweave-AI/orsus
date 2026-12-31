@@ -1,20 +1,6 @@
 - region "Welcome to Orsus":
-  - complementary:
-    - strong: Orsus
-    - list:
-      - listitem: Welcome
-      - listitem: Credits
-      - listitem: Purpose
-      - listitem: Detail
-      - listitem: Review
-    - heading "Set up Orsus in a minute" [level=2]
-    - paragraph: Choose how agents work with you. You can change these settings later.
-  - progressbar "Welcome to Orsus"
-  - text: 1 / 5
-  - heading "Welcome to Orsus" [level=1]:
-    - text: Welcome to
-    - emphasis: Orsus
-  - paragraph: Orsus works in a local folder and uses tools to read and write files on your computer. It can help you research and organize information, create documents and spreadsheets, write code, troubleshoot issues, and more.
+  - heading "Welcome to Orsus" [level=1]
+  - paragraph: Just a few small questions. You can change every answer later.
   - list:
     - listitem:
       - strong: Delegate, then review
@@ -26,3 +12,4 @@
       - strong: Stay in control
       - paragraph: Use access modes to decide when agents need your approval.
   - button "Get started"
+  - img "Step 1 of 4"

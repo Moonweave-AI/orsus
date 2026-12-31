@@ -16,6 +16,7 @@ import { parentIpcChannel, type ParentIpcChannel } from '@moonweaveai/orsus-nati
 import { DEFAULT_SCREEN_BAR_CONFIG } from './config.ts'
 import { translateHostReview } from './locales.ts'
 import { screenBarNoticeOf, type ScreenBarNoticeCode } from './notices.ts'
+import { ReplyStreams } from './reply-stream.ts'
 import {
   buildApprovalReviewCard,
   buildQuestionReviewCard,
@@ -28,6 +29,8 @@ import {
   type ScreenBarSpeechServiceFacade,
 } from './voice-bridge.ts'
 import type {
+  ScreenBarFailure,
+  ScreenBarFailureKind,
   ScreenBarLiveActivity,
   ScreenBarOperation,
   ScreenBarOperationKind,
@@ -67,6 +70,10 @@ export interface DesktopScreenHostBridgeOptions {
   readonly defaultAgentName?: string | undefined
   /** Most characters of each live task or thought text; defaults to {@link DEFAULT_SCREEN_BAR_CONFIG}. */
   readonly liveTextMaxChars?: number | undefined
+  /** Most characters of one answer shown under the bar. */
+  readonly replyMaxChars?: number | undefined
+  /** Milliseconds between two updates of an answer that is being written. */
+  readonly replyIntervalMs?: number | undefined
   /** Optional streaming speech-to-text provider identifier passed to `ctx.speechToText.resolveStream`. */
   readonly speechProviderId?: string | undefined
   /** Longest wait for screen control to start; defaults to {@link DEFAULT_SCREEN_BAR_CONFIG}. */
@@ -189,7 +196,7 @@ interface UserQuestionsWaterfallContext {
 }
 
 interface DynamicEventBus {
-  on(name: 'session/event', listener: (session: { id: string }, event: { type: string; data: unknown }) => void): () => void
+  on(name: 'session/event', listener: (session: { id: string; header?: { parentSession?: string } }, event: { type: string; data: unknown }) => void): () => void
   on(name: string, listener: (payload: unknown) => void): () => void
   emit(name: string, payload: unknown): void
 }
@@ -418,6 +425,22 @@ function clipTail(text: string, maxChars: number): string | undefined {
   return `…${flat.slice(flat.length - maxChars + 1).trimStart()}`
 }
 
+const FAILURE_KINDS: ReadonlySet<unknown> = new Set<ScreenBarFailureKind>(['step-cap', 'max-tokens', 'blocked', 'interrupted'])
+
+function isNamedFailure(kind: unknown): kind is ScreenBarFailureKind {
+  return FAILURE_KINDS.has(kind)
+}
+
+/** Why a turn that did not complete ended; `stopped` when the person ended it. */
+type TurnFailure = ScreenBarFailure | 'stopped'
+
+function turnFailureOf(reason: Record<string, unknown>, maxChars: number): TurnFailure {
+  if (reason.kind === 'aborted') return 'stopped'
+  if (isNamedFailure(reason.kind)) return { kind: reason.kind }
+  const message = isRecord(reason.error) && typeof reason.error.message === 'string' ? reason.error.message.trim() : ''
+  return { kind: 'error', ...(message === '' ? {} : { detail: message.slice(0, maxChars) }) }
+}
+
 /**
  * Read user-visible progress from one `assistant/message` payload.
  * @param message - `assistant/message` event `message` field from the root bus.
@@ -545,6 +568,12 @@ export class DesktopScreenHostBridge {
   private readonly agentReadyWaitMs: number
   /** Latest progress per work Session with an open screen session; entries end with the screen session. */
   private readonly liveBySession = new Map<string, ScreenBarLiveActivity>()
+  /** What the agent says, per work Session with a bar. */
+  private readonly replies: ReplyStreams
+  /** Why the last turn of a work Session ended early, until its finished state is published. */
+  private readonly failureBySession = new Map<string, TurnFailure>()
+  /** Helper Session that used the screen last, by the Session that asked it to: the asking agent gives the final answer. */
+  private readonly helperByParent = new Map<string, string>()
   private readonly speechAbort = new AbortController()
   private speechFollowRunning = false
   private speechReadiness: ScreenBarVoiceReadinessEvent | undefined
@@ -575,6 +604,11 @@ export class DesktopScreenHostBridge {
     this.fallbackLocale = options.locale ?? 'en'
     this.lastLocale = this.resolveLocale()
     this.liveTextMaxChars = options.liveTextMaxChars ?? DEFAULT_SCREEN_BAR_CONFIG.liveTextMaxChars
+    this.replies = new ReplyStreams({
+      maxChars: options.replyMaxChars ?? DEFAULT_SCREEN_BAR_CONFIG.replyMaxChars,
+      intervalMs: options.replyIntervalMs ?? DEFAULT_SCREEN_BAR_CONFIG.replyIntervalMs,
+      send: (sessionId, reply) => { this.send({ type: 'screen.reply', sessionId, reply }) },
+    })
     this.speechProviderId = options.speechProviderId
     this.screenReadyWaitMs = options.screenReadyWaitMs ?? DEFAULT_SCREEN_BAR_CONFIG.screenReadyWaitMs
     this.agentReadyWaitMs = options.agentReadyWaitMs ?? DEFAULT_SCREEN_BAR_CONFIG.agentReadyWaitMs
@@ -615,6 +649,9 @@ export class DesktopScreenHostBridge {
     this.reviewQueue.clear()
     this.review = undefined
     this.liveBySession.clear()
+    this.replies.dispose()
+    this.failureBySession.clear()
+    this.helperByParent.clear()
     this.askingBySession.clear()
     this.toolCallsByKey.clear()
     this.postApprovalBySession.clear()
@@ -645,14 +682,22 @@ export class DesktopScreenHostBridge {
         this.noteBarOpened()
       }
       const sessionId = typeof raw.session === 'string' ? raw.session : undefined
-      const summary = sessionId !== undefined && kind === 'finished' && raw.state.outcome === 'done'
-        && raw.state.summary === undefined ? this.liveBySession.get(sessionId)?.thought : undefined
+      const ended = sessionId !== undefined && kind === 'finished' ? this.failureBySession.get(sessionId) : undefined
       if (sessionId !== undefined && (kind === 'finished' || kind === 'idle' || kind === 'ready')) {
         this.liveBySession.delete(sessionId)
+        this.failureBySession.delete(sessionId)
+      }
+      if (sessionId !== undefined && (kind === 'idle' || kind === 'ready')) {
+        this.replies.delete(sessionId)
+        for (const [parent, helper] of this.helperByParent) if (helper === sessionId) this.helperByParent.delete(parent)
       }
       this.publishState({
         ...(sessionId === undefined ? {} : { sessionId }),
-        state: { ...raw.state, kind, ...(summary === undefined ? {} : { summary }) },
+        state: {
+          ...raw.state,
+          kind,
+          ...(ended === undefined ? {} : ended === 'stopped' ? { outcome: 'stopped' } : { failure: ended }),
+        },
         hidden: raw.hidden === true,
         stopHint: raw.stopHint === true,
       })
@@ -662,6 +707,8 @@ export class DesktopScreenHostBridge {
       if (this.disposed) return
       if (event.type === 'turn/start') {
         this.activeTurns.add(session.id)
+        this.failureBySession.delete(session.id)
+        this.replies.startTurn(this.replyTarget(session.id) ?? session.id)
         const live = this.liveBySession.get(session.id)
         if (live?.thought !== undefined || live?.operation !== undefined) {
           this.updateLive(session.id, () => live.task === undefined ? {} : { task: live.task })
@@ -673,6 +720,8 @@ export class DesktopScreenHostBridge {
       }
       if (event.type === 'assistant/message') {
         if (!isRecord(event.data)) return
+        const target = this.replyTarget(session.id)
+        if (target !== undefined) this.replies.finishMessage(target, event.data.message)
         const thought = thoughtFromAssistantMessage(event.data.message, this.liveTextMaxChars)
         if (thought !== undefined) this.updateLive(session.id, live => ({ ...live, thought }))
         return
@@ -750,8 +799,10 @@ export class DesktopScreenHostBridge {
       if (!screen || !active || !RUNNING_KINDS.has(active.state.kind) || !isRecord(event.data) || !isRecord(event.data.reason)) {
         return
       }
+      if (session.header?.parentSession !== undefined) this.helperByParent.set(session.header.parentSession, session.id)
       this.clearSessionReviews(active.id, session.id)
       const outcome = event.data.reason.kind === 'completed' ? 'done' : 'failed'
+      if (outcome === 'failed') this.failureBySession.set(session.id, turnFailureOf(event.data.reason, this.liveTextMaxChars))
       // finish appends screen/closed. A Session cannot publish another event inside turn/end.
       queueMicrotask(() => {
         if (this.disposed || this.closingSessionIds.has(active.id)) return
@@ -765,6 +816,13 @@ export class DesktopScreenHostBridge {
           this.report('stop-failed')
         }
       })
+    }))
+
+    this.cleanups.push(rootBus.on('agent/assistant-stream', (raw) => {
+      if (this.disposed || !isRecord(raw) || !isRecord(raw.agent) || !isRecord(raw.agent.session)) return
+      const { id } = raw.agent.session
+      const target = typeof id === 'string' ? this.replyTarget(id) : undefined
+      if (target !== undefined) this.replies.accept(target, raw.frame)
     }))
 
     this.cleanups.push(this.ctx.on('approval/request', async (request, next) => {
@@ -981,7 +1039,7 @@ export class DesktopScreenHostBridge {
 
     this.cleanups.push(rootBus.on('screen/protect-windows', (raw) => {
       if (this.disposed || !isRecord(raw)) return
-      this.send({ type: 'screen.protect-windows', stepAside: raw.stepAside === true })
+      this.send({ type: 'screen.protect-windows', stepAside: raw.stepAside })
     }))
 
     this.cleanups.push(rootBus.on('screen/first-use-reset', () => {
@@ -1165,6 +1223,19 @@ export class DesktopScreenHostBridge {
         }
       }
     }
+  }
+
+  /** Session whose bar shows the words of this one: its own bar, or the bar of the helper it sent to the screen. */
+  private replyTarget(sessionId: string): string | undefined {
+    if (this.showsReplies(sessionId)) return sessionId
+    const helper = this.helperByParent.get(sessionId)
+    return helper !== undefined && this.showsReplies(helper) ? helper : undefined
+  }
+
+  /** Whether a bar belongs to this work Session. An answer that ends after the bar finished still reaches it. */
+  private showsReplies(sessionId: string): boolean {
+    const active = this.findSessionSnapshot(this.resolveScreenSession(), sessionId)
+    return active !== undefined && active.state.kind !== 'idle' && !this.closingSessionIds.has(active.id)
   }
 
   private findSessionSnapshot(

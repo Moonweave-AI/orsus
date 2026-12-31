@@ -40,7 +40,7 @@ Platform requests report `no-response` when fetch rejects before returning a Res
 
 Device identity reads validate the existing login device record and expose only its ID, the current account ID, and the shared login OS version string.
 
-The profile projection maps `id_profile.picture` to `avatarUrl`, using null when no picture is configured.
+The profile projection maps `id_profile.picture` to `avatarUrl`, using null when no picture is configured. A person's own name and picture on this device override those of the Google or GitHub account; clearing one shows that of the account again.
 
 Token resolution refuses requests while local sign-out is in progress. Successful local removal publishes `orsus-account/signed-out` before returning the signed-out snapshot; remote revocation remains independent.
 

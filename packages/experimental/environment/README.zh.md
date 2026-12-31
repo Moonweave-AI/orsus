@@ -83,7 +83,7 @@ kind: "package-reference"
 | `restore(id, snapshot, actor, signal?)` | 先请求批准，再通过提供方将环境恢复到已保存快照并递增 `revision`。未得到 `allowed-once` 时以 `ENVIRONMENT_RESTORE_NOT_APPROVED` 失败。 |
 | `snapshotBeforeAction(id, actionClass, actor, signal?)` | 仅当 `actionClass` 在 `snapshotBeforeActions` 中时创建快照，否则返回 `undefined`。 |
 | `capacityStatus()` | 读取运行数量、已预留内存、队列长度与已配置上限。 |
-| `ensureGui(id, signal?)` / `touchGui(id)` / `stopGui(id)` / `guiStatus(id)` | 启动、保活、停止或读取环境的按需显示、VNC 与浏览器服务。 |
+| `ensureGui(id, signal?)` / `touchGui(id)` / `holdGui(id)` / `stopGui(id)` / `guiStatus(id)` | 启动、保活、在使用期间保持、停止或读取环境的按需显示、VNC 与浏览器服务。 |
 | `registerLazyServiceSource(source)` / `registerProcessLauncher(resolver)` | 注册 `ensureGui` 所需的镜像到服务查询与连接到进程启动器查询；各自返回注销函数。 |
 | `suspend(id, options?)` | 挂起运行中的环境（优先调用 `pause()`，缺省时回退到 `stop()`），释放容量槽位并唤醒排队租约。存在活跃租约时默认拒绝，除非传入 `force: true`。传入 `hold: { by, reason }` 时，挂起还会在记录上存储一个保持标记：此后每次租约都会以 `ENVIRONMENT_INVALID_STATE` 失败，直到人类调用 `releaseHold`。已处于挂起或停止状态的环境会在不改变状态的情况下存储该保持标记，并保留更早的保持标记。 |
 | `restart(id, options?)` | 在保留租约的情况下停止并重新启动运行中的环境：每个租约都会重新连接，因此对话仍使用同一台电脑，电脑上的进程会结束。已挂起或停止的环境保持原样，由下一次租约启动。Host 环境以及被保持或已失败的环境会被拒绝。 |
@@ -117,7 +117,7 @@ kind: "package-reference"
 
 **恢复批准。** `restore()` 先校验状态、租约、快照与提供方支持，再在生命周期闸门之外触发瀑布事件 `environment/restore-approval`，因此未答复的提问不会阻塞租约。只有 `allowed-once` 才会继续；`rejected`、`cancelled`、`unavailable`、监听器抛错或无应答以及中止都会以 `ENVIRONMENT_RESTORE_NOT_APPROVED` 拒绝。调用提供方前会在闸门内再次校验。
 
-**按需 GUI。** `ensureGui()` 获取内部系统租约，按镜像声明的顺序（由 `environment-images` 注册）通过为租约连接解析出的启动器启动服务，并等待各服务的 `settleMs`。提前退出会以 `ENVIRONMENT_GUI_FAILED` 使启动失败并结束其余服务。`guiIdleStopMinutes` 内没有 `ensureGui()` 或 `touchGui()` 时，服务按相反顺序停止并释放租约。之后任一服务退出会停止其余服务。插件为每个 `remote-helper` 连接注册一个启动器：通过 helper 的进程请求在 helper 工作区启动各服务，丢弃其输出，并按 `guiProcessGraceMs` 结束它们。解析器按最新注册优先询问；没有解析器服务的连接（`host` 连接）以 `ENVIRONMENT_GUI_UNAVAILABLE` 失败，helper 请求失败则报告 `ENVIRONMENT_GUI_FAILED`。 就绪前退出的服务最多启动 `guiStartAttempts` 次；`browser` 和 `novnc` 仍失败时画面照常启动，运行中退出也不会停止画面。提供者支持时，`openPort(id, port, signal)` 返回通向运行中环境回环端口的字节流。带有 `--user-data-dir` 的服务启动前，`withClearServerNames()` 会在该 Chromium 配置中关闭加密的服务器名称，因为出站代理会拒绝它们；镜像中没有相应策略的环境也因此得到修复。
+**按需 GUI。** `ensureGui()` 获取内部系统租约，通过为租约连接解析出的启动器启动镜像声明的服务（由 `environment-images` 注册），并等待各服务的 `settleMs`。显示服务最先启动；其余服务在所需服务运行后同时启动。提前退出会以 `ENVIRONMENT_GUI_FAILED` 使启动失败并结束其余服务。`guiIdleStopMinutes` 内没有 `ensureGui()` 或 `touchGui()` 时，服务按相反顺序停止并释放租约，但 `holdGui()` 保持期间不会停止。之后任一服务退出会停止其余服务。插件为每个 `remote-helper` 连接注册一个启动器：通过 helper 的进程请求在 helper 工作区启动各服务，丢弃其输出，并按 `guiProcessGraceMs` 结束它们。解析器按最新注册优先询问；没有解析器服务的连接（`host` 连接）以 `ENVIRONMENT_GUI_UNAVAILABLE` 失败，helper 请求失败则报告 `ENVIRONMENT_GUI_FAILED`。 就绪前退出的服务最多启动 `guiStartAttempts` 次；`browser` 和 `novnc` 仍失败时画面照常启动，运行中退出也不会停止画面。提供者支持时，`openPort(id, port, signal)` 返回通向运行中环境回环端口的字节流。带有 `--user-data-dir` 的服务启动前，`withClearServerNames()` 会在该 Chromium 配置中关闭加密的服务器名称，因为出站代理会拒绝它们；镜像中没有相应策略的环境也因此得到修复。
 
 **配额准入。** `lease()` 默认排队。设置 `admission: 'refuse'` 的持有者会立即以 `ENVIRONMENT_CAPACITY` 失败，其 `capacity` 详情给出受限项（`running-count`、`total-memory`、`single-environment`、`wait-queue` 或 `wait-timeout`）、配置上限与当前用量。
 

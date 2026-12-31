@@ -3,14 +3,21 @@
 import { hostname } from 'node:os'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
+import Gateway from '@moonweaveai/orsus-api-gateway'
+import RemoteAccess from '@moonweaveai/orsus-api-remote-access'
 import * as Connection from '@moonweaveai/orsus-client-connection'
 import Space, { accountOwnerPrincipalId, type AccountSpaceOwnerIdentity } from '@moonweaveai/orsus-space'
 import Storage from '@moonweaveai/orsus-storage'
 import { DomainFacility } from '@moonweaveai/orsus-storage-domain'
+import { Remote, TypertRemoteService } from '@moonweaveai/orsus-typert-protocol'
+import TypertRegistry from '@moonweaveai/orsus-typert-registry'
 import { provideBrowserCredentials } from '../../../client/connection/tests/browser-credentials.ts'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import * as SpacePeerAuth from '../src/index.ts'
-import { spacePeerInviteLookupRoute, spacePeerJoinSpaceRoute, spacePeerSelectSpaceRoute, spacePeerUnaryEndpoints } from '../src/protocol.ts'
+import {
+  spaceCreateEndpoint, spacePeerInviteLookupRoute, spacePeerJoinSpaceRoute, spacePeerProofHeader, spacePeerSelectSpaceRoute,
+  spacePeerUnaryEndpoints,
+} from '../src/protocol.ts'
 
 const roots: Context[] = []
 
@@ -110,6 +117,48 @@ describe('clean first boot, multi-Space switching, and account isolation', () =>
     const backOwner = await ctx.get('localOrganizationSpace')?.setActiveSpace?.(space1.id)
     expect(backOwner?.spaceId).toBe(space1.id)
     expect(SpacePeerAuth.verifiedSpaceMember(peer())).toMatchObject({ spaceId: space1.id })
+  })
+
+  it('lets this computer\'s own page create its first Space after a sign-out, and nobody else', async () => {
+    const identity = { userId: 'earlier-owner', name: 'Test Owner', email: 'owner@example.test' }
+    const { ctx, registry, peer, account } = await bootOrgHost({ initialAccount: identity })
+    const [theirs] = registry.visibleSpaces(null)
+    account.emitChange(null, true)
+    await vi.waitFor(() => { expect(registry.getAccountScope()).toEqual({ mode: 'local-owner' }) })
+    expect(registry.visibleSpaces(null)).toEqual([])
+    class SpaceFixture extends TypertRemoteService {
+      constructor(host: Context) { super(host, 'space') }
+
+      @Remote
+      async createSpace(title: string) { return { space: await registry.createSpace(title) } }
+    }
+    await ctx.plugin(TypertRegistry)
+    await ctx.plugin(RemoteAccess)
+    await ctx.plugin(Gateway)
+    await ctx.plugin(SpaceFixture)
+    const shared = ctx.connection.createSharedFetchHandler('/api')
+    const create = (caller = peer(), headers: Record<string, string> = {}) => shared.fetch(
+      new Request(`http://local.test/api/${spaceCreateEndpoint}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...headers },
+        // An account Space that this page cannot see does not take the name away.
+        body: JSON.stringify({ type: 'client-request', rpcId: 'create', method: spaceCreateEndpoint, payload: { args: { title: theirs!.title } } }),
+      }), caller)
+
+    expect((await create(peer(), { [spacePeerProofHeader]: 'f'.repeat(64) })).status).toBe(401)
+    expect((await create(ctx.connection.createPeer({ principal: { kind: 'owner' }, restrictedUnary: [spaceCreateEndpoint] }))).status).toBe(403)
+    expect(registry.visibleSpaces(null)).toEqual([])
+
+    const created = await create()
+    expect(created.status).toBe(200)
+    expect(await created.json()).toMatchObject({ result: { ok: true, value: { space: { title: theirs!.title } } } })
+    const [space] = registry.visibleSpaces(null)
+    const selected = await shared.fetch(new Request(`http://local.test${spacePeerSelectSpaceRoute}`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ spaceId: space!.id }),
+    }), peer())
+    expect(selected.status).toBe(200)
+    expect(SpacePeerAuth.verifiedSpaceMember(peer())).toMatchObject({ spaceId: space!.id })
+    expect(space!.id).not.toBe(theirs!.id)
   })
 
   it('uses the active local owner on first boot and refuses that mount after a Space switch', async () => {

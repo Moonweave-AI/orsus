@@ -35,7 +35,7 @@ it('commits an invitation through the Host, refuses actions it does not offer, a
   const fixture = await taskComposerFixture()
   fixtures.push(fixture)
   const directory = createSpaceMemberDirectory(fixture.store, {
-    saveDescription: async () => ({ status: 'saved' }), openSignIn: vi.fn(),
+    saveDescription: async () => ({ status: 'saved' }),
   })
   expect(directory.getSnapshot()).toBe(directory.getSnapshot())
   const invited = await directory.invite({
@@ -93,9 +93,7 @@ function scripted(patch: object = {}) {
     adoptMemberPage: vi.fn(() => () => {}),
   }
   const saveDescription = vi.fn(async () => ({ status: 'saved' as const }))
-  const openSignIn = vi.fn()
-  return { store, publish, saveDescription, openSignIn,
-    directory: createSpaceMemberDirectory(store, { saveDescription, openSignIn }) }
+  return { store, publish, saveDescription, directory: createSpaceMemberDirectory(store, { saveDescription }) }
 }
 
 it('describes active members with the facts and rights of the signed-in viewer', () => {
@@ -106,6 +104,21 @@ it('describes active members with the facts and rights of the signed-in viewer',
   expect(snapshot.members.map(row => [row.name, row.human, row.self, row.email, row.pendingInvitation])).toEqual([
     ['Ada', true, true, 'ada@example.test', false], ['Bot', false, false, undefined, undefined], ['Gil', true, false, undefined, undefined]])
   expect(snapshot.members[0]!.can).toMatchObject({ setRole: false, remove: false, resetPassword: false })
+})
+
+it('says why no Space can be opened, only after the Host listed them', () => {
+  const { directory, publish } = scripted({ spaceId: null, snapshot: null, spaces: [], status: 'loading' })
+  expect(directory.getSnapshot().noSpace).toBe(false)
+  publish({ status: 'error', error: 'offline' })
+  expect(directory.getSnapshot().noSpace).toBe(false)
+  publish({ status: 'ready', error: null, noneOpen: true })
+  expect(directory.getSnapshot().noSpace).toBe('none')
+  // Creating a Space failed, and there is still none.
+  publish({ status: 'error', error: 'refused' })
+  expect(directory.getSnapshot().noSpace).toBe('none')
+  publish({ spaces: [{ id: 'space', title: 'Research', archived: true }] })
+  expect(directory.getSnapshot().noSpace).toBe('archived')
+  expect(scripted().directory.getSnapshot().noSpace).toBe(false)
 })
 
 it('treats a viewer without sign-in as the local owner and never names an unknown principal by id', () => {
@@ -122,7 +135,7 @@ it('marks the member the Host binds to a viewer without sign-in, also when the b
   const bound = new Map<string, string>()
   let changed = () => {}
   const stopped = vi.fn()
-  const directory = createSpaceMemberDirectory(store, { saveDescription: async () => ({ status: 'saved' }), openSignIn: vi.fn() }, {
+  const directory = createSpaceMemberDirectory(store, { saveDescription: async () => ({ status: 'saved' }) }, {
     getPrincipalId: spaceId => bound.get(spaceId),
     getSnapshot: () => undefined,
     subscribe: (listener) => { changed = listener; return stopped },
@@ -180,8 +193,9 @@ it('forwards only offered member commands and follows the screen', async () => {
   expect(await directory.rename('absent', 'x')).toBe(false)
   expect(await directory.saveDescription('bot', 'next', '')).toEqual({ status: 'failed' })
   expect(view.saveDescription).toHaveBeenCalledTimes(1)
-  directory.openSignIn()
-  expect(view.openSignIn).toHaveBeenCalledTimes(1)
+  const reads = store.refresh.mock.calls.length
+  directory.retry()
+  expect(store.refresh).toHaveBeenCalledTimes(reads + 1)
   const before = directory.getSnapshot()
   view.publish({ error: 'Refused' })
   expect(directory.getSnapshot()).not.toBe(before)

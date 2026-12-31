@@ -28,6 +28,8 @@ const DEFAULT_SCREEN_BAR_CONFIG: ResolvedScreenBarConfig = {
   audioFrameMs: 20,
   defaultAgentName: 'Orsus',
   liveTextMaxChars: 280,
+  replyMaxChars: 16_000,
+  replyIntervalMs: 80,
   screenReadyWaitMs: 5000,
   agentReadyWaitMs: 20_000,
   stopWords: ['stop', '停下'],

@@ -864,6 +864,46 @@ describe('HarnessScheduler concurrency, failover, worktree fan-out, winner merge
     expect(restored.some(r => r.runId === settledNonGit.runId && r.sessionId === `durable-ses-${nonGitRun.runId}`)).toBe(true)
   })
 
+  it('keeps the subfolder of a conversation after its copy was accepted and the app restarted', async () => {
+    const orsusHome = mkdtempSync(join(tmpdir(), 'orsus-fleet-subfolder-'))
+    onTestFinished(() => { rmSync(orsusHome, { recursive: true, force: true }) })
+    const { pool } = createMockWorktreePool()
+    const folder = '/repo/sub'
+    const start = async (): Promise<Context> => {
+      const ctx = new Context()
+      onTestFinished(() => ctx.fiber.dispose())
+      await ctx.plugin(HarnessRegistry, { probeDeps: makeProbeDeps() })
+      await ctx.harnessRegistry.probeAll()
+      ctx.harnessRegistry.registerAdapter({
+        harnessId: 'orsus',
+        start: () => Promise.resolve({
+          result: Promise.resolve({ output: 'done', stopReason: 'completed' }), interrupt() {}, dispose: () => Promise.resolve(),
+        }),
+      })
+      await ctx.plugin(HarnessScheduler, {
+        orsusHome, defaultCwd: '/repo',
+        worktreePool: {
+          ...pool,
+          createDetached: async (...request: Parameters<HarnessWorktreePool['createDetached']>) =>
+            ({ ...await pool.createDetached(...request), repositoryRoot: '/repo' }),
+        },
+      })
+      return ctx
+    }
+    const before = await start()
+    const { runId } = before.harnessScheduler.dispatch({ prompt: 'Fix it', preferredHarness: 'orsus', cwd: folder, isolateWorktree: true })
+    expect(await before.harnessScheduler.waitForRun(runId)).toMatchObject({ status: 'completed', repositoryRoot: '/repo' })
+    await before.harnessScheduler.acceptRunWorktree(runId)
+    expect(before.harnessScheduler.listRuns()).toMatchObject([{ runId, cwd: folder, requestedCwd: folder }])
+    const after = await start()
+    expect(after.harnessScheduler.listRuns()).toMatchObject([{ runId, cwd: folder, requestedCwd: folder, isolateWorktree: true }])
+    // The next message works in a new copy again, not in the person's own folder.
+    await after.harnessScheduler.sendToRun(runId, 'And the tests')
+    await vi.waitFor(() => {
+      expect(after.harnessScheduler.listRuns()).toMatchObject([{ runId, status: 'completed', worktreePath: expect.stringContaining('/tmp/wt/') as string }])
+    })
+  })
+
   it('rejects mutating RPCs with harnessFleet/forbidden when HarnessFleetController is mounted readOnly', async () => {
     const ctx = new Context()
     onTestFinished(() => ctx.fiber.dispose())

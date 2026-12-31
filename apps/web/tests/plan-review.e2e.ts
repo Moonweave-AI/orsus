@@ -129,13 +129,10 @@ describe('web e2e: plan review takeover round trip', () => {
     await preview.waitFor({ state: 'hidden' })
     await card.getByRole('button', { name: 'Open plan in sidebar' }).click()
     await preview.waitFor({ state: 'visible' })
+    // The expanded panel covers the frame and leaves the Conversation's size alone.
     await page.getByRole('button', { name: 'Expand sidebar', exact: true }).click()
-    const conversationWidth = async () => Math.round(await page.locator('[class*="centerCol"]').first()
-      .evaluate(node => node.getBoundingClientRect().width))
-    await expect.poll(conversationWidth).toBe(368)
-    await page.locator('[data-sidebar-right-panel="push"] [data-plan-preview]').waitFor({ state: 'visible' })
+    await page.locator('[data-sidebar-right-panel="fullscreen"] [data-plan-preview]').waitFor({ state: 'visible' })
     await page.getByRole('button', { name: 'Restore sidebar', exact: true }).click()
-    await expect.poll(conversationWidth).toBeGreaterThan(368)
     await page.locator('[data-sidebar-right-panel="push"] [data-plan-preview]').waitFor({ state: 'visible' })
 
     await card.getByRole('button', { name: 'Approve' }).click()

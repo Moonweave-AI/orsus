@@ -122,11 +122,12 @@ describe('Memory panel', () => {
     expect(entry.openSection).toHaveBeenLastCalledWith('models')
   })
 
-  it('asks a signed-out visitor to sign in on the panel and in settings', async () => {
+  it('says on the panel and in settings that the Space is not open, and offers another try', async () => {
     const entry = await start({ signedOut: true })
     entry.show('main')
     entry.show('settings.section')
     expect(screen.getAllByRole('status').map(node => node.textContent)).toEqual([en['error.unauthenticated'], en['error.unauthenticated']])
+    expect(screen.getAllByRole('button', { name: kit.en.memberPageRetry })).toHaveLength(2)
   })
 })
 

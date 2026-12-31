@@ -6,11 +6,12 @@
 
 import type { Socket } from 'node:net'
 import type { z } from 'zod'
-import type {
-  HelperHello,
-  RemoteHelperConnection,
-  RemoteHelperPtcLaunch,
-  SshStreamEndpoint,
+import {
+  RemoteHelperTransportError,
+  type HelperHello,
+  type RemoteHelperConnection,
+  type RemoteHelperPtcLaunch,
+  type SshStreamEndpoint,
 } from '@moonweaveai/orsus-remote-helper'
 import { classifySshFailure, type SshProblem } from './probe.ts'
 
@@ -306,7 +307,7 @@ export class ReconnectingRemoteHelperConnection implements RemoteHelperConnectio
 
   private async activeSession(signal?: AbortSignal): Promise<ManagedRemoteHelperSession> {
     signal?.throwIfAborted()
-    if (this.disposed) throw new Error('SSH connection is closed')
+    if (this.disposed) throw new RemoteHelperTransportError('SSH connection is closed', 'TRANSPORT_DISCONNECTED')
     if (this.reconnecting !== undefined) {
       return awaitWithSignal(this.reconnecting, signal)
     }

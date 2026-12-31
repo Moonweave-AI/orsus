@@ -97,7 +97,7 @@ function TabHost({ state, callbacks, intents, tab, pane, column, floats, marked,
         data-dockkit-float={floating ? pane.id : undefined}
         data-dockkit-float-active={floating && state.activePaneId === pane.id || undefined}
         data-dockkit-column={!floating ? column : undefined}
-        data-dockkit-pane-marked={marked || undefined}
+        data-dockkit-pane-marked={(!floating && marked) || undefined}
         style={rect === undefined ? undefined : {
           left: rect.x, top: `max(var(--dsw-dockkit-float-top, 0px), ${rect.y}px)`, width: rect.width, height: rect.height,
         }}

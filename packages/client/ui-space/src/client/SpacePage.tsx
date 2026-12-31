@@ -162,7 +162,9 @@ export function SpacePage({
     modelRequest.current = request
     return request
   }, [loadModels])
-  const destination = screen.surface ?? 'page'
+  const surface = screen.surface ?? 'page'
+  // Without an open Space, only the list, where an archived Space is restored, and the two surfaces without Space content remain.
+  const destination = screen.spaceId === null && screen.noneOpen === true && surface !== 'create' && surface !== 'help' ? 'all' : surface
   const [navigationSerial, setNavigationSerial] = useState<number | undefined>(undefined)
   const [panel, setPanel] = useState<
     | 'share'
@@ -389,6 +391,9 @@ export function SpacePage({
                         ? t('external.new')
                         : t('help.entry')
   const settingsOpen = destination === 'settings' || destination === 'settings-folders'
+  const locked = snapshot === null && screen.signInNeeded === true
+    && (settingsOpen || destination === 'members' || destination === 'members-invite')
+  const spaceTitle = screen.spaces.find(space => space.id === screen.spaceId)?.title ?? t('space.label')
   const standardRecord = readingPage && page !== undefined && agent === undefined && page.kind !== 'task'
   const landingOpen = destination === 'home' || readingPage && page === undefined || destination === 'all'
     || destination === 'create'
@@ -543,9 +548,12 @@ export function SpacePage({
             </section>
           ) : null}
           {destination === 'all' && <SpaceList spaces={screen.spaces} currentId={screen.spaceId} actions={store} t={t}
-            canRestore={canManageSpace} onLifecycleStart={() => { setWorkspaceNotice(undefined) }} onCreate={() => { navigate('create') }} onOpen={(id) => { void store.selectSpace(id).then(() => { store.show('home') }) }}
+            canRestore={canManageSpace || screen.spaceId === null && screen.actorId === null} onLifecycleStart={() => { setWorkspaceNotice(undefined) }} onCreate={() => { navigate('create') }} onOpen={(id) => { void store.selectSpace(id).then(() => { store.show('home') }) }}
             onSettings={(id) => { void store.selectSpace(id).then(() => { navigate('settings') }) }} />}
-          {settingsOpen && <section className={landingCss.content}>
+          {locked && <section className={landingCss.content}>
+            <EmptyState illustration="locked" title={t('space.unavailableTitle')} body={t('space.unavailableBody')} />
+          </section>}
+          {settingsOpen && !locked && <section className={landingCss.content}>
             <SpaceLandingHeading title={t('settings.heading')} subtitle={snapshot?.space.title} />
             {snapshot === null && screen.status === 'loading'
               ? <div role="status" aria-busy="true">{t('space.loading')}</div>
@@ -562,10 +570,10 @@ export function SpacePage({
           {destination === 'members' && docs !== undefined && canManageSpace && screen.spaceId !== null
             && <AccessRequests port={docs} spaceId={screen.spaceId} actorId={viewerId ?? 'owner'} t={t}
               nameOf={id => snapshot?.principals.find(person => person.id === id)?.displayName ?? id} />}
-          {(destination === 'members' || destination === 'members-invite') && <SpaceMembers key={`${screen.spaceId}:${destination}`}
+          {(destination === 'members' || destination === 'members-invite') && !locked && <SpaceMembers key={`${screen.spaceId}:${destination}`}
             onBack={() => { navigate('home') }} initialInvite={destination === 'members-invite'} store={store} t={t} name={screen.memberName} error={screen.error === null ? null : spaceErrorText(screen.error, t, screen)}
             spaceId={screen.spaceId} startSso={startSso} useResource={useResource} saveDescription={saveMemberDescription}
-            spaceTitle={screen.spaces.find(space => space.id === screen.spaceId)?.title ?? t('space.label')}
+            spaceTitle={spaceTitle}
             viewerRole={viewerRole} viewerId={viewerId} credentialIds={(snapshot?.credentials ?? []).map(item => item.principalId)}
             members={(snapshot?.members ?? []).map((member) => {
               const credential = snapshot?.credentials.find(item => item.principalId === member.principalId)

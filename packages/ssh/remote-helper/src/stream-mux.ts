@@ -1,7 +1,7 @@
 /**
  * Many byte streams over one process's standard input and output, so that a server needs one signed-in SSH
- * connection. Each frame is `[u32 payload length][u32 stream][u8 type][payload]`. Stream 0 carries the helper's
- * administrative frames; every other stream is opened by the client on one helper socket.
+ * connection and a container one Engine exec. Each frame is `[u32 payload length][u32 stream][u8 type][payload]`.
+ * Stream 0 carries the helper's administrative frames; every other stream is opened by the client on one helper socket.
  */
 
 import { lstat } from 'node:fs/promises'
@@ -132,7 +132,7 @@ export class StreamMux {
    */
   open(path: string): Duplex {
     const stream = this.add(this.nextId++)
-    if (this.failed) stream.destroy(new Error('The SSH connection is closed'))
+    if (this.failed) stream.destroy(new Error('The helper connection is closed'))
     else this.send(stream.id, FRAME.open, Buffer.from(path))
     return stream.duplex
   }

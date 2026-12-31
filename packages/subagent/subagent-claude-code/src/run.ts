@@ -36,6 +36,7 @@ import {
   type SubagentRun,
   type SubagentStartRequest,
   type SubagentStopReason,
+  folderFailureOf,
   isModelRefusal,
 } from '@moonweaveai/orsus-subagent'
 import {
@@ -84,6 +85,8 @@ type ClaudeCodeFailureCategory =
   | 'invalid-result'
   | 'process'
   | 'configuration'
+  | 'folder'
+  | 'folder-remote'
   | StartFailureCategory
 
 interface ClaudeCodeFailureFacts {
@@ -145,7 +148,7 @@ function sdkFailureCategory(
 }
 
 /**
- * Hide an unpublished product startup failure behind fixed safe facts.
+ * Report an unpublished product startup failure with fixed facts, and the folder when it is the reason.
  * @param cause - original host-side failure retained only on the Error cause chain.
  * @returns a rejection safe to expose through the subagent start boundary.
  */
@@ -153,6 +156,7 @@ export function claudeCodeStartupFailure(cause: unknown): Error {
   return new ClaudeCodeFailure({
     stage: 'query-start',
     category: 'configuration',
+    ...folderFailureOf(cause),
   }, cause)
 }
 

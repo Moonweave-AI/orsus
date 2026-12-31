@@ -15,14 +15,14 @@ export function OnboardingCreditStep({ t, heading, busy, funded, canRecharge, on
     onRecharge: () => void
     onLater: () => void
   }) {
-  return <div className={css.content}>
-    <div className={css.copy}>
+  return <>
+    <header className={css.copy}>
       <h1 id="desktop-onboarding-title" ref={heading} tabIndex={-1}>{t('onboardingCredit')}</h1>
-      <p className={css.heroDescription}>{t('onboardingCreditDescription')}</p>
-      <div className={css.creditActions}>
-        <Button className={css.action} variant="primary" disabled={busy || (!funded && !canRecharge)} onClick={funded ? onContinue : onRecharge}>{t(funded ? 'onboardingContinue' : 'onboardingTopUp')}</Button>
-        <Button variant="secondary" className={css.action} disabled={busy || (funded && !canRecharge)} onClick={funded ? onRecharge : onLater}>{t(funded ? 'onboardingFundedTopUp' : 'onboardingLater')}</Button>
-      </div>
+      <p>{t('onboardingCreditDescription')}</p>
+    </header>
+    <div className={css.actions}>
+      <Button className={css.action} variant="primary" disabled={busy || (!funded && !canRecharge)} onClick={funded ? onContinue : onRecharge}>{t(funded ? 'onboardingContinue' : 'onboardingTopUp')}</Button>
+      <Button variant="secondary" className={css.action} disabled={busy || (funded && !canRecharge)} onClick={funded ? onRecharge : onLater}>{t(funded ? 'onboardingFundedTopUp' : 'onboardingLater')}</Button>
     </div>
-  </div>
+  </>
 }

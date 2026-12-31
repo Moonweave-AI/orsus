@@ -30,8 +30,13 @@ async function openTerminal(page: Page, waitForShell = true): Promise<void> {
   if (waitForShell) await expect.poll(async () => await page.locator('.xterm-rows:visible').innerText()).toContain('bash-')
 }
 
+/** Give the terminal the keyboard as a person does; its own input field has no size until the cursor first moves. */
+async function focusTerminal(page: Page): Promise<void> {
+  await page.locator('.xterm-screen:visible').click()
+}
+
 async function command(page: Page, text: string): Promise<void> {
-  await page.locator('.xterm-helper-textarea:visible').click()
+  await focusTerminal(page)
   await page.keyboard.insertText(text)
   await page.keyboard.press('Enter')
 }
@@ -191,7 +196,7 @@ describe.skipIf(process.platform === 'win32')('Web sidebar terminal', () => {
     expect(ronLight.foreground).toBe('rgb(0, 0, 0)')
     await terminal.screenshot({ path: `${shots}/ron-light.png`, animations: 'disabled' })
     await selectTerminalTheme(page, 'Dark')
-    await page.locator('.xterm-helper-textarea:visible').click()
+    await focusTerminal(page)
     await expect.poll(async () => (await cursorColors()).background).toBe('rgb(185, 185, 189)')
     await paintCursor('38;2;0;0;0;48;2;255;255;255')
     await expect.poll(async () => (await cursorColors()).background).toBe('rgb(0, 0, 0)')

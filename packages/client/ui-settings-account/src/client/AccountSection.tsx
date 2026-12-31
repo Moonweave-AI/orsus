@@ -79,6 +79,8 @@ export interface AccountSectionInjected extends AccountOAuthActions {
   contactUs: () => void
   /** Open or dismiss the login dialog. */
   showLogin: (visible: boolean) => void
+  /** Return to the start of Orsus: the Desktop's start window, or the start dialog of a browser. */
+  openStart: () => void
   /** Show the email form again after a failed explicit sign-in. */
   clearLoginFailure: () => void
   /** Claim dialog ownership for the onboarding step. */
@@ -114,7 +116,7 @@ export type AccountSectionProps =
   PropsRuntime<'settings.section'> & PropsLocale<'settings.account'> & InjectFace<AccountSectionInjected>
 /** @param props - localized actions, account subscription, and the shared Platform page channel. @returns account settings UI. */
 export function AccountSection({
-  t, useAccount, useTheme, showLogin, cancel, avatarFailed, loadUsage, updateProfile,
+  t, useAccount, useTheme, cancel, avatarFailed, loadUsage, updateProfile,
   setCoordinationServer, probeCoordinationServer,
   fullPage, signOut, hasRunningAccountTasks, openPlatformPage, refreshAccount, bonusNoticeShown, bonusNoticeDismissed,
 }: AccountSectionProps) {
@@ -149,8 +151,6 @@ export function AccountSection({
             {failed || streamFailed ? t('failed') : t('settingsSignedOutDescription')}
           </span>
         </div>
-        <Button variant="primary" className={css.signInButton} disabled={busy || state === undefined}
-          onClick={() => { showLogin(true) }}>{t('signIn')}</Button>
       </div>
     )
     return (
@@ -217,11 +217,11 @@ export function AccountSection({
           contact={profile?.contact ?? null}
           handle={profile?.handle ?? null}
           {...(profile?.providers === undefined ? {} : { providers: profile.providers })}
+          {...(profile?.accountAvatarUrl === undefined ? {} : { accountAvatarUrl: profile.accountAvatarUrl })}
           avatar={avatar}
           avatarFailed={avatarFailed}
           {...(updateProfile === undefined ? {} : { updateProfile })}
           {...(fullPage ? {
-            onSwitchAccount: () => { showLogin(true) },
             onSignOut: () => {
               void run(async () => { setSignOutImpact(await hasRunningAccountTasks().catch(() => 'unknown' as const)) })
             },

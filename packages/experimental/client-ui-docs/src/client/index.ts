@@ -218,8 +218,8 @@ export function apply(ctx: Context): void {
     return agent === undefined ? undefined : () => { openProfile(agent.id) }
   }
   const injected = () => ({ hooks: { model: commands.source }, commands, lang, now: () => Date.now(), openRecord })
-  const openSignIn = kit.signInOpener(name => (typeof ctx.get === 'function' ? kit.optionalService(ctx, name) : undefined))
-  const Authorized = kit.memberPage(ctx.uiSpaceMemberAccess, Docs, () => t('error.unauthenticated'), { onSignIn: openSignIn })
+  const help = kit.memberPageHelp(name => (typeof ctx.get === 'function' ? kit.optionalService(ctx, name) : undefined))
+  const Authorized = kit.memberPage(ctx.uiSpaceMemberAccess, Docs, () => t('error.unauthenticated'), help)
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS, inject: injected }, Authorized))
   const access = ctx.uiSpaceMemberAccess
   const canWrite = (): boolean => access.getSnapshot().signal?.aborted === false

@@ -5,8 +5,8 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Welcome } from '../src/client/WelcomePage.tsx'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolveDesktopLocale } from '../src/locale.ts'
-import type { AccountView } from '@moonweaveai/orsus-account/types'
-import type { WelcomeSaveResult, WelcomeNotice } from '../src/welcome-api.ts'
+import type { AccountView, SignInAttemptId } from '@moonweaveai/orsus-account/types'
+import type { WelcomeNotice, WelcomeProfileChange, WelcomeProfileStart, WelcomeSaveResult } from '../src/welcome-api.ts'
 
 const html = readFileSync(join(import.meta.dirname, '../renderer/welcome.html'), 'utf8')
 afterEach(cleanup)
@@ -28,8 +28,9 @@ function mount(language = 'zh-CN', takeNotice = vi.fn<() => Promise<WelcomeNotic
     cancelSignIn: vi.fn(async (): Promise<AccountView> => ({ links: { usageUrl: 'http://localhost/usage', topUpUrl: 'http://localhost/top_up' }, status: 'signed-out', attempt: null })),
     copySignInLink: vi.fn(async () => undefined),
     reopenSignInLink: vi.fn(async () => undefined),
-    readProfile: vi.fn(async () => 'QA Name'),
-    finishProfile: vi.fn(async () => undefined),
+    readProfile: vi.fn(async (): Promise<WelcomeProfileStart> => ({ name: 'QA Name', picture: false })),
+    readAccountPicture: vi.fn(async (): Promise<string | null> => null),
+    finishProfile: vi.fn(async (_change: WelcomeProfileChange | null) => undefined),
     ...resolveDesktopLocale(language),
     listProviders: vi.fn(async () => [{ id: 'deepseek', name: 'DeepSeek' }]),
     listModels: vi.fn(async () => [{ id: 'deepseek-flash', name: 'DeepSeek-V4.1-Flash' }]),
@@ -69,8 +70,8 @@ describe('desktop welcome theme', () => {
   it('centers reveal toggles inside reveal-wrap and divides provider buttons evenly', () => {
     const css = readFileSync(join(import.meta.dirname, '../renderer/welcome.css'), 'utf8')
     expect(css).toContain('.reveal-wrap { position: relative; display: flex; align-items: center; }')
-    expect(css).toContain('.reveal { position: absolute; top: 50%; right: 6px; transform: translateY(-50%);')
-    expect(css).toContain('.providers { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }')
+    expect(css).toContain('.reveal { position: absolute; top: 50%; right: 8px; transform: translateY(-50%);')
+    expect(css).toContain('.providers { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }')
 
     const view = mount()
     fireEvent.click(view.button('#api-key'))
@@ -281,11 +282,48 @@ it('keeps registration open until the new account saves or skips its local profi
   fireEvent.change(view.document.querySelector('#account-confirm')!, { target: { value: 'Correct-horse1' } })
   fireEvent.click(view.button('#account-submit'))
   const name = await screen.findByRole('textbox', { name: view.api.messages.welcomeProfileName })
-  expect(name).toHaveProperty('value', 'QA Name')
+  await vi.waitFor(() => { expect(name).toHaveProperty('value', 'QA Name') })
   expect(view.api.finishProfile).not.toHaveBeenCalled()
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ fillRect: vi.fn(), fillText: vi.fn() } as never)
+  vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,AAAA')
   fireEvent.change(name, { target: { value: 'New name' } })
   await act(async () => fireEvent.click(screen.getByRole('button', { name: view.api.messages.welcomeProfileSave })))
-  expect(view.api.finishProfile).toHaveBeenCalledWith({ name: 'New name' })
+  expect(view.api.finishProfile).toHaveBeenCalledWith({ name: 'New name', avatar: 'data:image/png;base64,AAAA' })
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: view.api.messages.welcomeProfileSkip })))
+  expect(view.api.finishProfile).toHaveBeenLastCalledWith(null)
+})
+
+it('offers the name and picture of a GitHub account and leaves both to that account when nothing is changed', async () => {
+  const view = mount('en')
+  view.api.readProfile.mockResolvedValueOnce({ name: 'Octo', provider: 'github', picture: true })
+  view.api.readAccountPicture.mockResolvedValueOnce('data:image/png;base64,AAAA')
+  const signedIn: AccountView = { status: 'credential-stored', links: { usageUrl: '', topUpUrl: '' }, attempt: { id: 'a' as SignInAttemptId, phase: 'succeeded', created: true } }
+  act(() => { view.api.onAccountState.mock.calls.at(-1)![0](signedIn) })
+  await vi.waitFor(() => { expect(view.document.querySelector('.profile-person img')?.getAttribute('src')).toBe('data:image/png;base64,AAAA') })
+  expect(screen.getByRole('button', { name: 'GitHub' }).getAttribute('aria-pressed')).toBe('true')
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: view.api.messages.welcomeProfileSave })))
+  expect(view.api.finishProfile).toHaveBeenCalledWith({ name: null, avatar: null })
+})
+
+it('leaves the picture to the account when it could not be loaded and the person chose none', async () => {
+  const view = mount('en')
+  view.api.readProfile.mockResolvedValueOnce({ name: 'Octo', provider: 'github', picture: true })
+  const loading = Promise.withResolvers<string | null>()
+  view.api.readAccountPicture.mockReturnValueOnce(loading.promise)
+  const signedIn: AccountView = { status: 'credential-stored', links: { usageUrl: '', topUpUrl: '' }, attempt: { id: 'a' as SignInAttemptId, phase: 'succeeded', created: true } }
+  act(() => { view.api.onAccountState.mock.calls.at(-1)![0](signedIn) })
+  await vi.waitFor(() => { expect(view.api.readAccountPicture).toHaveBeenCalled() })
+  fireEvent.click(screen.getByRole('button', { name: 'GitHub' }))
+  await act(async () => { loading.resolve(null); await loading.promise })
+  await vi.waitFor(() => { expect(screen.queryByRole('button', { name: 'GitHub' })).toBeNull() })
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ fillRect: vi.fn(), fillText: vi.fn() } as never)
+  vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,AAAA')
+  const save = screen.getByRole('button', { name: view.api.messages.welcomeProfileSave })
+  await act(async () => fireEvent.click(save))
+  expect(view.api.finishProfile).toHaveBeenLastCalledWith({ name: null, avatar: null })
+  fireEvent.click(screen.getByRole('radio', { name: 'Green' }))
+  await act(async () => fireEvent.click(save))
+  expect(view.api.finishProfile).toHaveBeenLastCalledWith({ name: null, avatar: 'data:image/png;base64,AAAA' })
 })
 
 it('keeps a newer account notification when the start response arrives late', async () => {
@@ -478,4 +516,42 @@ it.each([
     button.click()
     expect(close).toHaveBeenCalledTimes(outcome === 'success' ? 2 : 1)
   } finally { vi.useRealTimers() }
+})
+
+describe('welcome page before the Host is ready', () => {
+  const links = { usageUrl: 'http://localhost/usage', topUpUrl: 'http://localhost/top_up' }
+
+  it('says that Orsus is getting ready until the account is known', async () => {
+    vi.useFakeTimers()
+    try {
+      const known = Promise.withResolvers<AccountView>()
+      const { api } = mount('en')
+      cleanup()
+      render(<Welcome api={{ ...api, getAccountState: () => known.promise }} />)
+      expect(screen.queryByText('Getting Orsus ready…')).toBeNull()
+      await act(async () => { await vi.advanceTimersByTimeAsync(600) })
+      expect(screen.getByRole('status').textContent).toBe('Getting Orsus ready…')
+      await act(async () => { known.resolve({ links, status: 'signed-out', attempt: null }); await known.promise })
+      expect(screen.queryByText('Getting Orsus ready…')).toBeNull()
+      expect(screen.getByText('Version 0.2.1-qa.1')).toBeTruthy()
+    } finally { vi.useRealTimers() }
+  })
+
+  it('keeps a sign-in that waits for the Host while the first account snapshot arrives', async () => {
+    const known = Promise.withResolvers<AccountView>()
+    const { api } = mount('en')
+    cleanup()
+    render(<Welcome api={{ ...api, getAccountState: () => known.promise }} />)
+    fireEvent.click(document.querySelector('#account-google')!)
+    expect(document.querySelector('main')!.dataset.page).toBe('account')
+    const listener = api.onAccountState.mock.lastCall![0]
+    const snapshot: AccountView = { links, status: 'signed-out', attempt: null }
+    act(() => { listener(snapshot) })
+    expect(document.querySelector('main')!.dataset.page).toBe('account')
+    api.startOAuth.mockResolvedValueOnce({ links, status: 'signed-out',
+      attempt: { id: 'early' as SignInAttemptId, phase: 'waiting-browser', authorizeUrl: 'http://127.0.0.1/authorize' } })
+    await act(async () => { known.resolve(snapshot); await known.promise })
+    expect(api.startOAuth).toHaveBeenCalledExactlyOnceWith('google', 'login')
+    expect(document.querySelector('main')!.dataset.page).toBe('account')
+  })
 })

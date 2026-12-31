@@ -3,19 +3,22 @@ import { fileURLToPath } from 'node:url'
 import { readFile } from 'node:fs/promises'
 import { chromium, type WebSocketRoute } from 'playwright'
 import { expect, it, onTestFailed, onTestFinished } from 'vitest'
-import { launchWebScaffold, seedSession, watchConsole } from './scaffold.ts'
+import { launchWebScaffold, recordedReplayInitialModel, seedSession, watchConsole } from './scaffold.ts'
 import { newEnglishPage, saveFailureShot, writeComposerDraft, sidebarRows } from './support.ts'
 
 it.each([false, true])('retains the mounted application across WebSocket recovery with an active Session: %s', async (activeSession) => {
+  const seed = fileURLToPath(new URL('../../../snapshots/web/seeded-history/session.v3.jsonl', import.meta.url))
+  const recorded = activeSession ? recordedReplayInitialModel(await readFile(seed, 'utf8')) : undefined
   const scaffold = await launchWebScaffold({
     extraOverlayPath: fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
+    // The composer takes a draft only while the recorded model is available.
+    ...recorded === undefined ? {} : { replayProviders: [{ id: recorded.selection.provider, models: [{ id: recorded.selection.model }] }] },
   })
   onTestFinished(() => scaffold.close())
   const title = 'Connection recovery session'
   const draft = 'Unsent draft retained across connection recovery'
   if (activeSession) {
     const workspace = await scaffold.ctx.workspaceRegistry.create(scaffold.workspaceCwd)
-    const seed = fileURLToPath(new URL('../../../snapshots/web/seeded-history/session.v3.jsonl', import.meta.url))
     const sessionId = await seedSession(scaffold, await readFile(seed, 'utf8'), 'connection-recovery-session')
     await workspace.attachSession(sessionId)
     await scaffold.ctx.sessionController.rename({ sessionId, title })

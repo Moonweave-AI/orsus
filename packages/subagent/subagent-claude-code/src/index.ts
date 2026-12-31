@@ -98,7 +98,7 @@ class ClaudeCodeProvider implements SubagentProvider {
   async start(request: ResolvedSubagentStartRequest) {
     let cwd: string
     try {
-      cwd = assertUsableCwd('subagent-claude-code', 'child cwd', request.cwd)
+      cwd = assertUsableCwd('subagent-claude-code', request.cwd)
     } catch (error: unknown) {
       if (request.signal.aborted) {
         throw new Error(
@@ -196,7 +196,7 @@ export function apply(ctx: Context, config: Config): void {
         structuredDiff: true,
       },
       async start(request: HarnessExecutionRequest): Promise<HarnessExecutionHandle> {
-        const cwd = assertUsableCwd('subagent-claude-code', 'child cwd', request.cwd)
+        const cwd = assertUsableCwd('subagent-claude-code', request.cwd, claudeCodeStartupFailure)
         const handle = await startClaudeCodeRun({
           prompt: [{ type: 'text', text: request.prompt }],
           cwd,

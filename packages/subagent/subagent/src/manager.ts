@@ -7,7 +7,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { isAbsolute, resolve } from 'node:path'
+import { isAbsolute, posix, resolve } from 'node:path'
 import type {} from '@moonweaveai/orsus-working-directory'
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent, AgentOptions, CreateAgentOptions } from '@moonweaveai/orsus-agent'
@@ -30,6 +30,7 @@ import { foldSubagentDescriptor, snapshotSubagentDescriptor } from './descriptor
 import type { SubagentDescriptorData } from './descriptor.ts'
 import { establishCatalogChild, establishExternalCatalogChild } from './catalog.ts'
 import { SubagentError } from './error.ts'
+import { UnusableFolderError } from './out-of-process.ts'
 import { isAdjacentAgentSendMessageTool } from './internal.ts'
 import type { ActivationObserver } from './lifecycle.ts'
 import type {
@@ -409,7 +410,7 @@ export class SubagentManager {
     // but the service is also callable outside a turn.
     const releaseHold = this.holdOwnership(parent, childId)
     try {
-      const cwd = await this.resolveDirectory(request, spec.signal)
+      const cwd = await this.resolveDirectory(request, spec.signal, 'local')
       const prepared = await this.host.prepareContinuable(spec.provider, {
         sessionId: childId,
         cwd,
@@ -488,7 +489,7 @@ export class SubagentManager {
     const releaseHold = this.holdOwnership(parent, pendingId)
     let activation: Activation | undefined
     try {
-      const cwd = await this.resolveDirectory(spec.request, spec.signal)
+      const cwd = await this.resolveDirectory(spec.request, spec.signal, 'external')
       activation = await this.materialize({
         kind: 'external',
         childId: pendingId,
@@ -522,11 +523,23 @@ export class SubagentManager {
     }
   }
 
-  /** Capture the explicit or inherited directory while the parent still owns startup. */
-  private async resolveDirectory(request: Pick<SubagentStartRequest, 'parent' | 'cwd'>, signal: AbortSignal): Promise<string> {
-    const cwd = request.cwd !== undefined && isAbsolute(request.cwd)
-      ? request.cwd
-      : resolve(await this.ctx.workingDirectory.ensure(request.parent, signal), request.cwd ?? '.')
+  /**
+   * Capture the explicit or inherited directory while the parent still owns startup. The folder of an SSH host or an
+   * agent computer is a POSIX path on every Host, and a program of this computer cannot work in it.
+   */
+  private async resolveDirectory(
+    request: Pick<SubagentStartRequest, 'parent' | 'cwd'>, signal: AbortSignal, runs: 'local' | 'external',
+  ): Promise<string> {
+    const directory = this.ctx.workingDirectory
+    const remote = directory.location(request.parent.session).kind !== 'host'
+    let cwd: string
+    if (request.cwd !== undefined && (remote && runs === 'local' ? posix.isAbsolute(request.cwd) : isAbsolute(request.cwd))) {
+      cwd = request.cwd
+    } else if (remote && runs === 'external') {
+      throw new UnusableFolderError(directory.get(request.parent.session), 'remote')
+    } else {
+      cwd = (remote ? posix : { resolve }).resolve(await directory.ensure(request.parent, signal), request.cwd ?? '.')
+    }
     signal.throwIfAborted()
     return cwd
   }

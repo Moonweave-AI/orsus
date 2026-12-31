@@ -1,25 +1,13 @@
 - region "What would you like Orsus to help with?":
-  - complementary:
-    - strong: Orsus
-    - list:
-      - listitem: Welcome
-      - listitem: Credits
-      - listitem: Purpose
-      - listitem: Detail
-      - listitem: Review
-    - heading "Set up Orsus in a minute" [level=2]
-    - paragraph: Choose how agents work with you. You can change these settings later.
-  - progressbar "What would you like Orsus to help with?"
-  - text: 3 / 5
-  - heading "What would you like Orsus to help with?" [level=1]:
-    - text: What would you like
-    - emphasis: Orsus
-    - text: to help with?
+  - heading "What would you like Orsus to help with?" [level=1]
   - paragraph: We’ll tailor the interface and tools to fit the way you work.
   - checkbox "Office & creative work"
-  - text: Office & creative work Edit documents, organize data, create presentations, and more
+  - strong: Office & creative work
+  - text: Edit documents, organize data, create presentations, and more
   - checkbox "Coding & development"
-  - text: Coding & development Edit code, debug issues, run commands, manage project files, and more
+  - strong: Coding & development
+  - text: Edit code, debug issues, run commands, manage project files, and more
   - button "Continue" [disabled]
-  - button "Back"
   - button "Skip"
+  - button "Back"
+  - img "Step 3 of 4"

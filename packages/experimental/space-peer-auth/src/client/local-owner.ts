@@ -214,6 +214,7 @@ export function createLocalOwnerBinding(
     isUnbound: () => unbound,
     isPending: () => pending,
     selectSpace,
+    refresh: () => { resolve(false, true) },
     subscribe: (listener) => {
       listeners.add(listener)
       return () => { listeners.delete(listener) }

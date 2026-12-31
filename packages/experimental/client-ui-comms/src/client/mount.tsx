@@ -497,6 +497,7 @@ export function apply(ctx: ClientContext): void {
       return () => { cliListeners.delete(listener) }
     },
   }
+  const spaceService: kit.MemberServices = name => kit.optionalService(ctx, name)
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main', key: MESSAGES_PANEL, locale: MESSAGES_NS,
     children: { 'messages.composer.worker': { kind: 'list', scope: 'root' } },
@@ -539,7 +540,7 @@ export function apply(ctx: ClientContext): void {
       ...(tabOfAgentComputers() === undefined ? {} : { openComputer: tabOfAgentComputers() }),
       cards,
     }),
-  }, MessagesPage))
+  }, kit.memberGate(spaceService, MessagesPage)))
   const openVerifiedEntitySession = (sessionId: string): void => {
     const cleanId = sessionId.trim()
     if (cleanId === '' || cleanId.startsWith('resident-')) return
@@ -594,6 +595,7 @@ export function apply(ctx: ClientContext): void {
         people: messages.hooks.people,
         inbox: messages.hooks.inbox,
         railState,
+        unbound: kit.memberUnbound(spaceService),
       },
       railState,
       act: messages.act,

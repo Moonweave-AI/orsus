@@ -53,6 +53,7 @@ import { SpaceScreenStore } from './store.ts'
 import { createSpacePaletteSearch, type UiSpaceSearch } from './palette-search.ts'
 import type { SpaceLocalOwnerBinding, SpaceMemberPeerBinding, UiSpaceMemberAccess } from './member-peer.ts'
 import { createLocalOwnerSwitch, createSpaceMemberAccess } from './member-access.ts'
+import { watchMemberStart } from './member-start.ts'
 import { createSpaceActions } from './space-actions.ts'
 import { createSpaceSsoBrowser, spaceSsoResource, waitForSpaceSsoConnection } from './space-sso.ts'
 import { FILES_PANEL_ID, type HostObservable, type InjectFace } from '@moonweaveai/orsus-client-ui-slots'
@@ -758,8 +759,10 @@ export function apply(ctx: ClientContext): void {
     return true
   }
   const signInOpen = createSnapshotStore(false)
+  const memberStart = watchMemberStart(store, localOwner, (open) => { signInOpen.set(open) })
+  ctx.effect(() => () => { memberStart.dispose() }, 'ui-space: member sign-in at the start')
   ctx.effect(() => ctx.provide('uiSpaceMembers', createSpaceMemberDirectory(store, {
-    saveDescription: saveMemberDescription, openSignIn: () => { signInOpen.set(true) }, mountWorkspace,
+    saveDescription: saveMemberDescription, mountWorkspace, askMember: () => { memberStart.again() },
   }, localOwner)), 'ui-space: member directory')
   const signInFace = {
     t, actions: createSpaceActions(store), startSso, close: () => { signInOpen.set(false) },

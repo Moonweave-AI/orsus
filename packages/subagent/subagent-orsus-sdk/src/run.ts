@@ -23,7 +23,7 @@ import {
 import type { ContentBlock, ReasoningEffortId } from '@moonweaveai/orsus-llm'
 import type { SessionId, TurnEndReason } from '@moonweaveai/orsus-session'
 import type { SubagentResult, SubagentRun, SubagentStartRequest, SubagentStopReason } from '@moonweaveai/orsus-subagent'
-import { AssistantOutputFold, settleRunResult, subprocessRunHandle } from '@moonweaveai/orsus-subagent'
+import { AssistantOutputFold, folderFailureOf, settleRunResult, subprocessRunHandle, withErrorOutput } from '@moonweaveai/orsus-subagent'
 import { scrubbedParentEnv } from '@moonweaveai/orsus-subprocess'
 
 /** Resolved spawn spec for an SDK runtime child process (no defaults — see Config). */
@@ -82,6 +82,8 @@ type SdkFailureStage = 'initialize' | 'session-run' | 'shutdown'
 
 type SdkFailureCategory =
   | 'configuration'
+  | 'folder'
+  | 'folder-remote'
   | 'protocol'
   | 'transport'
   | 'child-error'
@@ -93,6 +95,8 @@ type SdkFailureCategory =
 interface SdkFailureFacts {
   readonly stage: SdkFailureStage
   readonly category: SdkFailureCategory
+  /** The unusable folder and what is wrong with it. */
+  readonly output?: string | undefined
 }
 
 /** Fixed safe failure text derived only from provider-owned structured facts. */
@@ -102,7 +106,7 @@ function failureDiagnostic(facts: SdkFailureFacts): string {
     `stage: ${facts.stage}`,
     `category: ${facts.category}`,
   ]
-  return `Subagent failure (${fields.join('; ')})`
+  return withErrorOutput(`Subagent failure (${fields.join('; ')})`, facts.output)
 }
 
 class SdkRunFailure extends Error {
@@ -118,12 +122,12 @@ export const internals: { createHarness(options: OrsusHarnessOptions): OrsusHarn
 }
 
 /**
- * Hide a pre-spawn workspace/configuration failure behind fixed safe facts.
+ * Report a failure found before the runtime was started.
  * @param cause - original Host failure retained on the Error cause chain.
- * @returns an Error whose message contains only the fixed Orsus SDK failure line.
+ * @returns an Error whose message is the fixed Orsus SDK failure line, with the folder when it is the reason.
  */
 export function sdkConfigurationFailure(cause: unknown): Error {
-  return new SdkRunFailure({ stage: 'initialize', category: 'configuration' }, cause)
+  return new SdkRunFailure({ stage: 'initialize', category: 'configuration', ...folderFailureOf(cause) }, cause)
 }
 
 /** Classify one SDK rejection without reading its message or stderr tail. */

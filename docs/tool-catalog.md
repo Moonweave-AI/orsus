@@ -6916,10 +6916,6 @@ Dispatch ONE prompt simultaneously across multiple selected harnesses in isolate
       "type": "boolean",
       "description": "Provision an isolated Git worktree for each harness (default true)."
     },
-    "cwd": {
-      "type": "string",
-      "description": "Optional base repository directory override."
-    },
     "budget_usd": {
       "type": "number",
       "description": "Optional per-branch USD budget cap."

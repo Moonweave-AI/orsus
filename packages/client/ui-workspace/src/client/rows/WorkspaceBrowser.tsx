@@ -339,6 +339,8 @@ type SessionTreeProps = Pick<
   ungroupedSessionIds: readonly SessionId[]
   /** Whether the current Workspace stream has a complete Host baseline. */
   workspaceReady: boolean
+  /** Whether the Sessions or Workspaces of this window are still to arrive. */
+  listLoading: boolean
   /** Grouping, ordering, and filter changes replace the view without row motion. */
   animationResetKey: string
   /** Nest Workspaces under their nearest registered ancestors. */
@@ -372,7 +374,9 @@ function EmptySessions({ rowState, loading, onLeaveArchivedOnly, t }: Pick<Sessi
   readonly loading: boolean
 }) {
   // Before the first complete list an empty tree says nothing about the person's sessions.
-  if (loading) return <div className={css.hierarchyFeedback} data-row-key="empty"><SkeletonRows rows={3} label={t('manager.loading')} /></div>
+  if (loading) return <div className={`${css.hierarchyFeedback} ${css.loadingRows}`} data-row-key="empty">
+    <SkeletonRows rows={3} label={t('manager.loading')} />
+  </div>
   const archivedOnly = rowState.archivedFilter === 'only'
   const pinnedOnly = rowState.archivedFilter === 'pinned'
   return (
@@ -420,7 +424,7 @@ function useUnfoldOnOpen(
 function SessionTree({
   list, useSessionStatus, startSession, startUnfiledSession, open, workspaces, ungroupedSessionIds,
   rowState, onLeaveArchivedOnly,
-  workspaceReady, animationResetKey, usePanelInfo,
+  workspaceReady, listLoading, animationResetKey, usePanelInfo,
   onRenameRequest, onDeleteRequest, onSessionRenameRequest,
   renderSlot,
   insertWorkspaceBefore,
@@ -778,7 +782,7 @@ function SessionTree({
       >
         {groups.length === 0 && (
           <EmptySessions
-            rowState={rowState} loading={list.phase === 'pending' || !workspaceReady} onLeaveArchivedOnly={onLeaveArchivedOnly} t={t}
+            rowState={rowState} loading={listLoading} onLeaveArchivedOnly={onLeaveArchivedOnly} t={t}
           />
         )}
         {groupRows}
@@ -790,7 +794,7 @@ function SessionTree({
 /** The flat "In one list" body: every session is one draggable top-level row. */
 function FlatList({
   list, sessionIds, rowState, onLeaveArchivedOnly, useSessionStatus, open, onSessionRenameRequest,
-  usePanelInfo, setSessionOrder, workspaceReady, animationResetKey, activityOnly,
+  usePanelInfo, setSessionOrder, workspaceReady, listLoading, animationResetKey, activityOnly,
   revealSessionId, onSessionRevealed, renderSlot, t, groupExpansion, setGroupExpanded, byKind,
 }: Pick<
   SessionTreeProps,
@@ -801,6 +805,7 @@ function FlatList({
   | 'usePanelInfo'
   | 'setSessionOrder'
   | 'workspaceReady'
+  | 'listLoading'
   | 'activityOnly'
   | 'animationResetKey'
   | 'revealSessionId'
@@ -879,7 +884,7 @@ function FlatList({
       >
         {rows.length === 0 && computer === undefined && (
           <EmptySessions
-            rowState={rowState} loading={list.phase === 'pending' || !workspaceReady} onLeaveArchivedOnly={onLeaveArchivedOnly} t={t}
+            rowState={rowState} loading={listLoading} onLeaveArchivedOnly={onLeaveArchivedOnly} t={t}
           />
         )}
         {kindGroups.map(group => (
@@ -1091,6 +1096,7 @@ export function WorkspaceBrowser({
   useHostInfo,
   useSessionHierarchy,
   useSpaceScope,
+  useUnbound,
   retrySessionHierarchy,
   sessionProblems,
   useShortcuts,
@@ -1167,7 +1173,10 @@ export function WorkspaceBrowser({
   const groupExpansion = useStore(s => s.groupExpansion)
   const sessionOrderByAccount = useStore(s => s.sessionOrderByAccount)
   const leaveArchivedOnly = (): void => { actions.setArchivedFilter('default') }
+  const unbound = useUnbound(value => value)
   const workspaceReady = workspacePhase === 'ready' && workspaceStreamState !== 'loading'
+  // The Host sends no Sessions to a window without an open Space, so its list is empty instead of loading.
+  const listLoading = !unbound && (rawList.phase === 'pending' || !workspaceReady)
   const ungroupedMemberIds = useMemo(() => {
     const accounted = new Set(workspaces.flatMap(workspace => workspace.sessionIds))
     return list.ids.filter(id => list.byId[id] !== undefined && !accounted.has(id))
@@ -1524,7 +1533,7 @@ export function WorkspaceBrowser({
         )}
         <div className={clsx(css.headerActions, wide && searchExpanded && css.headerActionsHidden)}>
           {wide && <FilterMenu value={filter} kinds={kinds} onPick={pickFilter} t={t} />}
-          {directoryFlowAvailable && (
+          {directoryFlowAvailable && !unbound && (
             <Tooltip label={t('workspace.add')} shortcutKeys={addShortcut?.keys} side="bottom" delayMs={500}>
               <Button ref={wsPlusRef} size="xs" className={css.iconButton}
                 aria-label={t('workspace.add')} aria-keyshortcuts={addShortcut?.aria}
@@ -1538,7 +1547,7 @@ export function WorkspaceBrowser({
       {/* Add flow + its error dialog (same package — direct composition). */}
       <WorkspacePickFlow
         t={t}
-        open={wsPickerOpen}
+        open={wsPickerOpen && !unbound}
         anchorRef={wsPlusRef}
         useWorkspaces={useWorkspaces}
         createWorkspace={createWorkspace}
@@ -1624,6 +1633,7 @@ export function WorkspaceBrowser({
                 rowState={rowState}
                 onLeaveArchivedOnly={leaveArchivedOnly}
                 workspaceReady={workspaceReady}
+                listLoading={listLoading}
                 animationResetKey={`${spaceScope.activeSpaceId ?? ''}/${groupBy}/${orderBy}/${archivedFilter}/${activity}`}
                 useSessionStatus={useSessionStatus}
                 open={open}
@@ -1648,6 +1658,7 @@ export function WorkspaceBrowser({
                 workspaces={orderedWorkspaces}
                 ungroupedSessionIds={orderedUngroupedSessionIds}
                 workspaceReady={workspaceReady}
+                listLoading={listLoading}
                 nestWorkspaces={groupBy === 'workspace-tree'}
                 animationResetKey={`${spaceScope.activeSpaceId ?? ''}/${groupBy}/${orderBy}/${archivedFilter}/${activity}`}
                 activityOnly={activityOnly}

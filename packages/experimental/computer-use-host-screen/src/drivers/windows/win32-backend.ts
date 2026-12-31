@@ -198,6 +198,8 @@ export interface WindowsScreenWindow extends WindowsWindowRecord {
   readonly seeThrough: boolean
   /** Pointer input passes through this window. */
   readonly clickThrough: boolean
+  /** A palette or a part of the system such as the taskbar and the desktop, which nobody switches to. */
+  readonly toolWindow?: boolean
 }
 
 /** Full-resolution monitor frame returned by the capture device. */

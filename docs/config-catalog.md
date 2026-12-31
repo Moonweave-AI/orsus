@@ -820,6 +820,10 @@ export interface ResolvedScreenBarConfig {
   readonly defaultAgentName: string
   /** Most characters of each live task or thought text sent to the bar and the Orsus window (default 280). */
   readonly liveTextMaxChars: number
+  /** Most characters of one answer shown under the bar (default 16000). */
+  readonly replyMaxChars: number
+  /** Milliseconds between two updates of an answer that is being written (default 80). */
+  readonly replyIntervalMs: number
   /** Longest wait in milliseconds for screen control to finish starting before the bar says why it cannot (default 30000). */
   readonly screenReadyWaitMs: number
   /** How long the agent for this computer may take to get ready. */
@@ -2911,7 +2915,7 @@ export interface Config {
 ## `@moonweaveai/orsus-experimental-environment`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/environment/src/index.ts:74`](../packages/experimental/environment/src/index.ts)
+- `source`: [`packages/experimental/environment/src/index.ts:75`](../packages/experimental/environment/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/orsus-experimental-environment`. */
@@ -3106,8 +3110,8 @@ export interface Config {
   /** Bytes of data each side may have outstanding per tunnel connection (`admin-only` only); at least 16384. */
   egressTunnelWindowBytes: number
   /**
-   * Restarts of an egress relay whose exec ended, one per `egressTunnelRestartDelayMs`, before the environment stops with a
-   * typed failure; also the retries of its first start.
+   * Quick restarts of an egress relay whose exec ended, one per `egressTunnelRestartDelayMs`; also the retries of its
+   * first start. When all fail, the environment stops until its next use starts it again.
    */
   egressTunnelRestarts: number
   /** Pause in milliseconds before each egress relay restart. */
@@ -3169,6 +3173,8 @@ export interface Config {
   tmpfsSizeMiB: number
   /** Deadline of one Engine API request in milliseconds. */
   requestTimeoutMs: number
+  /** Milliseconds an unused Engine connection stays open for the next request. */
+  connectionIdleMs: number
   /** Deadline of one image pull in milliseconds. */
   pullTimeoutMs: number
   /** Pin file of the release's computer image; empty reads the Desktop runtime's own `computer-image.json`. */
@@ -3177,7 +3183,7 @@ export interface Config {
   computerDirectory: string
   /** Tries of one computer image download, each resuming where the last stopped. */
   imageDownloadAttempts: number
-  /** Linux: time allowed for the rootless Podman service Orsus starts to answer. */
+  /** Time the container engine Orsus starts gets to answer: the rootless Podman service on Linux, Docker in WSL2 on Windows. */
   engineStartTimeoutMs: number
   /** Windows: name of the WSL2 distribution Orsus creates for agent computers. */
   wslDistribution: string
@@ -6690,7 +6696,7 @@ export interface Config {
 
 ## `@moonweaveai/orsus-host-directory-picker-browse`
 
-- `source`: [`packages/host/directory-picker-browse/src/index.ts:188`](../packages/host/directory-picker-browse/src/index.ts)
+- `source`: [`packages/host/directory-picker-browse/src/index.ts:202`](../packages/host/directory-picker-browse/src/index.ts)
 
 ```ts config-catalog
 /** Validated plugin configuration. */
@@ -8970,7 +8976,7 @@ export interface Config {
 ## `@moonweaveai/orsus-subprocess-remote-helper`
 
 - `refs`: [`RemoteHelperProviderConfig`](../packages/ssh/remote-helper/src/index.ts)
-- `source`: [`packages/ssh/subprocess-remote-helper/src/index.ts:29`](../packages/ssh/subprocess-remote-helper/src/index.ts)
+- `source`: [`packages/ssh/subprocess-remote-helper/src/index.ts:30`](../packages/ssh/subprocess-remote-helper/src/index.ts)
 
 ```ts config-catalog
 /** Configuration selecting the remote-helper connection backing this subprocess provider. */

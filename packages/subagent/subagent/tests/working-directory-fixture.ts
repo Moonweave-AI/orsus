@@ -2,6 +2,7 @@ import { Context, Service } from '@moonweaveai/cordis'
 import { resolve } from 'node:path'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import type { Session } from '@moonweaveai/orsus-session'
+import type { WorkspaceLocation } from '@moonweaveai/orsus-working-directory'
 
 /** Directory selection for orchestration fixtures whose paths are symbolic and whose logs exclude context providers. */
 class FixtureWorkingDirectory extends Service {
@@ -13,6 +14,10 @@ class FixtureWorkingDirectory extends Service {
 
   get(session: Session): string {
     return this.directories.get(session) ?? session?.header.cwd ?? process.cwd()
+  }
+
+  location(): WorkspaceLocation {
+    return { kind: 'host' }
   }
 
   async ensure(agent: Agent, signal?: AbortSignal): Promise<string> {

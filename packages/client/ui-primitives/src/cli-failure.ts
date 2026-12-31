@@ -7,6 +7,8 @@
 export const cliFailureZh = {
   'worker.failure.signIn': '{name} 还没有登录。请先登录，再重新发送。',
   'worker.failure.configuration': '{name} 无法用当前设置启动。请在设置的“CLI 智能体”中检查。',
+  'worker.failure.folder': '{name} 无法在当前文件夹中工作，所以没有启动。请为这个对话选择另一个文件夹后重试；文件夹和原因见“详细信息”。',
+  'worker.failure.folderRemote': '这个对话的文件夹在另一台电脑上，而 {name} 只能在本机运行，所以没有启动。请选择本机上的文件夹后重试。',
   'worker.failure.start': '{name} 没有启动。请确认它已安装，并且能在终端中运行。',
   'worker.failure.startCode': '操作系统没有启动 {name}（错误代码 {code}）。请在设置的“CLI 智能体”中检查程序位置和权限，并确认它能在终端中运行。',
   'worker.failure.notInstalled': '这台电脑上找不到 {name}。请安装它（Orsus 无法启动只装在 WSL 里的副本），然后在设置的“CLI 智能体”中重新检查。',
@@ -35,6 +37,8 @@ export type CliFailureKey = keyof typeof cliFailureZh
 export const cliFailureEn = {
   'worker.failure.signIn': '{name} is not signed in. Sign in, then send your request again.',
   'worker.failure.configuration': '{name} could not start with its current settings. Check them under CLI agents in Settings.',
+  'worker.failure.folder': '{name} did not start because it cannot work in the current folder. Choose another folder for this conversation, then try again. Details names the folder and the reason.',
+  'worker.failure.folderRemote': 'The folder of this conversation is on another computer, and {name} runs only on this one, so it did not start. Choose a folder on this computer, then try again.',
   'worker.failure.start': '{name} did not start. Check that it is installed and runs in a terminal.',
   'worker.failure.startCode': 'The operating system did not start {name} (error code {code}). Check its program path and permissions under CLI agents in Settings, and that it runs in a terminal.',
   'worker.failure.notInstalled': '{name} was not found on this computer. Install it (Orsus cannot start a copy that is only inside WSL), then check again under CLI agents in Settings.',
@@ -65,6 +69,8 @@ export const CLI_AGENT_TOOLS: Readonly<Record<string, { readonly id: string; rea
 const WORDS = {
   'sign-in': 'worker.failure.signIn',
   configuration: 'worker.failure.configuration',
+  folder: 'worker.failure.folder',
+  'folder-remote': 'worker.failure.folderRemote',
   'process-start': 'worker.failure.start',
   process: 'worker.failure.exit',
   'process-exit': 'worker.failure.exit',

@@ -300,4 +300,30 @@ describe('BrowseDirectoryPicker', () => {
       await fiber.dispose()
     }
   })
+
+  it.each([
+    [Object.assign(new Error('cannot list "/gone": not found'), { code: 'FS_NOT_FOUND' }), 'directory-unreadable'],
+    [new Error('list failed', { cause: Object.assign(new Error('denied'), { code: 'FS_PERMISSION_DENIED' }) }), 'directory-unreadable'],
+    // A lost connection reaches the picker as an input or output error of the remote filesystem.
+    [Object.assign(new Error('exec-stdio connection is closed'), { code: 'FS_IO_ERROR' }), 'device-unreachable'],
+    [new Error('the computer did not start'), 'device-unreachable'],
+  ])('tells a folder that cannot be read from a computer that does not answer: %s', async (failure, code) => {
+    for (const listsItself of [true, false]) {
+      const ctx = new Context()
+      ctx.provide('workspaceLocationResolver', {
+        resolve: async () => ({ fs: { resolve: () => Promise.reject(failure) } as never, platform: 'linux', defaultRootPath: '/srv' }),
+        listTargets: async () => [],
+        ...(listsItself ? { listDirectory: () => Promise.reject(failure) } : {}),
+      } as never)
+      const fiber = ctx.plugin(BrowseDirectoryPicker)
+      await fiber.await()
+      try {
+        const picked = ctx.get('directoryPicker')!.capability()
+        if (picked.kind !== 'browse') throw new Error('expected browse capability')
+        await expect(picked.list('/gone', undefined, { kind: 'ssh', profileId: 'p1' })).rejects.toMatchObject({ code, path: '/gone' })
+      } finally {
+        await fiber.dispose()
+      }
+    }
+  })
 })

@@ -79,6 +79,8 @@ export interface SignInAttemptView {
   readonly expiresAt?: number
   readonly errorCode?: SignInErrorCode
   readonly deviceCode?: DeviceCodePrompt
+  /** This sign-in added the person to this device, so a client may offer to complete their profile once. */
+  readonly created?: true
 }
 /** Alias for the latest login attempt projection. */
 export type AccountAttemptView = SignInAttemptView
@@ -129,6 +131,8 @@ export interface AccountProfile {
   readonly handle?: string | null
   /** Profile image URL supplied by Platform, absent when no picture is configured. */
   readonly avatarUrl?: string | null
+  /** Picture of the linked Google or GitHub account, also while an Orsus picture replaces it. */
+  readonly accountAvatarUrl?: string | null
   /** Linked authentication providers for this account. */
   readonly providers?: readonly AccountAuthProvider[]
 }

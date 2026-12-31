@@ -3801,10 +3801,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'restart(id: EnvironmentId, options?: { readonly signal?: AbortSignal | undefined }): Promise<EnvironmentRecord>',
-        description: 'Stop and start a running environment while its leases stay: each lease connects again, so a conversation keeps its computer. Processes on it end. A suspended or stopped environment is left as it is, because its next lease starts it.',
+        description: 'Stop and start a running environment while its leases stay: each lease connects again, so a conversation keeps its computer. Processes on it end. A failed environment is started again with its files. A suspended or stopped environment is left as it is, because its next lease starts it.',
         parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'options', description: 'cancellation; it no longer applies once the environment has stopped.' }],
         returns: 'the environment record.',
-        throws: ['EnvironmentError `ENVIRONMENT_INVALID_STATE` for a Host, held, failed, provisioning, or destroyed environment.'],
+        throws: ['EnvironmentError `ENVIRONMENT_INVALID_STATE` for a Host, held, provisioning, or destroyed environment, and for a failed one that was never created.'],
       },
       {
         signature: 'releaseHold(id: EnvironmentId, actor: EnvironmentActor): Promise<EnvironmentRecord>',
@@ -3886,6 +3886,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Record GUI activity so the idle timer restarts.',
         parameters: [{ name: 'id', description: 'target environment id.' }],
         returns: '`true` when the services were running, `false` when there was nothing to keep alive.',
+      },
+      {
+        signature: 'holdGui(id: EnvironmentId): () => void',
+        description: 'Keep the on-demand services from stopping for lack of activity while something uses them, for example an open view. It starts nothing and also applies to services that start later.',
+        parameters: [{ name: 'id', description: 'target environment id.' }],
+        returns: 'releases the hold and restarts the idle timer.',
       },
       {
         signature: 'stopGui(id: EnvironmentId): Promise<void>',
@@ -4169,6 +4175,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Read this viewer\'s authority to apply human input.',
         parameters: [{ name: 'sessionId', description: 'Session whose environment is viewed.' }, { name: 'viewId', description: 'attached stream requesting input.' }],
         returns: 'the takeover id while this stream owns input.',
+      },
+      {
+        signature: 'releaseView(sessionId: SessionId, viewId: ViewId): void',
+        description: 'Let another view claim a takeover whose view ended, for example after a lost connection. The Agent keeps waiting.',
+        parameters: [{ name: 'sessionId', description: 'Session whose takeover it is.' }, { name: 'viewId', description: 'the view that ended; ignored when it did not hold the input.' }],
       },
       {
         signature: 'async applyInput(sessionId: SessionId, viewId: ViewId, apply: () => Promise<void>): Promise<boolean>',
@@ -18334,10 +18345,10 @@ export const EVENT_API: readonly EventApiEntry[] = [
   {
     name: 'screen/protect-windows',
     mode: 'emit',
-    signature: '\'screen/protect-windows\'(request: { readonly stepAside: boolean }): void',
-    summary: 'A screen picture or action is about to meet an Orsus window that this process cannot protect.',
-    description: 'A screen picture or action is about to meet an Orsus window that this process cannot protect.',
-    parameters: [{ name: 'request', description: 'whether the main window must also move out of the way.' }],
+    signature: '\'screen/protect-windows\'(request: { readonly stepAside: \'none\' | \'bar\' | \'all\' | \'done\' }): void',
+    summary: 'A screen picture or action is about to meet an Orsus window that this process cannot protect, or an action that did was sent.',
+    description: 'A screen picture or action is about to meet an Orsus window that this process cannot protect, or an action that did was sent.',
+    parameters: [{ name: 'request', description: 'which Orsus windows must also move out of the way of the action; `done` ends that.' }],
   },
   {
     name: 'screen/reveal',
@@ -18849,7 +18860,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AccountProfile',
-    declaration: 'export interface AccountProfile {\n    readonly id: AccountUserId | null;\n    readonly name: string | null;\n    readonly contact: string | null;\n    readonly handle?: string | null;\n    readonly avatarUrl?: string | null;\n    readonly providers?: readonly AccountAuthProvider[];\n}',
+    declaration: 'export interface AccountProfile {\n    readonly id: AccountUserId | null;\n    readonly name: string | null;\n    readonly contact: string | null;\n    readonly handle?: string | null;\n    readonly avatarUrl?: string | null;\n    readonly accountAvatarUrl?: string | null;\n    readonly providers?: readonly AccountAuthProvider[];\n}',
   },
   {
     name: 'AccountProviderAuthMode',
@@ -22969,7 +22980,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'EnvironmentTakeover',
-    declaration: 'export class EnvironmentTakeover extends Service {\n    static inject;\n    constructor(ctx: Context, private readonly config: Config, private readonly clock: Clock, private readonly releaseDesktopInput?: (takeover: TakeoverRecord) => Promise<void>, private readonly revokeAccess?: (takeover: TakeoverRecord) => void);\n    current(sessionId: SessionId): TakeoverRecord | undefined;\n    view(sessionId: SessionId): TakeoverView | null;\n    list(): readonly TakeoverRecord[];\n    registerSummarizer(summarizer: TakeoverSummarizer): () => void;\n    onStart(listener: (takeover: TakeoverRecord, signal: AbortSignal) => void | Promise<void>): () => void;\n    start(agent: Agent, surface: ViewSurface, viewId?: ViewId, options?: StartTakeoverOptions): TakeoverRecord;\n    returnControl(sessionId: SessionId, returnReason: ComputerTakeoverReturnReason): Promise<TakeoverRecord>;\n    inputAuthority(sessionId: SessionId, viewId: ViewId): TakeoverId | undefined;\n    async applyInput(sessionId: SessionId, viewId: ViewId, apply: () => Promise<void>): Promise<boolean>;\n    isPaused(sessionId: SessionId): boolean;\n    setPaused(sessionId: SessionId, next: boolean): boolean;\n    async handoffToSignIn<T>(sessionId: SessionId, begin: () => Promise<T>): Promise<T>;\n    async waitForReturn(sessionId: SessionId, signal: AbortSignal): Promise<void>;\n}',
+    declaration: 'export class EnvironmentTakeover extends Service {\n    static inject;\n    constructor(ctx: Context, private readonly config: Config, private readonly clock: Clock, private readonly releaseDesktopInput?: (takeover: TakeoverRecord) => Promise<void>, private readonly revokeAccess?: (takeover: TakeoverRecord) => void);\n    current(sessionId: SessionId): TakeoverRecord | undefined;\n    view(sessionId: SessionId): TakeoverView | null;\n    list(): readonly TakeoverRecord[];\n    registerSummarizer(summarizer: TakeoverSummarizer): () => void;\n    onStart(listener: (takeover: TakeoverRecord, signal: AbortSignal) => void | Promise<void>): () => void;\n    start(agent: Agent, surface: ViewSurface, viewId?: ViewId, options?: StartTakeoverOptions): TakeoverRecord;\n    returnControl(sessionId: SessionId, returnReason: ComputerTakeoverReturnReason): Promise<TakeoverRecord>;\n    inputAuthority(sessionId: SessionId, viewId: ViewId): TakeoverId | undefined;\n    releaseView(sessionId: SessionId, viewId: ViewId): void;\n    async applyInput(sessionId: SessionId, viewId: ViewId, apply: () => Promise<void>): Promise<boolean>;\n    isPaused(sessionId: SessionId): boolean;\n    setPaused(sessionId: SessionId, next: boolean): boolean;\n    async handoffToSignIn<T>(sessionId: SessionId, begin: () => Promise<T>): Promise<T>;\n    async waitForReturn(sessionId: SessionId, signal: AbortSignal): Promise<void>;\n}',
   },
   {
     name: 'EnvironmentViewStatus',
@@ -23929,7 +23940,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'HarnessRunRecord',
-    declaration: 'export interface HarnessRunRecord {\n    readonly conversation?: string | undefined;\n    readonly channelId?: string | undefined;\n    readonly runId: string;\n    readonly fanOutId?: string | undefined;\n    readonly harnessId: string;\n    readonly family: HarnessFamily;\n    readonly providerName: string;\n    readonly label: string;\n    readonly prompt: string;\n    readonly priority: HarnessRunPriority;\n    readonly status: HarnessRunStatus;\n    readonly createdAt: number;\n    readonly startedAt?: number | undefined;\n    readonly endedAt?: number | undefined;\n    readonly cwd: string;\n    readonly worktreePath?: string | undefined;\n    readonly worktreeBranch?: string | undefined;\n    readonly baseCommit?: string | undefined;\n    readonly repositoryRoot?: string | undefined;\n    readonly outputPreview: string;\n    readonly output: string;\n    readonly telemetry: HarnessTelemetry;\n    readonly diff?: HarnessDiffSummary | undefined;\n    readonly diagnostic?: string | undefined;\n    readonly failoverFrom?: string | undefined;\n    readonly steeredCount: number;\n    readonly paused: boolean;\n    readonly permissionMode?: HarnessPermissionMode | undefined;\n    readonly toolCalls?: readonly HarnessRunToolCallRecord[] | undefined;\n    readonly worktreeResolution?: \'accepted\' | \'discarded\' | undefined;\n    readonly sessionId?: string | undefined;\n    readonly mode?: HarnessCollaborationMode | undefined;\n    readonly workspaceLabel?: string | undefined;\n    readonly model?: string | undef /* …truncated — full shape in source */',
+    declaration: 'export interface HarnessRunRecord {\n    readonly conversation?: string | undefined;\n    readonly channelId?: string | undefined;\n    readonly runId: string;\n    readonly fanOutId?: string | undefined;\n    readonly harnessId: string;\n    readonly family: HarnessFamily;\n    readonly providerName: string;\n    readonly label: string;\n    readonly prompt: string;\n    readonly priority: HarnessRunPriority;\n    readonly status: HarnessRunStatus;\n    readonly createdAt: number;\n    readonly startedAt?: number | undefined;\n    readonly endedAt?: number | undefined;\n    readonly cwd: string;\n    readonly requestedCwd?: string | undefined;\n    readonly isolateWorktree?: boolean | undefined;\n    readonly worktreePath?: string | undefined;\n    readonly worktreeBranch?: string | undefined;\n    readonly baseCommit?: string | undefined;\n    readonly repositoryRoot?: string | undefined;\n    readonly outputPreview: string;\n    readonly output: string;\n    readonly telemetry: HarnessTelemetry;\n    readonly diff?: HarnessDiffSummary | undefined;\n    readonly diagnostic?: string | undefined;\n    readonly failoverFrom?: string | undefined;\n    readonly steeredCount: number;\n    readonly paused: boolean;\n    readonly permissionMode?: HarnessPermissionMode | undefined;\n    readonly toolCalls?: readonly HarnessRunToolCallRecord[] | undefined;\n    readonly worktreeResolution?: \'accepted\' | \'discarded\' | undefined;\n    readonly sessionId?: string | undefined;\n    readonly mode?: HarnessCollaborationMod /* …truncated — full shape in source */',
   },
   {
     name: 'HarnessRunStatus',
@@ -24069,7 +24080,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'HostScreenErrorCode',
-    declaration: 'export type HostScreenErrorCode = \'HOST_SCREEN_DRIVER_UNIMPLEMENTED\' | \'SECURE_FIELD_REFUSED\' | \'HELPER_CRASHED\' | \'HELPER_RESTART_EXHAUSTED\' | \'FRAME_NOT_CACHED\' | \'DISPLAY_NOT_FOUND\' | \'DISPLAY_UNAVAILABLE\' | \'APP_PROVIDER_UNAVAILABLE\' | \'COMPUTER_ENV_UNSUPPORTED\' | \'PERMISSION_DENIED\' | \'SCREEN_LOCKED\' | \'LOCK_STATE_UNKNOWN\' | \'CAPTURE_UNSUPPORTED\' | \'TARGET_ELEVATED\' | \'TARGET_UNVERIFIED\' | \'ORSUS_WINDOW\' | \'WINDOW_CHANGED\' | \'ACTION_TARGET_CHANGED\' | \'TARGET_CHANGED\' | \'NO_WINDOW_AT_TARGET\' | \'FOCUS_MOVED\' | \'INPUT_PARTIAL\' | \'INPUT_SUPERSEDED\' | \'SHARING_DECLINED\' | \'HELPER_UNAVAILABLE\' | \'HELPER_TIMEOUT\' | \'INVALID_ARGUMENT\';',
+    declaration: 'export type HostScreenErrorCode = \'HOST_SCREEN_DRIVER_UNIMPLEMENTED\' | \'SECURE_FIELD_REFUSED\' | \'HELPER_CRASHED\' | \'HELPER_RESTART_EXHAUSTED\' | \'FRAME_NOT_CACHED\' | \'DISPLAY_NOT_FOUND\' | \'DISPLAY_UNAVAILABLE\' | \'APP_PROVIDER_UNAVAILABLE\' | \'COMPUTER_ENV_UNSUPPORTED\' | \'PERMISSION_DENIED\' | \'SCREEN_LOCKED\' | \'LOCK_STATE_UNKNOWN\' | \'CAPTURE_UNSUPPORTED\' | \'TARGET_ELEVATED\' | \'TARGET_UNVERIFIED\' | \'WINDOW_CHANGED\' | \'ACTION_TARGET_CHANGED\' | \'TARGET_CHANGED\' | \'NO_WINDOW_AT_TARGET\' | \'FOCUS_MOVED\' | \'INPUT_PARTIAL\' | \'INPUT_SUPERSEDED\' | \'SHARING_DECLINED\' | \'HELPER_UNAVAILABLE\' | \'HELPER_TIMEOUT\' | \'INVALID_ARGUMENT\';',
   },
   {
     name: 'HostScreenImageFormat',
@@ -30349,7 +30360,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SignInAttemptView',
-    declaration: 'export interface SignInAttemptView {\n    readonly id: SignInAttemptId;\n    readonly phase: \'initializing\' | \'waiting-browser\' | \'exchanging\' | \'committing\' | \'succeeded\' | \'cancelled\' | \'expired\' | \'failed\';\n    readonly provider?: AccountOAuthProvider;\n    readonly authorizeUrl?: string;\n    readonly expiresAt?: number;\n    readonly errorCode?: SignInErrorCode;\n    readonly deviceCode?: DeviceCodePrompt;\n}',
+    declaration: 'export interface SignInAttemptView {\n    readonly id: SignInAttemptId;\n    readonly phase: \'initializing\' | \'waiting-browser\' | \'exchanging\' | \'committing\' | \'succeeded\' | \'cancelled\' | \'expired\' | \'failed\';\n    readonly provider?: AccountOAuthProvider;\n    readonly authorizeUrl?: string;\n    readonly expiresAt?: number;\n    readonly errorCode?: SignInErrorCode;\n    readonly deviceCode?: DeviceCodePrompt;\n    readonly created?: true;\n}',
   },
   {
     name: 'SignInErrorCode',
@@ -33237,7 +33248,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WebTerminalInfo',
-    declaration: 'export interface WebTerminalInfo {\n    readonly id: WebTerminalId;\n    readonly title: string;\n    readonly shell: TerminalShell;\n    readonly cwd: string;\n    readonly cols: number;\n    readonly rows: number;\n    readonly state: \'running\' | \'exited\' | \'failed\';\n    readonly exitCode: number | null;\n    readonly error?: string;\n}',
+    declaration: 'export interface WebTerminalInfo {\n    readonly id: WebTerminalId;\n    readonly title: string;\n    readonly shell: TerminalShell;\n    readonly cwd: string;\n    readonly cols: number;\n    readonly rows: number;\n    readonly state: \'running\' | \'exited\' | \'failed\';\n    readonly exitCode: number | null;\n    readonly error?: string;\n    readonly lost?: true;\n}',
   },
   {
     name: 'WebUpgradeRoute',

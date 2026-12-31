@@ -27,7 +27,7 @@ kind: "package-reference"
 
 同一智能体电脑的并发连接检查共用正在进行的解析。后续重试会重新检查环境。
 
-`openPort()` 通过一次 Engine exec 运行中继（使用 `bridgeRuntime`，为空时用 `node`）连到容器的回环端口，不发布任何端口。辅助程序会话丢失（如休眠或 Engine 重启后）时会被丢弃，下一次 `connect()` 会新建会话。
+`openPort()` 通过一次 Engine exec 运行中继（使用 `bridgeRuntime`，为空时用 `node`）连到容器的回环端口，不发布任何端口。辅助程序会话丢失（如休眠或 Engine 重启后）时会被丢弃，下一次 `connect()` 会新建会话。 `dataStreams` 为 `admin-only` 时，提供 `mux` 命令的辅助程序（0.2.0-beta.8 起的镜像）用一次 Engine exec 传输全部数据流；较旧的辅助程序为每个流各用一次 exec。
 
 ### 何时选择
 
@@ -64,7 +64,7 @@ kind: "package-reference"
 | `relayCommand` | `['node', '/opt/orsus/egress-relay.mjs']` | 出站中继的程序与参数；提供方为每个中继追加一条 `<kind>:<port>=<socket>` 路由。`sockets` 下它是容器的第一个进程；`admin-only` 下它在 Engine exec 中运行，路由之前带 `--tunnel --max-streams=<n> --window=<bytes>`。镜像必须提供它。 |
 | `egressTunnelMaxStreams` | `64` | 仅 `admin-only`：一个环境的出站隧道的并发连接数，1 到 4096；中继拒绝更多连接。 |
 | `egressTunnelWindowBytes` | `65536` | 仅 `admin-only`：每条隧道连接每个方向可未确认的数据字节数，16384 到 16 MiB；它限定每条连接缓冲的字节数。 |
-| `egressTunnelRestarts` | `3` | 仅 `admin-only`：出站中继的 exec 结束后的重启次数，以及其首次启动的重试次数，0 到 100。全部重启都失败时环境停止，`connect()` 以 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 失败。 |
+| `egressTunnelRestarts` | `3` | 仅 `admin-only`：出站中继的 exec 结束后的重启次数，以及其首次启动的重试次数，0 到 100。全部重启都失败时环境停止，下一次 `connect()` 会重新启动它。 |
 | `egressTunnelRestartDelayMs` | `1000` | 仅 `admin-only`：每次中继重启或重试之前的停顿，1 毫秒到 2147483647 毫秒。 |
 | `rootlessDaemon` | `any` | `require` 使探测拒绝以 root 运行的守护进程。 |
 | `runtimeClass` | `''` | OCI 运行时，例如 `runsc`（gVisor）或 `kata`；为空时选用 Engine 默认值。Engine 缺少它时探测失败。 |
@@ -76,7 +76,8 @@ kind: "package-reference"
 | `requestTimeoutMs`、`pullTimeoutMs`、`stopTimeoutSeconds` | `30000`、`600000`、`10` | 单次 Engine 请求的期限、单次拉取的期限与停止宽限期。 |
 | `maxFrameBytes`、`maxPending`、`leaseMs` | `4194304`、`32`、`60000` | 辅助程序的帧大小、并发与租约设置。 |
 | `computerImagePin`, `computerDirectory`, `imageDownloadAttempts` | `''`、`''`、`5` | 发布版电脑镜像的固定文件（留空读取桌面运行时的 `computer-image.json`）、归档与引擎状态的存放目录（留空为 `~/.orsus/computer`），以及一次可续传下载的尝试次数。 |
-| `engineStartTimeoutMs` | `60000` | Linux：等待 Orsus 启动的无 root Podman 服务应答的时间。 |
+| `engineStartTimeoutMs` | `60000` | 等待 Orsus 启动的引擎应答的时间：Linux 上为无 root Podman 服务，Windows 上为 WSL 内的 Docker。 |
+| `connectionIdleMs` | `60000` | 空闲的 Engine 连接为下一次请求保持打开的时间。 |
 | `wslDistribution`、`wslSource`、`wslSetupTimeoutMs` | `orsus-computer`、`Ubuntu-24.04`、`1800000` | Windows：Orsus 创建的 WSL2 发行版、以该名称下载的系统，以及一次设置的时限。 |
 
 本插件需要 `environments` 服务，因此请先挂载 `@moonweaveai/orsus-experimental-environment`，并将 `docker` 加入其 `providers` 列表。未知键、无效的 `DOCKER_HOST`（既非 Unix 套接字也非 Windows 命名管道）、无效或重复的 `probeOrder` 或 `customSockets`、显式配置或 Engine 报告的早于 `1.41` 的 Engine API、root `user`、相对路径或保留路径、`sockets` 模式下不可用的显式 `socketRoot`、重复的 `tmpfs` 路径以及越界数值或规格档位，在加载时失败。启动时已配置但无应答或缺失的套接字不会使加载失败；`probe()` 与 `ctx.containerRuntime` 会报告状态，`resolve()` 在 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 中列出它且绝不静默回退到 Host。
@@ -133,7 +134,7 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'exec
 
 **可写卷所有权。** 首次启动或 Host 恢复后的首次辅助连接之前，提供方以配置的智能体用户检查可写命名卷的根目录。对带有该提供方标签、归 root 所有且不可写的卷根目录，临时容器将其所有者设为该用户；临时容器无网络、根文件系统只读，仅保留 `CHOWN` 能力。这也能修复早前运行保留的 Chromium 配置卷。文件内容、子项所有权、权限模式、只读卷和 Host 绑定挂载均不改变，智能体仍为非 root 用户且不增加能力。初始化失败会拒绝就绪并移除临时辅助容器；停止操作取消并等待其退出。镜像需要 `sh`、`id`、`stat` 和 `chown`。
 
-**生命周期。** `start()` 启动容器；`stop()` 与空闲挂起先释放辅助程序会话，再停止容器，这会结束其进程但保留卷。`remove()` 先移除容器，失败则就此停止，然后依次处理网络、未保留的卷与套接字目录，逐项尝试并一并报告所有失败。`reconfigure()` 为替换后的镜像、卷列表或资源重建已停止的容器。`dispose()` 关闭会话、停止容器并释放出站接入；网络、卷与容器保留，持久为运行中的记录会在下一次 `connect()` 时重启其容器。
+**生命周期。** `start()` 启动容器；`stop()` 与空闲挂起先释放辅助程序会话，再停止容器，这会结束其进程但保留卷。`remove()` 先移除容器，失败则就此停止，然后依次处理网络、未保留的卷与套接字目录，逐项尝试并一并报告所有失败。`reconfigure()` 为替换后的镜像、卷列表或资源重建已停止的容器。`dispose()` 关闭会话、停止容器并释放出站接入；网络、卷与容器保留，持久为运行中的记录会在下一次 `connect()` 时重启其容器。 `connect()` 也会启动自行停止的容器，并在保留的卷上重建于 Orsus 之外被移除的容器。Engine 没有应答时，会先唤醒它再请求一次。连接丢失时正在运行的命令和终端会结束；文件保留。
 
 **辅助程序连接。** `connect()` 从镜像读取辅助程序摘要，打开一个附带 stdio 的 `helperPath` exec，并向 `RemoteHelperClient` 提供 `exec-stdio` 传输，其数据流在 `sockets` 模式下使用共享套接字目录。在 `admin-only` 模式下容器挂载私有 tmpfs 而不是 Host 目录，`openStream` 在 Engine exec 中运行 `<bridgeRuntime> -e <script> <path> <streamLingerMs>`（`bridgeRuntime` 为空时运行 `<helperPath> stream-bridge <path> <streamLingerMs>`；不经 shell；路径是单个参数，须为绝对、规范、位于辅助程序套接字根内且不含 `:`、换行与 NUL），把 exec 的 stdio 暴露为私有本地监听器上的套接字（仅所有者可访问的临时目录，Windows 上为不可猜测的命名管道），监听器只接受一个连接，并在数据流关闭时结束 exec。辅助程序的 TLS-PSK 认证与其他载体一样在该套接字上运行；启动 exec 时的 Engine 失败，或桥接程序在发送任何字节前结束（其路径不是套接字，通常因 exec 仍在启动时辅助程序已释放预留），是不含 Host 路径、并带有桥接程序最后一段标准错误文本的 `TRANSPORT_STREAM_FAILED`。**数据流关闭。** 半关闭双向传播，因为 Engine 只在 exec 进程退出时才报告其输出结束。辅助程序结束仅由它产生的数据流（`stdout`、`stderr`、`terminal`）的套接字时，桥接程序送出已收到的字节并退出，从而结束本地套接字，随后该套接字的持有者关闭自己的一侧。辅助程序会立即结束 `stdin` 的自身一侧，并在 Host 仍可能写入时结束 `control` 的自身一侧，因此这些桥接程序会持续运行，直到 Host 结束该数据流。Host 半关闭后，仅由辅助程序产生的输出流会保持打开，直到辅助程序结束它们。对于 `stdin` 和 `control`，Host 半关闭时开始计算 `streamLingerMs`。辅助程序关闭套接字或等待期结束后，桥接程序退出。每次数据流关闭后，Host 在两倍 `streamLingerMs` 内向 Engine 确认 exec 已停止；残存的桥接进程通过容器结束（用 `bridgeRuntime` 扫描 `/proc` 中与其完全相同的命令行；Engine API 没有 exec 终止接口）。失败，或 `bridgeRuntime` 为空且进程残存时，关闭通道或传输会在其余清理完成后以 `TRANSPORT_STREAM_FAILED` 拒绝，该进程存活至容器停止。同一环境的所有句柄共用一个会话。Engine 的多路复用流在无 TTY 下解码；stderr 的最后 2048 个字符作为 exec 的诊断信息保留。
 

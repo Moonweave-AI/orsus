@@ -1,6 +1,6 @@
 /** Account authorization dialog; errors allow retry after cancelling any active attempt. */
-import { useEffect, useRef, useState } from 'react'
-import { ErrorBar, Button, IconButton, IconCloseOutlineRegular, IconLinkOutlineRegular, IconLoadingOutlineRegular, Modal, ProviderMark } from '@moonweaveai/orsus-client-ui-primitives'
+import { useEffect, useId, useRef, useState, type MouseEvent } from 'react'
+import { Button, CharacterScene, ErrorBar, IconButton, IconCloseOutlineRegular, IconGlobeOutlineRegular, IconLinkOutlineRegular, IconLoadingOutlineRegular, Modal, ProviderMark, type SceneGuest, type SceneEyes } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AccountSnapshot } from './AccountSection.tsx'
 import type { AccountCoordinationProbeResult, AccountOAuthProvider, ConfigureOAuthClientInput, SetCoordinationServerInput, SignInAttemptId } from '@moonweaveai/orsus-account/types'
 import type { AccountKey } from './locales.ts'
@@ -9,6 +9,11 @@ import { PasswordRecovery, type PasswordRecoveryActions } from './PasswordRecove
 import css from './SignInDialog.module.css'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+/** Two characters look over the upper edge of the dialog. */
+const guests = (left: string, right: string, activity?: SceneGuest['activity']): readonly SceneGuest[] => [
+  { id: left, size: 104, x: -58, y: -14, tilt: -3, activity }, { id: right, size: 104, x: 58, y: -14, tilt: 3, activity },
+]
+
 const HASH_JOIN_RE = /^#\/join\/([A-Za-z0-9_-]{6,128})$/u
 
 function readHashJoinToken(): string {
@@ -64,7 +69,7 @@ export function SignInDialog({
   account, colorScheme, start, cancel, close, useApiKey, clearLoginFailure, registerAccount,
   signInWithPassword, startOAuth, configureOAuthProvider, configureAndStartOAuth, signInWithVerifiedToken, startDeviceFlow,
   setCoordinationServer, probeCoordinationServer,
-  recovery, reauthenticating = false, switchingAccount = false,
+  recovery, reauthenticating = false,
   initialEmail, inviteToken: propInviteToken, inviteSpaceTitle, onInviteJoined, t,
 }: AccountOAuthActions & {
   account: AccountSnapshot
@@ -84,8 +89,6 @@ export function SignInDialog({
   recovery: PasswordRecoveryActions
   /** Prompt for account proof after the Host invalidates the previous credential. */
   reauthenticating?: boolean
-  /** Keep the dialog open while switching away from an already signed-in account. */
-  switchingAccount?: boolean
   /** Optional email address prefilled from an invitation link. */
   initialEmail?: string | undefined
   /** Optional Space invitation token or link to accept immediately after sign-in. */
@@ -138,6 +141,9 @@ export function SignInDialog({
   }, [passwordClock, passwordRetry])
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
+  const [passwordVisible, setPasswordVisible] = useState(false)
+  const [secretFocused, setSecretFocused] = useState(false)
+  const fieldId = useId()
   const [formError, setFormError] = useState<AccountKey | null>(null)
   const [setupProvider, setSetupProvider] = useState<'google' | 'github' | null>(null)
   const [oauthClientId, setOauthClientId] = useState('')
@@ -230,16 +236,11 @@ export function SignInDialog({
       : 'failed'
   const waiting = active && !error
   const committing = phase === 'committing'
-  const initialProfileId = useRef(account.details?.profile?.status === 'ready' ? account.details.profile.value.id : null)
-  const currentProfileId = account.details?.profile?.status === 'ready' ? account.details.profile.value.id : null
   useEffect(() => {
     if (phase === 'initializing' || phase === 'waiting-browser' || phase === 'exchanging' || phase === 'committing') setReturned(false)
   }, [attempt?.id, phase])
   useEffect(() => {
-    const completed = !switchingAccount
-      ? account.view?.status === 'credential-stored'
-      : (phase === 'succeeded' || (currentProfileId !== null && currentProfileId !== initialProfileId.current))
-    if (!completed) return
+    if (account.view?.status !== 'credential-stored') return
     if (activeInviteToken !== '' && !inviteJoinedRef.current && typeof fetch === 'function') {
       inviteJoinedRef.current = true
       void fetch('api/space-peer.join', {
@@ -264,7 +265,7 @@ export function SignInDialog({
       return
     }
     close()
-  }, [account.view?.status, activeInviteToken, currentProfileId, onInviteJoined, phase, switchingAccount, close])
+  }, [account.view?.status, activeInviteToken, onInviteJoined, close])
   const run = async (action: () => Promise<void>) => {
     setBusy(true)
     setFailed(false)
@@ -387,7 +388,6 @@ export function SignInDialog({
       await signInWithVerifiedToken(setupProvider, token)
       setVerifiedToken('')
       setSetupProvider(null)
-      if (switchingAccount) close()
     } catch {
       setSetupError('oauthTokenVerifyFailed')
     } finally {
@@ -416,16 +416,36 @@ export function SignInDialog({
       }
     })
   }
-  if (recovering) return <Modal open title={t('forgotPassword')} placement={reauthenticating ? 'end' : 'center'} onClose={dismiss} closeLabel={t('close')}>
-    <PasswordRecovery initialEmail={email} actions={recovery} t={t} onBack={() => { setRecovering(false) }} />
-  </Modal>
-  return <Modal open headless title={title} onClose={dismiss} placement={reauthenticating ? 'end' : 'center'}
-    className={(reauthenticating ? css.reauthSheet : css.dialog) as string}>
+  /** Characters close their eyes while a password is typed. */
+  const secretField = { onFocus: () => { setSecretFocused(true) }, onBlur: () => { setSecretFocused(false) } }
+  /** Pressing the button in a field keeps the focus there, so that the characters see that the password is shown. */
+  const keepFocus = { onMouseDown: (event: MouseEvent) => { event.preventDefault() } }
+  const eyes: SceneEyes = !secretFocused || !(formMode || recovering) ? 'open' : passwordVisible && !recovering ? 'peek' : 'shut'
+  const [people, sentence]: readonly [readonly SceneGuest[], AccountKey] = recovering ? [guests('av05', 'av30'), 'sayForgot']
+    : waiting ? [guests('av36', 'av22', 'reading'), 'sayWaiting']
+      : error || formError !== null ? [guests('av36', 'av22', 'blocked'), 'sayOops']
+        : timedOut ? [guests('av36', 'av22', 'paused'), 'sayLate']
+          : passwordRetry > 0 ? [guests('av36', 'av22', 'paused'), 'sayRest']
+            : intent === 'register' ? [guests('av38', 'av19'), 'sayNew'] : [guests('av36', 'av22'), reauthenticating ? 'sayAgain' : 'sayHello']
+  const scene = <CharacterScene className={css.scene} guests={people} hands eyes={eyes}
+    speech={t(eyes === 'shut' ? 'sayCover' : eyes === 'peek' ? 'sayPeek' : sentence)} />
+  /** Last in the dialog, so that the keyboard focus starts in the form. */
+  const closeButton = <span className={css.closeButton}><IconButton icon={IconCloseOutlineRegular} label={t('close')} onClick={dismiss} /></span>
+  const dialogClass = (reauthenticating ? css.reauthSheet : css.card) as string
+  if (recovering) return <Modal open headless title={t('forgotPassword')} placement={reauthenticating ? 'end' : 'center'} onClose={dismiss} className={dialogClass}>
+    {scene}
     <div className={css.content}>
-      <div className={css.header}>
-        <h2 className={css.title}>{title}</h2>
-        <IconButton icon={IconCloseOutlineRegular} label={t('close')} onClick={dismiss} />
-      </div>
+      <PasswordRecovery
+        initialEmail={email} actions={recovery} t={t}
+        onBack={() => { setRecovering(false) }} onSecretFocus={setSecretFocused}
+      />
+    </div>
+    {closeButton}
+  </Modal>
+  return <Modal open headless title={title} onClose={dismiss} placement={reauthenticating ? 'end' : 'center'} className={dialogClass}>
+    {scene}
+    <div className={css.content}>
+      <h2 className={css.heading}>{title}</h2>
       {waiting ? deviceCode !== undefined ? <div className={css.deviceBox}>
         <p className={css.description}>{t('deviceFlowPrompt')}</p>
         <div className={css.deviceCodeRow}>
@@ -460,125 +480,44 @@ export function SignInDialog({
             </p>
           )}
           <p className={css.description}>{t(reauthenticating && intent === 'login' ? 'sessionExpiredDescription' : 'loginDescription')}</p>
-          {start !== undefined && <>
-            <Button variant="secondary" type="button" className={css.browserPrimaryButton}
-              icon={<IconLinkOutlineRegular size={14} />} disabled={busy}
+          <div className={css.providers}>
+            {visibleProviders.map(provider => <button key={provider} type="button" className={css.provider} aria-label={t(provider)} disabled={busy}
+              onClick={() => { clickProvider(provider) }}>
+              <ProviderMark provider={provider} /><span>{provider === 'apple' ? t('providerNameApple') : providerDisplayName(provider)}</span>
+            </button>)}
+            {start !== undefined && <button type="button" className={css.provider} aria-label={t('continueInBrowser')} disabled={busy}
               onClick={() => { void run(() => start()) }}>
-              {t('continueInBrowser')}
-            </Button>
-            <div className={css.methodDivider}><span>{t('orEmailDivider')}</span></div>
-          </>}
+              <IconGlobeOutlineRegular size={20} /><span>{t('browserName')}</span>
+            </button>}
+          </div>
+          <div className={css.methodDivider}><span>{t('orEmailDivider')}</span></div>
           <label className={css.field}>{t('email')}
-            <input type="email" autoComplete="username" value={email} disabled={busy} onChange={(event) => { setEmail(event.target.value); setFormError(null) }} />
+            <input type="email" autoComplete="username" data-modal-autofocus value={email} disabled={busy} onChange={(event) => { setEmail(event.target.value); setFormError(null) }} />
           </label>
-          <label className={css.field}>{t('password')}
-            <input type="password" autoComplete={intent === 'register' ? 'new-password' : 'current-password'} value={password} disabled={busy}
-              onChange={(event) => { setPassword(event.target.value); setFormError(null) }} />
-          </label>
-          {intent === 'login' && <button type="button" className={css.switchAction} disabled={busy}
-            onClick={() => { setPassword(''); setFormError(null); setRecovering(true) }}>{t('forgotPassword')}</button>}
+          <div className={css.field}>
+            <div className={css.labelRow}>
+              <label htmlFor={fieldId}>{t('password')}</label>
+              {intent === 'login' && <button type="button" className={css.switchAction} disabled={busy}
+                onClick={() => { setPassword(''); setFormError(null); setRecovering(true) }}>{t('forgotPassword')}</button>}
+            </div>
+            <div className={css.reveal}>
+              <input id={fieldId} type={passwordVisible ? 'text' : 'password'} autoComplete={intent === 'register' ? 'new-password' : 'current-password'} value={password} disabled={busy}
+                {...secretField} onChange={(event) => { setPassword(event.target.value); setFormError(null) }} />
+              <button type="button" aria-controls={fieldId} {...keepFocus} onClick={() => { setPasswordVisible(value => !value) }}>{t(passwordVisible ? 'hidePassword' : 'showPassword')}</button>
+            </div>
+          </div>
           {intent === 'register' && <label className={css.field}>{t('confirmPassword')}
-            <input type="password" autoComplete="new-password" value={confirm} disabled={busy} onChange={(event) => { setConfirm(event.target.value); setFormError(null) }} />
+            <input type={passwordVisible ? 'text' : 'password'} autoComplete="new-password" value={confirm} disabled={busy} {...secretField}
+              onChange={(event) => { setConfirm(event.target.value); setFormError(null) }} />
           </label>}
           {showInviteInput ? (
             <label className={css.field}>{t('inviteCodeLabel')}
               <input type="text" value={inviteInput} disabled={busy} placeholder={t('inviteCodePlaceholder')}
                 onChange={(event) => { setInviteInput(event.target.value); setResolvedInviteSpace(undefined) }} />
             </label>
-          ) : activeInviteToken === '' ? (
-            <button type="button" className={css.switchAction} disabled={busy} onClick={() => { setShowInviteInput(true) }}>
-              {t('inviteCodeToggle')}
-            </button>
           ) : null}
           {passwordRetry > 0 && <p className={css.description} role="status">{t('passwordLimited').replace('{seconds}', String(passwordRetry))}</p>}
           {formError !== null && <ErrorBar onDismiss={() => { setFormError(null) }}>{t(formError)}</ErrorBar>}
-          <div className={css.providers}>
-            {visibleProviders.map(provider => <Button key={provider} variant="secondary" className={`${css.secondaryButton} ${css.providerButton}`}
-              icon={<ProviderMark provider={provider} />} disabled={busy}
-              onClick={() => { clickProvider(provider) }}>
-              <span className={css.providerLabel}>{t(provider)}</span></Button>)}
-          </div>
-          {(configureOAuthProvider !== undefined || configureAndStartOAuth !== undefined || signInWithVerifiedToken !== undefined) && (
-            <button type="button" className={css.customSetupLink} disabled={busy} onClick={() => { openCustomSetup('github') }}>
-              {t('customOAuthOrToken')}
-            </button>
-          )}
-          {(setCoordinationServer !== undefined || probeCoordinationServer !== undefined) && (
-            <div className={css.coordSection}>
-              <button
-                type="button"
-                className={css.coordToggle}
-                aria-expanded={coordOpen}
-                disabled={busy}
-                onClick={() => { setCoordOpen(open => !open); setCoordMessage(null) }}
-              >
-                <span>{t('coordServerToggle').replace('{origin}', coordView?.effectiveOrigin ?? 'https://auth.moonweaveai.org')}</span>
-                <span className={css.coordBadge}>
-                  {t(coordView?.mode === 'self-hosted' ? 'coordServerModeSelfHosted' : 'coordServerModeOfficial')}
-                </span>
-              </button>
-              {coordOpen && (
-                <div className={css.coordPanel}>
-                  <div className={css.coordModes} role="group" aria-label={t('coordServerTitle')}>
-                    <Button
-                      size="sm"
-                      type="button"
-                      variant={coordMode === 'official' ? 'secondary' : 'ghost'}
-                      aria-pressed={coordMode === 'official'}
-                      disabled={coordBusy}
-                      onClick={() => { setCoordMode('official'); setCoordProbe(null); setCoordMessage(null) }}
-                    >
-                      {t('coordServerModeOfficial')}
-                    </Button>
-                    <Button
-                      size="sm"
-                      type="button"
-                      variant={coordMode === 'self-hosted' ? 'secondary' : 'ghost'}
-                      aria-pressed={coordMode === 'self-hosted'}
-                      disabled={coordBusy}
-                      onClick={() => { setCoordMode('self-hosted'); setCoordProbe(null); setCoordMessage(null) }}
-                    >
-                      {t('coordServerModeSelfHosted')}
-                    </Button>
-                  </div>
-                  {coordMode === 'self-hosted' && (
-                    <label className={css.field}>
-                      {t('coordServerUrlLabel')}
-                      <input
-                        type="url"
-                        value={coordCustomOrigin}
-                        disabled={coordBusy}
-                        placeholder={t('coordServerUrlPlaceholder')}
-                        onChange={(event) => { setCoordCustomOrigin(event.target.value); setCoordProbe(null); setCoordMessage(null) }}
-                      />
-                    </label>
-                  )}
-                  <div className={css.coordActions}>
-                    {probeCoordinationServer !== undefined && (
-                      <Button size="sm" variant="secondary" type="button" disabled={coordBusy} onClick={() => { void probeServer() }}>
-                        {t(coordBusy ? 'coordServerTesting' : 'coordServerTest')}
-                      </Button>
-                    )}
-                    {setCoordinationServer !== undefined && (
-                      <Button size="sm" variant="primary" type="button" disabled={coordBusy} onClick={() => { void saveServer() }}>
-                        {t('coordServerSave')}
-                      </Button>
-                    )}
-                    {coordProbe !== null && (
-                      <span className={coordProbe.ok ? css.coordStatusOk : css.coordStatusErr} role="status">
-                        {t(coordProbe.ok ? 'coordServerReachable' : 'coordServerUnreachable')}
-                      </span>
-                    )}
-                  </div>
-                  {coordMessage !== null && (
-                    <span className={coordMessage.kind === 'ok' ? css.coordStatusOk : css.coordStatusErr} role="status">
-                      {t(coordMessage.key)}
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
         </>}
         {setupProvider !== null && <div className={css.setupPanel}>
           <div className={css.setupHeader}>
@@ -631,25 +570,112 @@ export function SignInDialog({
           </div>
           {setupError !== null && <ErrorBar onDismiss={() => { setSetupError(null) }}>{t(setupError)}</ErrorBar>}
         </div>}
-        {setupProvider === null && <p className={css.switchRow}>
-          <span>{t(intent === 'register' ? 'haveAccountLead' : 'needAccountLead')}</span>
-          <button type="button" className={css.switchAction} disabled={busy}
-            onClick={() => { setIntent(intent === 'register' ? 'login' : 'register'); setFormError(null) }}>
-            {t(intent === 'register' ? 'haveAccountAction' : 'needAccountAction')}
-          </button>
-        </p>}
       </form> : <p className={css.description}>
         {error ? t(failureKey) : t('timeoutDescription')}
       </p>}
     </div>
-    <div className={css.actions}>
-      <Button variant="ghost" className={css.secondaryButton} disabled={committing || busy}
-        onClick={active || reauthenticating ? dismiss : useApiKey}>{t(active ? 'cancel' : reauthenticating ? 'later' : 'addApiKey')}</Button>
-      <Button variant="primary" className={css.primaryButton} disabled={busy || committing || waiting || account.view === undefined || passwordRetry > 0}
+    <div className={css.foot}>
+      <Button variant="primary" className={css.wide} disabled={busy || committing || waiting || account.view === undefined || passwordRetry > 0}
         aria-label={waiting ? t('waiting') : undefined}
         onClick={formMode ? submitAccount : returnToForm}>
         {waiting ? <IconLoadingOutlineRegular className={css.spinner} /> : t(expired || error ? 'retry' : intent === 'register' ? 'register' : 'signIn')}
       </Button>
+      {formMode && setupProvider === null && <p className={css.switchRow}>
+        <span>{t(intent === 'register' ? 'haveAccountLead' : 'needAccountLead')}</span>
+        <button type="button" className={css.switchAction} disabled={busy}
+          onClick={() => { setIntent(intent === 'register' ? 'login' : 'register'); setFormError(null) }}>
+          {t(intent === 'register' ? 'haveAccountAction' : 'needAccountAction')}
+        </button>
+      </p>}
+      <Button className={css.wide} disabled={committing || busy}
+        onClick={active || reauthenticating ? dismiss : useApiKey}>{t(active ? 'cancel' : reauthenticating ? 'later' : 'addApiKey')}</Button>
+      {formMode && setupProvider === null && <div className={css.more}>
+        {!showInviteInput && activeInviteToken === '' && <button type="button" className={css.quietLink} disabled={busy} onClick={() => { setShowInviteInput(true) }}>
+          {t('inviteCodeToggle')}
+        </button>}
+        {(configureOAuthProvider !== undefined || configureAndStartOAuth !== undefined || signInWithVerifiedToken !== undefined) && (
+          <button type="button" className={css.quietLink} disabled={busy} onClick={() => { openCustomSetup('github') }}>
+            {t('customOAuthOrToken')}
+          </button>
+        )}
+        {(setCoordinationServer !== undefined || probeCoordinationServer !== undefined) && (
+          <div className={css.coordSection}>
+            <button
+              type="button"
+              className={css.coordToggle}
+              aria-expanded={coordOpen}
+              disabled={busy}
+              onClick={() => { setCoordOpen(open => !open); setCoordMessage(null) }}
+            >
+              <span>{t('coordServerToggle').replace('{origin}', coordView?.effectiveOrigin ?? 'https://auth.moonweaveai.org')}</span>
+              <span className={css.coordBadge}>
+                {t(coordView?.mode === 'self-hosted' ? 'coordServerModeSelfHosted' : 'coordServerModeOfficial')}
+              </span>
+            </button>
+            {coordOpen && (
+              <div className={css.coordPanel}>
+                <div className={css.coordModes} role="group" aria-label={t('coordServerTitle')}>
+                  <Button
+                    size="sm"
+                    type="button"
+                    variant={coordMode === 'official' ? 'secondary' : 'ghost'}
+                    aria-pressed={coordMode === 'official'}
+                    disabled={coordBusy}
+                    onClick={() => { setCoordMode('official'); setCoordProbe(null); setCoordMessage(null) }}
+                  >
+                    {t('coordServerModeOfficial')}
+                  </Button>
+                  <Button
+                    size="sm"
+                    type="button"
+                    variant={coordMode === 'self-hosted' ? 'secondary' : 'ghost'}
+                    aria-pressed={coordMode === 'self-hosted'}
+                    disabled={coordBusy}
+                    onClick={() => { setCoordMode('self-hosted'); setCoordProbe(null); setCoordMessage(null) }}
+                  >
+                    {t('coordServerModeSelfHosted')}
+                  </Button>
+                </div>
+                {coordMode === 'self-hosted' && (
+                  <label className={css.field}>
+                    {t('coordServerUrlLabel')}
+                    <input
+                      type="url"
+                      value={coordCustomOrigin}
+                      disabled={coordBusy}
+                      placeholder={t('coordServerUrlPlaceholder')}
+                      onChange={(event) => { setCoordCustomOrigin(event.target.value); setCoordProbe(null); setCoordMessage(null) }}
+                    />
+                  </label>
+                )}
+                <div className={css.coordActions}>
+                  {probeCoordinationServer !== undefined && (
+                    <Button size="sm" variant="secondary" type="button" disabled={coordBusy} onClick={() => { void probeServer() }}>
+                      {t(coordBusy ? 'coordServerTesting' : 'coordServerTest')}
+                    </Button>
+                  )}
+                  {setCoordinationServer !== undefined && (
+                    <Button size="sm" variant="primary" type="button" disabled={coordBusy} onClick={() => { void saveServer() }}>
+                      {t('coordServerSave')}
+                    </Button>
+                  )}
+                  {coordProbe !== null && (
+                    <span className={coordProbe.ok ? css.coordStatusOk : css.coordStatusErr} role="status">
+                      {t(coordProbe.ok ? 'coordServerReachable' : 'coordServerUnreachable')}
+                    </span>
+                  )}
+                </div>
+                {coordMessage !== null && (
+                  <span className={coordMessage.kind === 'ok' ? css.coordStatusOk : css.coordStatusErr} role="status">
+                    {t(coordMessage.key)}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>}
     </div>
+    {closeButton}
   </Modal>
 }

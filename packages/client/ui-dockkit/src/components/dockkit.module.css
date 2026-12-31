@@ -365,8 +365,8 @@
   flex-basis: min(100%, 200px);
 }
 
-/* Two chips and the slot between them share the row. */
-.tab:first-child:nth-last-child(3),
+/* Two chips and the slot between them share the row. A float's title also has two siblings, its header's buttons. */
+.tab:first-child:nth-last-child(3):not(:where(.floatTitle)),
 .tab:nth-child(3):last-child {
   flex: 1 1 0;
   min-width: min(78px, 100%);

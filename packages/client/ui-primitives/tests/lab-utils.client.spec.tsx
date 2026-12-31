@@ -438,9 +438,9 @@ describe('lab helpers (deriveSource, memberPage, mapStoreOutcome)', () => {
       const [n] = useState(() => snap.revision)
       return <div>{`${title}:${n}`}</div>
     }
-    const Guarded = kit.memberPage(access, Inner, () => 'Please sign in')
+    const Guarded = kit.memberPage(access, Inner, () => 'Not open')
     render(<Guarded title="Panel" />)
-    expect(screen.getByRole('status').textContent).toBe('Please sign in')
+    expect(screen.getByRole('status').textContent).toBe('Not open')
 
     act(() => {
       snap = { revision: 2, signal: controller.signal }
@@ -453,10 +453,10 @@ describe('lab helpers (deriveSource, memberPage, mapStoreOutcome)', () => {
       snap = { revision: 3, signal: controller.signal }
       listeners.forEach((l) => { l() })
     })
-    expect(screen.getByRole('status').textContent).toBe('Please sign in')
+    expect(screen.getByRole('status').textContent).toBe('Not open')
   })
 
-  it('shows a busy surface in the active language while memberPage is pending, then the sign-in status or the page', () => {
+  it('shows a busy surface in the active language while memberPage is pending, then the notice or the page', () => {
     let snap: kit.MemberAccessSnapshot = { revision: 1, signal: undefined, pending: true }
     const listeners = new Set<() => void>()
     const access: kit.LabSource<kit.MemberAccessSnapshot> = {
@@ -464,26 +464,57 @@ describe('lab helpers (deriveSource, memberPage, mapStoreOutcome)', () => {
       subscribe: (l) => { listeners.add(l); return () => { listeners.delete(l) } },
     }
     const next = (value: kit.MemberAccessSnapshot) => { act(() => { snap = value; listeners.forEach((l) => { l() }) }) }
-    const Guarded = kit.memberPage(access, () => <div>Page body</div>, () => 'Please sign in')
+    const Guarded = kit.memberPage(access, () => <div>Page body</div>, () => 'Not open')
     render(<kit.LabCopyContext.Provider value={kit.zh}><Guarded /></kit.LabCopyContext.Provider>)
     expect(screen.getByLabelText(kit.zh.pageLoading).getAttribute('aria-busy')).toBe('true')
     expect(screen.getByRole('status').textContent).toBe('')
     next({ revision: 2, signal: undefined })
     expect(screen.queryByLabelText(kit.zh.pageLoading)).toBeNull()
-    expect(screen.getByRole('status').textContent).toBe('Please sign in')
+    expect(screen.getByRole('status').textContent).toBe('Not open')
     next({ revision: 3, signal: new AbortController().signal })
     expect(screen.getByText('Page body')).toBeTruthy()
   })
 
-  it('offers the sign-in action and description that memberPage and the gate are given', () => {
+  it('offers the retry and the description that memberPage and its notice are given', () => {
     const snap: kit.MemberAccessSnapshot = { revision: 1, signal: undefined }
     const access: kit.LabSource<kit.MemberAccessSnapshot> = { getSnapshot: () => snap, subscribe: () => () => {} }
-    const onSignIn = vi.fn()
-    const Guarded = kit.memberPage(access, () => null, () => 'Please sign in', { onSignIn, desc: () => 'Why sign in' })
+    const onRetry = vi.fn()
+    const Guarded = kit.memberPage(access, () => null, () => 'Not open', { onRetry, desc: () => 'Why not' })
     render(<Guarded />)
-    expect(screen.getByText('Why sign in')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: kit.en.signInAction }))
-    expect(onSignIn).toHaveBeenCalledOnce()
+    expect(screen.getByText('Why not')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: kit.en.memberPageRetry }))
+    expect(onRetry).toHaveBeenCalledOnce()
+  })
+
+  it('invites to create a Space instead of another try while the window has none', () => {
+    const snap: kit.MemberAccessSnapshot = { revision: 1, signal: undefined }
+    const access: kit.LabSource<kit.MemberAccessSnapshot> = { getSnapshot: () => snap, subscribe: () => () => {} }
+    let directory: { noSpace: false | kit.NoSpaceReason } = { noSpace: false }
+    const listeners = new Set<() => void>()
+    const setup = vi.fn()
+    const members = {
+      getSnapshot: () => directory, retry: vi.fn(),
+      subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } },
+    }
+    const help = kit.memberPageHelp(name => name === 'uiSpaceMembers' ? members : setup)
+    const Guarded = kit.memberPage(access, () => null, () => 'Not open', help)
+    render(<Guarded />)
+    const next = (value: typeof directory) => { act(() => { directory = value; for (const listener of listeners) listener() }) }
+    // A list that is still loading or could not be read does not claim that there is no Space.
+    expect(screen.getByRole('status').textContent).toBe('Not open')
+    next({ noSpace: 'none' })
+    expect(screen.getByRole('status').textContent).toBe(kit.en.memberPageNoSpace)
+    expect(screen.queryByRole('button', { name: kit.en.memberPageRetry })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: kit.en.memberPageCreate }))
+    expect(setup).toHaveBeenCalledExactlyOnceWith('home')
+    next({ noSpace: 'archived' })
+    expect(screen.getByRole('status').textContent).toBe(kit.en.memberPageArchived)
+    fireEvent.click(screen.getByRole('button', { name: kit.en.memberPageArchivedOpen }))
+    expect(setup).toHaveBeenCalledTimes(2)
+    next({ noSpace: false })
+    expect(screen.getByRole('status').textContent).toBe('Not open')
+    fireEvent.click(screen.getByRole('button', { name: kit.en.memberPageRetry }))
+    expect(members.retry).toHaveBeenCalledOnce()
   })
 
   it('keeps the local owner on the same page instance through a lost connection and a permission change', () => {
@@ -495,7 +526,7 @@ describe('lab helpers (deriveSource, memberPage, mapStoreOutcome)', () => {
     }
     const next = (value: kit.MemberAccessSnapshot) => { act(() => { snap = value; listeners.forEach((l) => { l() }) }) }
     const Page = () => <input aria-label="Draft" defaultValue="" />
-    const Guarded = kit.memberPage(access, Page, () => 'Please sign in')
+    const Guarded = kit.memberPage(access, Page, () => 'Not open')
     render(<Guarded />)
     const field = screen.getByRole<HTMLInputElement>('textbox', { name: 'Draft' })
     field.value = 'unsaved'
@@ -507,7 +538,7 @@ describe('lab helpers (deriveSource, memberPage, mapStoreOutcome)', () => {
     expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Draft' }).value).toBe('')
     next({ revision: 5, signal: undefined })
     expect(kit.mayPresent(access)).toBe(false)
-    expect(screen.getByRole('status').textContent).toBe('Please sign in')
+    expect(screen.getByRole('status').textContent).toBe('Not open')
   })
 
   it('maps every StoreResultLike variant including undo and custom in-use handler', async () => {

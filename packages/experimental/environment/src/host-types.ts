@@ -459,13 +459,13 @@ export interface EnvironmentService {
   suspend(id: EnvironmentId, options?: EnvironmentSuspendOptions): Promise<EnvironmentRecord>
   /**
    * Stop and start a running environment while its leases stay: each lease connects again, so a conversation
-   * keeps its computer. Processes on it end. A suspended or stopped environment is left as it is, because its
-   * next lease starts it.
+   * keeps its computer. Processes on it end. A failed environment is started again with its files. A suspended or
+   * stopped environment is left as it is, because its next lease starts it.
    * @param id - target environment id.
    * @param options - cancellation; it no longer applies once the environment has stopped.
    * @returns the environment record.
-   * @throws EnvironmentError `ENVIRONMENT_INVALID_STATE` for a Host, held, failed, provisioning, or destroyed
-   *   environment.
+   * @throws EnvironmentError `ENVIRONMENT_INVALID_STATE` for a Host, held, provisioning, or destroyed environment, and
+   *   for a failed one that was never created.
    */
   restart(id: EnvironmentId, options?: { readonly signal?: AbortSignal | undefined }): Promise<EnvironmentRecord>
   /**
@@ -576,6 +576,13 @@ export interface EnvironmentService {
    * @returns `true` when the services were running, `false` when there was nothing to keep alive.
    */
   touchGui(id: EnvironmentId): boolean
+  /**
+   * Keep the on-demand services from stopping for lack of activity while something uses them, for example an open view.
+   * It starts nothing and also applies to services that start later.
+   * @param id - target environment id.
+   * @returns releases the hold and restarts the idle timer.
+   */
+  holdGui(id: EnvironmentId): () => void
   /**
    * Stop the on-demand services and release their lease. Idempotent.
    * @param id - target environment id.

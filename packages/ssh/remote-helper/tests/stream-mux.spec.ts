@@ -69,6 +69,6 @@ describe.skipIf(process.platform === 'win32')('stream mux', () => {
     await Promise.all([ended, control])
     const late = client.open(path)
     const refused = await new Promise<Error>((resolve) => { late.once('error', resolve) })
-    expect(refused.message).toBe('The SSH connection is closed')
+    expect(refused.message).toBe('The helper connection is closed')
   })
 })

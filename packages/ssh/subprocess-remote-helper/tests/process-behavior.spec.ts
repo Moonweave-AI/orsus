@@ -4,7 +4,7 @@ import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
 import type { SubprocessSpawnSpec } from '@moonweaveai/orsus-subprocess'
-import { SshRpcPeer, outputSnapshotFrameLimit } from '@moonweaveai/orsus-remote-helper'
+import { RemoteHelperTransportError, SshRpcPeer, outputSnapshotFrameLimit } from '@moonweaveai/orsus-remote-helper'
 import { RemoteHelperSubprocessRuntime } from '../src/index.ts'
 
 const id = 'fd897b7b-1b7e-4cd0-9b8d-06b354062d91'
@@ -290,5 +290,20 @@ describe('SSH ordinary process behavior', () => {
     await test.close()
     expect(() => test.runtime.spawn(spec)).toThrow('disposed')
     expect(() => test.runtime.spawn({ ...spec, signal: AbortSignal.abort() })).toThrow()
+  })
+
+  it('counts a process as ended when its connection was lost and leaves the connection of others open', async () => {
+    const lost = new RemoteHelperTransportError('gone', 'TRANSPORT_DISCONNECTED')
+    const test = await setup({ failTerminate: lost })
+    const handle = test.runtime.spawn({ ...spec, stdio: { stdin: 'ignore', stdout: 'inherit', stderr: 'inherit' } })
+    await test.started
+    const outcome = expect(handle.done).rejects.toBe(lost)
+    handle.terminate()
+    test.finished.reject(lost)
+    await outcome
+    await expect(handle.waitForExit()).resolves.toBe(true)
+    await test.fiber.dispose()
+    expect(test.connection.dispose).not.toHaveBeenCalled()
+    expect(test.disposalErrors).toEqual([])
   })
 })

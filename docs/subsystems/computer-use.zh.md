@@ -649,15 +649,16 @@ Source: [`packages/experimental/cua/src/index.ts`](../../packages/experimental/c
 
 #### `screen/protect-windows` — emit
 
-A screen picture or action is about to meet an Orsus window that this process cannot protect.
+A screen picture or action is about to meet an Orsus window that this process cannot protect, or an action that did was sent.
 
 ```ts cordis-catalog
 /**
- * A screen picture or action is about to meet an Orsus window that this process cannot protect.
- * @param request - whether the main window must also move out of the way.
+ * A screen picture or action is about to meet an Orsus window that this process cannot protect, or an action that
+ * did was sent.
+ * @param request - which Orsus windows must also move out of the way of the action; `done` ends that.
  * @mode emit
  */
-'screen/protect-windows'(request: { readonly stepAside: boolean }): void
+'screen/protect-windows'(request: { readonly stepAside: 'none' | 'bar' | 'all' | 'done' }): void
 ```
 
 Source: [`packages/experimental/computer-use-host-screen/src/index.ts`](../../packages/experimental/computer-use-host-screen/src/index.ts)

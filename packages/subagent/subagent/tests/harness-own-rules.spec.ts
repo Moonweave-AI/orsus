@@ -58,7 +58,7 @@ function conversation() {
 
 async function connect(ctx: Context, loaded: () => Agent | undefined) {
   ctx.provide('agents', { get: loaded } as never)
-  ctx.provide('workingDirectory', { ensure: () => Promise.resolve(tmpdir()) } as never)
+  ctx.provide('workingDirectory', { get: () => tmpdir(), location: () => ({ kind: 'host' }), ensure: () => Promise.resolve(tmpdir()) } as never)
   ctx.provide('sessionProjections', loggedWorkerResults as never)
   connectHarnessConversations(ctx)
   await ctx.fiber.await()

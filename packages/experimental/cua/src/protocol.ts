@@ -412,6 +412,7 @@ export const NativeOnlyOperations = [
     x: point.optional(),
     y: point.optional(),
     displayId: displayId.optional(),
+    excludedPids: z.array(pid).optional(),
   }),
   operation('dispatchDisplayInput', {
     displayId: displayId.optional(),

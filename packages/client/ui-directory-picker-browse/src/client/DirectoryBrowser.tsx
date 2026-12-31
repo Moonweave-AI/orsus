@@ -112,6 +112,15 @@ function errorCodeOf(error: unknown): string | undefined {
   return undefined
 }
 
+/** Folders Orsus made for a Space itself; their name is an id that tells the user nothing. */
+const OWN_FOLDER_RE = /[/\\]workspaces[/\\][0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}[/\\]?$/iu
+
+/** Whether the target answered and refused the folder itself. */
+function isUnreadable(error: unknown): boolean {
+  const code = errorCodeOf(error)
+  return code === 'directory-picker/unreadable' || code === 'directory-unreadable'
+}
+
 /** Map a directory operation failure to one plain localized sentence, never exposing raw messages. */
 function plainFailureSentence(error: unknown, t: Translate, mode: 'browse' | 'create'): string {
   switch (errorCodeOf(error)) {
@@ -518,7 +527,8 @@ export function DirectoryBrowser({
    * @param path - the level to list; absent lists the Host home directory.
    * @param options - `closeEditor` retires the path draft on arrival and
    * bounds the wait for the parent leg; `announce` surfaces a failure as the
-   * dialog's alert.
+   * dialog's alert; `orHome` lists the target's home directory instead when
+   * the path cannot be read there, for a path the user did not just enter.
    */
   const applyFreshness = useCallback((
     seq: number,
@@ -557,8 +567,8 @@ export function DirectoryBrowser({
 
   const land = useCallback((
     path: string | undefined,
-    options: { closeEditor: boolean; announce: boolean; location?: WorkspaceLocation; seededKept?: DirectoryListing },
-  ) => {
+    options: { closeEditor: boolean; announce: boolean; orHome?: boolean; location?: WorkspaceLocation; seededKept?: DirectoryListing },
+  ): void => {
     const seeded = options.seededKept
     const { seq, scan } = launchListing(
       path,
@@ -632,6 +642,15 @@ export function DirectoryBrowser({
       if (options.closeEditor) window.setTimeout(landSingle, PARENT_LEG_WAIT_MS)
     }, (reason: unknown) => {
       if (seq !== requestSeq.current) return
+      if (options.orHome === true && path !== undefined && isUnreadable(reason)) {
+        if (seeded !== undefined) setParent(null)
+        landRef.current(undefined, {
+          closeEditor: options.closeEditor,
+          announce: options.announce,
+          ...(options.location === undefined ? {} : { location: options.location }),
+        })
+        return
+      }
       setLoading(false)
       if (seeded !== undefined) {
         setRefreshing(false)
@@ -649,12 +668,15 @@ export function DirectoryBrowser({
       }
     })
   }, [launchListing, continueScan, applyFreshness, t])
+  const landRef = useRef(land)
+  landRef.current = land
 
   /** Commit a submitted path (Enter, a crumb, the initial home listing): the editor closes, failures surface. */
-  const navigate = useCallback((path?: string, location?: WorkspaceLocation, seededKept?: DirectoryListing) => {
+  const navigate = useCallback((path?: string, location?: WorkspaceLocation, seededKept?: DirectoryListing, orHome = false) => {
     land(path, {
       closeEditor: true,
       announce: true,
+      orHome,
       ...(location === undefined ? {} : { location }),
       ...(seededKept === undefined ? {} : { seededKept }),
     })
@@ -778,7 +800,7 @@ export function DirectoryBrowser({
       setChild(null)
       setCreatingFolder(false)
       setShowHidden(false)
-      navigate(initialPath, startLocation, cached)
+      navigate(initialPath, startLocation, cached, true)
       return
     }
     supersede()
@@ -804,7 +826,7 @@ export function DirectoryBrowser({
     : null
   const shownParent = parent ?? optimisticKept
   const deviceFolders = useMemo(
-    () => (foldersOf?.(activeLocation) ?? []).filter(item => sameDevice(item.location, activeLocation)),
+    () => (foldersOf?.(activeLocation) ?? []).filter(item => sameDevice(item.location, activeLocation) && !OWN_FOLDER_RE.test(item.path)),
     [foldersOf, activeLocation],
   )
 

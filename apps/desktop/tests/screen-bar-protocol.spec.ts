@@ -158,4 +158,109 @@ describe('screen bar protocol additions', () => {
     expect(voiceEvents).toEqual([{ kind: 'readiness', phase: 'preparing', completedBytes: 10, totalBytes: 100 }])
     unsubscribe()
   })
+
+  it('validates screen.reply and finished failure fields, rejects malformed replies, drops malformed failures, and wires preload reply/copy/openLink', async () => {
+    for (const validReply of [
+      { type: 'screen.reply', sessionId: 'sess-1', reply: { text: 'Streaming **markdown**', streaming: true } },
+      { type: 'screen.reply', sessionId: 'sess-1', reply: { text: 'Clipped answer', streaming: false, truncated: true } },
+      { type: 'screen.reply', sessionId: 'sess-1', reply: { text: '', streaming: false } },
+    ] as const) {
+      expect(parseHostToDesktopScreenMessage(validReply)).toEqual(validReply)
+    }
+
+    expect(parseHostToDesktopScreenMessage({
+      type: 'screen.reply',
+      sessionId: 'sess-1',
+      reply: { text: 'Not truncated', streaming: false, truncated: false },
+    })).toEqual({
+      type: 'screen.reply',
+      sessionId: 'sess-1',
+      reply: { text: 'Not truncated', streaming: false },
+    })
+
+    for (const badReply of [
+      { type: 'screen.reply', reply: { text: 'Missing session', streaming: false } },
+      { type: 'screen.reply', sessionId: 42, reply: { text: 'Numeric session', streaming: false } },
+      { type: 'screen.reply', sessionId: 'sess-1', reply: null },
+      { type: 'screen.reply', sessionId: 'sess-1', reply: 'plain-string' },
+      { type: 'screen.reply', sessionId: 'sess-1', reply: { text: 123, streaming: true } },
+      { type: 'screen.reply', sessionId: 'sess-1', reply: { text: 'Missing boolean', streaming: 'true' } },
+    ]) {
+      expect(parseHostToDesktopScreenMessage(badReply)).toBeUndefined()
+    }
+
+    for (const kind of ['error', 'step-cap', 'max-tokens', 'blocked', 'interrupted'] as const) {
+      const withDetail = {
+        type: 'screen.state',
+        sessionId: 'sess-1',
+        state: { kind: 'finished', outcome: 'failed', failure: { kind, detail: 'Upstream HTTP 503' } },
+      } as const
+      expect(parseHostToDesktopScreenMessage(withDetail)).toEqual(withDetail)
+    }
+
+    // Malformed failure payloads are dropped without invalidating the finished state itself.
+    for (const malformedFailure of [
+      'boom',
+      42,
+      {},
+      { kind: 'unknown-reason', detail: 'bad' },
+    ]) {
+      expect(parseHostToDesktopScreenMessage({
+        type: 'screen.state',
+        state: { kind: 'finished', outcome: 'failed', failure: malformedFailure },
+      })).toEqual({
+        type: 'screen.state',
+        state: { kind: 'finished', outcome: 'failed' },
+      })
+    }
+    expect(parseHostToDesktopScreenMessage({
+      type: 'screen.state',
+      state: { kind: 'finished', outcome: 'failed', failure: { kind: 'error', detail: 999 } },
+    })).toEqual({
+      type: 'screen.state',
+      state: { kind: 'finished', outcome: 'failed', failure: { kind: 'error' } },
+    })
+
+    const invoked: Array<{ readonly channel: string; readonly args: readonly unknown[] }> = []
+    const listeners = new Map<string, Set<(event: unknown, ...args: unknown[]) => void>>()
+    const ipc: ScreenBarIpcRenderer = {
+      invoke: vi.fn(async (channel: string, ...args: unknown[]) => {
+        invoked.push({ channel, args })
+      }),
+      send: vi.fn(),
+      on: (channel, listener) => {
+        let bucket = listeners.get(channel)
+        if (bucket === undefined) {
+          bucket = new Set()
+          listeners.set(channel, bucket)
+        }
+        bucket.add(listener)
+      },
+      off: (channel, listener) => {
+        listeners.get(channel)?.delete(listener)
+      },
+    }
+
+    const api = createScreenBarPreloadApi(ipc)
+    const receivedReplies: unknown[] = []
+    const unsubscribeReply = api.screen.state.subscribeReply(reply => receivedReplies.push(reply))
+    for (const fn of listeners.get(SCREEN_BAR_EXTENDED_IPC.reply) ?? []) {
+      fn({}, { text: 'Hello', streaming: true })
+      fn({}, undefined)
+      fn({}, null)
+    }
+    expect(receivedReplies).toEqual([{ text: 'Hello', streaming: true }, undefined, undefined])
+    unsubscribeReply()
+    for (const fn of listeners.get(SCREEN_BAR_EXTENDED_IPC.reply) ?? []) {
+      fn({}, { text: 'After unsubscribe', streaming: false })
+    }
+    expect(receivedReplies).toHaveLength(3)
+
+    await api.screen.command.copyText('Copied markdown')
+    await api.screen.command.openLink('https://example.com/docs')
+    expect(invoked).toEqual([
+      { channel: SCREEN_BAR_EXTENDED_IPC.answerAction, args: [{ action: 'copy', text: 'Copied markdown' }] },
+      { channel: SCREEN_BAR_EXTENDED_IPC.answerAction, args: [{ action: 'open', url: 'https://example.com/docs' }] },
+    ])
+  })
 })

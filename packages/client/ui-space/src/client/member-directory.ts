@@ -89,6 +89,8 @@ export interface SpaceMemberEntry {
 export interface SpaceMemberDirectory {
   readonly status: 'loading' | 'ready' | 'unavailable'
   readonly spaceId: string | null
+  /** Why no Space can be opened: there is `none`, or all are `archived`. False while the list loads or when it could not be read. */
+  readonly noSpace: false | 'none' | 'archived'
   readonly spaceTitle: string
   /** Changes when the Space or the signed-in member changes; unsaved member input belongs to one value. */
   readonly identity: string
@@ -177,8 +179,8 @@ export interface UiSpaceMembers {
   remove(principalId: string): Promise<boolean>
   /** Save a human member's role description against the loaded value. */
   readonly saveDescription: SaveMemberDescription
-  /** Show the sign-in or member switch dialog for the active Space. */
-  openSignIn(): void
+  /** Ask the Host again who this window acts as, read the Space again, and ask for a member if there is still none. */
+  retry(): void
   /**
    * Take over member management: Space member destinations open `open` instead of the Space member page.
    * @param open - shows the adopting member page; `invite` also asks for its invitation form.
@@ -194,6 +196,7 @@ function directoryOf(screen: SpaceScreen, viewer: SpaceMemberViewer): SpaceMembe
   return {
     status: snapshot !== null ? 'ready' : screen.status === 'loading' ? 'loading' : 'unavailable',
     spaceId: screen.spaceId,
+    noSpace: screen.spaceId === null && screen.noneOpen === true && (screen.spaces.length === 0 ? 'none' : 'archived'),
     spaceTitle: screen.spaces.find(space => space.id === screen.spaceId)?.title ?? '',
     identity: JSON.stringify([screen.spaceId, viewer.id]),
     signedInName: screen.memberName,
@@ -233,10 +236,11 @@ export function createSpaceMemberDirectory(
     'getSnapshot' | 'subscribe' | 'refresh' | 'invite' | 'setRole' | 'setDisplayName' | 'resetPassword' | 'removeMember' | 'adoptMemberPage'>,
   actions: {
     readonly saveDescription: SaveMemberDescription
-    readonly openSignIn: () => void
+    /** Open the sign-in of the start again if this window still has no member. */
+    readonly askMember?: () => void
     readonly mountWorkspace?: (directoryWorkspaceId: string, label: string | null, makePrimary?: boolean) => Promise<boolean>
   },
-  localOwner?: Pick<SpaceLocalOwnerBinding, 'getPrincipalId' | 'getSnapshot' | 'subscribe'> & { readonly isAttached?: () => boolean },
+  localOwner?: Pick<SpaceLocalOwnerBinding, 'getPrincipalId' | 'getSnapshot' | 'subscribe' | 'refresh'> & { readonly isAttached?: () => boolean },
 ): UiSpaceMembers {
   let source: SpaceScreen | undefined
   let viewerId: string | null | undefined
@@ -281,7 +285,11 @@ export function createSpaceMemberDirectory(
     remove: async principalId => offered(principalId, 'remove') && store.removeMember(principalId),
     saveDescription: async (principalId, description, expected) => offered(principalId, 'describe')
       ? actions.saveDescription(principalId, description, expected) : { status: 'failed' },
-    openSignIn: actions.openSignIn,
+    retry: () => {
+      localOwner?.refresh?.()
+      void store.refresh()
+      actions.askMember?.()
+    },
     adoptPage: open => store.adoptMemberPage(open),
   }
 }

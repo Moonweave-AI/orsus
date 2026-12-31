@@ -954,7 +954,7 @@ export default class SpaceRegistry extends Service {
       }
       const scopedSpaces = this.accountScope.mode === 'account'
         ? this.visibleSpaces(this.accountScope.principalId, true)
-        : this.listSpaces()
+        : this.accountScope.mode === 'local-owner' ? this.visibleSpaces(null, true) : this.listSpaces()
       if (titleSource === 'manual' && scopedSpaces.some(space => !space.deleted
         && normalizeSpaceName(space.title) === normalizeSpaceName(title))) {
         throw new DocsStateError('space/duplicate-name', `A Space named '${title.trim()}' already exists. Choose another name.`)

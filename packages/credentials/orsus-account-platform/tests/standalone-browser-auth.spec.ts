@@ -180,6 +180,7 @@ describe('standalone first-party Orsus PKCE browser auth', () => {
         contact: 'alice@orsus.app',
         handle: 'alice',
         avatarUrl: null,
+        accountAvatarUrl: null,
         providers: ['email'],
       },
     })

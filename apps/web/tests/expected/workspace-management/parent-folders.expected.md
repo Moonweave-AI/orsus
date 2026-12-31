@@ -12,7 +12,7 @@
   - button "New session · project-one"
   - group:
     - button "New session"
-  - button "Idle Untitled":
-    - img "Idle"
+  - button "Chat Untitled":
+    - img "Chat"
     - text: Untitled
   - button "Session options · Untitled"

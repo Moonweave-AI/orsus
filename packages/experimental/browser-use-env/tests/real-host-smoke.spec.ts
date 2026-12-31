@@ -126,6 +126,7 @@ describe.skipIf(!hasRealHostBrowser)('browser-use-env real host Chromium smoke',
 
     ctx.provide('agents', fakeOf<Context['agents']>({ get: (id: SessionId) => id === agent.id ? agent : undefined }))
     ctx.provide('environments', fakeOf<Context['environments']>({
+      holdGui: () => () => {},
       acquireInputLease: (id: EnvironmentId, op: { provider: string; holderId?: string }) =>
         inputLeases.acquireInputLease(id, op),
       beginExclusiveInput: (id: EnvironmentId, owner: string, opts?: { drainTimeoutMs?: number; signal?: AbortSignal }) =>

@@ -83,7 +83,7 @@ Bundle 将 `tool-subagent-codex` 作为 Host 条目插入，因此 `subagent_cod
 
 ### 失败与恢复
 
-启动失败会给出一个类别：`not-installed`（找不到 `codex` 程序，或磁盘上的 `@openai/codex` 包没有适用于本机的程序，桌面安装包即如此）、`too-old`（程序没有 `app-server` 模式；信息中给出已安装版本与更新命令）、`sign-in`、`proxy`（Codex 无法通过代理访问网络）、`script-blocked`（Windows 拒绝运行安装所用的 PowerShell 脚本）、`process-start`（附操作系统的 `code`）、`process-exit`（附退出状态）、`transport`、`protocol`（app-server 拒绝请求或回应不符合预期）、`time-limit`（在 `startTimeoutMs` 内没有建立线程，默认 120000 毫秒）、`configuration`（工作目录不可访问）或 `other`（未观测到上述任何情况）。失败信息末尾附上程序错误输出的最后几行（至多八行），其中去掉颜色代码并替换密钥；非 UTF-8 的输出按 GBK 读取，即中文 Windows 上 `cmd.exe` 使用的代码页。完整的错误输出同时写入 Host stderr。程序会收到 Orsus 自身正在使用的代理设置（包括只在操作系统里设置的代理），但不会收到名称像密钥或令牌的环境变量，因此请用 `codex login` 登录。被取消的运行以 `aborted` 结算。
+启动失败会给出一个类别：`folder` 或 `folder-remote`（附文件夹与原因）、`not-installed`（找不到 `codex` 程序，或磁盘上的 `@openai/codex` 包没有适用于本机的程序，桌面安装包即如此）、`too-old`（程序没有 `app-server` 模式；信息中给出已安装版本与更新命令）、`sign-in`、`proxy`（Codex 无法通过代理访问网络）、`script-blocked`（Windows 拒绝运行安装所用的 PowerShell 脚本）、`process-start`（附操作系统的 `code`）、`process-exit`（附退出状态）、`transport`、`protocol`（app-server 拒绝请求或回应不符合预期）、`time-limit`（在 `startTimeoutMs` 内没有建立线程，默认 120000 毫秒）、`configuration`（工作目录不可访问）或 `other`（未观测到上述任何情况）。失败信息末尾附上程序错误输出的最后几行（至多八行），其中去掉颜色代码并替换密钥；非 UTF-8 的输出按 GBK 读取，即中文 Windows 上 `cmd.exe` 使用的代码页。完整的错误输出同时写入 Host stderr。程序会收到 Orsus 自身正在使用的代理设置（包括只在操作系统里设置的代理），但不会收到名称像密钥或令牌的环境变量，因此请用 `codex login` 登录。被取消的运行以 `aborted` 结算。
 
 -----
 

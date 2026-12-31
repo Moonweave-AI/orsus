@@ -141,7 +141,7 @@ class CodexProvider implements SubagentProvider {
   start(request: ResolvedSubagentStartRequest) {
     let cwd: string
     try {
-      cwd = assertUsableCwd('subagent-codex', 'child cwd', request.cwd)
+      cwd = assertUsableCwd('subagent-codex', request.cwd)
     } catch (error: unknown) {
       if (request.signal.aborted) {
         throw new Error(
@@ -249,7 +249,7 @@ export function apply(ctx: Context, config: Config): void {
         structuredDiff: true,
       },
       async start(request: HarnessExecutionRequest): Promise<HarnessExecutionHandle> {
-        const cwd = assertUsableCwd('subagent-codex', 'child cwd', request.cwd)
+        const cwd = assertUsableCwd('subagent-codex', request.cwd, codexStartupFailure)
         const effectiveApprovalPolicy: CodexApprovalPolicy | undefined = resolved.approvalPolicy
           ?? (resolved.permissionMode === 'never'
             ? (request.permissionMode === 'full' ? 'never' : 'on-request')

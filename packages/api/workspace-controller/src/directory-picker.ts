@@ -198,6 +198,7 @@ const BROWSE_FAILURE_CODES = {
   'directory-unreadable': 'directory-picker/unreadable',
   'directory-exists': 'directory-picker/exists',
   'directory-create-failed': 'directory-picker/create-failed',
+  'device-unreachable': 'directory-picker/unreachable',
 } as const satisfies Record<DirectoryPickerErrorCode, RemoteErrorCode>
 
 /**

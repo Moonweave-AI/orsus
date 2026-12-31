@@ -9,6 +9,7 @@ const electron = vi.hoisted(() => ({
   handlers: new Map<string, (event: unknown, value?: unknown, attributes?: unknown) => Promise<unknown>>(),
 }))
 vi.mock('electron', () => ({
+  nativeTheme: { shouldUseDarkColors: false },
   screen: { getDisplayMatching: () => ({ workArea: { x: 0, y: 0, width: 1920, height: 1040 } }) },
   app: { getAppPath: () => electron.root },
   BrowserWindow: vi.fn(function (options: unknown) { return electron.create(options) }),
@@ -54,7 +55,8 @@ const operations = {
   cancelSignIn: async () => ({ links: { usageUrl: 'http://localhost/usage', topUpUrl: 'http://localhost/top_up' }, status: 'signed-out' as const, attempt: null }),
   copySignInLink: async () => undefined,
   reopenSignInLink: vi.fn(async () => undefined),
-  readProfile: vi.fn(async () => 'QA Name'),
+  readProfile: vi.fn(async () => ({ name: 'QA Name', picture: false })),
+  readAccountPicture: vi.fn(async () => null),
   finishProfile: vi.fn(async () => undefined),
   listProviders: () => Promise.resolve([]),
   listModels: () => Promise.resolve([]),
@@ -280,4 +282,26 @@ it('wires custom OAuth configuration, verified token sign-in, and GitHub device 
 
   window.once.mock.calls[0]![1]()
   expect(electron.handlers.size).toBe(0)
+})
+
+it('reads the account of a new person and saves only a valid name and picture for them', async () => {
+  const window = createWindow()
+  electron.create.mockReturnValue(window)
+  const finishProfile = vi.fn(async () => undefined)
+  await openWelcomeWindow(resolveDesktopLocale('en'), { ...operations, readAccountPicture: async () => 'data:image/png;base64,AAAA', finishProfile })
+  const own = { sender: window.webContents, senderFrame: window.webContents.mainFrame }
+  const call = async (name: string, value?: unknown, event: unknown = own) => electron.handlers.get(name)!(event, value)
+  await expect(call(WELCOME_IPC.readAccountPicture, undefined, { ...own, senderFrame: {} })).rejects.toThrow('unowned frame')
+  await expect(call(WELCOME_IPC.readAccountPicture)).resolves.toBe('data:image/png;base64,AAAA')
+  await expect(call(WELCOME_IPC.readProfile)).resolves.toEqual({ name: 'QA Name', picture: false })
+
+  const valid = [null, { name: null, avatar: null }, { name: 'Mia', avatar: 'data:image/jpeg;base64,AAAA' }]
+  for (const change of valid) await call(WELCOME_IPC.finishProfile, change)
+  expect(finishProfile.mock.calls).toEqual(valid.map(change => [change]))
+  for (const change of [
+    'Mia', { name: ' ', avatar: null }, { name: 'M'.repeat(201), avatar: null }, { name: 'Mia' },
+    { name: null, avatar: 'data:image/svg+xml;base64,AAAA' }, { name: null, avatar: 'https://example.com/a.png' },
+    { name: null, avatar: `data:image/png;base64,${'A'.repeat(200_000)}` },
+  ]) await expect(call(WELCOME_IPC.finishProfile, change)).rejects.toThrow('invalid profile')
+  expect(finishProfile).toHaveBeenCalledTimes(valid.length)
 })

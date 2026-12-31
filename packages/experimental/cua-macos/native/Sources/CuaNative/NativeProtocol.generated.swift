@@ -16,7 +16,7 @@ enum NativeProtocol {
         "getDisplayReconfigurationCount": [],
         "getState": ["appHandle", "details", "includeMenus", "maxDepth", "maxElements", "windowId"],
         "hover": ["appHandle", "elementIndex", "snapshotId", "windowId", "x", "y"],
-        "inspectDisplayTarget": ["displayId", "x", "y"],
+        "inspectDisplayTarget": ["displayId", "excludedPids", "x", "y"],
         "launchApp": ["appHandle"],
         "listApps": [],
         "listDisplays": [],

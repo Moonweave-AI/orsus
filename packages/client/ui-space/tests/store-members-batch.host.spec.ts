@@ -2,6 +2,7 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, expect, it, vi } from 'vitest'
+import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
 import { SpaceScreenStore } from '../src/client/store.ts'
 import { api } from './space-api.ts'
 
@@ -340,4 +341,23 @@ it('orders a quick Space round trip before loading settings against the Host lea
   expect(leased).toBe(first.id)
   expect(snapshot).toHaveBeenCalledExactlyOnceWith({ spaceId: first.id, actorId: null, track: true })
   expect(store.getSnapshot()).toMatchObject({ status: 'ready', surface: 'settings', snapshot: { space: { id: first.id } } })
+})
+
+it.each(['archived', 'deleted'] as const)('switches the Host to the next Space when the open one is %s', async (kind) => {
+  const { host } = await fixture()
+  const next = (await host.space.createSpace('Kept')).id
+  const open = await host.space.createSpace('Open')
+  let leased = open.id
+  const store = new SpaceScreenStore({
+    ...host.api,
+    snapshot: request => request.spaceId === leased ? host.api.snapshot(request)
+      : Promise.resolve({ ok: false, error: new RemoteError('space/forbidden', 'client api: space/snapshot failed: HTTP 401', {}) }),
+  }, {
+    binding: () => undefined, bindingFailureMessage: () => 'Sign in again',
+    onSelectSpace: (id) => { leased = id; return Promise.resolve() },
+  })
+  await store.selectSpace(open.id)
+  expect(await (kind === 'archived' ? store.setArchived(open.id, true) : store.deleteSpace(open.id))).toBe(true)
+  expect(leased).toBe(next)
+  expect(store.getSnapshot()).toMatchObject({ spaceId: next, status: 'ready', error: null, snapshot: { space: { id: next } } })
 })

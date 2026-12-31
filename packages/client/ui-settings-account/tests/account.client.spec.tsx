@@ -47,7 +47,7 @@ function operationsOf(state: Omit<AccountView, 'links'>, details?: Partial<Accou
       theme: { getSnapshot: () => themeOf('light'), subscribe: () => () => {} },
     },
     hasRunningAccountTasks: vi.fn(async () => false),
-    contactUs: vi.fn(), showLogin: vi.fn(), setOnboarding: vi.fn(),
+    contactUs: vi.fn(), showLogin: vi.fn(), openStart: vi.fn(), setOnboarding: vi.fn(),
     bonusNoticeShown: vi.fn(), bonusNoticeDismissed: vi.fn(),
     refreshAccount: vi.fn(() => Promise.resolve()),
     avatarFailed: vi.fn(),
@@ -91,11 +91,10 @@ it('renders and dismisses the pending Platform bonus in Account settings', () =>
   expect(operations.bonusNoticeDismissed).toHaveBeenCalledExactlyOnceWith(notice.orderId)
 })
 
-it.each([[false, 'signOutDescription'], ['unknown', 'signOutUnknownDescription']] as const)('offers switch-account and sign-out inside the unified account card and confirms first (running tasks: %s)', async (running, description) => {
-  const operations = mount({ status: 'credential-stored', attempt: null }, en, undefined, undefined, undefined, undefined, true,
+it.each([[false, 'signOutDescription'], ['unknown', 'signOutUnknownDescription']] as const)('offers only sign-out inside the unified account card and confirms first (running tasks: %s)', async (running, description) => {
+  mount({ status: 'credential-stored', attempt: null }, en, undefined, undefined, undefined, undefined, true,
     running === 'unknown' ? () => Promise.reject(new Error('unreadable')) : () => Promise.resolve(false))
-  fireEvent.click(screen.getByRole('button', { name: en.switchAccount }))
-  expect(operations.showLogin).toHaveBeenCalledExactlyOnceWith(true)
+  expect(screen.queryByRole('button', { name: /sign in|switch account/i })).toBeNull()
   expect(screen.queryByText(en.sessionRowTitle)).toBeNull()
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.signOut })) })
   expect(screen.getByText(en[description])).toBeTruthy()
@@ -204,11 +203,9 @@ it('does not show an unconnected wallet for a failed Platform balance query', ()
   expect(screen.queryByText(en.balanceNotProvided)).toBeNull()
 })
 
-it('starts sign-in and disables cancellation during persistence', async () => {
-  const operations = mount({ status: 'signed-out', attempt: null })
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.signIn })) })
-  expect(operations.showLogin).toHaveBeenCalledExactlyOnceWith(true)
-  expect(operations.start).not.toHaveBeenCalled()
+it('offers no sign-in in Settings and disables cancellation during persistence', () => {
+  mount({ status: 'signed-out', attempt: null })
+  expect(screen.queryByRole('button', { name: en.signIn })).toBeNull()
   cleanup()
   mount({ status: 'signed-out', attempt: { id: 'attempt' as SignInAttemptId, phase: 'committing' } })
   expect(screen.getByRole('button', { name: en.cancel }).hasAttribute('disabled')).toBe(true)
@@ -233,7 +230,7 @@ it.each([en, zh].flatMap(copy => ([false, true, 'unknown'] as const).map(running
     useTheme={selector => selector(operations.hooks.theme.getSnapshot())} wide openOnboarding={() => {}} openSettings={openSettings}
     t={key => key in copy ? copy[key as AccountKey] : key} />)
   fireEvent.click(screen.getByRole('button', { name: copy.menu }))
-  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([copy.settings, copy.switchAccount, copy.signOut])
+  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([copy.settings, copy.signOut])
   await expect(`${screen.getByRole('menu').textContent}\n`).toMatchFileSnapshot(`./expected/menu-${copy === en ? 'en' : 'zh'}.txt`)
   fireEvent.click(screen.getByRole('menuitem', { name: copy.settings }))
   expect(openSettings).toHaveBeenCalledOnce()
@@ -255,7 +252,7 @@ it.each([en, zh])('does not render a redundant Customize item in the account men
     useTheme={selector => selector(operations.hooks.theme.getSnapshot())} openOnboarding={() => {}} openSettings={() => {}}
     t={key => key in copy ? copy[key as AccountKey] : key} />)
   fireEvent.click(screen.getByRole('button', { name: copy.menu }))
-  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([copy.settings, copy.signIn])
+  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([copy.settings, copy.startPage])
 })
 
 it.each([en, zh])('updates the Settings menu keycaps and accessible combination from its owner', async (copy) => {
@@ -300,7 +297,7 @@ it('shows the account picture beside the name in the menu header', async () => {
   expect(document.querySelector('[class*="identityHeader"] img')?.getAttribute('src')).toBe('blob:ada')
 })
 
-it('shows the verified Space member identity header while still keeping Sign in available when not signed in', async () => {
+it('shows the verified Space member identity header and offers no sign-in without an account', async () => {
   const operations = operationsOf({ status: 'signed-out', attempt: null })
   const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
   const spaceName = createSnapshotStore<string | null>('Local Member')
@@ -315,13 +312,13 @@ it('shows the verified Space member identity header while still keeping Sign in 
   const menu = screen.getByRole('menu')
   expect(within(menu).getByText('Local Member')).toBeTruthy()
   expect(screen.queryByRole('menuitem', { name: en.signOut })).toBeNull()
-  expect(screen.getByRole('menuitem', { name: en.signIn })).toBeTruthy()
+  expect(screen.queryByRole('menuitem', { name: /sign in/i })).toBeNull()
   act(() => { spaceName.set(null) })
   expect(within(launcher).getByText(en.settings)).toBeTruthy()
-  expect(screen.getByRole('menuitem', { name: en.signIn })).toBeTruthy()
+  expect(screen.getByRole('menuitem', { name: en.startPage })).toBeTruthy()
 })
 
-it('shows the signed-in profile header with name, contact metadata, Switch account, and Sign out', async () => {
+it('shows the signed-in profile header with name, contact metadata and Sign out', async () => {
   const operations = operationsOf({ status: 'credential-stored', attempt: null }, {
     profile: { status: 'ready', value: { id: null, name: 'Chika Komari', contact: 'chika@acme.dev' } },
   })
@@ -335,10 +332,10 @@ it('shows the signed-in profile header with name, contact metadata, Switch accou
   const menu = screen.getByRole('menu')
   expect(within(menu).getByText('Chika Komari')).toBeTruthy()
   expect(within(menu).getByText('chika@acme.dev')).toBeTruthy()
-  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([en.settings, en.switchAccount, en.signOut])
+  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([en.settings, en.signOut])
 })
 
-it.each([en, zh])('offers settings and sign-in from the signed-out account menu', async (copy) => {
+it.each([en, zh])('offers settings and the way back to the start from the signed-out account menu', async (copy) => {
   const openSettings = vi.fn()
   const operations = operationsOf({ status: 'signed-out', attempt: null })
   const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
@@ -350,7 +347,7 @@ it.each([en, zh])('offers settings and sign-in from the signed-out account menu'
   expect(trigger.textContent).toBe(copy.settings)
   expect(trigger.querySelector('svg')).not.toBeNull()
   fireEvent.click(trigger)
-  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([copy.settings, copy.signIn])
+  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([copy.settings, copy.startPage])
   await expect(`${screen.getByRole('menu').textContent}\n`).toMatchFileSnapshot(`./expected/menu-signed-out-${copy === en ? 'en' : 'zh'}.txt`)
   fireEvent.click(screen.getByRole('menuitem', { name: copy.settings }))
   expect(openSettings).toHaveBeenCalledOnce()
@@ -362,17 +359,17 @@ it('reports a failed start in the login dialog, not as a sidebar alert', async (
   const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
   const links = { usageUrl: 'http://localhost:8081/usage', topUpUrl: 'http://localhost:8081/top_up' }
   let snapshot: AccountSnapshot = { view: { status: 'signed-out', attempt: null, links }, details: undefined, avatar: undefined, failed: false }
-  const showLogin = vi.fn((visible: boolean) => { snapshot = { ...snapshot, loginVisible: visible } })
-  const view = render(<AccountMenu {...({} as GlobalStandardProps)} {...operations} settingsOpen={false} showLogin={showLogin}
+  const openStart = vi.fn(() => { snapshot = { ...snapshot, loginVisible: true } })
+  const view = render(<AccountMenu {...({} as GlobalStandardProps)} {...operations} settingsOpen={false} openStart={openStart}
     useAccount={selector => selector(snapshot)} useTheme={selector => selector(operations.hooks.theme.getSnapshot())}
     wide openOnboarding={() => {}} openSettings={() => {}}
     t={key => key in en ? en[key as AccountKey] : key} />)
   fireEvent.click(screen.getByRole('button', { name: en.menu }))
-  await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: en.signIn })) })
-  expect(showLogin).toHaveBeenCalledExactlyOnceWith(true)
+  await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: en.startPage })) })
+  expect(openStart).toHaveBeenCalledOnce()
   expect(screen.queryByRole('alert')).toBeNull()
   snapshot = { ...snapshot, loginFailed: true }
-  view.rerender(<AccountMenu {...({} as GlobalStandardProps)} {...operations} settingsOpen={false} showLogin={showLogin}
+  view.rerender(<AccountMenu {...({} as GlobalStandardProps)} {...operations} settingsOpen={false} openStart={openStart}
     useAccount={selector => selector(snapshot)} useTheme={selector => selector(operations.hooks.theme.getSnapshot())}
     wide openOnboarding={() => {}} openSettings={() => {}}
     t={key => key in en ? en[key as AccountKey] : key} />)
@@ -383,7 +380,7 @@ it('reports a failed start in the login dialog, not as a sidebar alert', async (
   await expect(`${document.body.textContent}\n`).toMatchFileSnapshot('./expected/login-failed-en.txt')
 })
 
-it('keeps the work view open until the user chooses to reauthenticate', async () => {
+it('keeps the work view open until the start asks to reauthenticate', async () => {
   const operations = operationsOf({ status: 'credential-stored', attempt: null })
   let snapshot = operations.hooks.account.getSnapshot()
   const showLogin = vi.fn()
@@ -401,17 +398,15 @@ it('keeps the work view open until the user chooses to reauthenticate', async ()
   expect(showLogin).toHaveBeenCalledExactlyOnceWith(false)
 })
 
-it('keeps a sign-in action visible until the expired account state changes', () => {
+it('keeps the expiry notice visible, without a sign-in, until the account state changes', () => {
   const operations = operationsOf({ status: 'signed-out', attempt: null, expired: true })
   let snapshot = operations.hooks.account.getSnapshot()
   const messages: Readonly<Partial<Record<string, string>>> = en
-  const notice = () => <AccountExpiryNotice showLogin={operations.showLogin}
-    useAccount={selector => selector(snapshot)} t={key => messages[key] ?? key} />
+  const notice = () => <AccountExpiryNotice useAccount={selector => selector(snapshot)} t={key => messages[key] ?? key} />
   const view = render(notice())
   const status = screen.getByRole('status')
   expect(status.textContent).toContain(en.sessionExpired)
-  fireEvent.click(within(status).getByRole('button', { name: en.reauthTitle }))
-  expect(operations.showLogin).toHaveBeenCalledWith(true)
+  expect(within(status).queryByRole('button')).toBeNull()
   expect(screen.getByRole('status')).toBe(status)
   snapshot = { ...snapshot, view: operationsOf({ status: 'credential-stored', attempt: null }).hooks.account.getSnapshot().view }
   view.rerender(notice())

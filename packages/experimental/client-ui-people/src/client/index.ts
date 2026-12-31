@@ -106,16 +106,6 @@ export function apply(ctx: Context): void {
     }
   }, 'client-ui-people: load the organization')
   const members = typeof ctx.get === 'function' ? ctx.get('uiSpaceMembers') : undefined
-  // Offered only where there is someone to switch between: a member signed in here, or another one who has a sign-in.
-  const switchOffered = {
-    getSnapshot: (): boolean => {
-      const directory = members?.getSnapshot()
-      if (directory === undefined) return false
-      return directory.signedInName !== null
-        || directory.members.some(member => !member.self && (member.email !== undefined || member.can.resetPassword))
-    },
-    subscribe: (listener: () => void): (() => void) => members?.subscribe(listener) ?? (() => undefined),
-  }
   const inviteListeners = new Set<() => void>()
   let pendingInvite = false
   const inviteTrigger: InviteTrigger & { fire(): void } = {
@@ -203,7 +193,7 @@ export function apply(ctx: Context): void {
   if (typeof ctx.provide === 'function') {
     ctx.effect(() => ctx.provide('uiPeopleOpenAgentProfile', openAgentProfile), 'client-ui-people: open agent profile')
   }
-  const openSignIn = kit.signInOpener(name => (typeof ctx.get === 'function' ? kit.optionalService(ctx, name) : undefined))
+  const help = kit.memberPageHelp(name => (typeof ctx.get === 'function' ? kit.optionalService(ctx, name) : undefined))
   const openModelSettings = (): void => {
     const nav = typeof ctx.get === 'function'
       ? kit.optionalService(ctx, 'settingsNavigation') as { readonly openSection?: (id: string) => void } | undefined
@@ -231,7 +221,7 @@ export function apply(ctx: Context): void {
       window.dispatchEvent(new CustomEvent('orsus:launch-org-swarm', { detail }))
     }
   }
-  const Authorized = kit.memberPage(ctx.uiSpaceMemberAccess, Org, () => t('error.unauthenticated'), { onSignIn: openSignIn })
+  const Authorized = kit.memberPage(ctx.uiSpaceMemberAccess, Org, () => t('error.unauthenticated'), help)
   const openPeek = (id: string): void => { ctx.sidePeek.open({ kind: PEOPLE_PEEK, id: brandString<PeekId>(id) }) }
   const worksAlone: WorksAloneApi = {
     remote: () => kit.optionalService(ctx, 'remote.residentProfile') as WorksAloneRemote | undefined,
@@ -257,8 +247,7 @@ export function apply(ctx: Context): void {
   const injected = () => ({
     ...computerProps(),
     worksAlone,
-    hooks: { model: commands.source, switchOffered },
-    openMemberSignIn: members === undefined ? undefined : () => { members.openSignIn() },
+    hooks: { model: commands.source },
     commands,
     openPeek,
     onExpandPage: expandMemberPage,
@@ -272,7 +261,7 @@ export function apply(ctx: Context): void {
     memberPageTrigger,
     locale: typeof ctx.locale.getLocale === 'function' ? ctx.locale.getLocale().active : undefined,
   })
-  const MemberPeek = kit.memberPage(ctx.uiSpaceMemberAccess, PersonPeek, () => t('error.unauthenticated'), { onSignIn: openSignIn })
+  const MemberPeek = kit.memberPage(ctx.uiSpaceMemberAccess, PersonPeek, () => t('error.unauthenticated'), help)
   const headings = new Map<string, SnapshotStore<readonly Crumb[]>>()
   const nameOf = (id: string): string => {
     const store = ctx.workspaceStore

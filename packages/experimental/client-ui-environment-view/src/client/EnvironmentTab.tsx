@@ -20,11 +20,12 @@ import { HOST_DESKTOP_NOTICES } from './host-desktop-notices.ts'
 import { MIN_CONVERSATION_COLUMN_PX } from './dock-layout.ts'
 import { DESK_IN_USE, FULL_SCREEN_OFF, hasNativeSignIn, type EnvironmentViewModel, type EnvironmentViewState, type FocusedStepFrame } from './model.ts'
 import type { EnvironmentViewKey, NS } from './locales.ts'
-import { ScreencastSurface } from './ScreencastSurface.tsx'
+import { ScreencastSurface, type ScreencastSurfaceProps } from './ScreencastSurface.tsx'
 import { signInSite, SignInViewportSlot } from './SignInHandoffBanner.tsx'
 import { SshHostStatus, SshProfileModal, sshProblemText, type EnvironmentTranslate } from './SshProfileModal.tsx'
 import { connectSshProfile, type SshProfilesRemote } from './ssh-profiles.ts'
 import type { VirtualCursorLabels } from './VirtualCursorOverlay.tsx'
+import { withoutFrames } from './steady-state.ts'
 import { VncSurface, type VncViewerFactory } from './VncSurface.tsx'
 import { EnvironmentTargetPill, type EnvironmentTargetPillInjected } from './EnvironmentTargetPill.tsx'
 import css from './environment-view.module.css'
@@ -119,7 +120,8 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
     t,
   } = props
   const translate = useCallback<EnvironmentTranslate>((key: EnvironmentViewKey, params) => t(key, params), [t])
-  const state = props.useView(value => value)
+  const [steady] = useState(withoutFrames)
+  const state = props.useView(steady)
   const deskError = state.deskError === FULL_SCREEN_OFF ? t('dock.fullScreenOff')
     : state.deskError === DESK_IN_USE ? t('lifecycle.sleepInUse') : state.deskError
   const [webPrompt, setWebPrompt] = useState<TakeoverId>()
@@ -913,8 +915,8 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
           ? renderThisComputerCard(false)
           : state.surface === 'browser' || state.vnc === undefined
             ? (
-              <ScreencastSurface
-                screen={state.screen} label={label} controlling={controlling}
+              <LiveScreencast
+                useView={props.useView} label={label} controlling={controlling}
                 autoStepIn={!viewingThisComputer && connected
                   && (state.takeover === null || state.takeover.claimable === true || state.awaitingInput === true)}
                 cursor={state.cursor} cursorLabels={cursorLabels}
@@ -922,11 +924,22 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
               />
             )
             : (
-              <VncSurface
-                pipe={state.vnc} label={label} controlling={controlling} createViewer={createViewer}
-                cursor={state.cursor} cursorLabels={cursorLabels}
-                onReady={() => { model.desktopReady() }} onFailed={() => { model.desktopFailed() }}
-              />
+              <>
+                <VncSurface
+                  pipe={state.vnc} label={label} controlling={controlling} createViewer={createViewer}
+                  cursor={state.cursor} cursorLabels={cursorLabels}
+                  onReady={() => { model.desktopReady() }} onFailed={() => { model.desktopFailed() }}
+                  onLastPicture={(picture) => { model.keepPicture(picture) }}
+                  onPress={() => {
+                    if (!connected || state.busy) return
+                    if (state.takeover === null || state.takeover.claimable === true) void model.takeOver()
+                    else model.blocked()
+                  }}
+                />
+                {state.screen !== undefined && (
+                  <img className={css.keptPicture} src={`data:image/jpeg;base64,${state.screen.data}`} alt="" aria-hidden="true" data-kept-picture="" />
+                )}
+              </>
             )}
         {activeStepIn !== undefined && (
           <div className={css.stepInBanner} role="region" aria-label={t('stepIn.aria')} data-step-in-banner="">
@@ -964,7 +977,7 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
         )}
         {(!signingIn && !blankTab && !state.previewOnly && connection !== undefined && !(state.connection === 'waiting' && state.screen !== undefined)
           && !(viewingThisComputer && state.screen === undefined && state.connection !== 'live')) && (
-          <div className={css.overlay}>
+          <div className={css.overlay} data-over-picture={state.screen === undefined ? undefined : ''}>
             {state.screen === undefined && failed ? (
               <ErrorState
                 compact centered illustration="offline" title={t('connection.lostTitle')} desc={connection} retryLabel={retryLabel}
@@ -1143,4 +1156,9 @@ function Empty({ title, body, action }: { title: string; body?: string; action?:
       <EmptyState compact centered illustration="computer" title={title} body={body} action={action} />
     </div>
   )
+}
+
+/** The picture of the browser: the only part of the tab that draws again for each new frame. */
+function LiveScreencast({ useView, ...props }: Omit<ScreencastSurfaceProps, 'screen'> & Pick<EnvironmentTabProps, 'useView'>): ReactNode {
+  return <ScreencastSurface {...props} screen={useView(state => state.screen)} />
 }

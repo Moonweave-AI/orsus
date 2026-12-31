@@ -245,13 +245,6 @@
   color: var(--dsw-text-1);
 }
 
-.captionText {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .speakerTag {
   flex: none;
   color: var(--dsw-text-3);
@@ -986,6 +979,27 @@
   color: var(--dsw-success-fg);
 }
 
+.failure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dsw-space-1);
+  padding: var(--dsw-space-2);
+  border-radius: var(--dsw-radius-8);
+  background: var(--dsw-danger-bg);
+  color: var(--dsw-danger-fg);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
+  overflow-wrap: anywhere;
+}
+
+.failure p {
+  margin: 0;
+}
+
+.failure summary {
+  cursor: pointer;
+}
+
 .unverifiedNotice {
   margin: 0;
   padding: var(--dsw-space-2);
@@ -1414,9 +1428,11 @@
   min-height: 0;
 }
 
-/* A short work area (a small screen at 150 or 200 percent scaling) scrolls the sheet instead of clipping it. */
+/* A short work area (a small screen at 150 or 200 percent scaling) scrolls the sheet instead of clipping it.
+ * The limit is the room of the screen, never the height of this window: the window takes its height from the sheet,
+ * so a sheet limited by the window would stay closed. */
 .stage {
-  max-height: 100vh;
+  max-height: var(--screen-bar-room, none);
 }
 
 .container,
@@ -1432,6 +1448,16 @@
 .sheetHost:has(.reviewCard) {
   overflow: visible;
   max-height: none;
+}
+
+.sheetHost:has(> [data-screen-bar-answer]) {
+  max-height: 460px;
+}
+
+/* The decision buttons stay in view: only the middle of the card scrolls. */
+.sheetHost > .reviewCard {
+  flex: 0 1 auto;
+  min-height: 0;
 }
 
 .pill {

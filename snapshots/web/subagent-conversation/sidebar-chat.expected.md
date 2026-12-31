@@ -13,7 +13,8 @@
 - textbox "Message the agent…"
 - button "Turn on plan mode": Plan
 - button "Send" [disabled]
-- text: Default workspace
-- button "6% of context used"
-- 'button "Access mode, current: Approve for me (From agent override)"'
+- button "1 turn 1 step · {{throughput}} tok/s": 1 turn 1 step{{throughput}} tok/s
+- button "7.9K tok · Cache hit 99%": 7.9K tokCache hit 99%
+- button "6% of context used": 6%
+- 'button "Access mode, current: Approve for me (From agent override)"': Approve for me
 - button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash

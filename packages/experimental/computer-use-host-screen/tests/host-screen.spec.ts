@@ -42,6 +42,7 @@ import {
   type ConfigInput,
   type DisplayChangeEvent,
 } from '../src/index.ts'
+import { endStepAsideAfterInput } from '../src/drivers/step-aside.ts'
 
 class VisionAdapter extends LlmAdapter {
   stream(): AsyncIterable<StreamChunk> { return (async function* () {})() }
@@ -982,6 +983,85 @@ describe('CU-3 config validation, macOS IPC driver, and platform placeholders', 
     expect(rpcCalls).toEqual(['checkScreenPermissions', 'listDisplays', 'checkScreenPermissions'])
   })
 
+  it('works in the macOS window behind Orsus and asks Orsus to make room', async () => {
+    const orsusPid = 4001
+    const rpcCalls: Array<{ method: string; params: Record<string, unknown> }> = []
+    const target = (pid: number) => ({
+      app: { pid, bundleId: pid === orsusPid ? 'ai.moonweave.orsus' : 'com.apple.Safari', name: pid === orsusPid ? 'Orsus' : 'Safari' },
+      role: 'AXButton', subrole: null, title: 'Go', identifier: null, bounds: { x: 0, y: 0, width: 200, height: 200 }, isSecureField: false,
+    })
+    let orsusStays = true
+    const createChannel: NativeChannelFactory = (): NativeChannel => createFakeJsonlChannel((msg) => {
+      if (msg.method === undefined) return undefined
+      rpcCalls.push({ method: msg.method, params: msg.params ?? {} })
+      switch (msg.method) {
+        case 'inspectDisplayTarget':
+          return target(msg.params?.excludedPids === undefined && orsusStays ? orsusPid : 88)
+        case 'getApp':
+          return { appHandle: 'app-safari', pid: 88 }
+        case 'dispatchDisplayInput':
+          return { dispatched: true, verified: false, tier: 2 }
+        default:
+          return {}
+      }
+    })
+    const asked: string[] = []
+    const driver = await createMacosHostScreenDriver({
+      subprocess: { spawn: () => { throw new Error('unused in channel test') } },
+      config: resolveConfig({ helperPath: '/fixture/orsus-cua-native', orsusProcessPids: [orsusPid], windowProtectionWaitMs: 100 }),
+      createChannel,
+      requestStepAside: async (stepAside) => { asked.push(stepAside) },
+      sleep: async () => {},
+    })
+    onTestFinished(() => driver.dispose())
+    const lastDispatch = () => rpcCalls.filter(call => call.method === 'dispatchDisplayInput').at(-1)?.params
+
+    expect((await driver.inspectTarget(10, 10, DisplayId('1'))).app.pid).toBe(88)
+
+    // Accessibility still names Orsus there, so its button must not be pressed in place of the one behind.
+    await expect(driver.dispatchInput(DisplayId('1'), { kind: 'click', x: 10, y: 10 })).resolves.toMatchObject({ dispatched: true })
+    expect(asked).toEqual(['bar', 'all'])
+    expect(lastDispatch()).toMatchObject({ preferredTier: 2 })
+
+    asked.length = 0
+    orsusStays = false
+    await driver.dispatchInput(DisplayId('1'), { kind: 'click', x: 10, y: 10 })
+    expect(asked).toEqual([])
+    expect(lastDispatch()).not.toHaveProperty('preferredTier')
+  })
+
+  it('tells the desktop when an input that Orsus made room for was sent, also when it failed', async () => {
+    const asked: string[] = []
+    const { request, around } = endStepAsideAfterInput(async (stepAside) => { asked.push(stepAside) })
+    const signal = new AbortController().signal
+    await around(() => request('none', signal))
+    expect(asked).toEqual(['none'])
+    await expect(around(async () => {
+      await request('bar', signal)
+      await request('all', signal)
+      asked.push('input')
+      return 'sent'
+    })).resolves.toBe('sent')
+    expect(asked.splice(0)).toEqual(['none', 'bar', 'all', 'input', 'done'])
+    await expect(around(async () => {
+      await request('bar', signal)
+      throw new Error('window closed')
+    })).rejects.toThrow('window closed')
+    await around(() => Promise.resolve())
+    expect(asked.splice(0)).toEqual(['bar', 'done'])
+    // A second agent's input that ends first does not bring the bar back under the click of the first one.
+    const click = Promise.withResolvers<undefined>()
+    const first = around(async () => {
+      await request('bar', signal)
+      await click.promise
+    })
+    await around(() => Promise.resolve())
+    expect(asked).toEqual(['bar'])
+    click.resolve(undefined)
+    await first
+    expect(asked).toEqual(['bar', 'done'])
+  })
+
   it('restores the remembered target app on macOS when focus is on Orsus bar and throws WINDOW_CHANGED when closed', async () => {
     const orsusPid = 4001
     let currentFocusedPid = 88
@@ -1024,12 +1104,10 @@ describe('CU-3 config validation, macOS IPC driver, and platform placeholders', 
     })
     onTestFinished(() => driver.dispose())
 
-    // 1. Focus on Orsus with no remembered target -> ORSUS_WINDOW.
+    // 1. Focus on Orsus with no other application there -> the key goes to Orsus.
     currentFocusedPid = orsusPid
     currentFocusedBundle = 'ai.moonweave.orsus'
-    await expect(driver.dispatchInput(DisplayId('1'), { kind: 'typeText', text: 'hi' })).rejects.toMatchObject({
-      code: 'ORSUS_WINDOW',
-    })
+    await expect(driver.dispatchInput(DisplayId('1'), { kind: 'typeText', text: 'hi' })).resolves.toMatchObject({ dispatched: true })
 
     // 2. Inspect Safari, then focus moves to Orsus bar during approval -> dispatch restores Safari and sends.
     currentFocusedPid = 88

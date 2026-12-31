@@ -10,10 +10,11 @@ import { homedir } from 'node:os'
 import { pipeline, Readable as NodeReadable, Transform, Writable as NodeWritable } from 'node:stream'
 import {
   client as createAcpClientApp,
+  type ContentBlock as AcpContentBlock,
   methods,
   ndJsonStream,
   PROTOCOL_VERSION,
-  type ContentBlock as AcpContentBlock,
+  type RequestPermissionResponse,
   type StopReason,
   type ToolCallUpdate,
   type ToolKind,
@@ -23,6 +24,7 @@ import { brandString } from '@moonweaveai/orsus-brand'
 import type { SessionId } from '@moonweaveai/orsus-session'
 import {
   answeredError,
+  assertBatchFileFolder,
   AssistantOutputFold,
   awaitProcessFacts,
   classifyStartFailure,
@@ -30,12 +32,14 @@ import {
   createPosixPauseController,
   DEFAULT_START_TIMEOUT_MS,
   errorOutputTail,
+  folderFailureOf,
   hostArgv,
+  type OutputTail,
   settleRunResult,
   startDeadline,
   subprocessRunHandle,
+  UnusableFolderError,
   withErrorOutput,
-  type OutputTail,
 } from '@moonweaveai/orsus-subagent'
 import { acpAction } from './action.ts'
 import type {
@@ -156,6 +160,8 @@ type AcpFailureStage = 'initialize' | 'new-session' | 'prompt' | 'process' | 'te
 type AcpFailureCategory =
   | 'protocol'
   | 'configuration'
+  | 'folder'
+  | 'folder-remote'
   | 'transport'
   | 'sign-in'
   | 'proxy'
@@ -235,12 +241,12 @@ class AcpRunFailure extends Error {
 }
 
 /**
- * Hide a pre-spawn workspace/configuration failure behind fixed safe facts.
+ * Report a failure found before the program was started.
  * @param cause - original Host failure retained on the Error cause chain.
- * @returns an Error whose message contains only the fixed ACP failure line.
+ * @returns an Error whose message is the fixed ACP failure line, with the folder when it is the reason.
  */
 export function acpConfigurationFailure(cause: unknown): Error {
-  return new AcpRunFailure({ stage: 'initialize', category: 'configuration' }, cause)
+  return new AcpRunFailure({ stage: 'initialize', category: 'configuration', ...folderFailureOf(cause) }, cause)
 }
 
 /** Keep only the closed ACP tool-kind vocabulary; future values use a fixed fallback. */
@@ -249,6 +255,11 @@ function permissionRequestKind(kind: ToolKind | null | undefined): ToolKind | 'u
   return ACP_TOOL_KINDS.has(candidate)
     ? candidate
     : 'unknown'
+}
+
+/** Refuse one action and let the turn go on. `cancelled` ends the turn, so it is left for a program without a one-time refusal. */
+function refusal(option: { readonly optionId: string } | undefined): RequestPermissionResponse {
+  return { outcome: option === undefined ? { outcome: 'cancelled' } : { outcome: 'selected', optionId: option.optionId } }
 }
 
 /** Bounded managed-range exit wait: observes the handle's range until it is empty or `ms` elapses. */
@@ -596,10 +607,12 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
   // failure report; only ACP output contributes to the result. The seam's scrub drops ambient credentials and ORSUS_* names
   // while spec.env (the child's own key, its deployment facts) merges after it.
   let child: SubprocessHandle
+  // A Windows `.cmd`/`.ps1` shim is started through the program it names.
+  const argv = acpChildArgv(spec.command, spec.args, spec.env)
   try {
+    assertBatchFileFolder('subagent-acp', argv, spec.cwd)
     child = spec.spawn({
-      // A Windows `.cmd`/`.ps1` shim is started through the program it names.
-      argv: acpChildArgv(spec.command, spec.args, spec.env),
+      argv,
       cwd: spec.cwd,
       stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' },
       graceMs: spec.disposeGraceMs,
@@ -607,6 +620,7 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
     })
   } catch (error: unknown) {
     reportFailure(spec, error)
+    if (error instanceof UnusableFolderError) throw acpConfigurationFailure(error)
     const failure = classifyStartFailure({ error })
     throw new AcpRunFailure({
       stage: 'process',
@@ -834,6 +848,7 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
             return { outcome: { outcome: 'selected', optionId: allow.optionId } }
           }
         }
+        const refused = forwarded.decision === 'cancelled' ? undefined : params.options.find(o => o.kind === 'reject_once')
         latestPermission = {
           policy: 'orsus-approval',
           request: reqKind,
@@ -848,12 +863,11 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
           decision: forwarded.decision === 'cancelled' ? 'cancelled' : 'denied',
           mode: forwarded.mode,
         })
-        return { outcome: { outcome: 'cancelled' } }
+        return refusal(refused)
       }
 
       // Auto-answer by the configured policy. `allow` selects the first option
-      // whose kind is `allow_once` or `allow_always`; if the child offered none (or we
-      // reject), answer `cancelled` so the child does not proceed.
+      // whose kind is `allow_once` or `allow_always`; otherwise the action is refused.
       if (spec.permission === 'allow') {
         const allow = params.options.find(o => o.kind === 'allow_once' || o.kind === 'allow_always')
         if (allow !== undefined) {
@@ -888,7 +902,7 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
         decision: 'denied',
         mode: spec.permission,
       })
-      return { outcome: { outcome: 'cancelled' } }
+      return refusal(params.options.find(o => o.kind === 'reject_once'))
     })
 
   const connection = clientApp.connect(ndJsonStream(
@@ -919,6 +933,8 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
   const collectOutput = (): readonly ContentBlock[] => fold.collect() ?? []
 
   let modelRefusal: string | undefined
+  /** What the program said about the missing sign-in, while Orsus carries out its sign-in step. */
+  let signInAnswer: string | undefined
   // Establish the remote session before publishing a handle. Any failure owns
   // the still-private process and therefore reaps it before rejecting.
   const deadline = startDeadline(request.signal, spec.startTimeoutMs ?? DEFAULT_START_TIMEOUT_MS)
@@ -932,14 +948,24 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
     await Promise.race([
       timeLimit,
       (async (): Promise<void> => {
-        await agent.request(methods.agent.initialize, {
+        const { authMethods } = await agent.request(methods.agent.initialize, {
           protocolVersion: PROTOCOL_VERSION,
           // Advertise NO optional client capabilities (no fs, no terminal): the
           // child self-serves in its own process.
           clientCapabilities: {},
         })
         startupStage = 'new-session'
-        const session = await agent.request(methods.agent.session.new, { cwd: spec.cwd, mcpServers: [] })
+        const openSession = () => agent.request(methods.agent.session.new, { cwd: spec.cwd, mcpServers: [] })
+        const session = await openSession().catch(async (error: unknown) => {
+          // Only one protocol-driven method can be chosen without asking the person which account to use.
+          const [method, ...others] = (authMethods ?? []).filter(offered => (Reflect.get(offered, 'type') ?? 'agent') === 'agent')
+          if (method === undefined || others.length > 0 || classifyStartFailure({ error }).category !== 'sign-in') throw error
+          signInAnswer = answeredError(error)
+          await agent.request(methods.agent.authenticate, { methodId: method.id })
+          const opened = await openSession()
+          signInAnswer = undefined
+          return opened
+        })
         const returnedSessionId: unknown = Reflect.get(session, 'sessionId')
         if (typeof returnedSessionId !== 'string') {
           throw new AcpRunFailure(
@@ -997,7 +1023,10 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
         kind: 'failed',
         failure: error instanceof AcpRunFailure
           ? error
-          : startupFailure(error, startupStage, {
+          : signInAnswer !== undefined && processFailure === undefined ? new AcpRunFailure({
+            stage: 'new-session', category: 'sign-in', outcome: normalizedOutcome,
+            output: [signInAnswer, answeredError(error)].filter(part => part !== undefined).join('\n'),
+          }, error) : startupFailure(error, startupStage, {
             launch: processFailure, outcome: normalizedOutcome, output: combinedOutput, timedOut,
           }),
       } as const

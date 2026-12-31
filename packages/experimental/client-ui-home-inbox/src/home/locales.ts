@@ -9,7 +9,7 @@ export const NS = 'home'
 export const zh = {
   ...alertReasonsZh,
   'panel': '首页',
-  'error.unauthenticated': '请先以空间成员身份登录',
+  'error.unauthenticated': '这个空间还没有打开',
   'greeting.morning': '早上好，{name}',
   'greeting.afternoon': '下午好，{name}',
   'greeting.evening': '晚上好，{name}',
@@ -381,7 +381,7 @@ export type HomeKey = keyof typeof zh
 export const en = {
   ...alertReasonsEn,
   'panel': 'Home',
-  'error.unauthenticated': 'Sign in as a Space member first',
+  'error.unauthenticated': 'This Space is not open',
   'greeting.morning': 'Good morning, {name}',
   'greeting.afternoon': 'Good afternoon, {name}',
   'greeting.evening': 'Good evening, {name}',

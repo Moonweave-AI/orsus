@@ -776,26 +776,16 @@ interface ToolArgsMap {
     limit?: number;
     cursor?: string;
   } & Record<string, JsonValue>;
-  /** Dispatch a task through the multi-harness scheduler with concurrency pooling, capability routing, optional isolated Git worktree provisioning, and automatic failover. */
+  /** Start another command-line agent (Claude Code, Codex, Gemini CLI, Antigravity, OpenCode, Cursor, Grok and more; see list_harnesses) as a worker on one part of the current task. It runs in this folder under this Session's approvals while you keep working, and its result reaches you as a message; do not poll or repeat its work. The worker does not see this conversation, so give it everything it needs in the prompt. */
   dispatch_harness: {
-    /** Short (3-6 word) label describing this task. */
+    /** Short (3-6 word) name of the task, shown to the person. */
     description: string;
-    /** Complete self-contained task prompt for the selected harness. */
+    /** Complete self-contained task for the worker. */
     prompt: string;
-    /** Optional preferred harness id (e.g. orsus, claude-code, codex, opencode, antigravity, gemini-cli, or custom id). */
-    harness?: string;
-    /** Optional capabilities required from candidate harnesses. */
-    required_capabilities?: ("streaming" | "worktree" | "steer" | "approvalForwarding" | "mcp" | "structuredDiff")[];
-    /** Scheduling priority (urgent, high, normal, low). Defaults to normal. */
-    priority?: "urgent" | "high" | "normal" | "low";
-    /** Provision an isolated Git worktree and branch for this run. */
+    /** CLI agent id from list_harnesses, e.g. claude-code, codex, gemini-cli, grok. */
+    harness: string;
+    /** Run in a separate Git worktree and branch, for workers that edit the same files. */
     isolate_worktree?: boolean;
-    /** Fail over automatically to the next healthy harness on startup/quota error (default true). */
-    allow_failover?: boolean;
-    /** Optional working directory override. */
-    cwd?: string;
-    /** Optional USD budget cap for this run. */
-    budget_usd?: number;
   } & Record<string, JsonValue>;
   /** Edit an existing UTF-8 text file by replacing literal text. */
   edit: {
@@ -829,8 +819,6 @@ interface ToolArgsMap {
     priority?: "urgent" | "high" | "normal" | "low";
     /** Provision an isolated Git worktree for each harness (default true). */
     isolate_worktree?: boolean;
-    /** Optional base repository directory override. */
-    cwd?: string;
     /** Optional per-branch USD budget cap. */
     budget_usd?: number;
   } & Record<string, JsonValue>;
@@ -918,7 +906,7 @@ interface ToolArgsMap {
     run_id?: string;
     /** Fan-out comparison group id (required for accept_winner). */
     fan_out_id?: string;
-    /** Steering instruction message (required for steer). */
+    /** Message for the worker (required for steer); a finished worker starts another turn with it. */
     message?: string;
   } & Record<string, JsonValue>;
   /** Ask a subagent to stop its current work. This call returns without waiting for it to stop. You can continue a local direct child's conversation later with send_message. External executions stop permanently and cannot receive follow-ups. Subagents it started will keep running. */
@@ -949,7 +937,7 @@ interface ToolArgsMap {
     /** children (default) lists direct children, which accept send_message in any status. descendants lists the whole tree below you with each entry's parent session id and depth; entries deeper than 1 accept only interrupt_agent. */
     scope?: "children" | "descendants";
   } & Record<string, JsonValue>;
-  /** List all available execution harnesses (Orsus Native, Claude Code, Codex CLI, OpenCode, Antigravity, Gemini CLI, and custom ACP/CLI harnesses) with live health, version, auth readiness, capabilities, and active slot utilization. */
+  /** List the command-line agents installed on this computer and switched on (Claude Code, Codex, Gemini CLI and others), with their health, version and sign-in state. */
   list_harnesses: {
     /** Run a fresh live binary/version/auth probe before returning results (default false). */
     probe?: boolean;
@@ -1345,15 +1333,15 @@ interface ToolArgsMap {
     /** Path to the image file, resolved by the filesystem backend. */
     file_path: string;
   } & Record<string, JsonValue>;
-  /** Create a reminder in the current session that delivers prompt when it becomes due. Supply exactly one timing parameter: after_seconds, at, every_seconds, daily, weekly, or cron. Local times that do not exist in the zone are skipped; repeated local times fire once, at the earlier instant. After downtime, a recurring reminder delivers only its latest missed occurrence. Delivery can repeat after a crash. */
+  /** Create a scheduled task in the current session that delivers prompt when it becomes due. Supply exactly one timing parameter: after_seconds, at, every_seconds, daily, weekly, or cron. Local times that do not exist in the zone are skipped; repeated local times fire once, at the earlier instant. After downtime, a recurring scheduled task delivers only its latest missed occurrence. Delivery can repeat after a crash. */
   schedule_create: {
-    /** Reminder content to present when the target becomes due. */
+    /** Content to present when the target becomes due. */
     prompt: string;
     /** Concise task name in the user's language, at most 120 characters. Name only the core action and subject; keep essential target identifiers such as PR numbers and branch names. Do not include execution frequency (e.g. daily, hourly), scheduled dates/times, time zones, task status, or configuration and execution details (e.g. read-only mode, profile-tag filters), even when embedded in the requested or existing title. Do not append parenthetical notes. Put scheduling information in the timing parameters and execution instructions in prompt. */
     title: string;
     /** Delay in whole seconds. */
     after_seconds?: number;
-    /** Set true when proposing a reminder for user review. It stays paused until the user enables it. Omit for an immediately active reminder. */
+    /** Set true when proposing a scheduled task for user review. It stays paused until the user enables it. Omit for an immediately active scheduled task. */
     review_required?: boolean;
     /** Fixed-rate interval in whole seconds, at least 60, aligned to the creation time; changing it with schedule_update re-aligns it to the save time. */
     every_seconds?: number;
@@ -1387,20 +1375,20 @@ interface ToolArgsMap {
       time_zone: string;
     };
   } & Record<string, JsonValue>;
-  /** Delete a reminder in the current session, active or inactive. Deletion does not retract a reminder message that is already queued. */
+  /** Delete a scheduled task in the current session, active or inactive. Deletion does not retract a message that is already queued. */
   schedule_delete: {
     /** Exact schedule id. */
     id: string;
   } & Record<string, JsonValue>;
-  /** List the active reminders in the current session. */
+  /** List the active scheduled tasks in the current session. */
   schedule_list: Record<string, JsonValue>;
-  /** Change a reminder in place, keeping its id. Supply a new title, prompt, or at most one timing parameter; omitted fields keep their stored values. To change a relative delay, create a new reminder. */
+  /** Change a scheduled task in place, keeping its id. Supply a new title, prompt, or at most one timing parameter; omitted fields keep their stored values. To change a relative delay, create a new scheduled task. */
   schedule_update: {
     /** Schedule id returned by schedule_list. */
     id: string;
     /** New task name; follow the schedule_create title rules. */
     title?: string;
-    /** New reminder content. */
+    /** New content. */
     prompt?: string;
     /** Fixed-rate interval in whole seconds, at least 60, aligned to the creation time; changing it with schedule_update re-aligns it to the save time. */
     every_seconds?: number;
@@ -1731,8 +1719,11 @@ interface ToolOutputMap {
     displayName: string;
     protocol: string;
     health: string;
+    readiness?: string;
     installed: boolean;
     version?: string;
+    needsUpdate?: boolean;
+    updateCommand?: string;
     authReady: boolean;
     activeSlots: number;
     maxSlots: number;

@@ -462,7 +462,7 @@ describe('web e2e: shipped right Sidebar', () => {
       await expect.poll(async () => await tabTitles(column)).toEqual(['New tab'])
       await expectTitleAlignment(column.locator('[data-dockkit-tab-title]'))
       await expect.poll(async () => await column.locator('[data-workbench-launcher]').allInnerTexts())
-        .toEqual(['Files', 'Browser', 'Side chat', 'Terminal'])
+        .toEqual(['Files', 'Terminal', 'Changes', 'Side chat'])
       await column.locator('[data-workbench-launcher="files"]').click()
 
       // A manual New tab page is closable beside Files.
@@ -492,7 +492,7 @@ describe('web e2e: shipped right Sidebar', () => {
       expect(tripwire.warnings).toEqual([])
     })
 
-    it('widens beside the Conversation when expanded and restores on the control or Escape', async () => {
+    it('covers the frame when expanded and restores on the control or Escape', async () => {
       onTestFailed(() => saveFailureShot(page, 'web-e2e-sidebar-right-mode'))
       const frame = page.locator('[class*="frame"]').first()
       const column = page.locator('[data-rightbar-col]')
@@ -500,34 +500,27 @@ describe('web e2e: shipped right Sidebar', () => {
       const conversation = page.locator('[class*="centerCol"]').first()
       const squeezed = await width(conversation)
       const before = await panel.boundingBox()
-      const trackWidth = await width(column)
 
       await column.getByRole('button', { name: 'Expand sidebar', exact: true }).click()
-      await expect.poll(async () => await width(conversation)).toBe(368)
-      expect(await panel.getAttribute('data-sidebar-right-panel')).toBe('push')
-      expect(await frame.getAttribute('data-rightbar-beside')).toBe('true')
-      expect(await frame.getAttribute('data-rightbar-collapsed')).toBe(null)
-      expect(await width(column)).toBe(trackWidth + squeezed - 368)
-      const viewport = page.viewportSize()
-      const wide = await panel.boundingBox()
-      const center = await conversation.boundingBox()
-      if (viewport === null || wide === null || center === null) throw new Error('expanded frame is not measurable')
-      // The panel does not cover the window: it starts where the Conversation ends.
-      expect(wide.x).toBeGreaterThanOrEqual(center.x + center.width)
-      expect(wide.x + wide.width).toBeLessThanOrEqual(viewport.width)
+      await expect.poll(async () => await panel.getAttribute('data-sidebar-right-panel')).toBe('fullscreen')
+      expect(await frame.getAttribute('data-rightbar-fullscreen')).toBe('true')
+      // The Conversation keeps its size under the panel, so its scroll position survives.
+      expect(await width(conversation)).toBe(squeezed)
+      expect(await page.locator('main').first().evaluate(node => (node as HTMLElement).inert)).toBe(true)
+      expect(await width(panel)).toBe(page.viewportSize()?.width)
+      expect(await panel.boundingBox()).toEqual(await frame.boundingBox())
       expect(await toggleOf(page).getAttribute('aria-expanded')).toBe('true')
       expect(await frame.locator('[data-side="rightbar"]').count()).toBe(0)
       await shot(page, '03-expanded-panel')
 
       await column.getByRole('button', { name: 'Restore sidebar', exact: true }).click()
-      await expect.poll(async () => await width(conversation)).toBe(squeezed)
-      expect(await panel.boundingBox()).toEqual(before)
+      await expect.poll(async () => await panel.boundingBox()).toEqual(before)
 
       await column.getByRole('button', { name: 'Expand sidebar', exact: true }).click()
-      await expect.poll(async () => await width(conversation)).toBe(368)
+      await expect.poll(async () => await panel.getAttribute('data-sidebar-right-panel')).toBe('fullscreen')
       await column.getByRole('button', { name: 'Restore sidebar', exact: true }).focus()
       await page.keyboard.press('Escape')
-      await expect.poll(async () => await width(conversation)).toBe(squeezed)
+      await expect.poll(async () => await panel.boundingBox()).toEqual(before)
       expect(await column.locator('[data-sidebar-right-open]').count()).toBe(1)
 
       expect(tripwire.pageErrors).toEqual([])
@@ -562,16 +555,17 @@ describe('web e2e: shipped right Sidebar', () => {
           await column.getByRole('button', { name: 'Expand sidebar', exact: true }).click()
           await column.getByRole('button', { name: 'Restore sidebar', exact: true }).waitFor()
           expect(await moving()).toEqual([])
-          expect(await width(conversation)).toBe(368)
+          expect(await panel.getAttribute('data-sidebar-right-panel')).toBe('fullscreen')
           await column.getByRole('button', { name: 'Restore sidebar', exact: true }).click()
           expect(await moving()).toEqual([])
           expect(await width(conversation)).toBe(squeezed)
 
           // Double-clicking a tab is the same expand and restore.
           await column.locator('[data-dockkit-tab-title]').first().dblclick()
-          await expect.poll(async () => await width(conversation)).toBe(368)
+          await expect.poll(async () => await panel.getAttribute('data-sidebar-right-panel')).toBe('fullscreen')
           await column.locator('[data-dockkit-tab-title]').first().dblclick()
-          await expect.poll(async () => await width(conversation)).toBe(squeezed)
+          await expect.poll(async () => await panel.getAttribute('data-sidebar-right-panel')).toBe('push')
+          expect(await width(conversation)).toBe(squeezed)
           expect(await panel.getAttribute('data-sidebar-right-open')).not.toBeNull()
         }
       } finally {
@@ -610,10 +604,9 @@ describe('web e2e: shipped right Sidebar', () => {
         if (conversation === null || docked === null) throw new Error('docked frame is not rendered')
         expect(docked.y).toBeGreaterThanOrEqual(conversation.y + conversation.height)
         expect(await frame.locator('[data-side="rightbar"]').count()).toBe(0)
-        // Expand makes the row taller and keeps the Conversation above it.
+        // Expand covers the narrow frame as well, with the restore control in the strip.
         await column.locator('[data-sidebar-right-mode="fullscreen"]').click()
-        await expect.poll(async () => (await panel.boundingBox())?.height ?? 0).toBeGreaterThan(docked.height)
-        expect(await frame.getAttribute('data-rightbar-tall')).toBe('true')
+        await expect.poll(async () => await panel.boundingBox()).toEqual(await frame.boundingBox())
         expect(await column.locator('[data-sidebar-right-open]').count()).toBe(1)
         await column.locator('[data-sidebar-right-mode="push"]').click()
         await toggleOf(page).click()
@@ -969,6 +962,9 @@ describe('web e2e: shipped right Sidebar', () => {
       await expectTitleAlignment(floats.first().locator('[data-dockkit-tab-title]'))
       const box = await floats.first().boundingBox()
       if (box === null) throw new Error('float is not rendered')
+      // The header's buttons stand at its right edge, so the title before them is the wide grip.
+      const close = await floats.first().locator('[data-dockkit-float-close]').boundingBox()
+      expect(box.x + box.width - (close?.x ?? 0) - (close?.width ?? 0)).toBeLessThan(12)
       await dragElement(page, floats.first().locator('[data-dockkit-float-grip]'), { x: box.x + 140, y: box.y + 90 })
       await expect.poll(async () => (await floats.first().boundingBox())?.x ?? box.x).not.toBe(box.x)
 
@@ -1128,7 +1124,7 @@ describe('web e2e: shipped right Sidebar', () => {
         expect(await width(column)).toBeGreaterThan(300)
         await expect.poll(async () => await tabTitles(column)).toEqual(['文件', '新标签页'])
         await expect.poll(async () => await guide.locator('[data-workbench-launcher]').allInnerTexts())
-          .toEqual(['文件', '浏览器', '侧边对话', '终端'])
+          .toEqual(['文件', '终端', '改动', '侧边对话'])
         await shot(zhPage, '05-guide-copy-zh')
 
         expect(zhTripwire.pageErrors).toEqual([])

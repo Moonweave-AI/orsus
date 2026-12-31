@@ -55,6 +55,7 @@ export function accountView(value: unknown): AccountView {
       ...parsed.attempt.expiresAt === undefined ? {} : { expiresAt: parsed.attempt.expiresAt },
       ...parsed.attempt.errorCode === undefined ? {} : { errorCode: parsed.attempt.errorCode },
       ...deviceCode === undefined ? {} : { deviceCode },
+      ...parsed.attempt.created === true ? { created: true } : {},
     },
   }
 }
@@ -147,10 +148,10 @@ export interface DesktopAccountBackend {
    * @returns updated account view.
    */
   startDeviceFlow(provider: 'github', clientId?: string): Promise<AccountView>
-  /** @param client - the welcome window identity. @returns the current local display name. */
-  profileName(client: AccountClientMetadata): Promise<string>
+  /** @param client - the welcome window identity. @returns the name shown in Orsus and the address of the sign-in account's own picture. */
+  profile(client: AccountClientMetadata): Promise<{ readonly name: string; readonly accountPicture: string | null }>
   /** @param change - display name and optional avatar to save. */
-  saveProfile(change: { name: string; avatar?: string }): Promise<void>
+  saveProfile(change: { name?: string | null; avatar?: string | null }): Promise<void>
   /** @param id - attempt to cancel. @returns cancellation or completed commit state. */
   cancel(id: SignInAttemptId): Promise<AccountView>
   /** @param client - this window's identity. @returns state after local sign-out. */
@@ -200,14 +201,15 @@ export function desktopAccountBackend(origin: string, invoke: AccountInvoke, coo
     configureOAuthProvider: input => call('configureOAuthProvider', { input }),
     signInWithVerifiedToken: (provider, token) => call('signInWithVerifiedToken', { provider, token }),
     startDeviceFlow: (provider, clientId) => call('startDeviceFlow', { provider, ...(clientId === undefined ? {} : { clientId }) }),
-    async profileName(client) {
+    async profile(client) {
       const result = await invoke({ namespace: 'account', method: 'getProfile', args: { client } })
       if (typeof result !== 'object' || result === null || !('status' in result) || result.status !== 'ready'
         || !('value' in result) || typeof result.value !== 'object' || result.value === null
         || !('name' in result.value) || typeof result.value.name !== 'string') {
         throw new Error('desktop account: profile name is unavailable')
       }
-      return result.value.name
+      const picture = 'accountAvatarUrl' in result.value ? result.value.accountAvatarUrl : null
+      return { name: result.value.name, accountPicture: typeof picture === 'string' && picture !== '' ? picture : null }
     },
     async saveProfile(change) {
       const result = await invoke({ namespace: 'account', method: 'updateLocalProfile', args: { change } })

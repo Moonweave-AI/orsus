@@ -434,6 +434,10 @@ export interface HarnessRunRecord {
   readonly endedAt?: number | undefined
   /** Effective execution working directory (worktree path when isolated). */
   readonly cwd: string
+  /** Folder chosen for the run, when it works in another one, such as an isolated worktree. */
+  readonly requestedCwd?: string | undefined
+  /** `true` when the run works in its own copy of the folder, also before that copy exists and after it was merged. */
+  readonly isolateWorktree?: boolean | undefined
   /** Attached isolated Git worktree path, when provisioned. */
   readonly worktreePath?: string | undefined
   /** Attached isolated Git worktree branch, when provisioned. */
@@ -555,7 +559,7 @@ export interface HarnessDispatchRequest {
   readonly priority?: HarnessRunPriority | undefined
   /** Provision a dedicated isolated Git worktree before starting. */
   readonly isolateWorktree?: boolean | undefined
-  /** Optional explicit working directory override. */
+  /** Folder of a run without a conversation. A conversation's runs work in the conversation's folder. */
   readonly cwd?: string | undefined
   /** Allow another healthy harness when unavailable, at startup, or after a quota error (default `true`). */
   readonly allowFailover?: boolean | undefined
@@ -583,7 +587,7 @@ export interface HarnessFanOutRequest {
   readonly priority?: HarnessRunPriority | undefined
   /** Provision an isolated worktree for each harness (default `true`). */
   readonly isolateWorktree?: boolean | undefined
-  /** Optional base repository directory override. */
+  /** Folder of runs without a conversation. A conversation's runs work in the conversation's folder. */
   readonly cwd?: string | undefined
   /** Optional USD budget cap applied per spawned run. */
   readonly budgetUsd?: number | undefined

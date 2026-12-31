@@ -36,11 +36,11 @@ export function SpaceList({ spaces, currentId, actions, onOpen, onSettings, onCr
   readonly t: SpaceTranslate
 }) {
   const id = useId()
-  const [tab, setTab] = useState<Tab>('active')
+  const activeCount = spaces.filter(space => !space.archived).length
+  const [tab, setTab] = useState<Tab>(activeCount === 0 && spaces.length > 0 ? 'archived' : 'active')
   const [query, setQuery] = useState('')
   const [restoring, setRestoring] = useState<string>()
   const [error, setError] = useState<string>()
-  const activeCount = spaces.filter(space => !space.archived).length
   const matches = spaces.filter(space => space.archived === (tab === 'archived')
     && [space.title, space.settings.purpose ?? ''].some(text => text.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())))
   return <section className={css.content}>

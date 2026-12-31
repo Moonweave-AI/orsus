@@ -443,12 +443,14 @@ final class TaggedDisplayInput: @unchecked Sendable {
     typealias HIDPoster = @Sendable (CGEvent) -> Void
     typealias TopWindowResolver = @Sendable (CGPoint) -> WindowInfo?
     typealias FrontPIDResolver = @Sendable () -> Int32?
+    typealias WindowLister = @Sendable () -> [WindowInfo]
     typealias ProcessAliveCheck = @Sendable (Int32) -> Bool
 
     let heldInputs = HeldInputState()
     private let postHIDEvent: HIDPoster
     private let resolveTopWindow: TopWindowResolver
     private let resolveFrontPID: FrontPIDResolver
+    private let listWindows: WindowLister
     private let isProcessAlive: ProcessAliveCheck
     private let targetLock = NSLock()
     private var lastTarget: RememberedDisplayTarget?
@@ -457,11 +459,13 @@ final class TaggedDisplayInput: @unchecked Sendable {
         postHIDEvent: @escaping HIDPoster = { event in event.post(tap: .cghidEventTap) },
         resolveTopWindow: @escaping TopWindowResolver = { point in TaggedDisplayInput.topWindow(at: point) },
         resolveFrontPID: @escaping FrontPIDResolver = { NativePlatform.frontPID() },
+        listWindows: @escaping WindowLister = { NativePlatform.windows() },
         isProcessAlive: @escaping ProcessAliveCheck = { pid in pid > 0 && (kill(pid, 0) == 0 || errno == EPERM) }
     ) {
         self.postHIDEvent = postHIDEvent
         self.resolveTopWindow = resolveTopWindow
         self.resolveFrontPID = resolveFrontPID
+        self.listWindows = listWindows
         self.isProcessAlive = isProcessAlive
     }
 
@@ -503,6 +507,21 @@ final class TaggedDisplayInput: @unchecked Sendable {
     }
 
     // MARK: - Pure Testable Helpers
+
+    /// The frontmost visible window outside `excludedPids`, at `point` when one is given.
+    /// - Parameters:
+    ///   - point: Quartz global point; nil takes the frontmost window of any place.
+    ///   - excludedPids: processes whose windows do not count.
+    ///   - windows: ordinary windows ordered front to back.
+    /// - Returns: the window, or nil when nothing else is there.
+    static func windowBehind(at point: CGPoint?, excludedPids: Set<Int32>, windows: [WindowInfo]) -> WindowInfo? {
+        windows.first { win in
+            guard win.isOnScreen, win.pid != getpid(), !excludedPids.contains(win.pid) else { return false }
+            guard let point else { return win.bounds.width >= 40 && win.bounds.height >= 40 }
+            return point.x >= win.bounds.x && point.x < win.bounds.x + win.bounds.width
+                && point.y >= win.bounds.y && point.y < win.bounds.y + win.bounds.height
+        }
+    }
 
     /// Whether an accessibility role or subrole represents a macOS secure text field.
     static func isSecureElement(role: String?, subrole: String?) -> Bool {
@@ -650,7 +669,8 @@ final class TaggedDisplayInput: @unchecked Sendable {
         x: Double?,
         y: Double?,
         displayId: String?,
-        displays: [DisplayDescriptor]
+        displays: [DisplayDescriptor],
+        excludedPids: Set<Int32> = []
     ) throws -> DisplayTargetInspection {
         let global: CGPoint?
         switch (x, y) {
@@ -661,7 +681,9 @@ final class TaggedDisplayInput: @unchecked Sendable {
         default:
             throw RequestParameters.invalid("inspectDisplayTarget requires both coordinates or neither")
         }
-        var pid: Int32? = global == nil ? resolveKeyboardTargetPID(at: nil) : nil
+        // With excluded processes the answer is the window behind theirs, which is what a capture without them shows.
+        let behind = excludedPids.isEmpty ? nil : Self.windowBehind(at: global, excludedPids: excludedPids, windows: listWindows())
+        var pid: Int32? = !excludedPids.isEmpty ? behind?.pid : global == nil ? resolveKeyboardTargetPID(at: nil) : nil
         var role: String?
         var subrole: String?
         var title: String?
@@ -671,7 +693,8 @@ final class TaggedDisplayInput: @unchecked Sendable {
         if AXIsProcessTrusted() {
             var hit: AXUIElement?
             if let global {
-                _ = AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(global.x), Float(global.y), &hit)
+                let root = excludedPids.isEmpty ? AXUIElementCreateSystemWide() : pid.map { AXUIElementCreateApplication($0) }
+                if let root { _ = AXUIElementCopyElementAtPosition(root, Float(global.x), Float(global.y), &hit) }
             } else if let pid {
                 hit = Self.readAXElement(AXUIElementCreateApplication(pid), "AXFocusedUIElement")
             }
@@ -688,7 +711,10 @@ final class TaggedDisplayInput: @unchecked Sendable {
             }
         }
 
-        if let global, let window = resolveTopWindow(global) {
+        if let behind {
+            if title == nil && !behind.title.isEmpty { title = behind.title }
+            if bounds == nil { bounds = behind.bounds }
+        } else if excludedPids.isEmpty, let global, let window = resolveTopWindow(global) {
             if pid == nil {
                 pid = window.pid
                 if title == nil && !window.title.isEmpty { title = window.title }

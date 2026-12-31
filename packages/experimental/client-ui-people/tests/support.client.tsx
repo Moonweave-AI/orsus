@@ -55,9 +55,6 @@ export const applied: Outcome = { ok: true, value: null }
  */
 export const detailText = (): string => screen.getByRole('complementary', { name: en['title'] }).textContent ?? ''
 
-/** `useSwitchOffered` of the renderer; no member to switch between unless said. */
-export const useSwitchOfferedOf = (offered = false) => <T,>(select: (state: boolean) => T): T => select(offered)
-
 /** Controller whose commands resolve `applied` unless a test replaces them. */
 export function controller(overrides: Partial<Record<keyof OrgController, unknown>> = {}) {
   const read: ActivityRead = { ok: true, items: [], nextCursor: null }

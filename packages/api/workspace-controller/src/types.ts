@@ -58,6 +58,8 @@ declare module '@moonweaveai/orsus-typert-protocol' {
     'directory-picker/unavailable': { readonly capability: string }
     /** The target is not fully qualified, or the backend cannot list it. */
     'directory-picker/unreadable': { readonly path: string }
+    /** The computer or server that holds the target did not answer. */
+    'directory-picker/unreachable': { readonly path: string }
     /** A child of that name is already there. */
     'directory-picker/exists': { readonly path: string }
     /** The parent is not fully qualified, the name is not one segment, or creation failed. */

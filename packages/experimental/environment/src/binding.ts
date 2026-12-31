@@ -1018,9 +1018,10 @@ export class EnvironmentBindings extends Service {
     try {
       lease = await environments.lease(record.id, leaseHolder)
     } catch (error) {
-      // A failed container/SSH record whose underlying instance cannot restart is replaced by a fresh provision.
-      if (!created && record.state === 'failed' && record.provider !== 'host') {
-        await environments.destroy(record.id, actor, { keepVolumes: record.provider !== 'ssh' }).catch((destroyErr: unknown) => {
+      // An SSH record holds nothing but the connection, so a failed one is replaced. A failed computer keeps its files
+      // and its record; the error says why it did not start.
+      if (!created && record.state === 'failed' && record.provider === 'ssh') {
+        await environments.destroy(record.id, actor, { keepVolumes: false }).catch((destroyErr: unknown) => {
           this.ctx.logger.debug(`Could not destroy unrecoverable failed environment '${record.id}': ${String(destroyErr)}`)
         })
         const spec = await environments.resolve(request)

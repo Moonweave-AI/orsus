@@ -343,14 +343,14 @@ describe('Goals browser plugin', () => {
     expect(forWork).toHaveBeenCalledWith(expect.objectContaining({ kind: 'goal', workspaceId: 'ws-default' }))
   })
 
-  it('opens the account sign-in dialog from the signed-out gate', async () => {
+  it('asks for the member again from the page without one', async () => {
     const { runtime } = await setup(false)
-    const openSignIn = vi.fn()
-    stubServices(runtime, { uiSettingsAccount: { openSignIn } })
+    const retry = vi.fn()
+    stubServices(runtime, { uiSpaceMembers: { retry } })
     const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
     await slot.view.findByText(en['error.unauthenticated'])
     fireEvent.click(slot.view.getByRole('button'))
-    expect(openSignIn).toHaveBeenCalledTimes(1)
+    expect(retry).toHaveBeenCalledTimes(1)
   })
 
   it.each([

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { EnvironmentId, ImageRef, type RemoteHelperConnection } from '@moonweaveai/orsus-experimental-environment'
-import { ExecStdioTransport, SSH_PROTOCOL_VERSION, type HelperTransport } from '@moonweaveai/orsus-remote-helper'
+import { ExecStdioTransport, RemoteHelperTransportError, SSH_PROTOCOL_VERSION, type HelperTransport } from '@moonweaveai/orsus-remote-helper'
 import {
   DockerEnvironmentProvider,
   prepareSocketDirectory,
@@ -17,7 +17,7 @@ import {
   type HelperClientFactory,
 } from '../src/index.ts'
 import { bridgeCommandOf, STREAM_BRIDGE_REAP_SCRIPT } from '../src/bridge-script.ts'
-import { FakeEngine, HELPER_HASH } from './support/fake-engine.ts'
+import { FakeEngine, frame, HELPER_HASH } from './support/fake-engine.ts'
 import { DIGEST, dockerSpec, ENV_ID, expectCode, IMAGE, privateRoot, removeRoot, specFor, HOST } from './support/fixtures.ts'
 import { createFakeHelpers, type FakeHelpers } from './support/helpers.ts'
 
@@ -573,8 +573,48 @@ describe('admin-only data streams', () => {
 })
 
 describe('admin-only data streams through Engine execs', () => {
+  /** Clients of an image whose helper does not know `mux`: the first one meets its refusal, the next ones connect. */
+  function olderImage(): HelperClientFactory {
+    engine.session = (socket, exec) => {
+      if (exec.cmd.at(-1) === 'mux') {
+        socket.end(frame('stderr', Buffer.from('Error: Helper arguments must be empty or "stream-bridge <socket path>"\n')))
+        return
+      }
+      socket.on('data', (chunk: Buffer) => socket.write(frame('stdout', chunk)))
+      socket.on('end', () => socket.end())
+    }
+    let first = true
+    return (transport, config) => {
+      if (!first) return helpers.factory(transport, config)
+      first = false
+      helpers.failReady = new Error('exec-stdio connection is closed')
+      const client = helpers.factory(transport, config)
+      helpers.failReady = undefined
+      const ready = transport.open().then(channel => new Promise<never>((_resolve, reject) => {
+        channel.input.resume().once('end', () => { client.ready.catch(reject) })
+      }))
+      ready.catch(() => undefined)
+      return { ...client, ready }
+    }
+  }
+
+  it('carries the helper and its streams over one exec, and gives each its own for a helper that cannot', async () => {
+    const adminOnly = build({ config: { dataStreams: 'admin-only' }, factory: olderImage() })
+    await adminOnly.create(specFor(), ENV_ID)
+    await adminOnly.start(NAME)
+    await adminOnly.connect(NAME)
+    const helperExecs = (): string[][] => [...engine.execs.values()].map(exec => [...exec.cmd]).filter(cmd => cmd[0] === '/opt/orsus/helper')
+    expect(helperExecs()).toEqual([['/opt/orsus/helper', 'mux']])
+    expect(helpers.clients).toHaveLength(2)
+    helpers.clients.at(-1)!.lose()
+    await adminOnly.connect(NAME)
+    expect(helpers.clients).toHaveLength(3)
+    // The refusal is remembered, so the next session does not ask again.
+    expect(helperExecs()).toHaveLength(1)
+  })
+
   it('opens a stream by running the built-in Node bridge over the container exec', async () => {
-    const adminOnly = build({ config: { dataStreams: 'admin-only' } })
+    const adminOnly = build({ config: { dataStreams: 'admin-only' }, factory: olderImage() })
     await adminOnly.create(specFor(), ENV_ID)
     await adminOnly.start(NAME)
     await adminOnly.connect(NAME)
@@ -592,7 +632,7 @@ describe('admin-only data streams through Engine execs', () => {
   })
 
   async function openBridge(config: Record<string, unknown>): Promise<{ transport: HelperTransport; socket: Socket; execId: string }> {
-    const adminOnly = build({ config: { dataStreams: 'admin-only', streamLingerMs: 40, ...config } })
+    const adminOnly = build({ config: { dataStreams: 'admin-only', streamLingerMs: 40, ...config }, factory: olderImage() })
     await adminOnly.create(specFor(), ENV_ID)
     await adminOnly.start(NAME)
     await adminOnly.connect(NAME)
@@ -723,11 +763,50 @@ describe('start and stop', () => {
     await expect(provider.stop(NAME, controller.signal)).rejects.toThrow('before')
   })
 
-  it('fails honestly when the container was removed behind the provider', async () => {
+  it('builds a container that was removed behind the provider again with the same volumes', async () => {
+    const instanceId = await created()
+    const volumes = [...engine.volumes.keys()]
+    const before = engine.containers.get(NAME)?.body
+    engine.containers.delete(NAME)
+    engine.networks.clear()
+    await provider.start(instanceId)
+    expect(engine.containers.get(NAME)).toMatchObject({ running: true, body: before })
+    expect([...engine.volumes.keys()]).toEqual(volumes)
+    expect(engine.networks.size).toBe(1)
+    await provider.connect(instanceId)
+  })
+
+  it('builds a removed container once for a start and a command that ask at the same time', async () => {
+    const instanceId = await running()
+    engine.containers.delete(NAME)
+    engine.requests.length = 0
+    await Promise.all([provider.exec(instanceId, ['true']), provider.start(instanceId), provider.start(instanceId)])
+    expect(engine.requests.filter(request => request.path.endsWith('/containers/create'))).toHaveLength(1)
+    expect(engine.requests.filter(request => request.path.endsWith(`/containers/${NAME}/start`))).toHaveLength(1)
+    expect(engine.containers.get(NAME)?.running).toBe(true)
+  })
+
+  it('still builds it once when a start that waited was cancelled', async () => {
+    const instanceId = await running()
+    engine.containers.delete(NAME)
+    engine.requests.length = 0
+    const first = provider.start(instanceId)
+    const abort = new AbortController()
+    const second = provider.start(instanceId, abort.signal)
+    abort.abort(new Error('not needed any more'))
+    await expect(second).rejects.toThrow('not needed any more')
+    await Promise.all([first, provider.start(instanceId)])
+    expect(engine.requests.filter(request => request.path.endsWith('/containers/create'))).toHaveLength(1)
+    expect(engine.containers.get(NAME)?.running).toBe(true)
+  })
+
+  it('says why such a container cannot be built again', async () => {
     const instanceId = await created()
     engine.containers.delete(NAME)
+    engine.rules.push({ match: request => request.path.endsWith('/containers/create'), status: 500, message: 'write /var/lib/docker/x: no space left on device' })
     const error = await expectCode(provider.start(instanceId), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
-    expect(error.message).toContain('no longer exists')
+    expect(error.message).toContain('The disk of the container engine is full')
+    expect(error.message).not.toContain('/var/lib')
     await expectCode(provider.connect(instanceId), 'ENVIRONMENT_INVALID_STATE')
   })
 
@@ -753,6 +832,54 @@ describe('connect', () => {
     await provider.connect(instanceId)
     await provider.connect(instanceId)
     expect(helpers.clients).toHaveLength(1)
+  })
+
+  it('keeps an open connection working after its session, the container, or the Engine was lost', async () => {
+    const instanceId = await running()
+    const { connection } = helperConnection(await provider.connect(instanceId))
+    const read = (): Promise<unknown> => connection.request('fs.stat', { path: '/workspace' }, z.unknown())
+    helpers.clients[0]!.lose()
+    engine.containers.get(NAME)!.running = false
+    await Promise.all([read(), read()])
+    expect(engine.containers.get(NAME)?.running).toBe(true)
+    expect(helpers.clients).toHaveLength(2)
+    // A read that was under way runs again on the next session; a change does not.
+    const lost = (): Promise<never> => Promise.reject(new RemoteHelperTransportError('exec-stdio connection lost', 'TRANSPORT_DISCONNECTED'))
+    const second = helpers.clients[1]!
+    second.request = () => {
+      second.lose()
+      return lost()
+    }
+    await expect(read()).resolves.toMatchObject({ method: 'fs.stat' })
+    const third = helpers.clients[2]!
+    third.request = () => {
+      third.lose()
+      return lost()
+    }
+    await expect(connection.request('fs.write', { path: '/workspace/a' }, z.unknown())).rejects.toThrow('check first whether this one took effect')
+    // Nothing runs again on a connection that was closed while the read was under way.
+    const other = await provider.connect(instanceId)
+    helpers.clients[3]!.request = async () => {
+      await other.close()
+      helpers.clients[3]!.lose()
+      return await lost()
+    }
+    await expectCode(helperConnection(other).connection.request('fs.stat', {}, z.unknown()), 'ENVIRONMENT_INVALID_STATE')
+    await provider.stop(instanceId)
+    await expectCode(read(), 'ENVIRONMENT_INVALID_STATE')
+    expect(helpers.clients).toHaveLength(4)
+  })
+
+  it('starts a stopped container again before a command, once for all that wait', async () => {
+    const instanceId = await running()
+    engine.containers.get(NAME)!.running = false
+    engine.rules.push({
+      match: request => request.path.endsWith(`/containers/${NAME}/exec`) && engine.containers.get(NAME)?.running === false,
+      status: 409, message: `Container ${NAME} is not running`,
+    })
+    engine.requests.length = 0
+    await Promise.all([provider.exec(instanceId, ['true']), provider.exec(instanceId, ['true'])])
+    expect(engine.requests.filter(request => request.path.endsWith(`/containers/${NAME}/start`))).toHaveLength(1)
   })
 
   it('opens a new helper session after the open one is lost', async () => {
@@ -1408,7 +1535,8 @@ describe('inventory and teardown', () => {
     const before = engine.requests.length
     provider.hydrate(NAME, ENV_ID, specFor(), false)
     expect(engine.requests.length).toBe(before)
-    await expectCode(provider.start(NAME), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    await provider.start(NAME)
+    expect(engine.containers.get(NAME)?.running).toBe(true)
   })
 
   describe('egress after a restart', () => {

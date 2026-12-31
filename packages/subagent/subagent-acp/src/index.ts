@@ -180,7 +180,7 @@ class AcpProvider implements SubagentProvider {
     }
     let cwd: string
     try {
-      cwd = assertUsableCwd('subagent-acp', 'child cwd', request.cwd)
+      cwd = assertUsableCwd('subagent-acp', request.cwd)
     } catch (error: unknown) {
       const failure = acpConfigurationFailure(error)
       this.ctx.logger.warn(`subagent-acp "${this.name}": child start failed: %o`, error)

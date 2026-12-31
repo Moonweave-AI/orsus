@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import {
   SlotTestRuntime, stubConfigForm, usePinnedBrowserLanguages,
 } from '@moonweaveai/orsus-client-test-runtime'
@@ -56,6 +59,14 @@ describe('target-neutral Conversation apply wiring', () => {
     expect(source.getSnapshot().map(tab => tab.id)).toEqual(['chat', 'probe'])
     b.developerTools.set(true)
     expect(source.getSnapshot().map(tab => tab.id)).toEqual(['chat', 'trajectory', 'probe'])
+    await b.runtime.dispose()
+  })
+  it('says that no Space is open instead of an empty conversation while the Host binds no member', async () => {
+    const b = await bench()
+    const Main = b.runtime.slots.entries('main.conversation')[0]!.component as () => ReactNode
+    b.runtime.ctx.provide('uiSpaceMemberAccess', createSnapshotStore({ signal: undefined, revision: 1, unbound: true }) as never)
+    render(<Main />)
+    expect(screen.getByRole('status').textContent).toBe(kit.en.memberPageTitle)
     await b.runtime.dispose()
   })
   it('waits for the layout-owned conversation declaration before registering its subtree', async () => {

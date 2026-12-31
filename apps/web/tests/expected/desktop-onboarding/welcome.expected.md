@@ -1,20 +1,6 @@
 - region "欢迎使用 Orsus":
-  - complementary:
-    - strong: Orsus
-    - list:
-      - listitem: 欢迎
-      - listitem: 额度
-      - listitem: 用途
-      - listitem: 过程
-      - listitem: 完成
-    - heading "一分钟完成设置" [level=2]
-    - paragraph: 选择智能体如何与你协作，这些设置之后都可以更改。
-  - progressbar "欢迎使用 Orsus"
-  - text: 1 / 5
-  - heading "欢迎使用 Orsus" [level=1]:
-    - text: 欢迎使用
-    - emphasis: Orsus
-  - paragraph: Orsus 会以本地文件夹作为工作区，通过调用各种工具，读写本机文件，完成搜索整理资料、制作文档表格、编写代码、排查问题等各种任务。
+  - heading "欢迎使用 Orsus" [level=1]
+  - paragraph: 回答几个小问题就好，之后都可以更改。
   - list:
     - listitem:
       - strong: 委派，再评审
@@ -26,3 +12,4 @@
       - strong: 始终由你掌控
       - paragraph: 通过访问模式决定智能体何时需要你的批准。
   - button "开始设置"
+  - img "第 1 步，共 4 步"

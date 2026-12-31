@@ -1,18 +1,21 @@
 - dialog "开始使用":
   - heading "开始使用" [level=2]
-  - button "关闭"
-  - paragraph: 登录 Orsus 账号，或添加 API Key，即可开始使用。你的项目和文件保存在本地。
-  - button "通过浏览器跳转登录"
-  - text: 或使用邮箱与其他方式 邮箱
+  - paragraph: 你的项目和文件都保存在这台设备上。
+  - button "使用 Google 继续": Google
+  - button "使用 GitHub 继续": GitHub
+  - button "通过浏览器跳转登录": 浏览器
+  - text: 或使用邮箱 邮箱
   - textbox "邮箱"
   - text: 密码
-  - textbox "密码"
   - button "忘记密码？"
-  - button "使用 Google 继续"
-  - button "使用 GitHub 继续"
-  - button "配置自定义 Google / GitHub OAuth 或令牌"
+  - textbox "密码"
+  - button "显示"
+  - button "登录"
   - paragraph:
     - text: 没有账号？
     - button "去注册"
   - button "添加 API Key"
-  - button "登录"
+  - button "有空间邀请链接或邀请码？"
+  - button "配置自定义 Google / GitHub OAuth 或令牌"
+  - button "服务器：https://auth.moonweaveai.org 官方协调服务"
+  - button "关闭"

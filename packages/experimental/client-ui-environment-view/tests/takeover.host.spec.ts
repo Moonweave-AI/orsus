@@ -211,6 +211,21 @@ describe('EnvironmentTakeover', () => {
     expect(fake.appended).toHaveLength(1)
   })
 
+  it('keeps a takeover whose view ended and lets the next view claim it', () => {
+    const record = service.start(fake.agent, 'browser')
+    const lost = brandString<ViewId>('lost')
+    const next = brandString<ViewId>('next')
+    service.start(fake.agent, 'browser', lost)
+    service.releaseView(fake.agent.id, next)
+    expect(service.inputAuthority(fake.agent.id, lost)).toBe(record.id)
+    service.releaseView(fake.agent.id, lost)
+    expect(service.inputAuthority(fake.agent.id, lost)).toBeUndefined()
+    expect(service.view(fake.agent.id)).toMatchObject({ id: record.id, claimable: true })
+    expect(service.start(fake.agent, 'browser', next)).toBe(record)
+    expect(service.inputAuthority(fake.agent.id, next)).toBe(record.id)
+    expect(fake.appended).toHaveLength(1)
+  })
+
   it('holds the Agent\'s tool calls until control returns, and lets other Sessions and exempt tools through', async () => {
     await ctx.fiber.dispose()
     await mount({ exemptTools: ['ask_user'] })

@@ -85,6 +85,54 @@
   transform: translate(calc(-50% + var(--x) * var(--spread)), calc(0px - var(--y))) rotate(var(--tilt));
 }
 
+/* Without a container of its own the scene makes no stacking context, so that hands can lie in front of a card that hides the faces. */
+.bare {
+  container-type: normal;
+  overflow: visible;
+  background: none;
+}
+
+/* Hands lie on the lower edge, in front of whatever hides the rest of the character. */
+.hands {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  z-index: 2;
+  width: calc(var(--size) * 0.62);
+  height: 0;
+  transform: translateX(calc(-50% + var(--x) * var(--spread)));
+  pointer-events: none;
+}
+
+.hands i {
+  --hand: calc(var(--size) * 0.19);
+  position: absolute;
+  bottom: calc(var(--hand) * -0.55);
+  width: var(--hand);
+  height: calc(var(--hand) * 0.92);
+  border-radius: 48% 48% 46% 46% / 56% 56% 44% 44%;
+  background:
+    linear-gradient(color-mix(in srgb, var(--skin) 78%, #8a4a3c) 0 0) 36% 100% / 1.4px 34% no-repeat,
+    linear-gradient(color-mix(in srgb, var(--skin) 78%, #8a4a3c) 0 0) 64% 100% / 1.4px 34% no-repeat,
+    var(--skin);
+  box-shadow: 0 1px 2px rgb(70 40 90 / 22%);
+}
+
+.hands i:first-child {
+  left: 0;
+  rotate: -8deg;
+}
+
+.hands i:last-child {
+  right: 0;
+  rotate: 8deg;
+}
+
+/* Shut eyes answer what the person types; the signs around a pose say something else. */
+.scene:not([data-eyes='open']) [data-layer='pose-fx'] {
+  display: none;
+}
+
 /* Characters stand free in a scene, without the disc of a portrait. */
 .guest [data-layer='backdrop'] {
   display: none;
@@ -130,6 +178,17 @@
     animation-delay: calc(var(--turn) * 45ms);
   }
 
+  .hands {
+    animation: hold 200ms ease-out both;
+    animation-delay: calc(var(--turn) * 45ms + 300ms);
+  }
+
+  @keyframes hold {
+    from {
+      scale: 0.4;
+    }
+  }
+
   @keyframes arrive {
     from {
       transform: translate(calc(-50% + var(--x) * var(--spread)), 110%) rotate(0deg);
@@ -140,6 +199,7 @@
 /* Narrow windows bring everyone closer together, so that no tile is cut in half. */
 @container (max-width: 480px) {
   .guest,
+  .hands,
   .tile {
     --spread: 0.78;
   }

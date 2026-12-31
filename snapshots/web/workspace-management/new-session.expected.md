@@ -4,8 +4,8 @@ Before New Session
   - button "Workspace actions for New session regression"
   - button "New session · New session regression"
   - group:
-    - button "Idle Use the read tool twice":
-      - img "Idle"
+    - button "Chat Use the read tool twice":
+      - img "Chat"
       - text: Use the read tool twice
     - button "Session options · Use the read tool twice"
 After New Session
@@ -14,7 +14,7 @@ After New Session
   - button "Workspace actions for New session regression"
   - button "New session · New session regression"
   - group:
-    - button "Idle Use the read tool twice":
-      - img "Idle"
+    - button "Chat Use the read tool twice":
+      - img "Chat"
       - text: Use the read tool twice
     - button "Session options · Use the read tool twice"

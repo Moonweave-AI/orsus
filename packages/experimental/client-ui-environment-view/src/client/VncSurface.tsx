@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import type { RfbChannel } from '@novnc/novnc/lib/rfb.js'
 import type { VirtualCursorState } from '../types.ts'
-import type { VncPipe } from './model.ts'
+import type { ViewScreen, VncPipe } from './model.ts'
 import { PipeChannel } from './vnc-channel.ts'
 import { VirtualCursorOverlay, type VirtualCursorLabels } from './VirtualCursorOverlay.tsx'
 import css from './environment-view.module.css'
@@ -70,6 +70,10 @@ export interface VncSurfaceProps {
   readonly onReady?: (() => void) | undefined
   /** Report that the viewer failed to start or disconnected. */
   readonly onFailed: () => void
+  /** Receive the last picture of a viewer that ends, as JPEG. */
+  readonly onLastPicture?: ((picture: ViewScreen) => void) | undefined
+  /** Report a press on the desktop while the human only watches. */
+  readonly onPress?: (() => void) | undefined
   /** Optional live synthetic Agent cursor rendered above the VNC surface. */
   readonly cursor?: VirtualCursorState | undefined
   /** Localized labels for the synthetic cursor overlay. */
@@ -88,6 +92,8 @@ export function VncSurface({
   createViewer = loadNoVnc,
   onReady,
   onFailed,
+  onLastPicture,
+  onPress,
   cursor,
   cursorLabels,
 }: VncSurfaceProps): ReactNode {
@@ -100,6 +106,8 @@ export function VncSurface({
   ready.current = onReady
   const failed = useRef(onFailed)
   failed.current = onFailed
+  const lastPicture = useRef(onLastPicture)
+  lastPicture.current = onLastPicture
 
   useEffect(() => {
     const element = target.current
@@ -116,6 +124,8 @@ export function VncSurface({
     }, reportFailed)
     return () => {
       stopped = true
+      const picture = pictureOf(element)
+      if (picture !== undefined) lastPicture.current?.(picture)
       viewer.current?.disconnect()
       viewer.current = undefined
       channel.close()
@@ -130,7 +140,7 @@ export function VncSurface({
   const frame = useCanvasFrame(host, target, cursor !== undefined)
 
   return (
-    <div ref={host} className={css.vncHost}>
+    <div ref={host} className={css.vncHost} onPointerDown={controlling ? undefined : onPress}>
       <div ref={target} className={css.vnc} role="application" aria-label={label} data-controlling={controlling ? '' : undefined} />
       {cursor !== undefined && cursorLabels !== undefined && (
         <div className={css.cursorFrame} style={frame} data-cursor-frame="">
@@ -139,6 +149,14 @@ export function VncSurface({
       )}
     </div>
   )
+}
+
+/** The picture that the viewer's canvas shows now, or `undefined` before the first one. */
+function pictureOf(element: HTMLElement): ViewScreen | undefined {
+  const canvas = element.querySelector('canvas')
+  if (canvas === null || canvas.width === 0 || canvas.height === 0) return undefined
+  const [, data = ''] = canvas.toDataURL('image/jpeg', 0.7).split(',')
+  return data === '' ? undefined : { data, width: canvas.width, height: canvas.height }
 }
 
 /**

@@ -6,4 +6,4 @@ Enter API key [password]
 Show
 Test connection [disabled]
 Set up later
-Back to sign in
+Back

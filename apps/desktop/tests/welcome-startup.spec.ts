@@ -1,7 +1,10 @@
 vi.mock('../src/web-document.ts', () => ({ authenticateWebHost: async () => 'test-cookie', serveWebDocument: vi.fn(), forwardWebRequest: vi.fn() }))
 /** Welcome startup uses the Host before transitioning to the workspace. */
 
-import { afterEach, expect, it, vi } from 'vitest'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { BrowserWindowConstructorOptions } from 'electron'
 import type { DesktopLocale } from '../src/locale.ts'
 import type { AccountView } from '@moonweaveai/orsus-account/types'
@@ -35,6 +38,8 @@ const state = vi.hoisted(() => ({
   welcomeLocale: undefined as DesktopLocale | undefined,
   preference: 'zh',
   hasApiKey: false,
+  userData: '',
+  destroyWorkspace: vi.fn(),
   handlers: new Map<string, (...args: unknown[]) => unknown>(),
   listeners: new Map<string, (...args: unknown[]) => void>(),
   contents: undefined as { mainFrame: { url: string } } | undefined,
@@ -61,7 +66,7 @@ vi.mock('electron', () => ({
     getVersion: () => '1.0.0',
     setAboutPanelOptions: vi.fn(),
     getAppPath: () => '/development-app',
-    getPath: (name: string) => name === 'userData' ? '/desktop-user-data' : `/development-${name}`,
+    getPath: (name: string) => name === 'userData' ? state.userData : `/development-${name}`,
     setAppLogsPath: vi.fn(),
     commandLine: { hasSwitch: () => false },
     getPreferredSystemLanguages: () => ['en-US'],
@@ -89,6 +94,7 @@ vi.mock('electron', () => ({
     focus = state.focusWorkspace
     moveTop = state.moveTopWorkspace
     hide = state.hideWorkspace
+    destroy = state.destroyWorkspace
     show = state.showWorkspace
     showInactive = state.showInactiveWorkspace
     async loadURL(url: string) { state.contents = this.webContents; await state.loadWorkspace(url); this.ready?.() }
@@ -195,7 +201,18 @@ vi.mock('../src/welcome-window.ts', () => ({
   },
 }))
 
+const startRecord = () => join(state.userData, 'desktop', 'start-window.json')
+const recordLastStart = (record: object) => { writeFileSync(startRecord(), JSON.stringify(record)) }
+const lastStart = (): unknown => JSON.parse(readFileSync(startRecord(), 'utf8'))
+
+beforeEach(() => {
+  state.userData = mkdtempSync(join(tmpdir(), 'orsus-welcome-user-data-'))
+  mkdirSync(join(state.userData, 'desktop'))
+  // Like the first start after an update: nothing is known about the person.
+  recordLastStart({})
+})
 afterEach(() => {
+  rmSync(state.userData, { recursive: true, force: true })
   vi.clearAllTimers()
   vi.useRealTimers()
   vi.unstubAllEnvs()
@@ -306,20 +323,14 @@ it.each([false, true])('starts welcome onboarding without carrying update focus 
   const welcomeCount = state.beforeWelcome.mock.calls.length
   const signedIn: AccountView = { ...account, status: 'credential-stored', attempt: null }
   const signedOut: AccountView = { ...account, status: 'signed-out', attempt: null }
-  // A server-expired credential keeps the workspace open, where the renderer offers sign-in in place.
+  // A credential that ended by itself keeps the workspace open while an API key can still work.
+  state.hasApiKey = true
   state.accountListener!(signedIn)
   state.accountListener!({ ...signedOut, expired: true })
   await vi.advanceTimersByTimeAsync(0)
   expect(state.beforeWelcome).toHaveBeenCalledTimes(welcomeCount)
   expect(await state.operations!.takeNotice()).toBeUndefined()
-  state.hasApiKey = true
-  state.accountListener!(signedOut)
-  await vi.advanceTimersByTimeAsync(0)
-  expect(state.beforeWelcome).toHaveBeenCalledTimes(welcomeCount)
-  expect(await state.operations!.takeNotice()).toBeUndefined()
-  state.hasApiKey = false
-  // Signing out explicitly after an expiry still opens Welcome.
-  state.accountListener!({ ...signedOut, expired: true })
+  // Signing out leads to the start page, with an API key too.
   state.accountListener!(signedOut)
   await vi.waitFor(() => { expect(state.beforeWelcome).toHaveBeenCalledTimes(welcomeCount + 1) })
   expect(await state.operations!.takeNotice()).toBe('signed-out')
@@ -407,6 +418,37 @@ it('brings the welcome page back when the quit that closed it stays open or fail
   expect(console.error).toHaveBeenCalledWith('desktop quit: confirmation unavailable', expect.any(Error))
 }, 30_000)
 
+it('opens the start page when the account ends by itself and no API key is left', async () => {
+  prepareWelcomeStart()
+  state.hasApiKey = true
+  await import('../src/main.ts')
+  await vi.waitFor(() => { expect(state.showWorkspace).toHaveBeenCalledOnce() })
+  const account: AccountView = { status: 'signed-out', attempt: null, links: { usageUrl: '', topUpUrl: '' } }
+  state.hasApiKey = false
+  state.accountListener!({ ...account, status: 'credential-stored' })
+  state.accountListener!({ ...account, expired: true })
+  await vi.waitFor(() => { expect(state.beforeWelcome).toHaveBeenCalledOnce() })
+  await vi.waitFor(() => { expect(state.hideWorkspace).toHaveBeenCalledOnce() })
+  expect(await state.operations!.takeNotice()).toBe('session-expired')
+}, 30_000)
+
+it.each(['win32', 'darwin'])('returns to the workspace when a person closes the start page they opened from it (%s)', async (platform) => {
+  prepareWelcomeStart()
+  vi.stubGlobal('process', { ...process, platform })
+  state.hasApiKey = true
+  await import('../src/main.ts')
+  await vi.waitFor(() => { expect(state.showWorkspace).toHaveBeenCalledOnce() })
+  const event = { sender: state.contents, senderFrame: state.contents!.mainFrame }
+  await state.handlers.get(DESKTOP_IPC.openStart)!(event)
+  expect(state.beforeWelcome).toHaveBeenCalledOnce()
+  expect(state.hideWorkspace).toHaveBeenCalledOnce()
+  expect(await state.operations!.takeNotice()).toBeUndefined()
+  state.showWorkspace.mockClear()
+  for (const closed of state.welcomeClosed.splice(0)) closed()
+  await vi.waitFor(() => { expect(state.showWorkspace).toHaveBeenCalledOnce() })
+  expect(state.quit).not.toHaveBeenCalled()
+}, 30_000)
+
 it('keeps the workspace reachable when the welcome page fails after signing out', async () => {
   prepareWelcomeStart()
   state.hasApiKey = true
@@ -424,4 +466,80 @@ it('keeps the workspace reachable when the welcome page fails after signing out'
   state.appListeners.get('second-instance')!()
   expect(state.showWorkspace).toHaveBeenCalledOnce()
   expect(state.beforeWelcome).toHaveBeenCalledOnce()
+}, 30_000)
+
+const signedOut: AccountView = { status: 'signed-out', attempt: null, links: { usageUrl: '', topUpUrl: '' } }
+
+it('opens the start page before the Host for a person who was not signed in, and lets its requests wait', async () => {
+  prepareWelcomeStart()
+  recordLastStart({ welcome: true, locale: 'zh' })
+  const host = Promise.withResolvers<{ url: string; injections: never[] }>()
+  state.startHost.mockReturnValueOnce(host.promise)
+  await import('../src/main.ts')
+  await vi.waitFor(() => { expect(state.operations).toBeDefined() })
+  expect(state.welcomeLocale).toMatchObject({ id: 'zh-CN' })
+  const account = vi.fn()
+  void state.operations!.getAccountState!().then(account)
+  const entered = vi.fn()
+  void state.operations!.skip().then(entered)
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(state.showWorkspace).not.toHaveBeenCalled()
+  expect(account).not.toHaveBeenCalled()
+  expect(entered).not.toHaveBeenCalled()
+  host.resolve({ url: 'http://127.0.0.1:3080/?token=test', injections: [] })
+  await vi.waitFor(() => { expect(account).toHaveBeenCalledExactlyOnceWith(signedOut) })
+  await vi.waitFor(() => { expect(entered).toHaveBeenCalledOnce() })
+  expect(state.beforeWelcome).toHaveBeenCalledOnce()
+  expect(state.closeWelcome).toHaveBeenCalledOnce()
+  expect(state.showWorkspace).toHaveBeenCalled()
+}, 30_000)
+
+it('leaves the early start page for the workspace when the Host knows an API key', async () => {
+  prepareWelcomeStart()
+  recordLastStart({ welcome: true, locale: null })
+  state.hasApiKey = true
+  const host = Promise.withResolvers<{ url: string; injections: never[] }>()
+  state.startHost.mockReturnValueOnce(host.promise)
+  await import('../src/main.ts')
+  await vi.waitFor(() => { expect(state.operations).toBeDefined() })
+  expect(state.welcomeLocale).toMatchObject({ id: 'en' })
+  host.resolve({ url: 'http://127.0.0.1:3080/?token=test', injections: [] })
+  await vi.waitFor(() => { expect(state.closeWelcome).toHaveBeenCalledOnce() })
+  expect(state.showWorkspace).toHaveBeenCalledOnce()
+  await vi.waitFor(() => { expect(lastStart()).toEqual({ welcome: false, locale: 'zh' }) })
+}, 30_000)
+
+it('keeps the boot page as the stand-in for an early start page that does not load', async () => {
+  prepareWelcomeStart()
+  recordLastStart({ welcome: true, locale: null })
+  const loading = Promise.withResolvers<undefined>()
+  state.beforeWelcome.mockReturnValueOnce(loading.promise)
+  state.startHost.mockReturnValueOnce(new Promise(() => {}))
+  await import('../src/main.ts')
+  await vi.waitFor(() => { expect(state.startHost).toHaveBeenCalledOnce() })
+  await vi.advanceTimersByTimeAsync(4_000)
+  expect(state.showWorkspace).toHaveBeenCalledOnce()
+  loading.resolve(undefined)
+  await vi.waitFor(() => { expect(state.hideWorkspace).toHaveBeenCalledOnce() })
+}, 30_000)
+
+it('opens no window by itself after the early start page was closed on macOS, and brings it back when asked', async () => {
+  prepareWelcomeStart()
+  vi.stubGlobal('process', { ...process, platform: 'darwin' })
+  recordLastStart({ welcome: true, locale: null })
+  const host = Promise.withResolvers<{ url: string; injections: never[] }>()
+  state.startHost.mockReturnValueOnce(host.promise)
+  await import('../src/main.ts')
+  await vi.waitFor(() => { expect(state.hideWorkspace).toHaveBeenCalledOnce() })
+  await vi.waitFor(() => { expect(state.startHost).toHaveBeenCalledOnce() })
+  for (const closed of state.welcomeClosed.splice(0)) closed()
+  expect(state.destroyWorkspace).not.toHaveBeenCalled()
+  host.resolve({ url: 'http://127.0.0.1:3080/?token=test', injections: [] })
+  await vi.waitFor(() => { expect(lastStart()).toEqual({ welcome: true, locale: 'zh' }) })
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(state.beforeWelcome).toHaveBeenCalledOnce()
+  expect(state.showWorkspace).not.toHaveBeenCalled()
+  state.appListeners.get('second-instance')!()
+  await vi.waitFor(() => { expect(state.beforeWelcome).toHaveBeenCalledTimes(2) })
+  expect(state.showWorkspace).not.toHaveBeenCalled()
 }, 30_000)

@@ -5,26 +5,19 @@
 .actions { box-sizing: border-box; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; width: 100%; padding: 12px 20px 16px; gap: 8px; }
 .primaryButton, .secondaryButton { min-width: 72px; }
 .description { margin: 0; padding: 0 20px; font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); color: var(--dsw-text-2); }
-.form { display: flex; flex-direction: column; gap: 12px; padding: 4px 20px 0; }
+.form { display: flex; flex-direction: column; gap: 14px; padding: 0 24px; }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); font-weight: 500; color: var(--dsw-text-1); }
-.field input { box-sizing: border-box; height: 32px; padding: 0 10px; border: 0; border-radius: var(--dsw-radius-8); background: var(--dsw-field); color: var(--dsw-text-1); font: inherit; font-weight: 400; transition: background 100ms, box-shadow 100ms; }
+.field input { box-sizing: border-box; width: 100%; height: 40px; padding: 0 14px; border: 0; border-radius: var(--dsw-radius-12); background: var(--dsw-field); color: var(--dsw-text-1); font: inherit; font-size: var(--dsw-font-size-14); font-weight: 400; transition: background var(--dsw-dur-color), box-shadow var(--dsw-dur-color); }
 .field input:hover:not(:disabled) { background: var(--dsw-field-hover); }
-.field input:focus { outline: none; box-shadow: inset 0 0 0 1px var(--dsw-border-strong); }
-/* The label slot is as wide as the longest provider name, so centering the row also lines the marks up. */
-.providers { display: flex; flex-direction: column; gap: 8px; }
-.providers .providerButton { justify-content: center; gap: 8px; width: 100%; }
-.providerLabel { flex: none; width: 10.2em; text-align: left; white-space: nowrap; }
-:lang(zh) .providerLabel { width: 8em; }
-.switchRow { display: flex; align-items: baseline; justify-content: center; gap: 0.35em; margin: 4px 0 2px; padding-top: 12px; border-top: 1px solid var(--dsw-border-subtle); font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); color: var(--dsw-text-2); }
+.field input:focus { outline: none; box-shadow: 0 0 0 2px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); }
 .switchAction { border: 0; margin: 0; padding: 0; background: transparent; color: var(--dsw-accent-text); font: inherit; font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); font-weight: 500; cursor: pointer; }
 .form > .switchAction { align-self: flex-end; }
 .switchAction:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
 .switchAction:focus-visible { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; border-radius: 2px; }
 .switchAction:disabled { cursor: not-allowed; opacity: 0.4; }
-.switchMode { align-self: flex-start; }
 .link { border: 0; padding: 0; background: transparent; color: var(--dsw-accent-text); font: inherit; text-decoration: underline; cursor: pointer; }
 .spinner { flex: none; animation: spin 1s linear infinite; }
-.primaryButton:has(.spinner) { opacity: 1; }
+.wide:has(.spinner) { opacity: 1; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
 .hint { display: block; margin-top: 8px; font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); color: var(--dsw-text-3); }
@@ -42,8 +35,8 @@
 }
 .recoverySubmit {
   border: 0;
-  padding: 0 14px;
-  height: var(--dsw-control-h-md);
+  padding: 0 18px;
+  height: 40px;
   border-radius: var(--dsw-radius-control);
   background: var(--dsw-accent);
   color: var(--dsw-accent-fg);
@@ -74,7 +67,6 @@
 .passwordGuidance [data-met] { color: var(--dsw-success-fg); }
 
 .reauthSheet { overflow-y: auto; }
-.reauthSheet .actions { margin-top: auto; padding-block: 16px; }
 
 .setupPanel {
   display: flex;
@@ -129,7 +121,8 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 12px 20px;
+  padding: 0 24px;
+  text-align: center;
 }
 .deviceCodeRow {
   display: flex;
@@ -155,9 +148,6 @@
   line-height: var(--dsw-leading-13);
   text-decoration: underline;
 }
-.browserPrimaryButton {
-  width: 100%;
-}
 .methodDivider {
   display: flex;
   align-items: center;
@@ -174,23 +164,6 @@
   height: 1px;
   background: var(--dsw-border-subtle);
 }
-.customSetupLink {
-  align-self: center;
-  border: 0;
-  margin: 0;
-  padding: 2px 0;
-  background: transparent;
-  color: var(--dsw-text-3);
-  font: inherit;
-  font-size: var(--dsw-font-size-12);
-  line-height: var(--dsw-leading-12);
-  cursor: pointer;
-}
-.customSetupLink:hover:not(:disabled) {
-  color: var(--dsw-accent-text);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
 .setupProviderSwitch {
   display: flex;
   flex-wrap: wrap;
@@ -206,8 +179,8 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  margin: 4px 20px 0;
-  height: var(--dsw-control-h-md);
+  margin: 4px 24px 0;
+  height: 40px;
   padding: 0 14px;
   border-radius: var(--dsw-radius-control);
   background: var(--dsw-bg-raised);
@@ -226,26 +199,24 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--dsw-border-subtle);
+  width: 100%;
 }
 .coordToggle {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: 8px;
-  width: 100%;
+  align-self: center;
+  max-width: 100%;
   border: 0;
-  padding: 6px 8px;
+  padding: 2px 8px;
   border-radius: var(--dsw-radius-8);
-  background: var(--dsw-field);
-  color: var(--dsw-text-2);
+  background: transparent;
+  color: var(--dsw-text-3);
   font: inherit;
   font-size: var(--dsw-font-size-12);
   line-height: var(--dsw-leading-12);
-  font-weight: 500;
   cursor: pointer;
-  text-align: left;
 }
 .coordToggle:hover:not(:disabled) {
   background: var(--dsw-field-hover);
@@ -261,7 +232,7 @@
   flex: none;
   padding: 2px 6px;
   border-radius: var(--dsw-radius-6);
-  background: var(--dsw-bg-surface);
+  background: var(--dsw-field);
   color: var(--dsw-text-2);
   font-size: var(--dsw-font-size-11, 11px);
   font-weight: 500;
@@ -295,3 +266,34 @@
   color: var(--dsw-danger-fg);
   font-weight: 500;
 }
+
+/* Card of the sign-in dialog: a scene with characters, then one centered column. */
+.card { position: relative; width: min(440px, 100%); max-height: calc(100vh - 48px); overflow-y: auto; user-select: none; box-sizing: border-box; border-radius: var(--dsw-radius-16); }
+.scene { height: 136px; }
+.closeButton { position: absolute; top: 12px; right: 12px; z-index: 3; }
+.closeButton button { border-radius: 50%; background: color-mix(in srgb, var(--dsw-bg-float) 72%, transparent); }
+.heading, .card .recovery h2, .reauthSheet .recovery h2 { margin: 22px 24px 0; color: var(--dsw-text-1); font-size: var(--dsw-font-size-24); line-height: var(--dsw-leading-24); font-weight: 600; letter-spacing: var(--dsw-track-title); text-align: center; text-wrap: balance; }
+.card .description, .reauthSheet .description { text-align: center; text-wrap: balance; font-size: var(--dsw-font-size-14); line-height: var(--dsw-leading-14); }
+.heading + .form, .heading + .description, .heading + div { margin-top: 6px; }
+.providers { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+.provider { display: grid; justify-items: center; align-content: center; gap: 6px; min-height: 66px; padding: 0 8px; border: 0; border-radius: var(--dsw-radius-16); background: var(--dsw-field); color: var(--dsw-text-1); font: inherit; font-size: var(--dsw-font-size-13); font-weight: 500; cursor: pointer; transition: background var(--dsw-dur-color), transform var(--dsw-dur-move-fast) var(--dsw-ease-out); }
+.provider svg { flex: none; width: 20px; height: 20px; }
+.provider:hover:not(:disabled) { background: var(--dsw-field-hover); }
+.provider:active:not(:disabled) { transform: scale(0.985); }
+.provider:disabled { cursor: default; opacity: 0.5; }
+.provider:focus-visible, .reveal button:focus-visible, .quietLink:focus-visible { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; }
+.labelRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.labelRow .switchAction { font-size: var(--dsw-font-size-12); }
+.reveal { position: relative; }
+.reveal input { padding-inline-end: 64px; }
+.reveal button { position: absolute; top: 7px; right: 8px; height: 26px; padding: 0 8px; border: 0; border-radius: var(--dsw-radius-8); background: transparent; color: var(--dsw-text-2); font: inherit; font-size: var(--dsw-font-size-12); font-weight: 400; cursor: pointer; }
+.reveal button:hover { background: var(--dsw-state-hover); color: var(--dsw-text-1); }
+.foot { box-sizing: border-box; display: flex; flex-direction: column; align-items: stretch; gap: 10px; width: 100%; padding: 20px 24px 24px; }
+.wide { width: 100%; min-height: 40px; font-size: var(--dsw-font-size-14); }
+.switchRow { display: flex; align-items: baseline; justify-content: center; gap: 0.35em; margin: 2px 0 0; font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); color: var(--dsw-text-2); }
+.more { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; }
+.quietLink { border: 0; margin: 0; padding: 2px 4px; border-radius: var(--dsw-radius-6); background: transparent; color: var(--dsw-text-3); font: inherit; font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); cursor: pointer; }
+.quietLink:hover:not(:disabled) { color: var(--dsw-accent-text); text-decoration: underline; text-underline-offset: 3px; }
+.card .recovery, .reauthSheet .recovery { padding-bottom: 24px; text-align: center; }
+.card .recovery .field, .reauthSheet .recovery .field, .recovery .passwordGuidance { text-align: start; }
+.reauthSheet .foot { margin-top: auto; }

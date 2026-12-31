@@ -298,7 +298,7 @@ export function ReviewCard({
   }
 
   useEffect(() => {
-    if (!collapsed) containerRef.current?.focus()
+    if (!collapsed) containerRef.current?.focus({ preventScroll: true })
   }, [card.id, collapsed, card.canDecide])
 
   // Dismiss overflow menu on outside pointerdown.

@@ -1,6 +1,6 @@
 /** Work-purpose selection with controlled, independently selectable cards. */
 import type { RefObject } from 'react'
-import { Button, IconCheckOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, IconCheckOutlineRegular, IconCodeOutlineRegular, IconDocumentOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { OnboardingPurpose } from '../onboarding-settings.ts'
 import type { DesktopOnboardingProps } from './onboarding-contract.ts'
 import css from './DesktopOnboarding.module.css'
@@ -20,19 +20,17 @@ export function OnboardingPurposeStep({ t, heading, busy, purpose, onSelect, onC
     const development = value === 'development' ? !selected('development') : selected('development')
     onSelect(office && development ? 'both' : office ? 'office' : development ? 'development' : null)
   }
-  return <div className={css.content}>
-    <div className={css.copy}>
-      <h1 id="desktop-onboarding-title" ref={heading} tabIndex={-1}>{t('onboardingPurposePrefix')} <em className={css.brand}>{t('onboardingBrand')}</em> {t('onboardingPurposeSuffix')}</h1>
-      <p className={css.subtitle}>{t('onboardingPurposeDescription')}</p>
-    </div>
-    <div className={css.purposeCards}>
+  return <>
+    <header className={css.copy}>
+      <h1 id="desktop-onboarding-title" ref={heading} tabIndex={-1}>{t('onboardingPurposePrefix')} {t('onboardingBrand')} {t('onboardingPurposeSuffix')}</h1>
+      <p>{t('onboardingPurposeDescription')}</p>
+    </header>
+    <div className={css.options}>
       {(['office', 'development'] as const).map(value => <PurposeCard key={value} purpose={value} checked={selected(value)} t={t} onToggle={() => { toggle(value) }} />)}
     </div>
-    <div className={`${css.primaryAction} ${css.purposeAction}`}>
-      <Button className={css.action} variant="primary" disabled={purpose === null} aria-disabled={busy || purpose === null}
-        onClick={() => { if (purpose !== null && !busy) onContinue() }}>{t('onboardingContinue')}</Button>
-    </div>
-  </div>
+    <Button className={css.action} variant="primary" disabled={purpose === null} aria-disabled={busy || purpose === null}
+      onClick={() => { if (purpose !== null && !busy) onContinue() }}>{t(purpose === 'office' ? 'onboardingEnter' : 'onboardingContinue')}</Button>
+  </>
 }
 
 function PurposeCard({ purpose, checked, t, onToggle }: {
@@ -42,14 +40,12 @@ function PurposeCard({ purpose, checked, t, onToggle }: {
   onToggle: () => void
 }) {
   const titleKey = purpose === 'office' ? 'onboardingOffice' : 'onboardingDevelopment'
-  return <div className={`${css.card} ${checked ? css.selected : ''}`}>
-    <div className={css.cardTop}>
-      <label className={css.cardCheckbox}>
-        <input type="checkbox" aria-label={t(titleKey)} checked={checked} onChange={onToggle} />
-        <span className={css.indicator} aria-hidden="true"><IconCheckOutlineRegular /></span>
-      </label>
-    </div>
-    <span className={css.cardTitle}>{t(titleKey)}</span>
-    <span className={css.cardDescription}>{t(purpose === 'office' ? 'onboardingOfficeDescription' : 'onboardingDevelopmentDescription')}</span>
-  </div>
+  const Icon = purpose === 'office' ? IconDocumentOutlineRegular : IconCodeOutlineRegular
+  return <label className={css.option} data-tint={purpose === 'office' ? 'rose' : 'sky'}>
+    <input type="checkbox" aria-label={t(titleKey)} checked={checked} onChange={onToggle} />
+    <span className={css.optionIcon} aria-hidden="true"><Icon size={18} /></span>
+    <span className={css.optionText}><strong>{t(titleKey)}</strong>
+      <span>{t(purpose === 'office' ? 'onboardingOfficeDescription' : 'onboardingDevelopmentDescription')}</span></span>
+    <span className={css.tick} aria-hidden="true"><IconCheckOutlineRegular size={14} /></span>
+  </label>
 }

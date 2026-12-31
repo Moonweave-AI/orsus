@@ -5,16 +5,14 @@
     - tab "Chat" [selected]
     - tab "Trajectory"
   - heading "What should we work on?" [level=1]
-  - paragraph: Reads code, edits files and runs commands in workspace, and pauses to ask when it needs you.
-  - button "Choose workspace": workspace
   - button "Standard mode"
   - list "Suggestions":
     - listitem:
-      - 'button "Fix a bug: login times out on slow networks"'
+      - button "Find a bug"
     - listitem:
-      - button "Add the missing tests to the auth module"
+      - button "Add missing tests"
     - listitem:
-      - button "Read this repo and write an architecture overview"
+      - button "Summarize this project"
   - button "Attach files or run commands"
   - textbox "Describe your goal or pick a task…"
   - button "Turn on plan mode": Plan

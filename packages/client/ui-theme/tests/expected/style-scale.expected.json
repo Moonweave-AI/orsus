@@ -13,7 +13,30 @@
     ".scene[data-theme='dark']: --line: #8068bd",
     ".scene[data-theme='dark']: --star: #cdb5ff",
     ".scene[data-theme='dark']: --speech: #6a55a8",
-    ".scene[data-theme='dark']: --speech-text: #f4edff"
+    ".scene[data-theme='dark']: --speech-text: #f4edff",
+    ".hands i: background: linear-gradient(color-mix(in srgb, var(--skin) 78%, #8a4a3c) 0 0) 36% 100% / 1.4px 34% no-repeat,\n    linear-gradient(color-mix(in srgb, var(--skin) 78%, #8a4a3c) 0 0) 64% 100% / 1.4px 34% no-repeat,\n    var(--skin)",
+    ".hands i: box-shadow: 0 1px 2px rgb(70 40 90 / 22%)"
+  ],
+  "client/ui-primitives/src/CharacterStage.module.css": [
+    ".stage: --stage-top: #ece4ff",
+    ".stage: --stage-bottom: #ffeef5",
+    ".stage: --stage-moon: #f6f1ff",
+    ".stage: --stage-line: #c9b2f5",
+    ".stage: --stage-star: #a78be4",
+    ".stage: --stage-cloud: #ffffff",
+    ".stage: --stage-text: #574a7a",
+    ".stage[data-theme='dark']: --stage-top: #1d1833",
+    ".stage[data-theme='dark']: --stage-bottom: #33243f",
+    ".stage[data-theme='dark']: --stage-moon: #2a2247",
+    ".stage[data-theme='dark']: --stage-line: #5b4a8c",
+    ".stage[data-theme='dark']: --stage-star: #b9a0f2",
+    ".stage[data-theme='dark']: --stage-cloud: #4a3a66",
+    ".stage[data-theme='dark']: --stage-text: #cbbfe8",
+    ".card: box-shadow: 0 0 0 1px rgb(120 90 180 / 8%), 0 24px 60px -20px rgb(84 52 148 / 32%)",
+    ".stage[data-theme='dark'] .card: box-shadow: 0 0 0 1px rgb(200 180 255 / 10%), 0 24px 60px -20px rgb(0 0 0 / 60%)"
+  ],
+  "client/ui-primitives/src/avatar/PictureChoice.module.css": [
+    ".letter: color: #ffffff"
   ],
   "client/ui-primitives/src/ds/Avatar.module.css": [
     ".human: background: oklch(0.93 0.04 var(--dsw-av-hue))",

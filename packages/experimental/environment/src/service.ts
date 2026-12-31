@@ -611,6 +611,10 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     return this.gui.touch(id)
   }
 
+  holdGui(id: EnvironmentId): () => void {
+    return this.gui.hold(id)
+  }
+
   async openPort(id: EnvironmentId, port: number, signal?: AbortSignal): Promise<Duplex | undefined> {
     this.assertOpen()
     const record = this.requireRecord(id)
@@ -1370,8 +1374,26 @@ export class EnvironmentServiceImpl implements EnvironmentService {
   private async runRestart(id: EnvironmentId, signal?: AbortSignal): Promise<EnvironmentRecord> {
     this.assertOpen()
     if (signal?.aborted) throw abortErrorOf(signal)
-    this.requireRecord(id)
+    const record = this.requireRecord(id)
+    if (record.state === 'failed' && record.providerInstanceId !== undefined) return this.repairFailed(id, signal)
     return this.gate.run(id, () => this.restartLocked(id, signal))
+  }
+
+  /** Stop what a failed environment left running, then start it with its files. */
+  private async repairFailed(id: EnvironmentId, signal: AbortSignal | undefined): Promise<EnvironmentRecord> {
+    await this.gate.run(id, async () => {
+      const record = this.requireRecord(id)
+      if (record.state !== 'failed') return
+      this.assertLeaseableState(record)
+      try {
+        await this.requireProvider(record.provider).stop(this.requireInstanceId(record), signal)
+      } catch (error: unknown) {
+        if (signal?.aborted) throw abortErrorOf(signal)
+        // The start reports whatever still prevents the environment from running.
+        this.ctx.logger.warn(`The failed environment '${id}' could not be stopped before its start.`, error)
+      }
+    })
+    return this.runStartEnv(id, signal)
   }
 
   /**

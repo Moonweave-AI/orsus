@@ -216,3 +216,16 @@ private final class AlivePIDSet: @unchecked Sendable {
     }
     try latch.check()
 }
+
+@Test func windowBehindSkipsExcludedAndHiddenWindows() {
+    func window(_ id: UInt32, _ pid: Int32, x: Double, width: Double, onScreen: Bool = true) -> WindowInfo {
+        WindowInfo(windowID: id, pid: pid, appName: "app-\(pid)", title: "", bounds: WindowBounds(x: x, y: 0, width: width, height: 300),
+                   isOnScreen: onScreen, onCurrentSpace: nil)
+    }
+    let windows = [window(1, 900, x: 0, width: 800), window(2, 910, x: 0, width: 800, onScreen: false),
+                   window(3, 920, x: 0, width: 200), window(4, 930, x: 0, width: 800)]
+    #expect(TaggedDisplayInput.windowBehind(at: CGPoint(x: 100, y: 50), excludedPids: [900], windows: windows)?.pid == 920)
+    #expect(TaggedDisplayInput.windowBehind(at: CGPoint(x: 500, y: 50), excludedPids: [900], windows: windows)?.pid == 930)
+    #expect(TaggedDisplayInput.windowBehind(at: nil, excludedPids: [900], windows: windows)?.pid == 920)
+    #expect(TaggedDisplayInput.windowBehind(at: nil, excludedPids: [900, 920, 930], windows: windows) == nil)
+}

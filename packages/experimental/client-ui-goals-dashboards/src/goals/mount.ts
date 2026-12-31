@@ -76,8 +76,8 @@ export function registerGoals(ctx: Context): void {
     (kit.optionalService(ctx, 'connection') as { readonly state?: Source<string | undefined> } | undefined)?.state,
     requestedSource,
   )
-  const openSignIn = kit.signInOpener(name => kit.optionalService(ctx, name))
-  const Authorized = kit.memberPage(ctx.uiSpaceMemberAccess, Goals, () => t('error.unauthenticated'), { onSignIn: openSignIn })
+  const help = kit.memberPageHelp(name => kit.optionalService(ctx, name))
+  const Authorized = kit.memberPage(ctx.uiSpaceMemberAccess, Goals, () => t('error.unauthenticated'), help)
 
   ctx.effect(() => ctx.provide('uiGoalsOpenGoal', (goalId: string) => { setRequestedGoal(goalId) }), 'client-ui-goals-dashboards: goal opener')
 

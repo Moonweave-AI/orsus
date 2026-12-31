@@ -252,9 +252,10 @@ describe('host-protocol screen messages and binary audio framing', () => {
       const message = { type: 'screen.state', state }
       expect(parseHostToDesktopScreenMessage(message)).toEqual(message)
     }
-    const protect = { type: 'screen.protect-windows', stepAside: true }
+    const protect = { type: 'screen.protect-windows', stepAside: 'bar' }
     expect(parseHostToDesktopScreenMessage(protect)).toEqual(protect)
     expect(parseHostToDesktopScreenMessage({ type: 'screen.protect-windows' })).toBeUndefined()
+    expect(parseHostToDesktopScreenMessage({ type: 'screen.protect-windows', stepAside: true })).toBeUndefined()
     const error = {
       type: 'screen.voice',
       event: { kind: 'error', code: 'busy', message: 'busy', detail: 'd', sessionId: 's' },

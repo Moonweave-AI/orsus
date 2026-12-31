@@ -1,4 +1,4 @@
 - tree "Subagent sessions":
-  - treeitem "example editor continuable · completed 0 tok · {{duration}}" [level=1]:
-    - text: example editor continuable · completed 0 tok {{duration}}
+  - treeitem "example editor continuable · completed 0 tokens · {{duration}}" [level=1]:
+    - text: example editor continuable · completed 0 tokens {{duration}}
     - button "Open example editor in sidebar"

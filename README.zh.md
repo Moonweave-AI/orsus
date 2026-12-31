@@ -572,7 +572,8 @@ pnpm orsus web
 ## Dev Log · 迭代日志 <a id="dev-log"></a>
 
 <table>
-<tr><td nowrap>2026.12.30</td><td nowrap>v0.2.0-beta.9</td><td>准备中：每个对话对应一台设备和一个文件夹，切换立即响应；操作电脑时可直接在操作条中审批。</td></tr>
+<tr><td nowrap>2026.12.31</td><td nowrap>v0.2.0-beta.10</td><td>准备中：操作条始终保留并显示每个回答，智能体电脑会自动重新连接，命令行智能体在对话所在的文件夹中工作，登录流程全新设计。</td></tr>
+<tr><td nowrap>2026.12.30</td><td nowrap><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.9">v0.2.0-beta.9</a></td><td>每个对话现在对应一台设备和一个文件夹，切换立即响应。操作电脑时，可直接在操作条中审批。</td></tr>
 <tr><td nowrap>2026.12.29</td><td nowrap><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.8">v0.2.0-beta.8</a></td><td>修复了电脑使用、代理自动恢复、SSH、审批、记忆、长对话与自定义页面，新增 Google Colab 及三端静默微信/QQ 接入。</td></tr>
 <tr><td nowrap>2026.12.28</td><td nowrap><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.7">v0.2.0-beta.7</a></td><td>修复了 Windows 上 Orsus 已运行却不显示窗口的问题。对话再长，记忆查找依然很快；存在安全警告的软件包已更新。</td></tr>
 <tr><td nowrap>2026.12.27</td><td nowrap><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.6">v0.2.0-beta.6</a></td><td>一起点名的智能体可以同时开工。SSH 支持密码和密钥文件登录，macOS 上能实时查看微信。</td></tr>

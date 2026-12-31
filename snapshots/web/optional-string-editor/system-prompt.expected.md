@@ -829,8 +829,6 @@ interface ToolArgsMap {
     priority?: "urgent" | "high" | "normal" | "low";
     /** Provision an isolated Git worktree for each harness (default true). */
     isolate_worktree?: boolean;
-    /** Optional base repository directory override. */
-    cwd?: string;
     /** Optional per-branch USD budget cap. */
     budget_usd?: number;
   } & Record<string, JsonValue>;

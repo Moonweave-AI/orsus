@@ -42,7 +42,7 @@ authBrokerOrigin 为 HTTPS 来源时，邮箱注册和密码登录保存在该�
 
 本地退出登录期间拒绝解析 token。本地授权成功删除后，先发布 `orsus-account/signed-out`，再返回已退出的状态快照；远程撤销独立执行。
 
-账号资料投影将 `id_profile.picture` 映射为 `avatarUrl`，没有配置头像时返回 null。
+账号资料投影将 `id_profile.picture` 映射为 `avatarUrl`，没有配置头像时返回 null。 用户在此设备上设置的姓名和头像优先于 Google 或 GitHub 账号的姓名和头像；清除后恢复显示账号的内容。
 
 getProfile / getBalance 将保存的授权 token 通过 x-orsus-auth-token 请求头，向 platformOrigin 上的 GET /auth-api/v0/users/current 和 GET /api/v0/users/get_user_summary 发起请求。授权签发来源必须与该来源一致。Host 只投影账号 UID、资料名称、头像 URL、由 Platform 脱敏的手机号或邮箱（原样保留），以及 normal_wallets / bonus_wallets 的币种和余额字符串，丢弃响应 token 与其他字段。余额和赠金金额字符串只要符合 Platform Web 客户端交给 big.js 的数字文法即可通过，该文法和 big.js 一致，允许省略整数或小数部分以及十进制指数，因此 0E-16、5.0000000000000000 这类值仍然有效；原始字符串会保留，NaN、Infinity 和非法文本仍被拒绝。赠送钱包不计入充值余额。凭证变化和销毁会使进行中的查询失效。
 

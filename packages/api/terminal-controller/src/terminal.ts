@@ -5,6 +5,7 @@ import type { Terminal as HeadlessTerminal } from '@xterm/headless'
 import type { SerializeAddon as Serializer } from '@xterm/addon-serialize'
 import type { SubprocessTerminalHandle } from '@moonweaveai/orsus-subprocess'
 import { createLazyRequire } from '@moonweaveai/orsus-lazy-require'
+import { TerminalPalette } from './palette.ts'
 import { TerminalFollower } from './stream.ts'
 import { TerminalRetention, type TerminalRetentionPolicy } from './retention.ts'
 import type { TerminalEnvironment, TerminalInput, TerminalFrame, TerminalRetentionFrame, WebTerminalInfo } from './types.ts'
@@ -16,6 +17,7 @@ const requireSerialize = createLazyRequire<typeof import('@xterm/addon-serialize
 export class BrowserTerminal {
   private readonly screen: HeadlessTerminal
   private readonly serializer: Serializer
+  private readonly palette: TerminalPalette
   private readonly followers = new Set<TerminalFollower>()
   private sequence = 0
   private operations: Promise<unknown> = Promise.resolve()
@@ -43,6 +45,7 @@ export class BrowserTerminal {
     this.screen = new Terminal({ cols: info.cols, rows: info.rows, scrollback, allowProposedApi: true })
     this.serializer = new SerializeAddon()
     this.screen.loadAddon(this.serializer)
+    this.palette = new TerminalPalette(this.screen)
     this.drained = this.consume()
   }
 
@@ -86,7 +89,7 @@ export class BrowserTerminal {
       signal.throwIfAborted()
       this.controller = follower
       this.broadcastState()
-      const snapshot: TerminalFrame = { type: 'snapshot', sequence: this.sequence, screen: this.serializer.serialize(), info: this.info, writable: this.writable(follower), ...inputWindow === undefined ? {} : { inputWindow } }
+      const snapshot: TerminalFrame = { type: 'snapshot', sequence: this.sequence, screen: this.palette.replay() + this.serializer.serialize(), info: this.info, writable: this.writable(follower), ...inputWindow === undefined ? {} : { inputWindow } }
       this.followers.add(follower)
       return snapshot
     })
@@ -223,7 +226,7 @@ export class BrowserTerminal {
       if ('error' in result) throw result.error
       this.info = { ...this.info, state: 'exited', exitCode: result.value.exitCode }
     } catch (error) {
-      this.info = { ...this.info, state: 'failed', error: error instanceof Error ? error.message : String(error) }
+      this.info = { ...this.info, ...failure(error) }
     }
     this.broadcastState()
   }
@@ -235,4 +238,17 @@ export class BrowserTerminal {
       this.broadcast({ type: 'output', sequence: ++this.sequence, data })
     })
   }
+}
+
+/**
+ * State of a terminal that ended with an error.
+ * @param error - rejection of the terminal provider.
+ * @returns the failed state, with `lost` when the connection to the terminal's computer ended.
+ */
+export function failure(error: unknown): Pick<WebTerminalInfo, 'state' | 'error' | 'lost'> {
+  let lost = false
+  for (let cause = error; cause instanceof Error; cause = cause.cause) {
+    lost ||= 'code' in cause && cause.code === 'TRANSPORT_DISCONNECTED'
+  }
+  return { state: 'failed', error: error instanceof Error ? error.message : String(error), ...(lost ? { lost } : {}) }
 }

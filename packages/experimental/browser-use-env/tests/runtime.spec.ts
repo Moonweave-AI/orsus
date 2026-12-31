@@ -65,6 +65,7 @@ describe('browser environment runtime', () => {
     const supervisedBrowsers = new SupervisedBrowserRegistry()
     ctx.provide('agents', fakeOf<Context['agents']>({ get: (id: SessionId) => agents.get(id) }))
     ctx.provide('environments', fakeOf<Context['environments']>({
+      holdGui: () => () => {},
       acquireInputLease: (id: EnvironmentId, op: { provider: string; holderId?: string }) =>
         inputLeases.acquireInputLease(id, op),
       beginExclusiveInput: (

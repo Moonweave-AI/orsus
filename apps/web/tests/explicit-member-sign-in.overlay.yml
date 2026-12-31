@@ -1,0 +1,7 @@
+# The Host binds no owner, so a person signs in as a member when the window starts.
+- id: space-peer-auth
+  config:
+    localOwner:
+      enabled: false
+      waitForOrganizationPages: false
+      bindOrganization: false

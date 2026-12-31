@@ -137,6 +137,7 @@ describe('Workspace Space Isolation (#16a)', () => {
         paths: new Map(), executions: new Set(), hidden: new Set(), pending: false, error: null,
       }),
       useSpaceScope: bindSnapshotSelector(spaceScope),
+      useUnbound: selector => selector(false),
       retrySessionHierarchy: vi.fn(),
       requestSearch: controls.search, searchOpened: controls.searchOpened,
       requestAddWorkspace: controls.add,

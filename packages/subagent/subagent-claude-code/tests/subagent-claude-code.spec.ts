@@ -435,7 +435,7 @@ describe('task admission and package contracts', () => {
         cwd: resolve('missing-parent-' + randomUUID()),
       }))).rejects.toThrow(cancelled
         ? 'request was aborted before SDK startup'
-        : 'stage: query-start; category: configuration')
+        : 'stage: query-start; category: folder')
       expect(spawn).not.toHaveBeenCalled()
     } finally { await ctx.fiber.dispose() }
   })

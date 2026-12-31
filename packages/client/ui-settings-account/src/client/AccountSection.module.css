@@ -193,11 +193,6 @@
   line-height: var(--dsw-leading-12);
 }
 
-.signInButton {
-  min-width: 72px;
-  font-weight: var(--dsw-font-weight-medium);
-}
-
 .amount {
   display: flex;
   flex-wrap: wrap;

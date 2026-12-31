@@ -74,6 +74,7 @@ describe('EnvironmentViewController control plane & virtual cursor streaming', (
     const restore = vi.fn(async () => ({}))
     const envStub = environmentsOf(clock, {
       ensureGui: () => Promise.resolve({ services: ['vnc'] }),
+      holdGui: () => () => {},
       list: () => [{ id: eid('env-a'), provider: 'docker', isolation: 'container', state: 'running', os: 'linux' }],
       listProviders: () => ['host', 'docker'],
       listSnapshots: () => [{ id: 'snap-1', label: 'boot', createdAt: 50 }],
@@ -482,6 +483,7 @@ describe('EnvironmentViewController control plane & virtual cursor streaming', (
     provideRequestContext(envCtx)
     envCtx.provide('environments', environmentsOf(clock, {
       ensureGui: () => Promise.resolve({ services: ['vnc'] }),
+      holdGui: () => () => {},
     }).service)
 
     const channel = new Duplex({ read() {}, write(_c, _e, done) { done() } })

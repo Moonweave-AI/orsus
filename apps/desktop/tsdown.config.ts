@@ -121,7 +121,7 @@ export default defineConfig([
       await writeFile(
         new URL('./lib/screen-bar/index.html', import.meta.url),
         `<!doctype html>
-<html lang="en" style="background:transparent">
+<html lang="en" style="background:transparent;overflow:clip">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -129,7 +129,7 @@ export default defineConfig([
 <link rel="stylesheet" href="./bar.css">
 <script src="./bar.js" defer></script>
 </head>
-<body style="margin:0;padding:0;background:transparent;overflow:hidden">
+<body style="margin:0;padding:0;background:transparent;overflow:clip">
 <div id="root"></div>
 </body>
 </html>

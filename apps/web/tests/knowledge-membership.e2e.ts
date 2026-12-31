@@ -5,7 +5,7 @@ import { expect, it, onTestFinished } from 'vitest'
 import { knowledgeAssistantCharter } from '@moonweaveai/orsus-experimental-resident'
 import { spacePeerBindRoute } from '../../../packages/experimental/space-peer-auth/src/protocol.ts'
 import { launchWebScaffold, webSnapshotMode } from './scaffold.ts'
-import { openSpaceMembers } from './space-sign-in.ts'
+import { openSpaceMemberSignIn } from './space-sign-in.ts'
 import { newEnglishPage } from './support.ts'
 
 const orgProfile = new URL('../../../packages/experimental/org-system-profile/', import.meta.url)
@@ -14,7 +14,10 @@ const excerpt = 'Browser evidence for the release readiness question.'
 
 it.skipIf(webSnapshotMode() === 'record')('removes an open retrieved answer when the Host revokes membership', async () => {
   const host = await launchWebScaffold({
-    extraOverlayPath: fileURLToPath(new URL('cordis.patch.yml', orgProfile)),
+    extraOverlayPath: [
+      fileURLToPath(new URL('cordis.patch.yml', orgProfile)),
+      fileURLToPath(new URL('./explicit-member-sign-in.overlay.yml', import.meta.url)),
+    ],
     extraInstallAnchors: [fileURLToPath(new URL('package.json', orgProfile))],
   })
   onTestFinished(() => host.close())
@@ -43,9 +46,7 @@ it.skipIf(webSnapshotMode() === 'record')('removes an open retrieved answer when
   const page = await newEnglishPage(browser)
   await page.addInitScript(() => { Object.defineProperty(navigator, 'platform', { value: 'MacIntel' }) })
   await page.goto(host.authenticatedUrl, { waitUntil: 'load' })
-  await openSpaceMembers(page, space.title)
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  const form = page.getByRole('dialog', { name: `Sign in to ${space.title}`, exact: true })
+  const form = await openSpaceMemberSignIn(page, space.title)
   await form.getByRole('textbox', { name: 'Email or member name', exact: true }).fill('Knowledge Reader')
   await form.getByLabel('Password', { exact: true }).fill(password)
   await Promise.all([
@@ -53,8 +54,8 @@ it.skipIf(webSnapshotMode() === 'record')('removes an open retrieved answer when
     form.getByRole('button', { name: 'Sign in', exact: true }).click(),
   ])
   await form.waitFor({ state: 'detached' })
-  // The page offers a member switch once the sign-in has taken effect; a shortcut pressed earlier is lost.
-  await page.getByRole('button', { name: 'Switch member', exact: true }).waitFor()
+  // The account menu names the member once the sign-in has taken effect; a shortcut pressed earlier is lost.
+  await page.getByRole('button', { name: 'Account menu', exact: true }).getByText('Knowledge Reader', { exact: true }).waitFor()
   await page.keyboard.press('Meta+K')
   const palette = page.getByRole('dialog', { name: 'Command palette', exact: true })
   await palette.getByRole('button', { name: 'Ask', exact: true }).click()

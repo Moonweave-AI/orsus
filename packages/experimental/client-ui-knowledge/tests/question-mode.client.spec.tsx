@@ -226,7 +226,7 @@ describe('browser entry', () => {
       for (const listener of listeners) listener()
     })
     expect(screen.queryByRole('list')).toBeNull()
-    expect(screen.getByRole('status').textContent).toMatch(/sign in/i)
+    expect(screen.getByRole('status').textContent).toBe(en['error.unauthenticated'])
     await fiber.dispose()
     expect(unmount).toHaveBeenCalledOnce()
   })

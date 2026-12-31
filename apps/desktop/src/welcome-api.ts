@@ -25,6 +25,7 @@ export const WELCOME_IPC = {
   copyLink: 'orsus-welcome:copy-link',
   reopenLink: 'orsus-welcome:reopen-link',
   readProfile: 'orsus-welcome:read-profile',
+  readAccountPicture: 'orsus-welcome:read-account-picture',
   finishProfile: 'orsus-welcome:finish-profile',
   getState: 'orsus-welcome:get-state',
   state: 'orsus-welcome:state',
@@ -36,6 +37,23 @@ export type WelcomeSaveResult = { readonly ok: true } | {
   readonly ok: false
   /** The key was saved and the requested default model could not be applied. */
   readonly reason?: 'default-model'
+}
+
+/** Account that just signed in on this device for the first time. */
+export interface WelcomeProfileStart {
+  /** Name of the account. */
+  readonly name: string
+  /** Service it signed in with, absent for an email account. */
+  readonly provider?: 'google' | 'github'
+  /** Whether {@link WelcomeApi.readAccountPicture} has a picture to load. */
+  readonly picture: boolean
+}
+
+/** Name and picture shown in Orsus; null shows that of the account. */
+export interface WelcomeProfileChange {
+  readonly name: string | null
+  /** PNG or JPEG as a `data:` address. */
+  readonly avatar: string | null
 }
 
 /** One provider the welcome form can store a key for. */
@@ -101,10 +119,12 @@ export interface WelcomeOperations {
   copySignInLink(id: SignInAttemptId): Promise<void>
   /** @param id - current waiting attempt to reopen in the system browser. */
   reopenSignInLink(id: SignInAttemptId): Promise<void>
-  /** @returns the registered account’s initial display name. */
-  readProfile(): Promise<string>
-  /** @param change - optional display name and local PNG avatar to save before entering the workspace. */
-  finishProfile(change: { name: string; avatar?: string } | null): Promise<void>
+  /** @returns name of the account that just signed in for the first time, and whether it has a picture. */
+  readProfile(): Promise<WelcomeProfileStart>
+  /** @returns the picture of that account as an embedded image, or null when it cannot be loaded. */
+  readAccountPicture(): Promise<string | null>
+  /** @param change - name and picture shown in Orsus, each null to show that of the account; null as a whole changes nothing. */
+  finishProfile(change: WelcomeProfileChange | null): Promise<void>
 
   /**
    * Providers the welcome form can configure, in display order.

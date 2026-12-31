@@ -1,6 +1,8 @@
 /** Centered account identity, lifetime totals, and the token activity heatmap. */
-import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
-import { Avatar, Button, IconEditOutlineRegular, Modal, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import {
+  Avatar, Button, IconEditOutlineRegular, Modal, drawPicture, kit, PictureChoice, PicturePreview, type AccountPicture, type PictureValue,
+} from '@moonweaveai/orsus-client-ui-primitives'
 import type { AccountAuthProvider, AccountCoordinationProbeResult, AccountCoordinationServerView, SetCoordinationServerInput } from '@moonweaveai/orsus-account/types'
 import type { AccountKey } from './locales.ts'
 import type { AccountAvatarSnapshot } from './account-avatar.ts'
@@ -11,7 +13,6 @@ import dialogCss from './SignInDialog.module.css'
 import css from './ProfileHome.module.css'
 
 const WEEKS = 53
-const FRAME = 240
 type Heat = 'day' | 'week' | 'total'
 interface Tip { label: string; tokens: string }
 
@@ -114,8 +115,8 @@ export function SpaceMemberProfileCard({ member, t }: {
 
 /** @param props - profile, picture, optional Space member card, and the usage report loader. @returns the account home. */
 export function ProfileHome({
-  loadUsage, name, contact, handle: profileHandle, providers, avatar, avatarFailed, updateProfile, spaceMember,
-  onSwitchAccount, onSignOut, actionBusy = false, coordination, setCoordinationServer, probeCoordinationServer, t,
+  loadUsage, name, contact, handle: profileHandle, providers, accountAvatarUrl, avatar, avatarFailed, updateProfile, spaceMember,
+  onSignOut, actionBusy = false, coordination, setCoordinationServer, probeCoordinationServer, t,
 }: {
   loadUsage: () => Promise<UsageReport>
   name: string | null
@@ -124,14 +125,14 @@ export function ProfileHome({
   handle?: string | null
   /** Optional linked authentication providers to display as badges. */
   providers?: readonly AccountAuthProvider[]
+  /** Picture of the linked Google or GitHub account, offered next to other pictures. */
+  accountAvatarUrl?: string | null
   avatar: AccountAvatarSnapshot | undefined
   avatarFailed: (snapshot: AccountAvatarSnapshot) => void
   /** Local Orsus name and picture. Undefined leaves that field unchanged. */
   updateProfile?: (change: { name?: string | null; avatar?: string | null }) => Promise<void>
   /** Optional Space member identity card rendered above usage stats. */
   spaceMember?: SpaceMemberProfile
-  /** Optional top-right switch-account action rendered inside the unified account card. */
-  onSwitchAccount?: () => void
   /** Optional top-right sign-out action rendered inside the unified account card. */
   onSignOut?: () => void
   /** Disable account actions while a sign-out check is pending. */
@@ -150,7 +151,7 @@ export function ProfileHome({
   const [tip, setTip] = useState<Tip | null>(null)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(name ?? '')
-  const [crop, setCrop] = useState<string | null>(null)
+  const [picking, setPicking] = useState(false)
   const [coordOpen, setCoordOpen] = useState(false)
   const [coordMode, setCoordMode] = useState<'official' | 'self-hosted'>(coordination?.mode ?? 'official')
   const [coordCustomOrigin, setCoordCustomOrigin] = useState(coordination?.customOrigin ?? '')
@@ -201,10 +202,10 @@ export function ProfileHome({
       setCoordBusy(false)
     }
   }
-  const save = (change: { name?: string; avatar?: string }) => {
+  const save = (change: { name: string }) => {
     setSaved(undefined)
     void updateProfile?.(change).then(
-      () => { if (change.name !== undefined) setSaved('name') },
+      () => { setSaved('name') },
       () => { setSaved('failed') },
     )
   }
@@ -214,6 +215,9 @@ export function ProfileHome({
   const handle = cleanHandle !== ''
     ? `@${cleanHandle}`
     : contact === null || contact === '' ? '' : at === -1 ? contact : `@${contact.slice(0, at)}`
+  const linked = providers?.filter(provider => provider === 'google' || provider === 'github') ?? []
+  const accountPicture: AccountPicture | undefined = accountAvatarUrl === undefined || accountAvatarUrl === null || accountAvatarUrl === '' ? undefined
+    : { src: accountAvatarUrl, provider: linked.length === 1 ? linked[0] : undefined }
   const providerLabel = (provider: AccountAuthProvider): string =>
     provider === 'github' ? t('providerNameGitHub')
       : provider === 'google' ? t('providerNameGoogle')
@@ -228,17 +232,6 @@ export function ProfileHome({
     }
     save({ name: next })
   }
-  const saveAvatar = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (file === undefined || updateProfile === undefined) return
-    const reader = new FileReader()
-    reader.onload = () => {
-      const url = typeof reader.result === 'string' ? reader.result : ''
-      if (url.startsWith('data:image/')) setCrop(url)
-    }
-    reader.readAsDataURL(file)
-  }
   const showCoord = coordination !== undefined || setCoordinationServer !== undefined || probeCoordinationServer !== undefined
   const effectiveOrigin = coordination?.effectiveOrigin ?? 'https://auth.moonweaveai.org'
   const secondaryEmail = contact !== null && contact !== '' && contact !== handle ? contact : ''
@@ -247,15 +240,15 @@ export function ProfileHome({
     <div className={css.accountCard}>
       <div className={css.accountCardTop}>
         <div className={css.accountLead}>
-          <label className={css.avatarButton}>
+          <button type="button" className={css.avatarButton} aria-label={t('usageEditAvatar')} aria-haspopup="dialog"
+            disabled={updateProfile === undefined} onClick={() => { setPicking(true) }}>
             <span className={css.avatar} data-avatar-status={avatar?.status}>
               <AccountAvatar avatar={avatar} avatarFailed={avatarFailed} />
             </span>
             <span className={css.avatarMark} aria-hidden="true">
               <IconEditOutlineRegular size={12} />
             </span>
-            <input className={css.file} type="file" accept="image/*" aria-label={t('usageEditAvatar')} onChange={saveAvatar} />
-          </label>
+          </button>
           <div className={css.accountMeta}>
             {editing
               ? <input className={css.nameInput} aria-label={t('usageEditName')} value={draft} autoFocus
@@ -276,18 +269,11 @@ export function ProfileHome({
             {saved === 'failed' && <span role="alert" className={css.handle}>{t('profileSaveFailed')}</span>}
           </div>
         </div>
-        {(onSwitchAccount !== undefined || onSignOut !== undefined) && (
+        {onSignOut !== undefined && (
           <div className={css.accountActions}>
-            {onSwitchAccount !== undefined && (
-              <Button variant="secondary" size="sm" disabled={actionBusy} onClick={onSwitchAccount}>
-                {t('switchAccount')}
-              </Button>
-            )}
-            {onSignOut !== undefined && (
-              <Button variant="secondary" size="sm" disabled={actionBusy} onClick={onSignOut}>
-                {t('signOut')}
-              </Button>
-            )}
+            <Button variant="secondary" size="sm" disabled={actionBusy} onClick={onSignOut}>
+              {t('signOut')}
+            </Button>
           </div>
         )}
       </div>
@@ -380,8 +366,9 @@ export function ProfileHome({
           : heat === 'week' ? <WeeklyActivity report={report} t={t} />
             : <CumulativeActivity report={report} t={t} />}
       </div>}
-    {crop !== null && updateProfile !== undefined && <AvatarCrop src={crop} t={t} onCancel={() => { setCrop(null) }}
-      onConfirm={(url) => { setCrop(null); save({ avatar: url }) }} />}
+    {picking && updateProfile !== undefined && <PictureDialog name={name ?? contact ?? ''} account={accountPicture} t={t}
+      current={<span className={css.pictureNow}><AccountAvatar avatar={avatar} avatarFailed={avatarFailed} /></span>}
+      onSave={change => updateProfile({ avatar: change })} onClose={() => { setPicking(false) }} />}
   </div>
 }
 
@@ -573,83 +560,39 @@ function duration(ms: number, t: (key: AccountKey) => string): string {
   return `${Math.round(ms / 3_600_000)}${t('usageHourUnit')}`
 }
 
-function AvatarCrop({ src, onConfirm, onCancel, t }: {
-  src: string
-  onConfirm: (url: string) => void
-  onCancel: () => void
+/** Dialog for the picture that Orsus shows: that of the sign-in account, a character, a letter or an own image. */
+function PictureDialog({ name, current, account, onSave, onClose, t }: {
+  name: string
+  /** The picture that Orsus shows now; it stays until the person chooses another one. */
+  current: ReactNode
+  account: AccountPicture | undefined
+  onSave: (avatar: string | null) => Promise<void>
+  onClose: () => void
   t: (key: AccountKey) => string
 }) {
-  const imageRef = useRef<HTMLImageElement>(null)
-  const drag = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null)
-  const [zoom, setZoom] = useState(1)
-  const [offset, setOffset] = useState({ x: 0, y: 0 })
-  const [size, setSize] = useState<{ w: number; h: number } | null>(null)
-  const move = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const start = drag.current
-    if (start === null || size === null) return
-    setOffset(clampOffset(size.w, size.h, zoom, { x: start.ox + event.clientX - start.x, y: start.oy + event.clientY - start.y }))
+  const [value, setValue] = useState<PictureValue>()
+  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
+  const save = async () => {
+    if (value === undefined) return
+    setState('busy')
+    try {
+      await onSave(await drawPicture(value, name))
+      onClose()
+    } catch (_error) {
+      // Drawing or storing the picture failed; the dialog keeps the choice for another try.
+      setState('failed')
+    }
   }
-  const confirm = () => {
-    const url = cropDataUrl(imageRef.current as HTMLImageElement, zoom, offset)
-    if (url.startsWith('data:image/')) onConfirm(url)
-  }
-  const scale = size === null ? 1 : Math.max(FRAME / size.w, FRAME / size.h) * zoom
-  return <Modal open headless title={t('usageCropTitle')} onClose={onCancel} className={css.cropDialog ?? ''}>
-    <div className={dialogCss.content}>
-      <div className={dialogCss.header}>
-        <h2 className={dialogCss.title}>{t('usageCropTitle')}</h2>
-      </div>
-      <div className={css.cropFrame}
-        onPointerDown={(event) => { drag.current = { x: event.clientX, y: event.clientY, ox: offset.x, oy: offset.y } }}
-        onPointerMove={move}
-        onPointerUp={() => { drag.current = null }}
-        onPointerCancel={() => { drag.current = null }}>
-        <img ref={imageRef} src={src} alt="" draggable={false}
-          onLoad={(event) => {
-            const width = event.currentTarget.naturalWidth
-            const height = event.currentTarget.naturalHeight
-            if (width < 1 || height < 1) return
-            setSize({ w: width, h: height })
-          }}
-          style={size === null ? undefined : { width: size.w * scale, height: size.h * scale, transform: `translate(${offset.x}px, ${offset.y}px)` }} />
-      </div>
-      <label className={css.zoom}>{t('usageCropZoom')}
-        <input type="range" min={1} max={3} step={0.05} value={zoom} aria-label={t('usageCropZoom')}
-          onChange={(event) => {
-            const next = Number(event.target.value)
-            setZoom(next)
-            setOffset(current => size === null ? current : clampOffset(size.w, size.h, next, current))
-          }} />
-      </label>
+  return <Modal open headless title={t('pictureDialogTitle')} onClose={onClose} className={css.pictureDialog ?? ''}>
+    <div className={css.picture}>
+      <h2 className={dialogCss.title}>{t('pictureDialogTitle')}</h2>
+      {value === undefined ? current : <PicturePreview value={value} name={name} account={account} size={104} />}
+      <PictureChoice value={value} onChange={setValue} name={name} account={account} chinese={dateLocale(t) === 'zh-CN'} disabled={state === 'busy'} t={t} />
+      {state === 'failed' && <p role="alert" className={css.pictureError}>{t('profileSaveFailed')}</p>}
     </div>
     <div className={dialogCss.actions}>
-      <Button variant="ghost" className={dialogCss.secondaryButton} onClick={onCancel}>{t('cancel')}</Button>
-      <Button variant="primary" className={dialogCss.primaryButton} disabled={size === null} onClick={confirm}>{t('usageCropConfirm')}</Button>
+      <Button variant="ghost" className={dialogCss.secondaryButton} onClick={onClose}>{t('cancel')}</Button>
+      <Button variant="primary" className={dialogCss.primaryButton} disabled={state === 'busy' || value === undefined} onClick={() => { void save() }}>{t('pictureSave')}</Button>
     </div>
   </Modal>
-}
-
-function clampOffset(width: number, height: number, zoom: number, offset: { x: number; y: number }): { x: number; y: number } {
-  const scale = Math.max(FRAME / width, FRAME / height) * zoom
-  const maxX = Math.max(0, (width * scale - FRAME) / 2)
-  const maxY = Math.max(0, (height * scale - FRAME) / 2)
-  return { x: Math.min(maxX, Math.max(-maxX, offset.x)), y: Math.min(maxY, Math.max(-maxY, offset.y)) }
-}
-
-function cropDataUrl(image: HTMLImageElement, zoom: number, offset: { x: number; y: number }): string {
-  if (image.naturalWidth < 1 || image.naturalHeight < 1) return ''
-  const canvas = document.createElement('canvas')
-  canvas.width = 192
-  canvas.height = 192
-  const context = canvas.getContext('2d')
-  if (context === null) return ''
-  const scale = Math.max(FRAME / image.naturalWidth, FRAME / image.naturalHeight) * zoom
-  const width = image.naturalWidth * scale
-  const height = image.naturalHeight * scale
-  const ratio = 192 / FRAME
-  context.drawImage(
-    image, ((FRAME - width) / 2 + offset.x) * ratio, ((FRAME - height) / 2 + offset.y) * ratio, width * ratio, height * ratio,
-  )
-  const full = canvas.toDataURL('image/jpeg', 0.82)
-  return full.length > 180_000 ? canvas.toDataURL('image/jpeg', 0.5) : full
 }

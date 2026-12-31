@@ -42,6 +42,8 @@
  * - `MOCK_MISSING_SESSION_ID` — if `1`, return a malformed empty `session/new`
  *                        response to exercise startup rollback.
  * - `MOCK_AUTH_REQUIRED` — if `1`, refuse `session/new` until the person signs in.
+ * - `MOCK_SIGN_IN`      — refuse `session/new` until `authenticate` succeeded: `works` or `fails` offers one method,
+ *                        `choice` offers two.
  * - `MOCK_FLUSH_ON_EOF` — if set, on stdin EOF the agent takes an async beat
  *                         (MOCK_FLUSH_DELAY_MS, default 150) simulating the real
  *                         acp-agent's EOF-driven quiesce+flush, then touches this
@@ -100,6 +102,7 @@ const HANG = process.env.MOCK_HANG === '1'
 const WANT_PERMISSION = process.env.MOCK_PERMISSION === '1'
 const IGNORE_PERMISSION_DECISION = process.env.MOCK_PERMISSION_IGNORE_DECISION === '1'
 const NO_ALLOW = process.env.MOCK_NO_ALLOW === '1'
+const SIGN_IN = process.env.MOCK_SIGN_IN
 const ANNOUNCE = process.env.MOCK_ANNOUNCE
 const THOUGHT = process.env.MOCK_THOUGHT === '1'
 const CRASH_ON_INITIALIZE = process.env.MOCK_CRASH_ON_INITIALIZE === '1'
@@ -122,6 +125,7 @@ function makeAgent() {
   let resolveCancel: ((reason: StopReason) => void) | undefined
   // The cwd the client announced in `session/new`, echoed under MOCK_ECHO_CWD.
   let sessionCwd: string | undefined
+  let signedIn = false
 
   return {
     initialize(_params: InitializeRequest): Promise<InitializeResponse> {
@@ -129,7 +133,10 @@ function makeAgent() {
       return Promise.resolve({
         protocolVersion: PROTOCOL_VERSION,
         agentCapabilities: { promptCapabilities: { image: false, audio: false, embeddedContext: false } },
-        authMethods: [],
+        authMethods: SIGN_IN === undefined ? [] : [
+          { id: 'stored-login', name: 'Stored login' },
+          ...SIGN_IN === 'choice' ? [{ id: 'other-login', name: 'Other login' }] : [],
+        ],
       })
     },
     async newSession(params: NewSessionRequest): Promise<NewSessionResponse> {
@@ -142,11 +149,13 @@ function makeAgent() {
         while (!existsSync(NEWSESSION_GATE.go)) await new Promise(r => setTimeout(r, 10))
       }
       if (process.env.MOCK_AUTH_REQUIRED === '1') throw RequestError.authRequired()
+      if (SIGN_IN !== undefined && !signedIn) throw RequestError.authRequired({ message: "Please run 'agent login' first" })
       if (process.env.MOCK_MISSING_SESSION_ID === '1') return {} as NewSessionResponse
       return { sessionId: process.env.MOCK_SESSION_ID ?? randomUUID() }
     },
-    authenticate(_params: AuthenticateRequest): Promise<void> {
-      // No auth methods advertised; nothing to do.
+    authenticate(params: AuthenticateRequest): Promise<void> {
+      if (SIGN_IN === 'fails') return Promise.reject(new RequestError(-32_603, `no login for ${params.methodId}`))
+      signedIn = true
       return Promise.resolve()
     },
     async prompt(params: PromptRequest, conn: AgentContext): Promise<PromptResponse> {
@@ -177,7 +186,7 @@ function makeAgent() {
       if (WANT_PERMISSION) {
         // Ask the client to approve before answering; honor its decision. Under
         // MOCK_NO_ALLOW the only options are reject-shaped, so an `allow`-policy
-        // client finds no allow option and must fall back to cancelled.
+        // client finds no allow option and must refuse.
         const options = NO_ALLOW
           ? [{ optionId: 'no', name: 'Reject', kind: 'reject_once' as const }]
           : [
@@ -215,7 +224,7 @@ function makeAgent() {
           sessionUpdate: 'agent_message_chunk',
           content: {
             type: 'text',
-            text: ECHO_CWD ? `${process.cwd()}\n${sessionCwd ?? ''}` : ANNOUNCE === undefined ? TEXT : `chose ${chosen}`,
+            text: ECHO_CWD ? `${process.cwd()}\n${sessionCwd ?? ''}` : ANNOUNCE !== undefined ? `chose ${chosen}` : chosen === 'no' ? 'refused, so I went on without it' : TEXT,
           },
         },
       })

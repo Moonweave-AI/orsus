@@ -1,17 +1,14 @@
 /** Work-detail choices with radio-group keyboard navigation. */
 import type { KeyboardEvent, RefObject } from 'react'
-import { Button } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, IconCheckCircleOutlineRegular, IconCheckOutlineRegular, IconListFilterOutlineRegular, IconListPenOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { OnboardingProcess } from '../onboarding-settings.ts'
 import type { DesktopOnboardingProps } from './onboarding-contract.ts'
-import compactIcon from './assets/onboarding-compact.svg'
-import standardIcon from './assets/onboarding-standard.svg'
-import detailedIcon from './assets/onboarding-detailed.svg'
 import css from './DesktopOnboarding.module.css'
 
 const options = [
-  { value: 'compact', titleKey: 'onboardingCompact', descriptionKey: 'onboardingCompactDescription', icon: compactIcon, size: 40 },
-  { value: 'standard', titleKey: 'onboardingStandard', descriptionKey: 'onboardingStandardDescription', icon: standardIcon, size: 36 },
-  { value: 'detailed', titleKey: 'onboardingDetailed', descriptionKey: 'onboardingDetailedDescription', icon: detailedIcon, size: 36 },
+  { value: 'compact', titleKey: 'onboardingCompact', descriptionKey: 'onboardingCompactDescription', tint: 'emerald', Icon: IconCheckCircleOutlineRegular },
+  { value: 'standard', titleKey: 'onboardingStandard', descriptionKey: 'onboardingStandardDescription', tint: 'amber', Icon: IconListFilterOutlineRegular },
+  { value: 'detailed', titleKey: 'onboardingDetailed', descriptionKey: 'onboardingDetailedDescription', tint: 'violet', Icon: IconListPenOutlineRegular },
 ] as const
 
 /** @param props - selected detail, localized copy and persistence callbacks. @returns the process step. */
@@ -33,23 +30,23 @@ export function OnboardingProcessStep({ t, heading, busy, process, onSelect, onC
     onSelect(next.value)
     event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`[data-process="${next.value}"]`)?.focus()
   }
-  return <div className={css.content}>
-    <div className={css.copy}>
+  return <>
+    <header className={css.copy}>
       <h1 id="desktop-onboarding-title" ref={heading} tabIndex={-1}>{t('onboardingProcess')}</h1>
-      <p className={css.subtitle}>{t('onboardingProcessDescription')}</p>
-    </div>
-    <div className={css.processCards} role="radiogroup" aria-labelledby="desktop-onboarding-title">
-      {options.map(option => <button type="button" role="radio" key={option.value}
-        data-process={option.value} aria-checked={process === option.value}
-        tabIndex={process === option.value || (process === null && option.value === 'compact') ? 0 : -1}
-        className={`${css.card} ${process === option.value ? css.selected : ''}`}
-        aria-disabled={busy} onClick={() => { if (!busy) onSelect(option.value) }}
-        onKeyDown={(event) => { onKeyDown(event, option.value) }}>
-        <span className={css.processIcon}><img src={option.icon} width={option.size} height={option.size} alt="" /></span>
-        <span className={css.cardTitle}>{t(option.titleKey)}</span>
-        <span className={css.cardDescription}>{t(option.descriptionKey)}</span>
+      <p>{t('onboardingProcessDescription')}</p>
+    </header>
+    <div className={css.options} role="radiogroup" aria-labelledby="desktop-onboarding-title">
+      {options.map(({ value, titleKey, descriptionKey, tint, Icon }) => <button type="button" role="radio" key={value}
+        data-process={value} data-tint={tint} aria-checked={process === value}
+        tabIndex={process === value || (process === null && value === 'compact') ? 0 : -1}
+        className={css.option} aria-disabled={busy} onClick={() => { if (!busy) onSelect(value) }}
+        onKeyDown={(event) => { onKeyDown(event, value) }}>
+        <span className={css.optionIcon} aria-hidden="true"><Icon size={18} /></span>
+        <span className={css.optionText}><strong>{t(titleKey)}</strong><span>{t(descriptionKey)}</span></span>
+        <span className={css.tick} aria-hidden="true"><IconCheckOutlineRegular size={14} /></span>
       </button>)}
     </div>
-    <div className={css.primaryAction}>{process !== null && <Button className={css.action} variant="primary" aria-disabled={busy} onClick={() => { if (!busy) onComplete() }}>{t('onboardingContinue')}</Button>}</div>
-  </div>
+    <Button className={css.action} variant="primary" disabled={process === null} aria-disabled={busy || process === null}
+      onClick={() => { if (process !== null && !busy) onComplete() }}>{t('onboardingEnter')}</Button>
+  </>
 }

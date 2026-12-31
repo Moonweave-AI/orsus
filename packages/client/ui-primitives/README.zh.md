@@ -118,7 +118,9 @@ kind: "package-library"
 | `TerminalBlock`、`ReadBlock`、`DiffBlock`、`SearchBlock`、`WebBlock` | 与各类工具结果意图对应的 agent 输出卡片。 |
 | `FileDiff`、`DiffUnifiedLine`、`DiffSplitLine`、`useDiffHighlights` | 带行号的文件对比（单栏或左右对照），以及只绘制可见部分时使用的单行组件。 |
 | `icons/*`、`FishLogo`、`BrandWordmark`、`ProviderMark`、`CliMark`、`ReferenceIconRegular`/`ReferenceIconMedium`、`LinkIconRegular`/`LinkIconMedium` | 字形与品牌标识。思考图标的轨道在 16px 视口内保留内边距。`LinkIconMedium` 用于 14px 的可点击链接分类及已知站点标记；`brandColors` 可启用已安装站点图标的品牌色，中性标记仍使用主题文字色。`ProviderMark` 是账号登录按钮上的 Google、GitHub 或 Apple 标记。`CliMark` 是 Claude Code、Codex 等命令行智能体的标志；用户自行添加的命令显示终端图标。 |
-| `CharacterScene` | 问候与引导用的装饰画面：按编号选择头像名册中的角色，可加图标或标志方块与对话气泡，颜色跟随当前主题。 |
+| `CharacterScene` | 问候与引导用的装饰画面：按编号选择头像名册中的角色，可加图标或标志方块与对话气泡，颜色跟随当前主题。`hands` 让角色把手搭在下方边缘，`eyes` 让角色闭上或半睁眼睛，例如在输入密码时。 |
+| `CharacterStage` | 带天空的整页画面，中间一张卡片，角色从卡片上沿探出头。步骤切换时卡片高度平滑变化。 |
+| `PictureChoice`、`PicturePreview`、`drawPicture` | 选择头像：登录账号的头像、角色、字母，或可移动和缩放的自选图片。`drawPicture` 以小尺寸内嵌图片返回所选头像，选择账号头像时返回 null。 |
 | `PermissionIconReadOnlyRegular`/`Medium`、`PermissionIconWorkspaceWriteRegular`/`Medium`、`PermissionIconFullAccessRegular`/`Medium`、`PermissionIconAutoReviewRegular`/`Medium` | 只读、工作区写入、完全访问与自动审查选项使用的权限模式图形。 |
 | `PluginArtworkTerminal`/`Loop`/`Subagent`/`Search`/`Default` | 固定配色的 36×36 插件插画；`Terminal` 为插件卡片和侧边栏开始页入口提供浅蓝色提示符。`Default` 用于没有自有插画的插件。def id 按实例生成，同一插画可在一页中安全重复。 |
 | `GuideArtworkBrowser`/`Files` | 固定配色的 36×36 浏览器与文件夹插画，用于侧栏引导入口。 |

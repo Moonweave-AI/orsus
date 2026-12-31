@@ -15,7 +15,7 @@ import type { AuthorizationSession } from '@moonweaveai/orsus-authorization'
 import { profile, readAccountDetail, readUnnotifiedBonuses, sendBonusNotified } from './details.ts'
 import { revokeAccount, type LogoutRetryPolicy } from './logout.ts'
 import { PasswordThrottle, LocalPasswordLimit } from './password-throttle.ts'
-import { AccountDirectory, DirectoryError } from './directory.ts'
+import { AccountDirectory, DirectoryError, type AdmittedUser } from './directory.ts'
 import { brokerEmailAccount, redeemBrokerSession, type BrokerEmailAccount, type BrokerIdentity } from './auth-broker.ts'
 import { authorizationUrl, pollGitHubDeviceToken, redeemOAuth, requestGitHubDeviceCode, verifyProviderToken, type GitHubDeviceCode, type OAuthClient, type OAuthIdentity, type OAuthProvider } from './oauth.ts'
 import { pollRelayOAuth, prepareRelayOAuth, RelayOAuthError, type PreparedRelayOAuth } from './oauth-relay.ts'
@@ -218,6 +218,8 @@ export class PlatformAccount extends OrsusAccount {
   private oauthRequest: Attempt['oauth'] | undefined
   private deviceFlowRequest: Attempt['deviceFlow'] | undefined
   private readonly users: AccountDirectory
+  /** People this process added to the device whose sign-in has not finished yet. */
+  private readonly arrivals = new Set<string>()
   private readonly passwordThrottle: PasswordThrottle
   private readonly oauthClients: Record<OAuthProvider, OAuthClient>
 
@@ -359,6 +361,7 @@ export class PlatformAccount extends OrsusAccount {
           contact: person.email,
           handle: person.handle,
           avatarUrl: person.displayAvatar || person.picture || null,
+          accountAvatarUrl: person.picture,
           providers: person.providers,
         },
       }
@@ -467,9 +470,7 @@ export class PlatformAccount extends OrsusAccount {
     } catch {
       throw new PlatformAuthError('protocol')
     }
-    const user = await this.directoryUser(() =>
-      this.users.admitProvider(provider, identity.subject, identity.email, identity.name, identity.picture ?? '', identity.handle ?? ''),
-    )
+    const user = await this.admitProvider(provider, identity)
     return this.commitIdentity(user.id)
   }
 
@@ -514,6 +515,7 @@ export class PlatformAccount extends OrsusAccount {
         contact: updated.email,
         handle: updated.handle,
         avatarUrl: updated.displayAvatar || updated.picture,
+        accountAvatarUrl: updated.picture,
         providers: updated.providers,
       },
     }
@@ -951,7 +953,8 @@ export class PlatformAccount extends OrsusAccount {
       key: KEY, signal: attempt.controller.signal,
       interaction: { notify: () => undefined, prompt: () => Promise.reject(new PlatformAuthError('protocol')) },
     }).then((outcome) => {
-      this.update(attempt, { phase: outcome.status === 'authorized' ? 'succeeded' : 'cancelled' })
+      const created = outcome.status === 'authorized' && attempt.pendingUserId !== undefined && this.arrivals.delete(attempt.pendingUserId)
+      this.update(attempt, { phase: outcome.status === 'authorized' ? 'succeeded' : 'cancelled', ...(created ? { created } : {}) })
       if (outcome.status === 'authorized' && attempt.completionUrl !== undefined) {
         attempt.callback?.writeHead(302, { location: attempt.completionUrl, 'cache-control': 'no-store' }).end()
       } else endWithResult(attempt.callback, attempt.locale, outcome.status === 'authorized' ? 'done' : 'denied')
@@ -1288,9 +1291,7 @@ export class PlatformAccount extends OrsusAccount {
         void pollRelayOAuth(this.oauthRelayOrigin, provider, prepared.state, prepared.proof, pollSignal)
           .then(async (identity) => {
             if (pollSignal.aborted || claimed || standalone === undefined) return
-            const user = await this.directoryUser(() =>
-              this.users.admitProvider(provider, identity.subject, identity.email, identity.name, identity.picture ?? ''),
-            )
+            const user = await this.admitProvider(provider, identity)
             // oxlint-disable-next-line typescript/no-unnecessary-condition -- abort or callback claim can arrive during admission.
             if (pollSignal.aborted || claimed) return
             claimed = true
@@ -1556,7 +1557,7 @@ export class PlatformAccount extends OrsusAccount {
           }
           try {
             const identity = await verifyProviderToken(provider, token, AbortSignal.any([signal, AbortSignal.timeout(this.requestTimeout)]))
-            const user = await this.users.admitProvider(provider, identity.subject, identity.email, identity.name, identity.picture ?? '', identity.handle ?? '')
+            const user = await this.admitProvider(provider, identity)
             userId = user.id
           } catch {
             await sendStandaloneAuthorizePage(res, 401, {
@@ -1628,9 +1629,7 @@ export class PlatformAccount extends OrsusAccount {
             } catch {
               throw new PlatformAuthError('protocol')
             }
-            const user = await this.directoryUser(() =>
-              this.users.admitProvider(oauthFlow.provider, identity.subject, identity.email, identity.name, identity.picture ?? '', identity.handle ?? ''),
-            )
+            const user = await this.admitProvider(oauthFlow.provider, identity)
             userId = user.id
           } else if (oauthFlow.kind === 'broker') {
             const brokerOrigin = await this.activeBrokerOrigin()
@@ -1638,9 +1637,7 @@ export class PlatformAccount extends OrsusAccount {
             try { identity = await redeemBrokerSession(brokerOrigin, receivedCode, oauthFlow.state, signal) }
             catch { throw new PlatformAuthError('protocol') }
             if (identity.provider !== oauthFlow.provider) throw new PlatformAuthError('protocol')
-            const user = await this.directoryUser(() =>
-              this.users.admitProvider(oauthFlow.provider, identity.subject, identity.email, identity.name, identity.picture ?? '', identity.handle ?? ''),
-            )
+            const user = await this.admitProvider(oauthFlow.provider, identity)
             if (identity.hubToken !== undefined) await this.saveHubSession(brokerOrigin, identity.hubToken, user.id)
             userId = user.id
           } else {
@@ -1655,6 +1652,7 @@ export class PlatformAccount extends OrsusAccount {
         }
         this.update(attempt, { phase: 'committing' })
         clearTimeout(timer)
+        attempt.pendingUserId = userId
         await this.users.activate(userId)
         try {
           await session.commit({
@@ -1737,6 +1735,18 @@ export class PlatformAccount extends OrsusAccount {
     return this.passwordThrottle.run(address, check, error => error instanceof DirectoryError && error.code === 'rejected')
   }
 
+  /** Admit the person a provider proved and remember whether this device met them for the first time. */
+  private admitProvider(provider: OAuthProvider, identity: OAuthIdentity | BrokerIdentity): Promise<{ id: string }> {
+    return this.directoryUser(async () => this.remember(await this.users.admitProvider(
+      provider, identity.subject, identity.email, identity.name, identity.picture ?? '', identity.handle ?? '',
+    )))
+  }
+
+  private remember(person: AdmittedUser): AdmittedUser {
+    if (person.created) this.arrivals.add(person.id)
+    return person
+  }
+
   private async directoryUser(load: () => Promise<{ id: string }>): Promise<{ id: string }> {
     try { return await load() }
     catch (error) {
@@ -1751,6 +1761,7 @@ export class PlatformAccount extends OrsusAccount {
       this.attempt = undefined
     }
     await this.users.activate(userId)
+    this.arrivals.delete(userId)
     const existing = await this.ctx.credentials.readRecord(KEY)
     const parsed = existing?.kind === 'grant' ? grant.safeParse(existing.payload) : undefined
     const keepPlatform = this.origin !== '' && parsed?.success === true && parsed.data.kind !== 'identity' && parsed.data.issuer === this.origin
@@ -1844,11 +1855,10 @@ export class PlatformAccount extends OrsusAccount {
       let identity: OAuthIdentity
       try { identity = await verifyProviderToken('github', accessToken, signal) }
       catch { throw new PlatformAuthError('protocol') }
-      const user = await this.directoryUser(() =>
-        this.users.admitProvider('github', identity.subject, identity.email, identity.name, identity.picture ?? '', identity.handle ?? ''),
-      )
+      const user = await this.admitProvider('github', identity)
       this.update(attempt, { phase: 'committing', provider: 'github' })
       clearTimeout(timer)
+      attempt.pendingUserId = user.id
       await this.users.activate(user.id)
       await this.commitSessionGrant(session)
     } finally {
@@ -1860,9 +1870,9 @@ export class PlatformAccount extends OrsusAccount {
     let proved: BrokerEmailAccount
     try { proved = await brokerEmailAccount(brokerOrigin, action, email, password, AbortSignal.timeout(this.requestTimeout)) }
     catch (error) { throw new PlatformAuthError(error instanceof Error && error.message === 'oauth: storage' ? 'storage' : 'protocol') }
-    const user = await this.directoryUser(() =>
-      this.users.admitRemote(proved.id, proved.email, proved.name, proved.handle ?? '', proved.avatarUrl ?? ''),
-    )
+    const user = await this.directoryUser(async () => this.remember(
+      await this.users.admitRemote(proved.id, proved.email, proved.name, proved.handle ?? '', proved.avatarUrl ?? ''),
+    ))
     if (proved.hubToken !== undefined) await this.saveHubSession(brokerOrigin, proved.hubToken, user.id)
     return user
   }
@@ -1989,7 +1999,7 @@ export class PlatformAccount extends OrsusAccount {
     try { identity = await redeemBrokerSession(brokerOrigin, ticket, gate.state, signal) }
     catch { throw new PlatformAuthError('protocol') }
     if (identity.provider !== oauth.provider) throw new PlatformAuthError('protocol')
-    const user = await this.directoryUser(() => this.users.admitProvider(oauth.provider, identity.subject, identity.email, identity.name, identity.picture ?? '', identity.handle ?? ''))
+    const user = await this.admitProvider(oauth.provider, identity)
     if (identity.hubToken !== undefined) await this.saveHubSession(brokerOrigin, identity.hubToken, user.id)
     attempt.pendingUserId = user.id
   }
@@ -2024,9 +2034,7 @@ export class PlatformAccount extends OrsusAccount {
     }
     signal.throwIfAborted()
     this.update(attempt, { phase: 'exchanging', provider })
-    const user = await this.directoryUser(() =>
-      this.users.admitProvider(provider, identity.subject, identity.email, identity.name, identity.picture ?? '', identity.handle ?? ''),
-    )
+    const user = await this.admitProvider(provider, identity)
     attempt.pendingUserId = user.id
   }
 
@@ -2058,9 +2066,7 @@ export class PlatformAccount extends OrsusAccount {
     let identity: OAuthIdentity
     try { identity = await redeemOAuth(oauth.provider, client, redirectUri, providerCode, verifier, signal) }
     catch { throw new PlatformAuthError('protocol') }
-    const user = await this.directoryUser(() =>
-      this.users.admitProvider(oauth.provider, identity.subject, identity.email, identity.name, identity.picture ?? '', identity.handle ?? ''),
-    )
+    const user = await this.admitProvider(oauth.provider, identity)
     attempt.pendingUserId = user.id
   }
 

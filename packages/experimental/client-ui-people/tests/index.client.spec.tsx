@@ -37,7 +37,7 @@ function fakeContext(signal: AbortSignal | undefined | null = new AbortControlle
     effect: (fn: () => unknown) => { const result = fn(); effects.push(result); return result },
     get: (service: string) => {
       if (service === 'remote.session') return { modelCatalog }
-      if (service === 'uiSpaceMembers') return { adoptPage: (open: (invite: boolean) => void) => { adopted.push(open); return () => undefined }, openSignIn: vi.fn() }
+      if (service === 'uiSpaceMembers') return { adoptPage: (open: (invite: boolean) => void) => { adopted.push(open); return () => undefined }, retry: vi.fn() }
       return undefined
     },
     inject: vi.fn(),
@@ -149,14 +149,14 @@ describe('client entry', () => {
     expect(modelCatalog).not.toHaveBeenCalled()
   })
 
-  it('offers the sign-in action of the members service on the unauthenticated notice, and ignores it without a lookup', () => {
+  it('asks the members service again from the unauthenticated notice, and ignores it without a lookup', () => {
     const base = fakeContext(null)
-    const openSignIn = vi.fn()
-    apply({ ...base.ctx, get: (service: string) => service === 'uiSpaceMembers' ? { adoptPage: () => () => undefined, openSignIn } : base.ctx.get(service) } as never)
+    const retry = vi.fn()
+    apply({ ...base.ctx, get: (service: string) => service === 'uiSpaceMembers' ? { adoptPage: () => () => undefined, retry } : base.ctx.get(service) } as never)
     const PageGate = base.registered[1]!.component as () => ReactNode
     render(<PageGate />)
     fireEvent.click(screen.getByRole('button'))
-    expect(openSignIn).toHaveBeenCalledOnce()
+    expect(retry).toHaveBeenCalledOnce()
     cleanup()
 
     const bare = fakeContext(null)
@@ -164,37 +164,6 @@ describe('client entry', () => {
     const BareGate = bare.registered[1]!.component as () => ReactNode
     render(<BareGate />)
     expect(() => { fireEvent.click(screen.getByRole('button')) }).not.toThrow()
-  })
-
-  it('binds the signed-in member and the sign-in dialog of the members service to the page', () => {
-    const base = fakeContext()
-    const openSignIn = vi.fn()
-    const stop = vi.fn()
-    const directory = {
-      adoptPage: () => () => undefined, openSignIn,
-      getSnapshot: () => ({ signedInName: 'Ming' }), subscribe: () => stop,
-    }
-    apply({ ...base.ctx, get: (service: string) => service === 'uiSpaceMembers' ? directory : base.ctx.get(service) } as never)
-    const face = base.registered[1]!.inject!() as {
-      openMemberSignIn: () => void
-      hooks: { switchOffered: { getSnapshot: () => boolean; subscribe: (listener: () => void) => () => void } }
-    }
-    face.openMemberSignIn()
-    expect(openSignIn).toHaveBeenCalledOnce()
-    expect(face.hooks.switchOffered.getSnapshot()).toBe(true)
-    expect(face.hooks.switchOffered.subscribe(() => undefined)).toBe(stop)
-  })
-
-  it('offers no member sign-in without a members service', () => {
-    const { ctx, registered } = fakeContext()
-    apply({ ...ctx, get: undefined } as never)
-    const face = registered[1]!.inject!() as {
-      openMemberSignIn?: () => void
-      hooks: { switchOffered: { getSnapshot: () => boolean; subscribe: (listener: () => void) => () => void } }
-    }
-    expect(face.openMemberSignIn).toBeUndefined()
-    expect(face.hooks.switchOffered.getSnapshot()).toBe(false)
-    expect(() => { face.hooks.switchOffered.subscribe(() => undefined)() }).not.toThrow()
   })
 
   it('shows the localized unauthenticated notice on the panel and peek before verification', () => {

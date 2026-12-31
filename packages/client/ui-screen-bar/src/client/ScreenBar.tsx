@@ -22,12 +22,14 @@ import {
 import { ActivityGlyph, StepList, StepPicture, type AgentActivityKind } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   ResolvedScreenBarConfig,
+  ScreenBarFailureKind,
   ScreenBarInputMode,
   ScreenBarLiveActivity,
   ScreenBarOperation,
   ScreenBarPermissionKind,
   ScreenBarPermissionsReport,
   ScreenBarQuestionItemAnswer,
+  ScreenBarReply,
   ScreenBarReviewCardData,
   ScreenBarReviewScope,
   ScreenBarSnapPosition,
@@ -35,8 +37,9 @@ import type {
   ScreenBarState,
   ScreenBarSuggestion,
 } from '../types.ts'
+import { AnswerCard } from './AnswerCard.tsx'
 import { FirstUseSheet, hasRequiredScreenPermissions } from './FirstUseSheet.tsx'
-import type { ScreenBarTranslate } from './locales.ts'
+import type { ScreenBarKey, ScreenBarTranslate } from './locales.ts'
 import { ReviewCard } from './ReviewCard.tsx'
 import { VoiceWaveform } from './VoiceWaveform.tsx'
 import css from './ScreenBar.module.css'
@@ -211,6 +214,12 @@ export interface ScreenBarProps {
   readonly onDismissFirstUse: () => void
   /** Re-open the first-use onboarding and permissions sheet (`"Show again"`). */
   readonly onShowFirstUseAgain: () => void
+  /** What the agent says in the current turn; it stays after the turn ended. */
+  readonly reply?: ScreenBarReply | undefined
+  /** Copy an answer to the system clipboard. */
+  readonly onCopyAnswer?: ((text: string) => Promise<void>) | undefined
+  /** Open an address from an answer outside Orsus. */
+  readonly onOpenLink?: ((url: string) => void) | undefined
   /** Screenshot of the operation shown in the live row. */
   readonly picture?: string | undefined
   /** The person folded the step list; it stays folded for later tasks. */
@@ -258,6 +267,27 @@ function platformLimits(report: ScreenBarPermissionsReport | undefined, t: Scree
 
 function assertNeverState(value: never): never {
   throw new Error(`screen-bar: unexpected state ${String(value)}`)
+}
+
+/** Space above the bar that the desktop window leaves free, in CSS pixels. */
+const SCREEN_EDGE_ROOM = 16
+/** Room for one answer or question under the bar; the Desktop window allows the same height. */
+const MAX_SHEET_HEIGHT = 480
+/** Window growth while an answer is being written: a resize for each new line makes the window flicker on Windows. */
+const STREAMING_HEIGHT_STEP = 64
+
+const FAILURE_COPY: Record<ScreenBarFailureKind, ScreenBarKey> = {
+  error: 'bar.failureError',
+  'step-cap': 'bar.failureStepCap',
+  'max-tokens': 'bar.failureMaxTokens',
+  blocked: 'bar.failureBlocked',
+  interrupted: 'bar.failureInterrupted',
+}
+
+/** Height the bar can take on this screen; 0 when the browser reports no screen. */
+function readRoomHeight(): number {
+  if (typeof window === 'undefined') return 0
+  return Math.max(0, Math.floor(window.screen.availHeight) - SCREEN_EDGE_ROOM)
 }
 
 function detectReducedMotion(): boolean {
@@ -374,6 +404,9 @@ export function ScreenBar({
   stepsFolded = true,
   onStepsFoldedChange,
   picture,
+  reply,
+  onCopyAnswer,
+  onOpenLink,
 }: ScreenBarProps) {
   const isReduced = reducedMotion ?? detectReducedMotion()
   const resolvedShortcut = shortcutLabel ?? t('bar.shortcutToggleDefault')
@@ -382,6 +415,7 @@ export function ScreenBar({
   const [dragging, setDragging] = useState(false)
   const [inputFocused, setInputFocused] = useState(false)
   const [localEscHint, setLocalEscHint] = useState(false)
+  const [roomHeight, setRoomHeight] = useState(readRoomHeight)
   const [pauseProgress, setPauseProgress] = useState(0)
   const [pauseRemainingSec, setPauseRemainingSec] = useState(() => Math.ceil(config.pauseResumeMs / 1000))
 
@@ -406,7 +440,7 @@ export function ScreenBar({
   useEffect(() => {
     if (orbMode || onboardingVisible) return
     if ((state.kind === 'ready' || state.kind === 'teaching') && (focusInput || inputMode === 'text')) {
-      inputRef.current?.focus()
+      inputRef.current?.focus({ preventScroll: true })
     }
   }, [focusInput, inputMode, onboardingVisible, orbMode, state.kind])
 
@@ -481,15 +515,19 @@ export function ScreenBar({
     return () => { window.clearInterval(timer) }
   }, [config.pauseResumeMs, isReduced, now, state])
 
-  // Report attached sheet height changes (capped <= 360 px) to the Electron bar window.
+  const answerStreaming = reply?.streaming === true
+  // Report attached sheet height changes to the Electron bar window.
   useEffect(() => {
     if (onSheetHeightChange === undefined) return
     const host = sheetHostRef.current
     // The icon layout ignores the sheet; keeping the last height lets the bar reopen at its full size at once.
     if (orbMode || host === null) return
     const emitHeight = (): void => {
+      setRoomHeight(readRoomHeight())
       const rawHeight = Math.ceil(host.getBoundingClientRect().height)
-      const measured = rawHeight > 0 ? Math.min(360, rawHeight + 16) : 0
+      const needed = rawHeight > 0 ? rawHeight + 16 : 0
+      const stepped = answerStreaming ? Math.ceil(needed / STREAMING_HEIGHT_STEP) * STREAMING_HEIGHT_STEP : needed
+      const measured = Math.min(MAX_SHEET_HEIGHT, stepped)
       onSheetHeightChange(measured)
     }
     emitHeight()
@@ -497,7 +535,7 @@ export function ScreenBar({
     const observer = new ResizeObserver(emitHeight)
     observer.observe(host)
     return () => { observer.disconnect() }
-  }, [commandError, devicePickerOpen, micNotice, onSheetHeightChange, onboardingVisible, orbMode, state, stopWordNotice])
+  }, [answerStreaming, commandError, devicePickerOpen, micNotice, onSheetHeightChange, onboardingVisible, orbMode, state, stopWordNotice])
 
   // Cleanup double-Esc hint timer on unmount.
   useEffect(() => () => {
@@ -677,12 +715,17 @@ export function ScreenBar({
       ...('picture' in step ? { picture: step.picture } : {}),
     }))} />
   )
+  const copyAnswer = async (text: string): Promise<void> => { await onCopyAnswer?.(text) }
+  const openLink = (url: string): void => { onOpenLink?.(url) }
+  const answerShown = showsSteps && reply !== undefined && reply.text !== '' ? reply : undefined
   const liveSheet = (
     <div className={css.sheet} data-kind="live" role="group" aria-label={t('bar.liveLabel')}>
-      <div className={css.liveRow} data-live="thought">
-        <span className={css.liveTag}><ActivityGlyph kind="thinking" size={13} still />{t('bar.liveThought')}</span>
-        <span className={css.liveThought}>{live?.thought ?? t('bar.liveThinking')}</span>
-      </div>
+      {answerShown === undefined && (
+        <div className={css.liveRow} data-live="thought">
+          <span className={css.liveTag}><ActivityGlyph kind="thinking" size={13} still />{t('bar.liveThought')}</span>
+          <span className={css.liveThought}>{live?.thought ?? t('bar.liveThinking')}</span>
+        </div>
+      )}
       <div className={css.liveRow} data-live="operation">
         <span className={css.liveTag}><ActivityGlyph kind={activity} size={13} still={isReduced || state.kind === 'paused'} />{t('bar.liveOperation')}</span>
         <span className={css.liveOperation}>{describeScreenBarOperation(live?.operation, t)}</span>
@@ -1184,11 +1227,11 @@ export function ScreenBar({
       const outcomeLabel = state.outcome === 'done'
         ? t('bar.finishedDone')
         : state.outcome === 'stopped' ? t('bar.finishedStopped') : t('bar.finishedFailed')
-      const outcomeHeadline = state.summary !== undefined && state.summary.length > 0 ? state.summary : outcomeLabel
+      const answer = reply ?? (state.summary === undefined || state.summary === '' ? undefined : { text: state.summary, streaming: false })
       pillContent = (
         <>
           {gripControl}
-          {instructionField(effectiveInputValue, outcomeLabel)}
+          {instructionField(effectiveInputValue, t('bar.placeholderReply', { agent: agentName }))}
           {waveform}
           {cloudSpeechBadge}
           {micToggleControl}
@@ -1197,8 +1240,41 @@ export function ScreenBar({
         </>
       )
       sheetContent = (
-        <div className={css.sheet} data-kind="finished" role="status" aria-live="polite" data-outcome={state.outcome}>
-          <span className={css.captionText} title={outcomeHeadline}>{outcomeHeadline}</span>
+        <AnswerCard
+          reply={answer}
+          agentName={agentName}
+          t={t}
+          outcome={{ kind: state.outcome, label: outcomeLabel }}
+          onCopy={copyAnswer}
+          onOpenLink={openLink}
+          actions={(
+            <div className={css.actionRow}>
+              <button type="button" className={css.actionButton} data-variant="primary" onClick={onNewTask}>
+                {t('bar.continue')}
+              </button>
+              {earlier.length > 0 && (
+                <button type="button" className={css.actionButton} aria-expanded={detailsOpen}
+                  onClick={() => { setDetailsChoice(!detailsOpen) }}>
+                  {t('bar.reviewSteps')}
+                </button>
+              )}
+              <button type="button" className={css.actionButton} data-variant="ghost" onClick={onOpenConversation}>
+                {t('bar.openConversation')}
+              </button>
+            </div>
+          )}
+        >
+          {state.failure !== undefined && (
+            <div className={css.failure}>
+              <p>{t(FAILURE_COPY[state.failure.kind])}</p>
+              {state.failure.detail !== undefined && (
+                <details>
+                  <summary>{t('bar.failureDetails')}</summary>
+                  <span>{state.failure.detail}</span>
+                </details>
+              )}
+            </div>
+          )}
           {state.unverifiedInputNotice !== undefined && state.unverifiedInputNotice.length > 0 && (
             <p className={css.unverifiedNotice} role="status">{state.unverifiedInputNotice}</p>
           )}
@@ -1213,22 +1289,8 @@ export function ScreenBar({
             </ul>
           )}
           {undelivered !== '' && <p className={css.unverifiedNotice}>{undelivered}</p>}
-          <div className={css.actionRow}>
-            <button type="button" className={css.actionButton} data-variant="primary" onClick={onNewTask}>
-              {t('bar.continue')}
-            </button>
-            {earlier.length > 0 && (
-              <button type="button" className={css.actionButton} aria-expanded={detailsOpen}
-                onClick={() => { setDetailsChoice(!detailsOpen) }}>
-                {t('bar.reviewSteps')}
-              </button>
-            )}
-            <button type="button" className={css.actionButton} data-variant="ghost" onClick={onOpenConversation}>
-              {t('bar.openConversation')}
-            </button>
-          </div>
           {detailsOpen && earlier.length > 0 && <div className={css.finishedSteps}>{stepList}</div>}
-        </div>
+        </AnswerCard>
       )
       break
     }
@@ -1258,6 +1320,7 @@ export function ScreenBar({
         ? t('bar.dialogReady')
         : t('bar.dialogActive', { agent: agentName })}
       data-screen-bar-state={state.kind}
+      style={roomHeight > 0 ? { '--screen-bar-room': `${roomHeight}px` } as CSSProperties : undefined}
     >
       <div
         className={css.container}
@@ -1386,7 +1449,14 @@ export function ScreenBar({
               onNotNow={onDismissFirstUse}
               onStart={onCompleteFirstUse}
             />
-          ) : sheetContent}
+          ) : (
+            <>
+              {answerShown !== undefined && (
+                <AnswerCard reply={answerShown} agentName={agentName} t={t} onCopy={copyAnswer} onOpenLink={openLink} />
+              )}
+              {sheetContent}
+            </>
+          )}
         </div>
       </div>
     </div>

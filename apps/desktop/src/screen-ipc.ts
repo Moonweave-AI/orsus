@@ -4,6 +4,7 @@ import type {
   ScreenAudioFrameMetadata,
   ScreenBarSnapPosition,
   ScreenLiveActivityWire,
+  ScreenReplyWire,
   ScreenOverlayActivity,
   ScreenQuestionItemAnswerWire,
   ScreenReviewScope,
@@ -57,6 +58,8 @@ export interface ScreenBarStateSnapshot {
   readonly speechReadiness?: ScreenVoiceReadinessEventWire
   /** Latest task, thought, and operation of the bound work Session. */
   readonly live?: ScreenLiveActivityWire
+  /** What the agent says in the current turn; it stays after the turn ended. */
+  readonly reply?: ScreenReplyWire
 }
 
 /** Narrow sandboxed API exposed by `screen-bar-preload.ts` to the bar renderer. */

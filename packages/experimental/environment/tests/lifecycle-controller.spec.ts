@@ -411,6 +411,40 @@ describe('environment lifecycle controller', () => {
       expect(ctx.environments.touchGui(env.id)).toBe(false)
     })
 
+    it('keeps the services running while something holds them and starts the idle time after the last release', async () => {
+      await mount({ guiIdleStopMinutes: 10, idleSuspendMinutes: 5 })
+      const env = await guiEnv()
+      // A hold taken before the start also counts.
+      const view = ctx.environments.holdGui(env.id)
+      await expect(startGui(env.id)).resolves.toMatchObject({ running: true, idleStopAt: undefined })
+      const step = ctx.environments.holdGui(env.id)
+      await clock.advance(60 * 60_000)
+      step()
+      step()
+      await clock.advance(60 * 60_000)
+      await settle()
+      expect(ctx.environments.guiStatus(env.id).running).toBe(true)
+      view()
+      expect(ctx.environments.guiStatus(env.id).idleStopAt).toBeDefined()
+      await clock.advance(10 * 60_000)
+      await settle()
+      expect(ctx.environments.guiStatus(env.id).running).toBe(false)
+      expect(events.at(-1)).toMatchObject({ kind: 'gui-stopped', reason: 'idle' })
+    })
+
+    it('starts services together that do not need each other', async () => {
+      await mount()
+      const env = await guiEnv()
+      const starting = ctx.environments.ensureGui(env.id)
+      await settle()
+      expect(spawned).toEqual(['display'])
+      await clock.advance(SERVICES[0]?.settleMs ?? 0)
+      await settle()
+      expect(spawned).toEqual(['display', 'vnc', 'browser'])
+      await clock.advance(Math.max(...SERVICES.map(service => service.settleMs)))
+      await expect(starting).resolves.toMatchObject({ services: ['display', 'vnc', 'browser'] })
+    })
+
     it('shares one start between callers and reports running services without restarting', async () => {
       await mount()
       const env = await guiEnv()
@@ -441,7 +475,8 @@ describe('environment lifecycle controller', () => {
       await clock.advance(500)
       const error = await failure
       expect(error.message).toContain("'vnc'")
-      expect(order).toEqual(['terminate:vnc', 'terminate:display'])
+      expect(order.slice(0, 2).toSorted()).toEqual(['terminate:browser', 'terminate:vnc'])
+      expect(order.slice(2)).toEqual(['terminate:display'])
       expect(ctx.environments.activeLeaseCount(env.id)).toBe(0)
       expect(ctx.environments.guiStatus(env.id).running).toBe(false)
       expect(kinds()).not.toContain('gui-started')

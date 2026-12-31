@@ -23,11 +23,13 @@ export type PasswordRecoveryKey =
  * @param props - current address, translated copy, Host actions, and return action.
  * @returns the recovery form or confirmed completion.
  */
-export function PasswordRecovery({ initialEmail, actions, headingId, onBack, t }: {
+export function PasswordRecovery({ initialEmail, actions, headingId, onBack, onSecretFocus, t }: {
   readonly initialEmail: string
   readonly headingId?: string
   readonly actions: PasswordRecoveryActions
   readonly onBack: () => void
+  /** Told when a password field gains or loses the focus. */
+  readonly onSecretFocus?: ((focused: boolean) => void) | undefined
   readonly t: (key: PasswordRecoveryKey) => string
 }) {
   const generatedId = useId()
@@ -56,6 +58,8 @@ export function PasswordRecovery({ initialEmail, actions, headingId, onBack, t }
     const timer = setTimeout(() => { setNow(Date.now()) }, 1000)
     return () => { clearTimeout(timer) }
   }, [now, remaining])
+
+  const secret = { onFocus: () => { onSecretFocus?.(true) }, onBlur: () => { onSecretFocus?.(false) } }
 
   async function run(action: () => Promise<void>, failure: PasswordRecoveryKey): Promise<void> {
     if (inFlight.current) return
@@ -110,7 +114,7 @@ export function PasswordRecovery({ initialEmail, actions, headingId, onBack, t }
               onChange={(event) => { setToken(event.target.value) }} />
           </label>
           <label className={css.field}>{t('resetNewPassword')}
-            <input type="password" autoComplete="new-password" required disabled={busy} value={password}
+            <input type="password" autoComplete="new-password" required disabled={busy} value={password} {...secret}
               onChange={(event) => { setPassword(event.target.value) }} />
           </label>
           <div className={css.passwordGuidance}>
@@ -122,7 +126,7 @@ export function PasswordRecovery({ initialEmail, actions, headingId, onBack, t }
             </ul>
           </div>
           <label className={css.field}>{t('confirmPassword')}
-            <input type="password" autoComplete="new-password" required disabled={busy} value={confirm}
+            <input type="password" autoComplete="new-password" required disabled={busy} value={confirm} {...secret}
               onChange={(event) => { setConfirm(event.target.value) }} />
           </label>
           <button type="button" className={css.switchAction} disabled={busy || remaining > 0} onClick={send}>

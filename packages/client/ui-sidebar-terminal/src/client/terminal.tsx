@@ -66,14 +66,15 @@ export function TerminalBody({
       <EmptyState compact centered illustration="offline" title={t('missingTerminalTitle')} body={t('missingTerminal')} action={newTerminal} />
     </div>
   </section>
-  const error = state.phase === 'disconnected' ? undefined : state.issue === undefined ? state.error ?? state.info?.error : t(state.issue)
+  const lost = state.info?.lost === true
+  const error = state.phase === 'disconnected' || (lost && state.issue === undefined && state.error === undefined) ? undefined : state.issue === undefined ? state.error ?? state.info?.error : t(state.issue)
   let status: string | undefined
   if (state.phase === 'idle' || state.phase === 'loading') status = t('loading')
   else if (state.phase === 'creating' || state.phase === 'connecting' || state.phase === 'disconnected') status = t(state.phase)
   else if (state.info?.state === 'exited') status = t('exited', { code: String(state.info.exitCode ?? '—') })
-  else if (state.info?.state === 'failed') status = t('unavailable')
+  else if (state.info?.state === 'failed') status = t(lost ? 'lost' : 'unavailable')
   else if (state.phase === 'closed') status = t('closed')
-  const ended = state.info?.state === 'exited' || state.phase === 'closed'
+  const ended = state.info?.state === 'exited' || state.info?.state === 'failed' || state.phase === 'closed'
   const retry = !ended && (state.phase === 'failed' || state.phase === 'disconnected')
   const readOnly = state.phase === 'connected' && state.info?.state === 'running' && !state.writable
   return (

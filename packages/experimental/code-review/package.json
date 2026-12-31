@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-code-review",
   "description": "Code review over connected code servers and local branches: pull requests, comments, checks, verdicts, and merges",
-  "version": "0.2.0-beta.9",
+  "version": "0.2.0-beta.10",
   "publishConfig": {
     "access": "public"
   },

@@ -206,7 +206,10 @@ describe('VncSurface', () => {
     }
     const cursor = { x: 640, y: 400, viewportWidth: 1280, viewportHeight: 800, status: 'clicking' as const, agentName: 'Orsus', at: 1 }
     const labels = { ariaLabel: 'Agent cursor', status: { thinking: 't', clicking: 'c', typing: 'ty', scrolling: 's', dragging: 'd', hovering: 'h', idle: 'i' } }
-    const view = render(<VncSurface pipe={pipeOf()} label="D" controlling={false} createViewer={create} onFailed={vi.fn()} cursor={cursor as never} cursorLabels={labels as never} />)
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/jpeg;base64,cGlj')
+    const kept = vi.fn()
+    const press = vi.fn()
+    const view = render(<VncSurface pipe={pipeOf()} label="D" controlling={false} createViewer={create} onFailed={vi.fn()} onLastPicture={kept} onPress={press} cursor={cursor as never} cursorLabels={labels as never} />)
     const host = view.container.firstElementChild as HTMLElement
     host.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 0, width: 840, height: 440 })
     await vi.waitFor(() => {
@@ -216,6 +219,10 @@ describe('VncSurface', () => {
       expect(frame?.style.width).toBe('640px')
       expect(frame?.style.height).toBe('400px')
     })
+    fireEvent.pointerDown(host)
+    expect(press).toHaveBeenCalledOnce()
+    view.unmount()
+    expect(kept).toHaveBeenCalledWith({ data: 'cGlj', width: 300, height: 150 })
   })
 
   it('starts the viewer in the current control state', async () => {

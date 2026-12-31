@@ -12,6 +12,8 @@ export type EngineErrorKind = 'unreachable' | 'timeout' | 'api' | 'protocol'
  * stays in {@link EngineError.detail} for operators.
  */
 export class EngineError extends Error {
+  /** Short label of the failed request, for example `create exec`. */
+  readonly operation: string
   /** Failure class. */
   readonly kind: EngineErrorKind
   /** HTTP status of an `api` failure; `undefined` for the other classes. */
@@ -31,6 +33,7 @@ export class EngineError extends Error {
   ) {
     super(describe(operation, kind, options?.status), options?.cause === undefined ? undefined : { cause: options.cause })
     this.name = 'EngineError'
+    this.operation = operation
     this.kind = kind
     this.status = options?.status
     this.detail = options?.detail

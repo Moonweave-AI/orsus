@@ -228,7 +228,7 @@ async function compileFixture(): Promise<{ script: string; css: string }> {
       const [checked, setChecked] = useState(false)
       const [open, setOpen] = useState(false)
       return <main style={{ padding: 40, display: 'grid', gap: 24, width: 420 }}>
-        <div data-onboarding-card className={onboardingCss.card}>
+        <div data-onboarding-card className={onboardingCss.option}>
           <label><input type="checkbox" aria-label="Onboarding purpose" />Purpose</label>
         </div>
         <Switch label="Toggle" checked={checked} onChange={setChecked} />

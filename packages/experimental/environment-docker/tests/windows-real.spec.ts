@@ -88,9 +88,9 @@ describe.skipIf(!windows)('wsl.exe of a real Windows (skipped: needs wsl.exe)', 
     }
     // A name no distribution has, so nothing of the machine is taken over.
     const engine = new WslEngine({
-      distribution: `orsus-real-test-${randomUUID()}`, source: 'Ubuntu-24.04', setupTimeoutMs: 60_000,
+      distribution: `orsus-real-test-${randomUUID()}`, source: 'Ubuntu-24.04', setupTimeoutMs: 60_000, startTimeoutMs: 60_000,
       pipePath: `\\\\.\\pipe\\orsus-real-test-${randomUUID()}`,
-    }, processes, 10)
+    }, processes)
     const failure: unknown = await engine.ensure().then(() => undefined, (error: unknown) => error)
     console.log('[windows-real] wsl setup', JSON.stringify({ status, asked, withheld, stage: engine.status(), failure: String(failure) }))
     if (status === 0) {

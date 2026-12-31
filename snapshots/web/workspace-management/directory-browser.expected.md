@@ -1,9 +1,16 @@
 - dialog "Select Workspace Directory":
   - heading "Select Workspace Directory" [level=2]
+  - text: Folders on this device
+  - button "same-name"
+  - button "alpha-ws"
+  - button "beta-ws"
   - navigation:
-    - button "Home"
+    - button "<folders above>"
     - button "browse-golden"
-  - button "Edit path"
+  - button "Parent folder": ↑
+  - textbox "Edit path":
+    - /placeholder: Enter a path and press Enter
+    - text: {{cwd}}/browse-golden
   - list:
     - listitem:
       - button "adopted"
@@ -25,4 +32,4 @@
   - button "New folder"
   - button "Show hidden files"
   - button "Cancel"
-  - button "Open"
+  - button "Use this folder"

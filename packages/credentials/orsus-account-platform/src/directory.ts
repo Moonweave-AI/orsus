@@ -1,4 +1,5 @@
 /** Local account directory. Registration and password checks stay here; the platform grant still authorizes product features. */
+import { largerPicture } from './profile-fields.ts'
 import { newResetCode, resetDigest, resetPolicy } from './password-recovery.ts'
 import { randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
 import { credentialKey, type CredentialKey, type CredentialRecord } from '@moonweaveai/orsus-credentials'
@@ -56,6 +57,12 @@ export interface DirectoryUser {
   readonly displayAvatar: string | null
   /** External and email providers linked to this account. */
   readonly providers: readonly DirectoryAuthProvider[]
+}
+
+/** Person a provider or the auth broker proved, and whether that proof added them to this device. */
+export interface AdmittedUser extends DirectoryUser {
+  /** True when this device did not know the person before. */
+  readonly created: boolean
 }
 
 /** Why a directory change was refused. */
@@ -175,7 +182,7 @@ export class AccountDirectory {
    * @param picture - optional avatar URL from the broker.
    * @returns the local person for that address.
    */
-  async admitRemote(id: string, email: string, name: string, handle = '', picture = ''): Promise<DirectoryUser> {
+  async admitRemote(id: string, email: string, name: string, handle = '', picture = ''): Promise<AdmittedUser> {
     const normalized = normalizeEmail(email)
     if (!z.uuid().safeParse(id).success) throw new DirectoryError('invalid')
     const display = name.trim().slice(0, 200) || nameFromEmail(normalized)
@@ -187,7 +194,7 @@ export class AccountDirectory {
         if (existing.handle === undefined && syncedHandle !== '') existing.handle = syncedHandle
         if (existing.picture === undefined && syncedPicture !== '') existing.picture = syncedPicture
         if (existing.providers.email === undefined) existing.providers.email = normalized
-        return publicUser(existing)
+        return { ...publicUser(existing), created: false }
       }
       const user: StoredUser = {
         id, email: normalized, name: display, handle: syncedHandle,
@@ -195,7 +202,7 @@ export class AccountDirectory {
         providers: { email: normalized },
       }
       directory.users.push(user)
-      return publicUser(user)
+      return { ...publicUser(user), created: true }
     })
   }
 
@@ -252,11 +259,11 @@ export class AccountDirectory {
    * @param handle - provider handle (such as GitHub login), or empty when unavailable.
    * @returns the person who may now be signed in.
    */
-  async admitProvider(provider: DirectoryProvider, subject: string, email: string, name: string, picture = '', handle = ''): Promise<DirectoryUser> {
+  async admitProvider(provider: DirectoryProvider, subject: string, email: string, name: string, picture = '', handle = ''): Promise<AdmittedUser> {
     const normalized = normalizeEmail(email)
     const providerSubject = requireSubject(subject)
     const syncedName = name.trim().slice(0, 200)
-    const syncedPicture = picture.trim().slice(0, 2_000)
+    const syncedPicture = largerPicture(picture.trim().slice(0, 2_000))
     const syncedHandle = handle.trim().replace(/^@+/u, '').slice(0, 64)
     return this.update((directory) => {
       const linked = directory.users.find(user => user.providers[provider] === providerSubject)
@@ -271,7 +278,7 @@ export class AccountDirectory {
           providers: { [provider]: providerSubject },
         }
         directory.users.push(created)
-        return publicUser(created)
+        return { ...publicUser(created), created: true }
       }
       if (
         user.providers[provider] !== undefined
@@ -285,7 +292,7 @@ export class AccountDirectory {
       if (syncedPicture !== '') user.picture = syncedPicture
       if (syncedHandle !== '') user.handle = syncedHandle
       else if (user.handle === undefined) user.handle = nameFromEmail(normalized)
-      return publicUser(user)
+      return { ...publicUser(user), created: false }
     })
   }
 

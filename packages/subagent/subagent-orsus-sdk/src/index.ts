@@ -137,7 +137,7 @@ class SdkSubagentProvider implements SubagentProvider {
     }
     let cwd: string
     try {
-      cwd = assertUsableCwd('subagent-orsus-sdk', 'child cwd', request.cwd)
+      cwd = assertUsableCwd('subagent-orsus-sdk', request.cwd)
     } catch (error: unknown) {
       const failure = sdkConfigurationFailure(error)
       this.ctx.logger.warn(`subagent-orsus-sdk "${this.name}": child start failed: %o`, error)

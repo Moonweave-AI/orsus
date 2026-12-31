@@ -98,18 +98,25 @@ describe('account avatar crop in Chromium', () => {
     return page
   }
 
-  it('decodes an upload, crops the center, and saves a bounded JPEG with the selected pixels', async () => {
+  /** Open the picture dialog at the own image. */
+  async function openOwnImage(page: Page) {
+    await page.getByRole('button', { name: 'Edit picture' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Your picture' })
+    await dialog.getByRole('button', { name: 'Your image' }).click()
+    return { dialog, file: dialog.locator('input[type="file"]'), save: dialog.getByRole('button', { name: 'Use this picture', exact: true }) }
+  }
+
+  it('decodes an upload, keeps the center, and saves a bounded JPEG with the selected pixels', async () => {
     const page = await openProfile()
-    const picker = page.getByLabel('Edit picture')
-    await picker.setInputFiles({ name: 'stripes.svg', mimeType: 'image/svg+xml', buffer: stripes })
-    const dialog = page.getByRole('dialog', { name: 'Crop picture' })
-    const confirm = dialog.getByRole('button', { name: 'Use picture' })
-    await expect.poll(() => confirm.isEnabled()).toBe(true)
-    expect(await dialog.locator('img').evaluate((image) => {
-      if (!(image instanceof HTMLImageElement)) throw new Error('crop image is missing')
+    const { dialog, file, save } = await openOwnImage(page)
+    await file.setInputFiles({ name: 'stripes.svg', mimeType: 'image/svg+xml', buffer: stripes })
+    const frame = dialog.locator('[title="Drag to move"]')
+    await frame.waitFor()
+    expect(await frame.locator('img').evaluate((image) => {
+      if (!(image instanceof HTMLImageElement)) throw new Error('chosen image is missing')
       return [image.naturalWidth, image.naturalHeight]
     })).toEqual([400, 200])
-    await confirm.click()
+    await save.click()
     await dialog.waitFor({ state: 'hidden' })
     expect(await page.locator('[data-saves]').textContent()).toBe('1')
     const centered = await savedPixels(page)
@@ -120,24 +127,23 @@ describe('account avatar crop in Chromium', () => {
     expect(centered.right[0]).toBeLessThan(15)
     expect(centered.right[2]).toBeGreaterThan(240)
 
-    await picker.setInputFiles({ name: 'stripes.svg', mimeType: 'image/svg+xml', buffer: stripes })
-    await expect.poll(() => confirm.isEnabled()).toBe(true)
-    const slider = dialog.getByRole('slider', { name: 'Zoom' })
+    const again = await openOwnImage(page)
+    await again.file.setInputFiles({ name: 'stripes.svg', mimeType: 'image/svg+xml', buffer: stripes })
+    const slider = again.dialog.getByRole('slider', { name: 'Zoom' })
     await slider.focus()
     await slider.press('End')
     expect(await slider.inputValue()).toBe('3')
-    const frame = dialog.locator('img').locator('..')
-    const bounds = await frame.boundingBox()
-    if (bounds === null) throw new Error('crop frame is not visible')
-    await page.mouse.move(bounds.x + 40, bounds.y + 120)
+    const bounds = await again.dialog.locator('[title="Drag to move"]').boundingBox()
+    if (bounds === null) throw new Error('picture frame is not visible')
+    await page.mouse.move(bounds.x + 10, bounds.y + 66)
     await page.mouse.down()
-    await page.mouse.move(bounds.x + 220, bounds.y + 120, { steps: 12 })
+    await page.mouse.move(bounds.x + 130, bounds.y + 66, { steps: 12 })
     await page.mouse.up()
     await slider.focus()
     await slider.press('Home')
     expect(await slider.inputValue()).toBe('1')
-    await confirm.click()
-    await dialog.waitFor({ state: 'hidden' })
+    await again.save.click()
+    await again.dialog.waitFor({ state: 'hidden' })
     expect(await page.locator('[data-saves]').textContent()).toBe('2')
     const moved = await savedPixels(page)
     expect(moved.left[0]).toBeGreaterThan(240)
@@ -146,22 +152,20 @@ describe('account avatar crop in Chromium', () => {
     expect(moved.length).toBeLessThan(180_000)
   })
 
-  it('ignores non-images and keeps undecodable or cancelled images out of the saved profile', async () => {
+  it('explains a file that is no image and keeps cancelled pictures out of the saved profile', async () => {
     const page = await openProfile()
-    const picker = page.getByLabel('Edit picture')
-    await picker.setInputFiles({ name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('not an image') })
-    expect(await page.getByRole('dialog').count()).toBe(0)
-    await picker.setInputFiles({ name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from('invalid PNG bytes') })
-    const dialog = page.getByRole('dialog', { name: 'Crop picture' })
-    await dialog.waitFor()
-    await expect.poll(() => dialog.locator('img').evaluate((image) => {
-      if (!(image instanceof HTMLImageElement)) throw new Error('crop image is missing')
-      return image.complete
-    })).toBe(true)
-    expect(await dialog.getByRole('button', { name: 'Use picture' }).isDisabled()).toBe(true)
-    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
-    await picker.setInputFiles({ name: 'stripes.svg', mimeType: 'image/svg+xml', buffer: stripes })
-    await expect.poll(() => dialog.getByRole('button', { name: 'Use picture' }).isEnabled()).toBe(true)
+    const { dialog, file } = await openOwnImage(page)
+    for (const unreadable of [
+      { name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('not an image') },
+      { name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from('invalid PNG bytes') },
+    ]) {
+      await file.setInputFiles(unreadable)
+      await dialog.getByRole('alert').waitFor()
+      expect(await dialog.locator('[title="Drag to move"]').count()).toBe(0)
+    }
+    await file.setInputFiles({ name: 'stripes.svg', mimeType: 'image/svg+xml', buffer: stripes })
+    await dialog.locator('[title="Drag to move"]').waitFor()
+    expect(await dialog.getByRole('alert').count()).toBe(0)
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
     await dialog.waitFor({ state: 'hidden' })
     expect(await page.locator('[data-saves]').textContent()).toBe('0')

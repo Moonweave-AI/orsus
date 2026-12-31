@@ -1,5 +1,8 @@
 /** Resident harness binding, external harness delegation, and live 5-layer prompt memory injection tests. */
-import { describe, expect, it, vi } from 'vitest'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { ResidentId, type MemoryBundle } from '@moonweaveai/orsus-experimental-memory'
 import type { Agent } from '@moonweaveai/orsus-agent'
@@ -105,6 +108,25 @@ describe('resident harness binding & directive resolution', () => {
     expect(await threads.delegateExternalHarnessTurn(nativeResident.id, 'Hello')).toBeUndefined()
   })
 
+  it('opens threads in the main linked folder of the Space, and in its own folder without a usable one', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orsus-space-folder-'))
+    onTestFinished(() => rm(root, { recursive: true, force: true }))
+    const linked: { path: string; location: { kind: string } } = { path: root, location: { kind: 'host' } }
+    const host = await bootHost(await makeDisk(), {
+      setup: async (ctx) => {
+        ctx.provide('spaceRegistry' as never, { getSpace: () => ({ mountWorkspaceId: 'ws-1' }) } as never)
+        ctx.provide('workspaceRegistry' as never, { get: (id: string) => id === 'ws-1' ? linked : undefined } as never)
+      },
+    })
+    const resident = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
+    const folderOf = async (topic: string) => (await host.ctx.residents.openThread(resident.id, TopicKey(topic))).session.header.cwd
+    expect(await folderOf('linked')).toBe(root)
+    linked.location = { kind: 'ssh' }
+    expect(await folderOf('on another computer')).toContain(join('workspaces'))
+    Object.assign(linked, { path: join(root, 'gone'), location: { kind: 'host' } })
+    expect(await folderOf('missing')).toContain(join('workspaces'))
+  })
+
   it('executes live Resident turns through delegateExternalHarnessTurn when external harness is ready and falls back to Orsus Native when missing', async () => {
     const disk = await makeDisk()
     const dispatch = vi.fn().mockReturnValue({ runId: 'hrun-live-1' })
@@ -154,7 +176,7 @@ describe('resident harness binding & directive resolution', () => {
 
     expect(dispatch).toHaveBeenCalledTimes(1)
     const [request, context] = dispatch.mock.calls[0] as [object, { parent: Agent; awaitsResult: true; pendingInput: UserMessage[] }]
-    expect(request).toMatchObject({ preferredHarness: 'codex', prompt: 'Audit the scheduler module' })
+    expect(request).toMatchObject({ preferredHarness: 'codex', prompt: 'Audit the scheduler module', cwd: agent.session.header.cwd })
     // The thread's own rules decide the worker's actions, and the turn records the result itself.
     expect(context.parent).toBe(agent)
     expect(context.awaitsResult).toBe(true)

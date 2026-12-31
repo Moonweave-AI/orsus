@@ -6,11 +6,11 @@
   - button "Ungrouped 2" [expanded]
   - button "New session · Ungrouped"
   - group:
-    - button "Idle T4 source (1)":
-      - img "Idle"
+    - button "Chat T4 source (1)":
+      - img "Chat"
       - text: T4 source (1)
     - button "Session options · T4 source (1)"
-    - button "Idle T4 source":
-      - img "Idle"
+    - button "Chat T4 source":
+      - img "Chat"
       - text: T4 source
     - button "Session options · T4 source"

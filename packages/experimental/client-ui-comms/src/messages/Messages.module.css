@@ -159,8 +159,6 @@ button.attachmentCard:disabled { cursor: progress; }
 .paneRow { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; }
 .thread { container: thread / inline-size; position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
 .th { display: flex; align-items: center; gap: var(--dsw-space-2); min-height: var(--dsw-own-header-top, 44px); box-sizing: border-box; padding: 0 var(--dsw-own-header-trailing, 14px) 0 max(var(--ms-title-gap, 20px), var(--dsw-frame-leading-clearance, 0px)); border-bottom: 1px solid var(--dsw-border-subtle); flex: none; }
-/* The empty page draws its own line under the frame's. */
-.th[data-page-bar] { min-height: 45px; border-top: 1px solid var(--dsw-border-subtle); }
 .thLead { display: flex; align-items: center; gap: var(--dsw-space-2); flex: 1 1 0; min-width: 0; }
 .thActions { display: inline-flex; align-items: center; gap: var(--dsw-space-2); flex: none; }
 .thFace { display: inline-flex; flex: none; }

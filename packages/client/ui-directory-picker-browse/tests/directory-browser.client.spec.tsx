@@ -1845,6 +1845,23 @@ describe('DirectoryBrowser', () => {
     }
   })
 
+  it('opens at the home folder when the remembered folder cannot be read, and reports a computer that does not answer', async () => {
+    const refuse = (code: string) => Object.assign(new Error('raw words'), { code })
+    const listDirectory = vi.fn(async (path?: string): Promise<DirectoryListing> => {
+      if (path === '/gone') throw refuse('directory-picker/unreadable')
+      return listingFor(path)
+    })
+    const b = mount({ initialPath: '/gone', listDirectory })
+    await waitFor(() => { expect(listDirectory.mock.calls.slice(0, 2).map(([path]) => path)).toEqual(['/gone', undefined]) })
+    await waitFor(() => { expect(screen.queryByRole('alert')).toBeNull() })
+    b.view.unmount()
+
+    const silent = vi.fn((_path?: string): Promise<DirectoryListing> => Promise.reject(refuse('directory-picker/unreachable')))
+    mount({ initialPath: '/gone', listDirectory: silent })
+    expect((await screen.findByRole('alert')).textContent).toContain('browser.error.unavailable')
+    expect(silent.mock.calls.every(([path]) => path === '/gone')).toBe(true)
+  })
+
   it('opens synchronously with the kept listing and chosen-device folders only even when the wire never settles, while typing a path still works', async () => {
     const sshLoc = { kind: 'ssh' as const, profileId: 'gpu-box', hostLabel: 'gpu-box' }
     const otherSsh = { kind: 'ssh' as const, profileId: 'other-box', hostLabel: 'other-box' }
@@ -1875,6 +1892,7 @@ describe('DirectoryBrowser', () => {
       peekListing: (path, loc) => (path === undefined && loc?.kind === 'ssh' && loc.profileId === 'gpu-box' ? kept : undefined),
       foldersOf: () => [
         { location: sshLoc, path: '/home/dev/webapp' },
+        { location: sshLoc, path: '/home/dev/.orsus/workspaces/3f2b1a4c-5d6e-4f70-8a9b-0c1d2e3f4a5b' },
         { location: { kind: 'host' }, path: '/Users/local/leaked' },
         { location: otherSsh, path: '/srv/other-leaked' },
       ],
@@ -1890,6 +1908,8 @@ describe('DirectoryBrowser', () => {
     expect(strip).not.toBeNull()
     expect(strip.textContent).toContain('webapp')
     expect(strip.textContent).not.toContain('leaked')
+    // A folder Orsus made for a Space is named by an id only.
+    expect(strip.textContent).not.toContain('3f2b1a4c')
     expect(strip.textContent).not.toContain('other-leaked')
 
     // Typing a path still works: prefix-filters the kept rows and submits on Enter.

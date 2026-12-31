@@ -57,6 +57,17 @@ describe('BrowserTerminal', () => {
     expect(handle.terminate).not.toHaveBeenCalled()
   })
 
+  it('gives a view that attaches later the colors a program set', async () => {
+    const { terminal, output } = fixture()
+    const first = await attach(terminal)
+    output.write(Buffer.from('\u001B]4;1;#009900\u0007\u001B[31mcolored'))
+    await readFrame(first.iterator)
+    const second = await attach(terminal)
+    if (second.baseline.type !== 'snapshot') throw new Error('An attachment starts with the screen')
+    expect(second.baseline.screen).toContain('\u001B]4;1;#009900\u0007')
+    expect(second.baseline.screen.indexOf(']4;1;')).toBeLessThan(second.baseline.screen.indexOf('colored'))
+  })
+
   it('keeps exit facts and screen until explicit cleanup and never starts a replacement process', async () => {
     const { terminal, output, outcome, handle } = fixture()
     const first = await attach(terminal)
@@ -93,6 +104,14 @@ describe('BrowserTerminal', () => {
     expect(await readFrame(first.iterator)).toMatchObject({ type: 'state', info: { state: 'failed', error: failure instanceof Error ? failure.message : failure } })
     const second = await attach(terminal)
     expect(second.baseline).toMatchObject({ type: 'snapshot', screen: 'last output', info: { state: 'failed' } })
+  })
+
+  it('says that the terminal was lost when the connection to its computer ended', async () => {
+    const { terminal, output, outcome } = fixture()
+    const first = await attach(terminal)
+    output.end()
+    outcome.reject(new Error('the shell ended', { cause: Object.assign(new Error('gone'), { code: 'TRANSPORT_DISCONNECTED' }) }))
+    expect(await readFrame(first.iterator)).toMatchObject({ type: 'state', info: { state: 'failed', error: 'the shell ended', lost: true } })
   })
 
   it('publishes output-stream failure even when the process wait succeeds', async () => {

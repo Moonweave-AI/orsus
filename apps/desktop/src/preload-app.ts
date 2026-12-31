@@ -31,6 +31,7 @@ function createProductApi(): OrsusDesktopProductApi {
     },
     browser: createDesktopBrowserBridge(),
     deviceInfo: () => ipcRenderer.invoke(DESKTOP_IPC.deviceInfo) as Promise<string>,
+    openStart: () => ipcRenderer.invoke(DESKTOP_IPC.openStart) as Promise<void>,
     getSystemIdleTime: () => ipcRenderer.invoke(DESKTOP_IPC.systemIdleTime) as Promise<number>,
     getForegroundWindowState: () => ipcRenderer.invoke(DESKTOP_IPC.foregroundWindowState) as Promise<ForegroundWindowState>,
     keyboard: {

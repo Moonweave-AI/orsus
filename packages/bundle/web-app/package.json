@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-web-app",
   "description": "The orsus browser-surface bundle: the web patch layer over orsus-base plus the runtime glue plugin (frontend dist serving, bash runtime variables, URL line)",
-  "version": "0.2.0-beta.9",
+  "version": "0.2.0-beta.10",
   "publishConfig": {
     "access": "public"
   },

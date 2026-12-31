@@ -36,7 +36,7 @@ Account consumers read stored login state, start or cancel a browser login, and 
 
 The account view sets `hasPlatformGrant` when the stored credential can authorize the configured inference endpoint. Clients use this field to initialize a platform model after sign-in. When the Host removes a rejected Platform grant, the signed-out view carries `expired` until the user signs in or explicitly signs out.
 
-`AccountProfile.avatarUrl` is an optional profile image URL; null or absence means no avatar.
+`AccountProfile.avatarUrl` is an optional profile image URL; null or absence means no avatar. `accountAvatarUrl` is the picture of the sign-in account itself, also when `avatarUrl` shows another one. A finished sign-in attempt carries `created` when this device met the person for the first time.
 
 Successful local sign-out emits `orsus-account/signed-out`. The platform provider installs the account-owned cancellation listener, which checks running Agents against `session.requestContext().provider` and cancels account tasks while retaining inboxes. The account controller uses the same predicate for its confirmation dialog. No additional Agent state is maintained. Before a new turn binds its first request, this predicate still sees the previous turn’s provider.
 

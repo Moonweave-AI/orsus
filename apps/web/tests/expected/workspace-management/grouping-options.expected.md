@@ -1,6 +1,7 @@
 - menu:
   - menuitemradio "By workspace" [checked]
   - menuitemradio "Recent activity"
+  - menuitemradio "By kind"
   - separator
   - menuitemradio "By folder tree"
   - menuitemcheckbox "Manual order"

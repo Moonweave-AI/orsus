@@ -14,7 +14,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import type { Branded } from '@moonweaveai/orsus-brand'
 import { brandString } from '@moonweaveai/orsus-brand'
-import type { PeerScope } from '@moonweaveai/orsus-client-connection'
+import type { ConnectionUnaryPeerResolver, PeerScope } from '@moonweaveai/orsus-client-connection'
 import { accountOwnerPrincipalId, resolvePeerLogin, type AccountSpaceOwnerIdentity } from '@moonweaveai/orsus-space'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/orsus-typert-protocol'
 import { MAX_CLOCK_DELAY_MS, systemClock, type TimerHandle } from '@moonweaveai/orsus-util-time'
@@ -34,6 +34,7 @@ import {
   spacePeerCookieName,
   spacePeerInviteLookupRoute,
   spacePeerJoinSpaceRoute,
+  spaceCreateEndpoint, spaceListEndpoint,
   spacePeerUnaryEndpoints,
   spacePeerBindRoute,
   spacePeerProofHeader,
@@ -625,7 +626,7 @@ export async function apply(ctx: Context, input?: ConfigInput): Promise<void> {
       )
     },
   })
-  ctx.connection.rpc.scopeUnaryPeer(spacePeerUnaryEndpoints, (headers, transportPeer) => {
+  const scopedPeer: ConnectionUnaryPeerResolver = (headers, transportPeer) => {
     // oxlint-disable-next-line typescript/no-unnecessary-condition -- other packages merge non-owner kinds into PrincipalMap.
     if (transportPeer.principal.kind !== 'owner') return undefined
     const key = proofHash(headers)
@@ -645,6 +646,24 @@ export async function apply(ctx: Context, input?: ConfigInput): Promise<void> {
       return false
     }
     return isCurrent() ? { peer: binding.peer, isCurrent } : undefined
+  }
+  const ownResolver: ReadonlySet<string> = new Set([spaceListEndpoint, spaceCreateEndpoint])
+  ctx.connection.rpc.scopeUnaryPeer(spacePeerUnaryEndpoints.filter(endpoint => !ownResolver.has(endpoint)), scopedPeer)
+  // A member picks the Space before signing in to it, so the list also answers an authenticated browser without a current
+  // proof, including one that still sends the cookie of an ended sign-in.
+  ctx.connection.rpc.scopeUnaryPeer([spaceListEndpoint], (headers, transportPeer) => {
+    const scoped = scopedPeer(headers, transportPeer)
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- other packages merge non-owner kinds into PrincipalMap.
+    if (scoped !== undefined || transportPeer.principal.kind !== 'owner' || headers.has(spacePeerProofHeader)) return scoped
+    return { peer: transportPeer, isCurrent: () => true }
+  })
+  // Without a Space there is no member to bind, so the owner's own page on this computer may create one unbound.
+  const mayCreateUnbound = (peer: PeerScope): boolean => owner.enabled && accountState.mode !== 'signed-out'
+    && isLocalOwnerPeer(peer, peer.ctx.root === ctx.root) && isLoopbackOnlyHost(ctx)
+  ctx.connection.rpc.scopeUnaryPeer([spaceCreateEndpoint], (headers, transportPeer) => {
+    const scoped = scopedPeer(headers, transportPeer)
+    if (scoped !== undefined || headers.has(spacePeerProofHeader) || !mayCreateUnbound(transportPeer)) return scoped
+    return { peer: transportPeer, isCurrent: () => mayCreateUnbound(transportPeer) }
   })
   const readAccountState = (): typeof accountState => accountState
   await provisioning

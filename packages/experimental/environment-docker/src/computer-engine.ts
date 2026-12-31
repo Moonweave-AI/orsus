@@ -81,7 +81,7 @@ export function createComputerEngine(
   hostProxy?: () => Promise<string | undefined>,
 ): ComputerEngine | undefined {
   const marker = fileMarker(spec.computer.markerFile)
-  if (host.platform === 'win32') return new WslEngine(spec.wsl, undefined, undefined, marker, hostProxy)
+  if (host.platform === 'win32') return new WslEngine(spec.wsl, undefined, marker, hostProxy)
   if (host.platform === 'linux') return new LinuxEngine(spec.computer.linuxSocket, spec.computer.startTimeoutMs, marker)
   if (host.platform === 'darwin' && bundledLima) return lima
   return undefined

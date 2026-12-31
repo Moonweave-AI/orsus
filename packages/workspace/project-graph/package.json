@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-project-graph",
   "description": "Bounded authorized project relationships and durable metadata observations",
-  "version": "0.2.0-beta.9",
+  "version": "0.2.0-beta.10",
   "publishConfig": {
     "access": "public"
   },

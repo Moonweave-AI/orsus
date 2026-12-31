@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { InviteDialog, QuickDialog } from '../src/client/Dialogs.tsx'
 import { Org } from '../src/client/Org.tsx'
 import type { OrgModel } from '../src/client/controller.ts'
-import { applied, controller, model, people, roles, t, teams, detailText, useModelOf, useSwitchOfferedOf } from './support.client.tsx'
+import { applied, controller, model, people, roles, t, teams, detailText, useModelOf } from './support.client.tsx'
 
 afterEach(() => {
   cleanup()
@@ -205,7 +205,7 @@ describe('Org waiting state and New menu', () => {
     people: model.people.map(person => person.id === 'scout' ? { ...person, waiting: [{ id: 'i1', title: 'Deploy the site', at: Date.now() - 5 * 60000 }, { id: 'i2', title: 'Old question', at: Date.now() - 3 * 3600000 }] } : person.id === 'relay' ? { ...person, waiting: [{ id: 'i3', title: 'Which inbox?', at: Date.now() - 2 * 86400000 }] } : person),
   }
   const page = (commands = controller()) => ({ commands, ...render(<Org
-    t={t} useSwitchOffered={useSwitchOfferedOf()} useModel={useModelOf(waiting)} commands={commands} />) })
+    t={t} useModel={useModelOf(waiting)} commands={commands} />) })
 
   it('labels agents that wait on a human and lists each waiting item without assigning unassigned agents to unrelated coordinators', () => {
     page()
@@ -229,7 +229,7 @@ describe('Org waiting state and New menu', () => {
 
   it('omits the banner when nothing waits', () => {
     render(<Org
-      t={t} useSwitchOffered={useSwitchOfferedOf()} useModel={useModelOf(model)} commands={controller()} />)
+      t={t} useModel={useModelOf(model)} commands={controller()} />)
     expect(screen.queryByText(/waiting on owners/)).toBeNull()
     expect(screen.getAllByText('Idle').length).toBeGreaterThan(0)
   })
@@ -305,7 +305,7 @@ describe('Org invite of a removed address', () => {
           : person),
       { ...model.people[1]!, id: 'kai' as typeof model.people[number]['id'], name: 'Kai', status: 'removed', email: 'kai@acme.co' },
     ]
-    render(<Org t={t} useSwitchOffered={useSwitchOfferedOf()} useModel={useModelOf({ ...model, people })} commands={controller()} />)
+    render(<Org t={t} useModel={useModelOf({ ...model, people })} commands={controller()} />)
     fireEvent.click(screen.getByRole('button', { name: 'New' }))
   }
 

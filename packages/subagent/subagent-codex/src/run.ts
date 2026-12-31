@@ -15,6 +15,7 @@ import { brandString } from '@moonweaveai/orsus-brand'
 import type { ContentBlock } from '@moonweaveai/orsus-llm'
 import type { SessionId } from '@moonweaveai/orsus-session'
 import {
+  folderFailureOf,
   answeredError,
   awaitProcessFacts,
   classifyStartFailure,
@@ -137,6 +138,8 @@ type CodexFailureCategory =
   | CodexWireFailureFacts['category']
   | StartFailureCategory
   | 'configuration'
+  | 'folder'
+  | 'folder-remote'
   | 'process'
 
 interface CodexFailureFacts {
@@ -199,12 +202,13 @@ function launchFailureOf(error: unknown): { readonly category: 'not-installed' |
 /**
  * Report a working folder that the app-server cannot start in.
  * @param cause Original Host failure retained for internal diagnostics.
- * @returns A startup failure whose message contains only fixed safe facts.
+ * @returns A startup failure that names the folder.
  */
 export function codexStartupFailure(cause: unknown): Error {
   return new CodexRunFailure({
     stage: 'initialize',
     category: 'configuration',
+    ...folderFailureOf(cause),
   }, cause)
 }
 

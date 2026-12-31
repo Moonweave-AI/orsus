@@ -63,28 +63,53 @@ it('shows lifetime totals, edits the local name, and switches the heatmap', asyn
 
 }, 15_000)
 
-it('saves a chosen picture after cropping it and keeps the old one on cancel', async () => {
+const PORTRAIT = 'https://lh3.example.com/ada.png'
+
+it('keeps the picture until another one is chosen, and restores that of the sign-in account', async () => {
   cleanup()
   const updateProfile = vi.fn(async () => {})
-  vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(400)
-  vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(300)
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: vi.fn() } as never)
-  vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,Y3JvcA==')
+  render(<ProfileHome loadUsage={async () => report} name="Ada" contact={null} avatar={undefined} providers={['google', 'email']}
+    accountAvatarUrl={PORTRAIT} avatarFailed={() => {}} updateProfile={updateProfile} t={t(en)} />)
+  fireEvent.click(screen.getByRole('button', { name: en.usageEditAvatar }))
+  const dialog = screen.getByRole('dialog', { name: en.pictureDialogTitle })
+  const save = within(dialog).getByRole<HTMLButtonElement>('button', { name: en.pictureSave })
+  expect(save.disabled).toBe(true)
+  const google = within(dialog).getByRole('button', { name: 'Google' })
+  fireEvent.click(google)
+  expect(google.getAttribute('aria-pressed')).toBe('true')
+  expect(dialog.querySelector('img')?.getAttribute('src')).toBe(PORTRAIT)
+  await act(async () => { fireEvent.click(save) })
+  expect(updateProfile).toHaveBeenCalledExactlyOnceWith({ avatar: null })
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('saves another picture, keeps the old one on cancel and keeps the choice when saving fails', async () => {
+  cleanup()
+  const updateProfile = vi.fn(async () => {})
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ fillRect: vi.fn(), fillText: vi.fn() } as never)
+  vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,bGV0dGVy')
   try {
-    render(<ProfileHome loadUsage={async () => report} name="Ada" contact={null} avatar={undefined}
-      avatarFailed={() => {}} updateProfile={updateProfile} t={t(en)} />)
-    const choose = async (): Promise<HTMLElement> => {
-      fireEvent.change(screen.getByLabelText(en.usageEditAvatar), { target: { files: [new File(['x'], 'me.png', { type: 'image/png' })] } })
-      const dialog = await screen.findByRole('dialog', { name: en.usageCropTitle })
-      fireEvent.load(dialog.querySelector('img')!)
-      return dialog
+    // Two linked accounts leave open whose picture it is, so the source has a general name.
+    render(<ProfileHome loadUsage={async () => report} name={null} contact="ada@example.com" avatar={undefined} providers={['google', 'github']}
+      accountAvatarUrl={PORTRAIT} avatarFailed={() => {}} updateProfile={updateProfile} t={t(en)} />)
+    const open = (): HTMLElement => {
+      fireEvent.click(screen.getByRole('button', { name: en.usageEditAvatar }))
+      return screen.getByRole('dialog', { name: en.pictureDialogTitle })
     }
-    fireEvent.click(within(await choose()).getByRole('button', { name: en.cancel }))
+    expect(within(open()).getByRole('button', { name: en.pictureAccount })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en.cancel }))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(updateProfile).not.toHaveBeenCalled()
-    const dialog = await choose()
-    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: en.usageCropConfirm })) })
-    expect(updateProfile).toHaveBeenCalledExactlyOnceWith({ avatar: 'data:image/png;base64,Y3JvcA==' })
+    const dialog = open()
+    fireEvent.click(within(dialog).getByRole('button', { name: en.pictureLetter }))
+    fireEvent.click(within(dialog).getByRole('radio', { name: en.pictureGreen }))
+    updateProfile.mockRejectedValueOnce(new Error('offline'))
+    const save = within(dialog).getByRole('button', { name: en.pictureSave })
+    await act(async () => { fireEvent.click(save) })
+    expect(within(dialog).getByRole('alert').textContent).toBe(en.profileSaveFailed)
+    expect(within(dialog).getByRole<HTMLInputElement>('radio', { name: en.pictureGreen }).checked).toBe(true)
+    await act(async () => { fireEvent.click(save) })
+    expect(updateProfile).toHaveBeenLastCalledWith({ avatar: 'data:image/png;base64,bGV0dGVy' })
     expect(screen.queryByRole('dialog')).toBeNull()
   } finally {
     vi.restoreAllMocks()

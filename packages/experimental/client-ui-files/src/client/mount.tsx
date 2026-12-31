@@ -1169,9 +1169,9 @@ export function registerFiles(ctx: Context): void {
   ctx.effect(() => ctx.locale.subscribe(() => { crumbs.set([{ id: FILES_PANEL_ID, label: t('files') }]) }), 'client-ui-files: heading')
   ctx.effect(() => ctx.breadcrumbs.register(FILES_PANEL_ID, crumbs), 'client-ui-files: crumbs')
   // Without a Space member identity the Host refuses every read, so the page asks for the sign-in instead of listing nothing.
-  const openSignIn = kit.signInOpener(name => kit.optionalService(ctx, name))
+  const help = kit.memberPageHelp(name => kit.optionalService(ctx, name))
   const access = ctx.uiSpaceMemberAccess
-  const Authorized = kit.memberPage(access, FilesPage, () => t('signInFirst'), { onSignIn: openSignIn })
+  const Authorized = kit.memberPage(access, FilesPage, () => t('signInFirst'), help)
   const signedIn = () => kit.mayPresent(access)
   const MemberSidebar = (props: Parameters<typeof FilesSidebar>[0]) => {
     const members = ctx.get('uiSpaceMembers')

@@ -13,7 +13,7 @@
 // seeded-history seed reused verbatim — no new recording).
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { join, sep } from 'node:path'
+import { basename, join, parse, sep } from 'node:path'
 import type { Browser, Locator, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
@@ -57,13 +57,11 @@ describe('web e2e: workspace management (create / rename / grouping / hover affo
     await page.getByRole('button', { name: 'Add workspace' }).click()
     const dialog = page.getByRole('dialog', { name: 'Select Workspace Directory' })
     await dialog.waitFor({ timeout: 10_000 })
-    await dialog.getByRole('button', { name: 'Edit path' }).click()
-    const pathInput = dialog.locator('input[aria-label="Edit path"]')
+    const pathInput = dialog.getByRole('textbox', { name: 'Edit path' })
     await pathInput.fill(path)
-    // Enter's keydown can retire the editor before keyup; target the focused keyboard, not that retiring node.
-    await page.keyboard.press('Enter')
-    await pathInput.waitFor({ state: 'detached', timeout: 10_000 })
-    await dialog.getByRole('button', { name: 'Edit path', exact: true }).waitFor()
+    await pathInput.press('Enter')
+    // The last breadcrumb names the folder once its listing has landed.
+    await dialog.getByRole('navigation').getByRole('button', { name: basename(path), exact: true }).last().waitFor({ timeout: 10_000 })
     return dialog
   }
 
@@ -77,7 +75,7 @@ describe('web e2e: workspace management (create / rename / grouping / hover affo
     await page.getByLabel('Folder name').fill(name)
     await page.getByRole('button', { name: 'Create', exact: true }).click()
     // Creating selects the new folder in the listing; Open adopts it.
-    await dialog.getByRole('button', { name: 'Open', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Use this folder', exact: true }).click()
     await dialog.waitFor({ state: 'hidden', timeout: 10_000 })
     await expect.poll(
       () => scaffold.ctx.workspaceRegistry.resolveByPath(join(parent, name)),
@@ -105,7 +103,7 @@ describe('web e2e: workspace management (create / rename / grouping / hover affo
   async function adoptDirectory(path: string, options: { waitForAgent?: boolean } = {}): Promise<void> {
     const agentsBefore = scaffold.ctx.agents.list().length
     const dialog = await browseTo(path)
-    await dialog.getByRole('button', { name: 'Open', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Use this folder', exact: true }).click()
     await dialog.waitFor({ state: 'hidden', timeout: 10_000 })
     await expect.poll(
       () => scaffold.ctx.workspaceRegistry.resolveByPath(path),
@@ -447,8 +445,9 @@ describe('web e2e: workspace management (create / rename / grouping / hover affo
   it('matches the directory-browser dialog aria golden at a staged directory', async () => {
     // A staged subtree under the scaffold cwd keeps the listing deterministic
     // (normalizeAria scrubs the cwd), and pointing the in-process host's HOME
-    // at the cwd collapses the breadcrumb ancestry into the Home crumb — no
-    // machine-specific path segments or real $HOME contents enter the golden.
+    // at the cwd keeps real $HOME contents out of the golden. The breadcrumb
+    // names every folder from the root, so its machine-specific part is checked
+    // here and masked.
     const staged = join(scaffold.workspaceCwd, 'browse-golden')
     await mkdir(join(staged, 'alpha'), { recursive: true })
     await mkdir(join(staged, 'beta'), { recursive: true })
@@ -461,7 +460,10 @@ describe('web e2e: workspace management (create / rename / grouping / hover affo
     try {
       const dialog = await browseTo(staged)
       await expect.poll(() => dialog.getByText('alpha', { exact: true }).count(), { timeout: 10_000 }).toBe(1)
-      const snapshot = await captureStableAria(page, '[role="dialog"]', scaffold.workspaceCwd)
+      const crumbs = await dialog.getByRole('navigation').getByRole('button').allTextContents()
+      expect([crumbs[0], ...crumbs.slice(-2)]).toEqual([parse(staged).root, basename(scaffold.workspaceCwd), 'browse-golden'])
+      const snapshot = (await captureStableAria(page, '[role="dialog"]', scaffold.workspaceCwd))
+        .replace(/(?<=- navigation:\n)(?: +- button [^\n]*\n)+?(?=( +)- button "browse-golden"\n)/u, '$1- button "<folders above>"\n')
       await compareOrRefreshGolden(BROWSER_EXPECTED, snapshot, MODE)
       await dialog.getByRole('button', { name: 'Cancel' }).click()
       await dialog.waitFor({ state: 'hidden', timeout: 10_000 })
@@ -484,7 +486,6 @@ describe('web e2e: workspace management (create / rename / grouping / hover affo
     await mkdir(join(staged, 'beta'), { recursive: true })
     const dialog = await browseTo(staged)
     await expect.poll(() => dialog.getByText('alpha', { exact: true }).count(), { timeout: 10_000 }).toBe(1)
-    await dialog.getByRole('button', { name: 'Edit path' }).click()
     const path = dialog.getByLabel('Edit path')
     // A directory part no pane lists: the panes walk to it, landing the
     // ordinary two-pane Miller view (level | its children) with the editor

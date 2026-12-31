@@ -40,8 +40,6 @@ export type HostScreenErrorCode =
   | 'CAPTURE_UNSUPPORTED'
   | 'TARGET_ELEVATED'
   | 'TARGET_UNVERIFIED'
-  /** The input would land in one of Orsus's own windows, which the agent never operates. */
-  | 'ORSUS_WINDOW'
   | 'WINDOW_CHANGED'
   | 'ACTION_TARGET_CHANGED'
   | 'TARGET_CHANGED'

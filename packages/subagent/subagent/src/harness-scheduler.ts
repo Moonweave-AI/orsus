@@ -8,9 +8,9 @@
 
 import { execFile, spawn, spawnSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, dirname, join, resolve, win32 } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, win32 } from 'node:path'
 import { renameSyncWithRetry } from '@moonweaveai/orsus-atomic-write'
 import { Context, Service } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
@@ -53,6 +53,7 @@ import type {
 import { parseGitDiffStat } from './git-diff-stat.ts'
 import { isModelRefusal } from './harness-model.ts'
 import { readableConversation } from './harness-share.ts'
+import { assertBatchFileFolder, assertUsableCwd, committedHostFolder, folderStartFailure, UnusableFolderError } from './out-of-process.ts'
 import { classifyStartFailure, createOutputTail, errorOutputTail, withErrorOutput } from './start-failure.ts'
 import type {
   HarnessAdapterRunResult,
@@ -134,7 +135,7 @@ export interface HarnessWorktreePool {
 export interface HarnessDispatchContext {
   /** Live calling Agent for native `orsus` subagents and `ctx.approval` forwarding. */
   readonly parent?: Agent | undefined
-  /** Fallback working directory when the request omits `cwd`. */
+  /** Working directory of a run without a conversation when the request omits `cwd`. */
   readonly defaultCwd?: string | undefined
   /**
    * The caller awaits the first turn and records its result itself, so the conversation does not receive it again.
@@ -283,6 +284,19 @@ function resolveOrsusHomeDir(explicit?: string): string {
   return join(homedir(), '.orsus')
 }
 
+/** The folder in a worktree that corresponds to `folder` in the repository it was made from. */
+function sameFolderIn(worktree: string, repositoryRoot: string, folder: string): string {
+  try {
+    const inside = relative(realpathSync(repositoryRoot), realpathSync(folder))
+    if (inside === '' || inside.startsWith('..') || isAbsolute(inside)) return worktree
+    const target = join(worktree, inside)
+    // A folder without committed files is missing in the worktree.
+    return existsSync(target) ? target : worktree
+  } catch (_missingFolder) {
+    return worktree
+  }
+}
+
 function inspectGitDirectorySync(cwd: string): { readonly isGitRepo: boolean; readonly defaultBranch: string } {
   try {
     let dir = resolve(cwd)
@@ -376,8 +390,8 @@ interface MutableRunState {
   startedAt?: number | undefined
   endedAt?: number | undefined
   cwd: string
-  readonly requestedCwd: string
-  readonly workspaceLabel: string
+  requestedCwd: string
+  workspaceLabel: string
   readonly mode: HarnessCollaborationMode
   isolateWorktree: boolean
   readonly allowFailover: boolean
@@ -651,6 +665,9 @@ function runGenericCliProcess(
 ): Promise<HarnessExecutionHandle> {
   const spawnEnv = { ...scrubbedParentEnv(), ...(request.env ?? {}) }
   const resolvedSpawn = resolveWindowsCliSpawn(invocation.argv, spawnEnv)
+  const { displayName } = request.descriptor
+  assertUsableCwd('harness-scheduler', request.cwd, cause => folderStartFailure(displayName, cause))
+  assertBatchFileFolder('harness-scheduler', [resolvedSpawn.command], request.cwd, cause => folderStartFailure(displayName, cause))
   const stream = invocation.streamJson
     ? createStreamJsonReader((event) => {
       request.onEvent({ ...event, runId: request.runId, harnessId: request.descriptor.id, timestamp: Date.now() }) })
@@ -1041,7 +1058,8 @@ export class HarnessScheduler extends Service {
       throw new Error(`harness-scheduler: requested harness "${request.preferredHarness}" is unavailable`)
     }
     const runId = `hrun-${randomUUID().slice(0, 12)}`
-    const cwd = this.sanitizeCwd(request.cwd)
+    const cwd = this.conversationFolder(context.parent ?? this.agentOf(request.conversation), chosen.id)
+      ?? this.sanitizeCwd(request.cwd)
       ?? this.sanitizeCwd(context.defaultCwd)
       ?? this.resolveDefaultWorkspaceCwd()
     const workspaceLabel = this.resolveWorkspaceLabelForCwd(cwd)
@@ -1143,6 +1161,11 @@ export class HarnessScheduler extends Service {
       if (picked !== undefined) selectableIds.push(picked.id)
     }
 
+    // Every branch gets its folder before the first one is recorded, so a refused folder leaves no half-started group.
+    const folders = selectableIds.map(id => this.conversationFolder(context.parent, id)
+      ?? this.sanitizeCwd(request.cwd)
+      ?? this.sanitizeCwd(context.defaultCwd)
+      ?? this.resolveDefaultWorkspaceCwd())
     const fanOutId = `fanout-${randomUUID().slice(0, 10)}`
     const createdAt = this.now()
     const isolateWorktree = request.isolateWorktree !== false
@@ -1159,13 +1182,10 @@ export class HarnessScheduler extends Service {
     }
     this.fanOuts.set(fanOutId, group)
 
-    const cwd = this.sanitizeCwd(request.cwd)
-      ?? this.sanitizeCwd(context.defaultCwd)
-      ?? this.resolveDefaultWorkspaceCwd()
-    const workspaceLabel = this.resolveWorkspaceLabelForCwd(cwd)
-    for (const harnessId of selectableIds) {
+    for (const [index, harnessId] of selectableIds.entries()) {
       const descriptor = this.ctx.harnessRegistry.getHarness(harnessId)
-      if (descriptor === undefined) continue
+      const cwd = folders[index]
+      if (descriptor === undefined || cwd === undefined) continue
       const runId = `hrun-${randomUUID().slice(0, 12)}`
       const run: MutableRunState = {
         startedBy: 'agent',
@@ -1186,7 +1206,7 @@ export class HarnessScheduler extends Service {
         createdAt,
         cwd,
         requestedCwd: cwd,
-        workspaceLabel,
+        workspaceLabel: this.resolveWorkspaceLabelForCwd(cwd),
         mode,
         isolateWorktree,
         allowFailover: false,
@@ -1676,6 +1696,7 @@ export class HarnessScheduler extends Service {
       deleteBranch: true,
     }, signal).catch(() => undefined)
     run.worktreePath = undefined
+    run.cwd = run.requestedCwd
     run.worktreeResolution = 'accepted'
     this.persistState()
     return {
@@ -1713,6 +1734,7 @@ export class HarnessScheduler extends Service {
       deleteBranch: true,
     }, signal)
     run.worktreePath = undefined
+    run.cwd = run.requestedCwd
     run.worktreeResolution = 'discarded'
     this.persistState()
     return {
@@ -1797,6 +1819,7 @@ export class HarnessScheduler extends Service {
       }, signal).catch(() => undefined)
       disposedWorktrees.push(loser.worktreePath)
       loser.worktreePath = undefined
+      loser.cwd = loser.requestedCwd
     }
 
     if (
@@ -1810,6 +1833,7 @@ export class HarnessScheduler extends Service {
         deleteBranch: true,
       }, signal).catch(() => undefined)
       winner.worktreePath = undefined
+      winner.cwd = winner.requestedCwd
     }
 
     group.winnerRunId = winnerRunId
@@ -1939,6 +1963,7 @@ export class HarnessScheduler extends Service {
     }
   }
 
+  /** Drop the folders a desktop application is launched in: nobody chose them as a work folder. */
   private sanitizeCwd(raw: string | undefined): string | undefined {
     if (raw === undefined) return undefined
     const trimmed = raw.trim()
@@ -1946,12 +1971,13 @@ export class HarnessScheduler extends Service {
       trimmed.length === 0
       || trimmed === '/'
       || trimmed === '\\'
-      || /^[a-z]:[/\\]?$/iu.test(trimmed)
+      || (/^[a-z]:[/\\]?$/iu.test(trimmed) && trimmed.slice(0, 2).toLowerCase() === (process.env['SystemDrive'] ?? 'C:').toLowerCase())
       || /^[a-z]:[/\\]windows(?:[/\\]system32)?[/\\]?$/iu.test(trimmed)
     ) {
       return undefined
     }
-    return trimmed
+    // Without its separator, `D:` means the folder that a process last used on that drive.
+    return /^[a-z]:$/iu.test(trimmed) ? `${trimmed}\\` : trimmed
   }
 
   private resolveRunsPersistencePath(config: HarnessSchedulerConfig): string | undefined {
@@ -1985,6 +2011,7 @@ export class HarnessScheduler extends Service {
         const diagnostic = wasLive
           ? (record.diagnostic ?? 'Interrupted by application restart')
           : record.diagnostic
+        const requestedCwd = record.requestedCwd ?? record.repositoryRoot ?? record.cwd
         const settled = Promise.withResolvers<HarnessRunRecord>()
         const restored: MutableRunState = {
           startedBy: record.startedBy ?? 'agent',
@@ -2013,11 +2040,13 @@ export class HarnessScheduler extends Service {
           createdAt: record.createdAt,
           ...(record.startedAt === undefined ? {} : { startedAt: record.startedAt }),
           ...(record.endedAt === undefined ? (wasLive ? { endedAt: this.now() } : {}) : { endedAt: record.endedAt }),
-          cwd: record.cwd,
-          requestedCwd: record.repositoryRoot ?? record.cwd,
-          workspaceLabel: record.workspaceLabel ?? humanizeWorkspaceLabel(undefined, record.repositoryRoot ?? record.cwd),
+          // A worktree that was merged or discarded is gone; the next message works in the folder it was made from.
+          cwd: record.worktreePath === undefined ? requestedCwd : record.cwd,
+          requestedCwd,
+          workspaceLabel: record.workspaceLabel ?? humanizeWorkspaceLabel(undefined, requestedCwd),
           mode: record.mode ?? 'auto',
-          isolateWorktree: record.worktreePath !== undefined,
+          // Records of earlier versions name only the copy or the repository it was made from.
+          isolateWorktree: record.isolateWorktree === true || record.worktreePath !== undefined || record.repositoryRoot !== undefined,
           allowFailover: false,
           requiredCapabilities: [],
           permissionMode: record.permissionMode ?? 'auto',
@@ -2132,18 +2161,21 @@ export class HarnessScheduler extends Service {
       }
     }
 
-    // 1. Real user projects/workspaces from ctx.workspaceRegistry.
+    // Projects of this computer.
     const workspaceRegistry = this.ctx.get('workspaceRegistry' as string) as {
       list?(): readonly {
         readonly id: string
         readonly title?: string | undefined
         readonly path?: string | undefined
         readonly cwd?: string | undefined
+        readonly location?: { readonly kind: string } | undefined
       }[]
     } | undefined
     if (typeof workspaceRegistry?.list === 'function') {
       try {
         for (const ws of workspaceRegistry.list()) {
+          // The folder of an SSH host or an agent computer may name something else on this one.
+          if (ws.location !== undefined && ws.location.kind !== 'host') continue
           const dir = ws.path ?? ws.cwd
           if (typeof dir === 'string') {
             push(`workspace:${ws.id}`, ws.title, dir)
@@ -2154,37 +2186,7 @@ export class HarnessScheduler extends Service {
       }
     }
 
-    // 2. Active Space mounts from ctx.spaceRegistry.
-    const spaceRegistry = this.ctx.get('spaceRegistry' as string) as {
-      listSpaces?(): readonly {
-        readonly id: string
-        readonly title?: string | undefined
-        readonly name?: string | undefined
-        readonly workspacePath?: string | undefined
-        readonly rootPath?: string | undefined
-      }[]
-    } | undefined
-    if (typeof spaceRegistry?.listSpaces === 'function') {
-      try {
-        for (const space of spaceRegistry.listSpaces()) {
-          const dir = space.workspacePath ?? space.rootPath
-          if (typeof dir === 'string') {
-            push(`space:${space.id}`, space.title ?? space.name ?? space.id, dir)
-          }
-        }
-      } catch {
-        // Space workspace listing is advisory.
-      }
-    }
-
-    // 3. Active workingDirectory (prioritize real directories over internal default paths).
-    const wd = this.ctx.get('workingDirectory') as { current?: string; defaultDir?: string } | undefined
-    if (wd !== undefined) {
-      const dir = wd.current ?? wd.defaultDir
-      if (dir !== undefined) push('active-workspace', undefined, dir)
-    }
-
-    // 4. Host default cwd fallback.
+    // Without a project, the folder Orsus was started with.
     push('host-default', undefined, this.defaultCwd, realOptions.length > 0)
 
     return realOptions.length > 0 ? realOptions : fallbackOptions
@@ -2364,12 +2366,52 @@ export class HarnessScheduler extends Service {
     }
   }
 
+  /** The live agent of the conversation that a run belongs to. */
+  private agentOf(conversation: string | undefined): Agent | undefined {
+    return conversation?.startsWith('session:') === true
+      ? this.ctx.get('agents')?.get(conversation.slice('session:'.length) as Agent['id'])
+      : undefined
+  }
+
+  /**
+   * The folder of a conversation, where every agent it starts works. Orsus's own agents also work on an SSH host or an
+   * agent computer; the programs of this computer cannot.
+   */
+  private conversationFolder(agent: Agent | undefined, harnessId: string): string | undefined {
+    const directory = agent === undefined ? undefined : this.ctx.get('workingDirectory')
+    if (agent === undefined || directory === undefined) return undefined
+    return harnessId === 'orsus' ? directory.get(agent.session) : committedHostFolder(directory, agent)
+  }
+
+  /**
+   * Bring a run back to its conversation's folder before each turn: the person may have chosen another one while the
+   * run was queued or finished. An isolated worktree stays the run's own until it is accepted or discarded.
+   */
+  private followConversationFolder(run: MutableRunState): void {
+    if (run.worktreePath !== undefined) return
+    let folder: string | undefined
+    try {
+      folder = this.conversationFolder(this.agentOf(run.conversation) ?? run.parent, run.harnessId)
+    } catch (error: unknown) {
+      if (!(error instanceof UnusableFolderError)) throw error
+      throw folderStartFailure(this.ctx.harnessRegistry.getHarness(run.harnessId)?.displayName ?? run.harnessId, error)
+    }
+    if (folder === undefined || folder === run.requestedCwd) return
+    run.cwd = folder
+    run.requestedCwd = folder
+    run.workspaceLabel = this.resolveWorkspaceLabelForCwd(folder)
+    run.branch = this.inspectWorkspaceGit(folder).defaultBranch || undefined
+    // A CLI keeps its sessions per folder. The prompt of a later turn carries the history.
+    run.cliSessionId = undefined
+  }
+
   private async executeRunLifecycle(
     run: MutableRunState,
     controller: AbortController,
   ): Promise<void> {
     const currentHarnessId = run.harnessId
     try {
+      this.followConversationFolder(run)
       if (run.isolateWorktree && run.worktreePath === undefined) {
         const pool = this.resolveWorktreePool()
         const usingGitFallback = pool === this.fallbackWorktreePool
@@ -2389,7 +2431,7 @@ export class HarnessScheduler extends Service {
             run.worktreeBranch = provisioned.branch
             run.baseCommit = provisioned.baseCommit
             run.repositoryRoot = provisioned.repositoryRoot
-            run.cwd = provisioned.path
+            run.cwd = sameFolderIn(provisioned.path, provisioned.repositoryRoot, run.requestedCwd)
             this.persistState()
           } catch (wtError: unknown) {
             const wtMsg = wtError instanceof Error ? wtError.message : String(wtError)
@@ -2788,6 +2830,9 @@ export class HarnessScheduler extends Service {
       ...run.startedAt === undefined ? {} : { startedAt: run.startedAt },
       ...run.endedAt === undefined ? {} : { endedAt: run.endedAt },
       cwd: run.cwd,
+      // The reader falls back to the repository root, which is not the folder of a conversation in one of its subfolders.
+      ...run.requestedCwd === run.cwd && run.repositoryRoot === undefined ? {} : { requestedCwd: run.requestedCwd },
+      ...run.isolateWorktree ? { isolateWorktree: true } : {},
       ...run.worktreePath === undefined ? {} : { worktreePath: run.worktreePath },
       ...run.worktreeBranch === undefined ? {} : { worktreeBranch: run.worktreeBranch },
       ...run.baseCommit === undefined ? {} : { baseCommit: run.baseCommit },

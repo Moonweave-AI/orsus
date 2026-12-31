@@ -232,6 +232,8 @@ export type WorkspaceBrowserInjected = {
     sessionHierarchy: HostObservable<SessionHierarchyState>
     /** Active Space isolation scope restricting visible Workspaces and Sessions. */
     spaceScope: HostObservable<WorkspaceSpaceScope>
+    /** Whether the Host answered that this window has no open Space; it then sends no Sessions or Workspaces. */
+    unbound: HostObservable<boolean>
     /**
      * Fixed Host facts, reached through a hook rather than injected as values:
      * the renderer memoizes an entry's inject result for the registration's

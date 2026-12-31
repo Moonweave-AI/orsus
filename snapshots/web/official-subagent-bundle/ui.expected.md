@@ -4,7 +4,7 @@
 - button "Branch into a new conversation"
 - button "Used 2 tools {{duration}}" [expanded]
 - button "Code Delegate through the official Claude bundle {{duration}}"
-- button "Tool call subagent_claude_code · Read the fixture response {{duration}}"
+- button "Hand over to a coding agent Claude Code · Read the fixture response {{duration}}"
 - paragraph: Waiting for the child result.
 - button "Copy"
 - button "Branch into a new conversation"

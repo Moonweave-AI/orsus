@@ -14,6 +14,12 @@ interface HistorySwitch extends z.infer<typeof started> {
   reloadBy?: TakeoverId
 }
 
+/** An input that has not been sent yet and still takes in a later one. */
+interface WaitingInput {
+  input: ViewInput
+  sent: Promise<boolean>
+}
+
 /** What {@link PageInput} needs from the view that owns the page. */
 export interface PageInputOptions {
   /**
@@ -36,10 +42,12 @@ export interface PageInputOptions {
  * Sends input in order and holds a reload back while a Back or Forward page is on its way. Chromium cancels that
  * navigation when it receives a reload, and then reloads the page being left. The reload is sent once the page is shown,
  * also when that is a redirect or an error page. A second press sends it at once. Any other navigation, the end of the
- * person's takeover, and the time limit drop it.
+ * person's takeover, and the time limit drop it. Pointer moves in a row and scrolls in a row that wait for a busy page
+ * become one.
  */
 export class PageInput {
   private pending: HistorySwitch | undefined
+  private waiting: WaitingInput | undefined
   private last: Promise<unknown> = Promise.resolve()
 
   /** @param options - the page, its controller and the time limit. */
@@ -51,18 +59,31 @@ export class PageInput {
    * @returns whether the page accepted it; `true` for a reload that is held back.
    */
   apply(input: ViewInput): Promise<boolean> {
-    return this.enqueue(() => {
-      if (input.type === 'browser-nav' && input.action === 'reload') {
-        const { pending } = this
-        const holder = this.options.holder()
-        if (pending !== undefined && holder !== undefined && pending.reloadBy !== holder && this.options.now() < pending.expiresAt) {
-          pending.reloadBy = holder
-          return Promise.resolve(true)
-        }
-      }
-      if (input.type === 'browser-nav' || input.type === 'navigate' || input.type === 'select-tab') this.leave()
-      return this.options.send(input)
+    const joined = this.waiting === undefined ? undefined : joinInputs(this.waiting.input, input)
+    if (this.waiting !== undefined && joined !== undefined) {
+      this.waiting.input = joined
+      return this.waiting.sent
+    }
+    const entry: WaitingInput = { input, sent: Promise.resolve(false) }
+    this.waiting = entry
+    entry.sent = this.enqueue(() => {
+      if (this.waiting === entry) this.waiting = undefined
+      return this.deliver(entry.input)
     })
+    return entry.sent
+  }
+
+  private deliver(input: ViewInput): Promise<boolean> {
+    if (input.type === 'browser-nav' && input.action === 'reload') {
+      const { pending } = this
+      const holder = this.options.holder()
+      if (pending !== undefined && holder !== undefined && pending.reloadBy !== holder && this.options.now() < pending.expiresAt) {
+        pending.reloadBy = holder
+        return Promise.resolve(true)
+      }
+    }
+    if (input.type === 'browser-nav' || input.type === 'navigate' || input.type === 'select-tab') this.leave()
+    return this.options.send(input)
   }
 
   /**
@@ -107,4 +128,16 @@ export class PageInput {
     this.last = sent.catch((_reportedToTheCaller: unknown) => {})
     return sent
   }
+}
+
+/** One input with the effect of two in a row, or `undefined` when both must be sent. */
+function joinInputs(first: ViewInput, next: ViewInput): ViewInput | undefined {
+  if (first.type === 'pointer' && next.type === 'pointer') {
+    return first.action === 'move' && next.action === 'move' && first.button === next.button && first.modifiers === next.modifiers
+      ? next : undefined
+  }
+  if (first.type === 'wheel' && next.type === 'wheel' && first.modifiers === next.modifiers) {
+    return { ...next, deltaX: first.deltaX + next.deltaX, deltaY: first.deltaY + next.deltaY }
+  }
+  return undefined
 }

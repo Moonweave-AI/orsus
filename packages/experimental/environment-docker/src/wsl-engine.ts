@@ -7,7 +7,6 @@
 import { spawn, type ChildProcessByStdio } from 'node:child_process'
 import { createServer, type Server, type Socket } from 'node:net'
 import type { Readable, Writable } from 'node:stream'
-import { setTimeout as delay } from 'node:timers/promises'
 import { EnvironmentError } from '@moonweaveai/orsus-experimental-environment'
 import type { ComputerEngine, SetupMarker } from './computer-engine.ts'
 import { finished, type FinishedProgram } from './process-output.ts'
@@ -28,6 +27,8 @@ export interface WslEngineSpec {
    * its own while the program it runs keeps printing.
    */
   readonly setupTimeoutMs: number
+  /** Time the installed container engine gets to answer after its start. */
+  readonly startTimeoutMs: number
   /** Pipe or socket path the relay listens on. */
   readonly pipePath: string
 }
@@ -48,6 +49,8 @@ export interface WslProcesses {
 
 /** Windows' exit code for a consent prompt the person answered with no. */
 const CANCELLED = 1223
+/** Exit code of the start script when the container engine runs but never answers. */
+const NEVER_ANSWERED = 3
 /** Windows Installer's exit code for work that finishes after a restart. */
 const RESTART_CODE = 3010
 const RESTART_OUTPUT =
@@ -120,6 +123,8 @@ export class WslEngine implements ComputerEngine {
   private running: Promise<string> | undefined
   private server: Server | undefined
   private keepAlive: WslChild | undefined
+  /** A start of the distribution and its engine in flight, shared by every connection that waits for it. */
+  private waking: Promise<void> | undefined
   /** Starts the wait for a sign of progress again. */
   private progressed: () => void = () => {}
   private readonly clients = new Set<Socket>()
@@ -127,7 +132,6 @@ export class WslEngine implements ComputerEngine {
   constructor(
     private readonly spec: WslEngineSpec,
     private readonly processes: WslProcesses = wslProcesses,
-    private readonly pollMs = 1000,
     private readonly marker: SetupMarker = { read: () => undefined, write: () => {} },
     private readonly hostProxy: () => Promise<string | undefined> = () => Promise.resolve(undefined),
   ) {}
@@ -238,6 +242,8 @@ export class WslEngine implements ComputerEngine {
   }
 
   private async prepare(signal: AbortSignal): Promise<string> {
+    // A setup that finished once only has to start again; any fault goes through every step below.
+    if (this.ready() && await this.quickStart(signal)) return this.spec.pipePath
     this.stage = { stage: 'check' }
     if (!await this.hasWsl(signal)) {
       this.stage = { stage: 'install-wsl', failed: true }
@@ -264,13 +270,7 @@ export class WslEngine implements ComputerEngine {
     await this.step('install-engine', async () => { await this.installEngine(signal) })
     await this.step('start-engine', async () => {
       try {
-        if (this.keepAlive === undefined) {
-          const keepAlive = this.processes.start('wsl.exe', this.command('sleep', 'infinity'))
-          this.keepAlive = keepAlive
-          const ended = (): void => { if (this.keepAlive === keepAlive) this.keepAlive = undefined }
-          keepAlive.on('error', ended).on('exit', ended)
-        }
-        await this.startDocker(signal)
+        await this.wake(signal)
         await this.listen()
       } catch (error) {
         await this.stop()
@@ -315,21 +315,38 @@ export class WslEngine implements ComputerEngine {
     return usable
   }
 
-  private async startDocker(signal: AbortSignal): Promise<void> {
-    const started = await this.inside('docker info >/dev/null 2>&1 || service docker start', signal)
-    if (started.code !== 0) throw new SetupError('engine-start', 'The container engine did not start.', started.output)
-    let last = ''
+  private async quickStart(signal: AbortSignal): Promise<boolean> {
     try {
-      for (;;) {
-        const info = await this.inside('docker info >/dev/null', signal)
-        if (info.code === 0) return
-        last = info.output
-        await delay(this.pollMs, undefined, { signal })
-      }
+      await this.wake(signal)
+      await this.listen()
+      return true
     } catch (error) {
-      if (!signal.aborted || last === '') throw error
-      throw new SetupError('engine-start', 'The container engine started but never answered.', last)
+      if (signal.aborted) throw error
+      await this.stop()
+      return false
     }
+  }
+
+  /** Start the distribution and its engine, and keep both running while Orsus does. */
+  private wake(signal: AbortSignal): Promise<void> {
+    this.waking ??= this.wakeOnce(signal).finally(() => { this.waking = undefined })
+    return this.waking
+  }
+
+  private async wakeOnce(signal: AbortSignal): Promise<void> {
+    if (this.keepAlive === undefined) {
+      const keepAlive = this.processes.start('wsl.exe', this.command('sleep', 'infinity'))
+      this.keepAlive = keepAlive
+      const ended = (): void => { if (this.keepAlive === keepAlive) this.keepAlive = undefined }
+      keepAlive.on('error', ended).on('exit', ended)
+    }
+    // One program checks, starts and waits: every `wsl.exe` costs its own start.
+    const started = await this.inside(
+      `docker info >/dev/null 2>&1 && exit 0; service docker start || exit 1; end=$(($(date +%s)+${Math.ceil(this.spec.startTimeoutMs / 1000)})); `
+      + `until docker info >/dev/null; do [ "$(date +%s)" -ge "$end" ] && exit ${NEVER_ANSWERED}; sleep 0.2; done`, signal)
+    if (started.code === 0) return
+    throw new SetupError('engine-start', started.code === NEVER_ANSWERED
+      ? 'The container engine started but never answered.' : 'The container engine did not start.', started.output)
   }
 
   private async hasWsl(signal: AbortSignal): Promise<boolean> {
@@ -426,18 +443,29 @@ export class WslEngine implements ComputerEngine {
     throw new SetupError(problem, message, output)
   }
 
-  /** One `docker system dial-stdio` per connection carries the Engine API to the pipe. */
+  /**
+   * One `docker system dial-stdio` per connection carries the Engine API to the pipe. Windows ends the distribution
+   * after `wsl --shutdown`, an update of WSL, or a fault; the next connection then starts it again first.
+   */
   private async listen(): Promise<void> {
     if (this.server !== undefined) return
     const server = createServer((client) => {
-      const engine = this.processes.start('wsl.exe', this.command('docker', 'system', 'dial-stdio'))
       this.clients.add(client)
-      const close = (): void => { this.clients.delete(client); client.destroy(); engine.kill() }
+      let engine: WslChild | undefined
+      const close = (): void => { this.clients.delete(client); client.destroy(); engine?.kill() }
       client.on('error', close).on('close', close)
-      engine.on('error', close).on('close', (code) => { if (code !== 0) close() })
-      engine.stdin.on('error', close)
-      client.pipe(engine.stdin)
-      engine.stdout.pipe(client)
+      const relay = (): void => {
+        if (client.destroyed) return
+        const child = this.processes.start('wsl.exe', this.command('docker', 'system', 'dial-stdio'))
+        engine = child
+        child.on('error', close).on('close', (code) => { if (code !== 0) close() })
+        child.stdin.on('error', close)
+        client.pipe(child.stdin)
+        child.stdout.pipe(client)
+      }
+      if (this.keepAlive !== undefined && this.waking === undefined) relay()
+      // The client sees a closed connection, as from an engine that does not answer; `ensure` names the reason.
+      else void this.wake(new AbortController().signal).then(relay, close)
     })
     const listening = await new Promise<boolean>((resolve, reject) => {
       const refused = (error: NodeJS.ErrnoException): void => {

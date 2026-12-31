@@ -63,6 +63,8 @@ export interface SpaceLocalOwnerBinding {
    * @returns true from the first lookup of a Connection until the Host answers or the lookup fails.
    */
   isPending?(): boolean
+  /** Ask the Host again for the owner it binds; the page on screen stays until the answer. */
+  refresh?(): void
   /**
    * Request the Host to switch the local or account owner lease to the selected Space.
    * @param spaceId - active Space id chosen or created by the user.

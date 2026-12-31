@@ -244,7 +244,7 @@ export class RemoteHelperClient implements RemoteHelperConnection {
   }
 
   private assertOpen(): void {
-    if (this.closed) throw new Error(`${this.label} connection is closed`)
+    if (this.closed) throw new RemoteHelperTransportError(`${this.label} connection is closed`, 'TRANSPORT_DISCONNECTED')
     if (this.failure !== undefined) throw this.failure
   }
 

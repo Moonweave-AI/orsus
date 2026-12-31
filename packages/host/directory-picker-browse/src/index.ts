@@ -22,6 +22,7 @@ import type {
   DirectoryListing,
   DirectoryListOptions,
   DirectoryPickerCapability,
+  DirectoryPickerErrorCode,
   DirectoryPickerTarget,
   WorkspaceLocation,
 } from '@moonweaveai/orsus-host-directory-picker'
@@ -149,6 +150,19 @@ function asError(reason: unknown): Error {
 /** Swallow the close failure of a handle its caller already departed. */
 function swallowCloseFailure(): void {}
 /* v8 ignore stop */
+
+/**
+ * Whether a remote listing failed at the folder or on the way to it. A filesystem code means that the computer answered,
+ * except `FS_IO_ERROR`, which also stands for a lost connection.
+ * @param error - rejection of the location's resolver or filesystem.
+ * @returns the browse failure code.
+ */
+function remoteFailure(error: unknown): DirectoryPickerErrorCode {
+  for (let cause = error; cause instanceof Error; cause = cause.cause) {
+    if ('code' in cause && typeof cause.code === 'string' && cause.code.startsWith('FS_') && cause.code !== 'FS_IO_ERROR') return 'directory-unreadable'
+  }
+  return 'device-unreachable'
+}
 
 /** Message text of an unknown thrown value. */
 function messageOf(error: unknown): string {
@@ -346,7 +360,7 @@ export default class BrowseDirectoryPicker extends DirectoryPicker {
     const resolver = this.ctx.get('workspaceLocationResolver')
     if (resolver === undefined) {
       throw new DirectoryPickerError(
-        'directory-unreadable',
+        'device-unreachable',
         path ?? '/',
         'Remote directory browsing requires a mounted workspaceLocationResolver service.',
       )
@@ -388,7 +402,7 @@ export default class BrowseDirectoryPicker extends DirectoryPicker {
         signal?.throwIfAborted()
         if (error instanceof DirectoryPickerError) throw error
         const fallbackPath = path ?? '/'
-        throw new DirectoryPickerError('directory-unreadable', fallbackPath, `cannot list ${fallbackPath}: ${messageOf(error)}`)
+        throw new DirectoryPickerError(remoteFailure(error), fallbackPath, `cannot list ${fallbackPath}: ${messageOf(error)}`)
       }
     }
     const resolved = await resolver.resolve(location, signal)
@@ -427,7 +441,7 @@ export default class BrowseDirectoryPicker extends DirectoryPicker {
       } catch (error: unknown) {
         signal?.throwIfAborted()
         if (error instanceof DirectoryPickerError) throw error
-        throw new DirectoryPickerError('directory-unreadable', targetPath, `cannot list ${targetPath}: ${messageOf(error)}`)
+        throw new DirectoryPickerError(remoteFailure(error), targetPath, `cannot list ${targetPath}: ${messageOf(error)}`)
       }
     } finally {
       await resolved.release?.().catch(() => undefined)

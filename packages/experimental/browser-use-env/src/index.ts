@@ -286,6 +286,8 @@ function start(ctx: Context, input: Config, options: BrowserEnvironmentPluginOpt
         provider: 'browser',
         holderId: agent.id,
       })
+      // The browser of a computer with a screen is one of its on-demand services.
+      const release = placement.host ? undefined : ctx.environments.holdGui(placement.environmentId)
       const controller = new AbortController()
       calls.set(controller, { id: agent.id, host: placement.host })
       const active = AbortSignal.any([signal, controller.signal])
@@ -304,6 +306,7 @@ function start(ctx: Context, input: Config, options: BrowserEnvironmentPluginOpt
         })
       } finally {
         calls.delete(controller)
+        release?.()
         guard.release()
       }
     },

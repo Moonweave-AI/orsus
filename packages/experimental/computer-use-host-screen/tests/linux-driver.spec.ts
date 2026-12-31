@@ -1210,7 +1210,7 @@ describe('Linux driver held inputs and display subscriptions', () => {
     })
   })
 
-  it('restores remembered X11 target window when focus is on Orsus bar and fails with WINDOW_CHANGED or ORSUS_WINDOW otherwise', async () => {
+  it('restores remembered X11 target window when focus is on Orsus bar and fails with WINDOW_CHANGED when that window is gone', async () => {
     const orsusPid = 7001
     const editorTarget: X11TargetInfo = {
       app: { pid: 8800, name: 'Code' },
@@ -1241,10 +1241,9 @@ describe('Linux driver held inputs and display subscriptions', () => {
     })
     onTestFinished(() => driver.dispose())
 
-    // 1. Focus on Orsus bar with no prior non-Orsus target -> ORSUS_WINDOW.
+    // 1. Focus on Orsus bar with no prior non-Orsus target -> the key goes to Orsus.
     state.focusedTarget = barTarget
-    await expect(driver.dispatchInput(DisplayId('DP-1'), { kind: 'pressKey', key: 'Return' }))
-      .rejects.toMatchObject({ code: 'ORSUS_WINDOW' })
+    await expect(driver.dispatchInput(DisplayId('DP-1'), { kind: 'pressKey', key: 'Return' })).resolves.toMatchObject({ dispatched: true })
 
     // 2. Focus observed on editor before approval, then shifts to Orsus bar -> restores window 42 and types.
     state.focusedTarget = editorTarget

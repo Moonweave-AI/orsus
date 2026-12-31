@@ -123,6 +123,10 @@ export class FakeEngine {
   private readonly exitCodes = new Map<string, number>()
   private readonly inspections = new Map<string, number>()
   private readonly connections = new Set<Socket>()
+  /** Connections opened so far. */
+  accepted = 0
+  /** Time a plain exec takes before it answers. */
+  execDelayMs = 0
 
   private constructor(
     readonly socketPath: string,
@@ -137,6 +141,7 @@ export class FakeEngine {
     const server = createServer()
     const engine = new FakeEngine(socketPath, directory, server)
     server.on('connection', (socket) => {
+      engine.accepted++
       engine.connections.add(socket)
       socket.once('close', () => { engine.connections.delete(socket) })
     })
@@ -378,8 +383,12 @@ export class FakeEngine {
       const exec = this.execs.get(m[1] as string) as FakeExec
       const outcome = this.execOutcome(exec)
       if (!this.forgetExitCodes) this.exitCodes.set(m[1] as string, outcome.exitCode)
-      response.writeHead(200, { 'Content-Type': 'application/vnd.docker.raw-stream' })
-      response.end(outcome.raw ?? Buffer.concat([frame('stdout', outcome.stdout ?? ''), frame('stderr', outcome.stderr ?? '')]))
+      const answer = (): void => {
+        response.writeHead(200, { 'Content-Type': 'application/vnd.docker.raw-stream' })
+        response.end(outcome.raw ?? Buffer.concat([frame('stdout', outcome.stdout ?? ''), frame('stderr', outcome.stderr ?? '')]))
+      }
+      if (this.execDelayMs === 0) answer()
+      else setTimeout(answer, this.execDelayMs)
       return
     }
     if (method === 'GET' && (m = /^\/exec\/([^/]+)\/json$/u.exec(path)) !== null) {

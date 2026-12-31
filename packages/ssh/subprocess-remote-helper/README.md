@@ -74,7 +74,7 @@ This provider contributes no request-prefix content. Its consumers own model-vis
 
 - Completed spill files survive connection disposal and remain available until external temporary-file cleanup.
 - Callers must consume or close raw output streams. Destroying public stdout or stderr closes its matching transport, including when destruction precedes remote allocation. Independent channels allow control progress when stdout is paused, but do not remove per-stream backpressure or shared-network congestion.
-- Loss of the SSH connection leaves remote termination unconfirmed from the client; lease cleanup is a remote action, not a successful client acknowledgement.
+- Loss of the SSH connection leaves remote termination unconfirmed from the client; lease cleanup is a remote action, not a successful client acknowledgement. A process or terminal whose connection was lost counts as ended here, and other users of the same connection keep it.
 
 <a id="dev-note"></a>
 ### Dev Note

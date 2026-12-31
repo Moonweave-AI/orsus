@@ -1,1 +1,1 @@
-当前未登录 Orsus 账号登录 Orsus 账号获取专属 API Key登录
+当前未使用 Orsus 账号正在使用你自己的 API Key。账号在开始页选择。

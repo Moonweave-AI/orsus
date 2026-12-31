@@ -18,6 +18,7 @@ import { canCreateComputer, ComputerSetup, isManagedRuntime, RuntimeOptions } fr
 import { SshHostStatus, SshProfileModal, sshFailureOf, sshProblemText, type EnvironmentTranslate } from './SshProfileModal.tsx'
 import { connectSshProfile, SshConnectError, type SshHostKey, type SshProfilesRemote } from './ssh-profiles.ts'
 import css from './environment-view.module.css'
+import { withoutFrames } from './steady-state.ts'
 
 const noSubscription = (): void => {}
 
@@ -231,7 +232,8 @@ export function EnvironmentTargetPill({
   setSshModalOpen, onSelectLocation, onOpenDeviceMenu,
   operatesBrowserTab, recordedDevice, sessionStarted, t,
 }: EnvironmentTargetPillProps): ReactNode {
-  const state = useView(value => value)
+  const [steady] = useState(withoutFrames)
+  const state = useView(steady)
   const folder = title === undefined ? useSessionFolder?.(value => value) : undefined
   const cachedDirectoryTargets = useDirectoryTargets?.(value => value) ?? []
   const usesLocationTruth = title === undefined && onSelectLocation !== undefined

@@ -94,6 +94,7 @@ import { desktopClientMetadata, desktopClientVersion } from './client-metadata.t
 import { DesktopMandatoryUpdateWindow } from './mandatory-update-window.ts'
 import { DesktopPolicyTestAuth } from './policy-test-auth.ts'
 import { readDesktopSettings } from './settings.ts'
+import { StartWindowMemory } from './start-window.ts'
 import { DesktopUpdateDialog, type UpdateDialogOptions } from './update-dialog.ts'
 import { readDesktopRuntime } from './runtime-tree.ts'
 import { DesktopFeedBrowser } from './feed-browser.ts'
@@ -104,6 +105,7 @@ import { DesktopUpdateOverlays } from './update-overlay.ts'
 import { DesktopQuitConfirmation } from './quit-confirmation.ts'
 import { DesktopTray } from './tray.ts'
 import { guardToolWindow, toolWindowOptions } from './tool-window.ts'
+import { embeddedPicture } from './account-picture.ts'
 import { DesktopBackgroundNotice } from './background-notice.ts'
 import { DESKTOP_SEARXNG_ORIGIN, startDesktopSearxng, type DesktopSearxngProcess } from './searxng-service.ts'
 import type { DesktopToHostAgentTabMessage, DesktopToHostScreenMessage } from './host-protocol.ts'
@@ -495,6 +497,8 @@ async function main(): Promise<void> {
     }
   }
   const paths = resolveDesktopPaths()
+  const startWindow = new StartWindowMemory(app.getPath('userData'))
+  const lastStart = startWindow.read([paths.home, paths.profile])
   const backupHome = paths.home
   if (backupHome !== undefined) {
     assertUserDataDecoupledFromRuntime(backupHome, resources.orsus)
@@ -532,6 +536,8 @@ async function main(): Promise<void> {
   let mainWindow: BrowserWindow | undefined
   let welcomeWindow: BrowserWindow | undefined
   let enteredWorkspace = false
+  // The person opened the start window from a workspace that needs no sign-in, so closing it leads back there.
+  let startIsOptional = false
   // NSIS passes --updated when it launches the application after installation.
   let raiseAfterUpdate = process.platform === 'win32' && process.argv.includes('--updated')
   let shellInstallerOwnsQuit = false
@@ -540,7 +546,7 @@ async function main(): Promise<void> {
   let updateStopFailure: DesktopHostUncleanExitError | undefined
   let updateState: DesktopUpdateState = { phase: 'idle' }
   const systemLanguages = app.getPreferredSystemLanguages()
-  let locale = resolveDesktopStartupLocale(null, systemLanguages)
+  let locale = resolveDesktopStartupLocale(lastStart?.locale ?? null, systemLanguages)
   windowsLanguage = locale.id
   let mandatoryPolicy: DesktopMandatoryUpdatePolicy | undefined
   let mandatoryUI: DesktopMandatoryUpdateWindow | undefined
@@ -650,6 +656,13 @@ async function main(): Promise<void> {
   })
   let feedAdmission = false
   let welcomeBackend: DesktopWelcomeBackend | undefined
+  const welcomeReady = Promise.withResolvers<undefined>()
+  /** The welcome page can open before the Host, so its requests wait for the first ready Host. */
+  const readyWelcomeBackend = async (): Promise<DesktopWelcomeBackend> => {
+    await welcomeReady.promise
+    if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
+    return welcomeBackend
+  }
   let reportedLaunch = false
   let analyticsEnabled = false
   const track = async <K extends keyof ProductEventMap>(eventName: K, attributes: ProductEventMap[K]): Promise<void> => {
@@ -780,6 +793,8 @@ async function main(): Promise<void> {
             focusPrimaryWindow()
             if (process.platform === 'darwin') app.focus({ steal: true })
           }
+          // Only a person this device meets for the first time is asked for a name and a picture.
+          if (attempt?.phase === 'succeeded' && welcomeWindow !== undefined && !enteredWorkspace) welcomeRegistrationPending = attempt.created === true
           if (!welcomeRegistrationPending && state.status === 'credential-stored' && welcomeWindow !== undefined && (attempt === null || attempt.phase === 'succeeded')) {
             void enterWorkspace({ activate: signInCompleted }).then(() => {
               if (signInCompleted) bringAppWindowToFront()
@@ -787,17 +802,14 @@ async function main(): Promise<void> {
           } else if (signInCompleted) {
             bringAppWindowToFront()
           }
-          if (wasSignedInOrExpired && state.status === 'signed-out' && state.expired !== true) {
+          const signedOut = wasSignedInOrExpired && state.status === 'signed-out' && state.expired !== true
+          const ended = previousAccountStatus === 'credential-stored' && state.expired === true
+          if (signedOut || ended) {
             void readWelcomeState().then(async (value) => {
-              if (needsWelcome(value) && !isQuitting()) {
-                pendingWelcomeNotice ??= 'signed-out'
-                enteredWorkspace = false
-                try { await showWelcome() }
-                catch (error) {
-                  // The workspace is still open and offers sign-in in place.
-                  enteredWorkspace = true
-                  throw error
-                }
+              // A sign-in happens only at the start, so signing out leads there. A sign-in that ended by itself leaves
+              // a person with an API key at work.
+              if ((signedOut || needsWelcome(value)) && !isQuitting()) {
+                await returnToStart(signedOut ? 'signed-out' : 'session-expired')
                 if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.webContents.send(WELCOME_IPC.state, state)
               }
               return undefined
@@ -1251,6 +1263,11 @@ async function main(): Promise<void> {
     assertProductSender(event)
     return readDeviceInfo()
   })
+  ipcMain.handle(DESKTOP_IPC.openStart, (event) => {
+    assertProductSender(event)
+    startIsOptional = true
+    return returnToStart()
+  })
   ipcMain.handle(DESKTOP_IPC.systemIdleTime, (event) => {
     assertProductSender(event)
     return readSystemIdleTime(() => powerMonitor.getSystemIdleTime())
@@ -1702,6 +1719,8 @@ async function main(): Promise<void> {
     shortcuts.attach(window)
     window.webContents.on('did-create-window', (child) => { shortcuts.attachToolWindow(child) })
     window.on('focus', automaticCheck)
+    // An API key added after "Set up later" changes what the next start needs.
+    window.on('blur', () => { if (enteredWorkspace && startWindow.last?.welcome === true) rememberStart() })
     window.on('focus', () => {
       if (enteredWorkspace) screenShell?.primaryWindowShown()
       void screenShell?.recheckPermissionsOnFocus()
@@ -1783,6 +1802,8 @@ async function main(): Promise<void> {
     if (isQuitting() || recovery.active || window.isDestroyed()) return
     revealWindow(window, { activate })
     enteredWorkspace = true
+    startIsOptional = false
+    rememberStart()
     if (welcomeWindow !== undefined) {
       welcomeWindow.close()
       window.webContents.send(DESKTOP_IPC.enterWorkspace)
@@ -1798,6 +1819,8 @@ async function main(): Promise<void> {
     }
   }
   let openingWelcome: Promise<void> | undefined
+  /** The person closed the welcome page on macOS, so a Host that becomes ready later opens no window by itself. */
+  let startClosed = false
   const showWelcome = (): Promise<void> => {
     if (isQuitting()) return Promise.resolve()
     if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) {
@@ -1828,62 +1851,65 @@ async function main(): Promise<void> {
           return Promise.resolve(notice)
         },
         getAccountState: async () => {
-          if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
-          return welcomeBackend.account.state()
+          return (await readyWelcomeBackend()).account.state()
         },
         startSignIn: async () => {
-          if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
-          return welcomeBackend.account.start(desktopClientMetadata(locale.id))
+          return (await readyWelcomeBackend()).account.start(desktopClientMetadata(locale.id))
         },
         register: async (email, password) => {
-          if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
-          const { account } = welcomeBackend
+          const { account } = await readyWelcomeBackend()
           return register(() => account.register(desktopClientMetadata(locale.id), email, password))
         },
         signInWithPassword: async (email, password) => {
-          if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
+          const { account } = await readyWelcomeBackend()
           welcomeRegistrationPending = false
-          return welcomeBackend.account.signInWithPassword(desktopClientMetadata(locale.id), email, password)
+          return account.signInWithPassword(desktopClientMetadata(locale.id), email, password)
         },
         requestPasswordReset: async (email) => {
-          if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
-          return welcomeBackend.account.requestPasswordReset(email)
+          return (await readyWelcomeBackend()).account.requestPasswordReset(email)
         },
         resetPassword: async (token, password) => {
-          if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
-          await welcomeBackend.account.resetPassword(token, password)
+          await (await readyWelcomeBackend()).account.resetPassword(token, password)
         },
         startOAuth: async (provider, intent) => {
-          if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
-          const { account } = welcomeBackend
+          const { account } = await readyWelcomeBackend()
           const start = () => account.startOAuth(desktopClientMetadata(locale.id), provider, intent)
           if (intent === 'register') return register(start)
           welcomeRegistrationPending = false
           return start()
         },
         configureOAuthProvider: async (input) => {
-          if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
-          return welcomeBackend.account.configureOAuthProvider(input)
+          return (await readyWelcomeBackend()).account.configureOAuthProvider(input)
         },
         signInWithVerifiedToken: async (provider, token) => {
-          if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
+          const { account } = await readyWelcomeBackend()
           welcomeRegistrationPending = false
-          return welcomeBackend.account.signInWithVerifiedToken(provider, token)
+          return account.signInWithVerifiedToken(provider, token)
         },
         startDeviceFlow: async (provider, clientId) => {
-          if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
+          const { account } = await readyWelcomeBackend()
           welcomeRegistrationPending = false
-          return welcomeBackend.account.startDeviceFlow(provider, clientId)
+          return account.startDeviceFlow(provider, clientId)
         },
         cancelSignIn: async (id) => {
-          if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
-          return welcomeBackend.account.cancel(id)
+          return (await readyWelcomeBackend()).account.cancel(id)
         },
         copySignInLink: async (id) => { await clipboard.writeText(await currentSignInLink(id)) },
         reopenSignInLink: async (id) => { await shell.openExternal(await currentSignInLink(id)) },
         readProfile: async () => {
           if (!welcomeRegistrationPending || welcomeBackend === undefined) throw new Error('desktop welcome: no registration')
-          return welcomeBackend.account.profileName(desktopClientMetadata(locale.id))
+          const { account } = welcomeBackend
+          const [profile, state] = await Promise.all([account.profile(desktopClientMetadata(locale.id)), account.state()])
+          const provider = state.attempt?.provider
+          return {
+            name: profile.name, picture: profile.accountPicture !== null,
+            ...(provider === 'google' || provider === 'github' ? { provider } : {}),
+          }
+        },
+        readAccountPicture: async () => {
+          if (!welcomeRegistrationPending || welcomeBackend === undefined) throw new Error('desktop welcome: no registration')
+          const { accountPicture } = await welcomeBackend.account.profile(desktopClientMetadata(locale.id))
+          return accountPicture === null ? null : embeddedPicture(accountPicture, (url, init) => net.fetch(url, init))
         },
         finishProfile: async (change) => {
           if (!welcomeRegistrationPending || welcomeBackend === undefined
@@ -1893,8 +1919,8 @@ async function main(): Promise<void> {
           if (change !== null) await welcomeBackend.account.saveProfile(change)
           await enterWorkspace()
         },
-        listProviders: async () => welcomeBackend === undefined ? [] : welcomeBackend.providers(),
-        listModels: async (providerId, apiKey) => welcomeBackend === undefined ? [] : welcomeBackend.models(providerId, apiKey),
+        listProviders: async () => (await readyWelcomeBackend()).providers(),
+        listModels: async (providerId, apiKey) => (await readyWelcomeBackend()).models(providerId, apiKey),
         saveApiKey: async (providerId, apiKey, modelId) => {
           if (backend.host === undefined || welcomeBackend === undefined) return { ok: false }
           const saved = await welcomeBackend.saveProvider(providerId, apiKey, modelId)
@@ -1902,7 +1928,7 @@ async function main(): Promise<void> {
           await enterWorkspace()
           return { ok: true }
         },
-        skip: enterWorkspace,
+        skip: async () => { await welcomeReady.promise; await enterWorkspace() },
       })
       const window = welcomeWindow
       window.once('closed', () => {
@@ -1915,29 +1941,60 @@ async function main(): Promise<void> {
         welcomeRegistrationPending = false
         if (welcomeWindow === window) welcomeWindow = undefined
         if (enteredWorkspace || recovery.active) return
+        if (startIsOptional && !isQuitting()) {
+          void enterWorkspace().catch((error: unknown) => { reportFatal(error, 'main') })
+          return
+        }
         // Nothing runs before the workspace opens. macOS keeps the Dock convention and drops the
         // unused main window so the next activation rebuilds the welcome; elsewhere the close quits.
-        if (process.platform === 'darwin') mainWindow?.destroy()
-        else app.quit()
+        if (process.platform === 'darwin') {
+          startClosed = true
+          // Destroying the window while it loads would end the start of the Host with it.
+          if (startup === undefined) mainWindow?.destroy()
+        } else app.quit()
       })
       if (isQuitting() || recovery.active || enteredWorkspace) window.close()
       else mainWindow?.hide()
     })().finally(() => { openingWelcome = undefined })
     return openingWelcome
   }
+  const returnToStart = async (notice?: WelcomeNotice): Promise<void> => {
+    if (notice !== undefined) {
+      pendingWelcomeNotice ??= notice
+      startIsOptional = false
+    }
+    enteredWorkspace = false
+    rememberStart()
+    try { await showWelcome() }
+    catch (error) {
+      // The workspace is still open.
+      enteredWorkspace = true
+      startIsOptional = false
+      throw error
+    }
+  }
+  /** Record what the next start needs; a Host that cannot answer now leaves the last record. */
+  const rememberStart = (): void => {
+    void readWelcomeState().then((state) => { startWindow.remember({ welcome: needsWelcome(state), locale: state.localePreference }) })
+      .catch((error: unknown) => { console.warn('desktop start: the Host did not say what the next start needs', error) })
+  }
   const openInitialWindow = async (): Promise<void> => {
     if (isQuitting() || recovery.active) return
+    welcomeReady.resolve(undefined)
     const state = await readWelcomeState()
     if (isQuitting() || backend.state.phase !== 'ready') return
+    startWindow.remember({ welcome: needsWelcome(state), locale: state.localePreference })
     locale = resolveDesktopStartupLocale(state.localePreference, systemLanguages)
     screenShell?.setLocale(locale.id)
     windowsLanguage = locale.id
     refreshApplicationMenu()
+    if (startClosed) return
     if (!enteredWorkspace && needsWelcome({ loggedIn: state.loggedIn, hasApiKey: state.hasApiKey })) {
       // A later login must retain its own activation policy instead of replaying startup focus.
       raiseAfterUpdate = false
-      // The welcome window hides a main window shown during the start once it has opened.
-      await showWelcome()
+      // The welcome window hides a main window shown during the start once it has opened. One that opened before the
+      // Host stays as it is, because the person may already be working in another application.
+      if (welcomeWindow?.isVisible() !== true) await showWelcome()
     } else {
       await enterWorkspace()
     }
@@ -1945,19 +2002,26 @@ async function main(): Promise<void> {
   focusPrimaryWindow = () => {
     ensureAppPresence()
     if (isQuitting()) return
+    startClosed = false
     mainWindowSteppedAsideForScreen = false
     if (enteredWorkspace) screenShell?.primaryWindowShown()
     if (isMandatory()) { mandatoryUI?.focus(); return }
     const window = welcomeWindow ?? mainWindow
     if (window === undefined || window.isDestroyed()) {
       try { createMainWindow() } catch (error) { reportFatal(error, 'main'); return }
-      void (backend.state.phase === 'ready' ? openInitialWindow() : navigateMain(applicationUrl)).catch((error: unknown) => { reportFatal(error, 'main') })
+      void (backend.state.phase === 'ready' ? openInitialWindow() : startWindow.last?.welcome === true ? showWelcome()
+        : navigateMain(applicationUrl)).catch((error: unknown) => { reportFatal(error, 'main') })
       return
     }
     if (window === mainWindow && !enteredWorkspace && !recovery.active && backend.state.phase === 'ready'
       && startup === undefined && openingWelcome === undefined) {
       // The start is over and neither window is open, as after a welcome window closed by an unfinished quit.
       void openInitialWindow().catch((error: unknown) => { reportFatal(error, 'main') })
+      return
+    }
+    if (window === mainWindow && !enteredWorkspace && !recovery.active && startup !== undefined && openingWelcome === undefined
+      && startWindow.last?.welcome === true) {
+      void showWelcome().catch((error: unknown) => { reportFatal(error, 'main') })
       return
     }
     // During the start this is the boot page, which says that Orsus is loading.
@@ -2148,9 +2212,11 @@ async function main(): Promise<void> {
           focusPrimaryWindow()
         },
         isPrimaryWindowVisible: () => mainWindow !== undefined && !mainWindow.isDestroyed() && mainWindow.isVisible(),
+        copyText: async (text) => { await clipboard.writeText(text) },
+        openLink: async (url) => { await shell.openExternal(url) },
         onProtectWindows: (stepAside) => {
           windowProtection?.request()
-          if (stepAside && mainWindow !== undefined && !mainWindow.isDestroyed() && mainWindow.isVisible()) {
+          if (stepAside === 'all' && mainWindow !== undefined && !mainWindow.isDestroyed() && mainWindow.isVisible()) {
             mainWindowSteppedAsideForScreen = true
             mainWindow.minimize()
           }
@@ -2244,11 +2310,14 @@ async function main(): Promise<void> {
   automaticCheck()
   const revealWhileStarting = (): void => {
     const window = mainWindow
-    if (isQuitting() || recovery.active || enteredWorkspace || welcomeWindow !== undefined
+    if (isQuitting() || recovery.active || enteredWorkspace || startClosed || welcomeWindow !== undefined
       || window === undefined || window.isDestroyed()) return
     revealWindow(window)
   }
-  const startupReveal = setTimeout(revealWhileStarting, STARTUP_WINDOW_DELAY_MS)
+  // A person who was not signed in goes straight to the welcome page, and Orsus loads behind it.
+  if (lastStart?.welcome === true) void showWelcome().catch((error: unknown) => { reportFatal(error, 'main') })
+  // The welcome page then gets twice the time before the boot page stands in for it.
+  const startupReveal = setTimeout(revealWhileStarting, lastStart?.welcome === true ? 2 * STARTUP_WINDOW_DELAY_MS : STARTUP_WINDOW_DELAY_MS)
   await reconcileBackend().catch(() => undefined)
   clearTimeout(startupReveal)
   // A start that opened neither the welcome nor the workspace still leaves a window to act on.

@@ -31,7 +31,7 @@ kind: "package-reference"
 - name: '@moonweaveai/orsus-experimental-space-peer-auth'
 ```
 
-挂载 Space 界面后，密码登录和 SAML 登录会通过本包的可选 Client 提供器交换 Host 登录令牌。Client 只为当前空间、成员和 Connection 代际保留绑定。重新登录、退出登录、切换空间、断开连接或卸载插件都会结束本地授权并清除当前成员身份。如果释放请求未能到达 Host，绑定仍随原始登录过期。
+挂载 Space 界面后，密码登录和 SAML 登录会通过本包的可选 Client 提供器交换 Host 登录令牌。Host 未绑定成员的浏览器只能列出 Space；成员登录会自动打开，用户每选择一个 Space 打开一次。Client 只为当前空间、成员和 Connection 代际保留绑定。重新登录、退出登录、切换空间、断开连接或卸载插件都会结束本地授权并清除当前成员身份。如果释放请求未能到达 Host，绑定仍随原始登录过期。
 
 <a id="enterprise-browser-sign-in"></a>
 ### 企业浏览器登录
@@ -69,7 +69,7 @@ kind: "package-reference"
 
 当所选空间没有活跃的人类所有者成员时，Host 在加载时恰好创建一个：以桌面用户命名的 `local-user` 主体（平台未报告名称时为 `Owner`）、一个活跃的 `owner` 成员关系，以及操作者为 `local-owner-bootstrap` 的空间活动记录。注册表写入是单飞的，并在队列内重新检查所有者，因此重复或并发加载只会添加一个成员。`enabled` 或 `bootstrap` 为 false、`principalId` 固定了成员、存在多个活跃空间且未设置 `spaceId`、空间已归档、空间已有任何人类所有者，或 Host 不是仅限回环时，都不会创建。启用了 `localOwner.bindOrganization` 或指定了空间的 profile 也会在匹配空间创建时检查所有者。组织绑定会保存首次获准的空间，并在每次使用时重新验证所有者。
 
-所有者成员在每次调用时从 Space 注册表读取，因此空间被归档、所有者被移除或出现第二个所有者（选择变得有歧义）都会在下一次调用时结束绑定。已显式登录的 Peer 保留该成员的身份，携带凭据请求头的请求绝不会被当作所有者。绑定只适用于同一 Host 的 Peer，不适用于受一元限制或已结束的 Peer。 Client 仅在所选空间与 Host 返回的身份所属空间一致时使用本机所有者租约。切换空间会终止原成员的视图投影。
+所有者成员在每次调用时从 Space 注册表读取，因此空间被归档、所有者被移除或出现第二个所有者（选择变得有歧义）都会在下一次调用时结束绑定。没有绑定空间时，只接受回环地址的 Host 仍会为所有者自己的 Peer 响应 `space/createSpace`，因此还没有任何空间的人也能创建空间。已显式登录的 Peer 保留该成员的身份，携带凭据请求头的请求绝不会被当作所有者。绑定只适用于同一 Host 的 Peer，不适用于受一元限制或已结束的 Peer。 Client 仅在所选空间与 Host 返回的身份所属空间一致时使用本机所有者租约。切换空间会终止原成员的视图投影。
 
 Client 通过 `spaceMemberSearch/localOwner` Remote 得知该绑定：它针对传输 Peer 返回 `{ owner }`（没有适用的绑定时为 `null`），并忽略任何凭据请求头。可选的 Client 提供者 `spaceLocalOwnerBinding` 在建立连接、成员或空间状态改变后查询，Host 报告所有者时持有一个租约；没有显式登录时，Space 界面把该租约视为已登录成员的访问权限，因此首页、收件箱、规划和自动化无需登录提示即可加载。查询失败会连同 Remote 错误码记录到控制台，页面保持未登录状态。所有者被移除或空间被归档会在下一次 Host 调用时结束绑定；Client 收到对应事件后会重新获取租约，并在 Host 回答之前保留所有者正在看的页面。
 

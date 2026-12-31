@@ -1,7 +1,7 @@
 /** Coordinates onboarding navigation, transitions and the shared native recharge page. */
 import type { ProductEventMap } from '@moonweaveai/orsus-client-product-analytics/client'
 import { useEffect, useRef, useState } from 'react'
-import { ErrorBar, Button, IconCheckOutlineRegular, OrsusMark } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, CharacterStage, ErrorBar, IconButton, IconChevronLeftOutlineRegular, OrsusMark, type SceneGuest } from '@moonweaveai/orsus-client-ui-primitives'
 import { hasOnboardingCredit } from './onboarding-balance.ts'
 import { OnboardingSurface } from './OnboardingSurface.tsx'
 import type { DesktopOnboardingProps } from './onboarding-contract.ts'
@@ -10,7 +10,6 @@ import { OnboardingCreditStep } from './OnboardingCreditStep.tsx'
 import { OnboardingPurposeStep } from './OnboardingPurposeStep.tsx'
 import { OnboardingProcessStep } from './OnboardingProcessStep.tsx'
 import { OnboardingConfirmation, type OnboardingConfirmationKind } from './OnboardingConfirmation.tsx'
-import backIcon from './assets/onboarding-back.svg'
 import css from './DesktopOnboarding.module.css'
 
 const onboardingPages = {
@@ -20,6 +19,37 @@ const onboardingPages = {
   process: 'onboarding_process',
   done: undefined,
 } as const
+
+const steps = ['welcome', 'credit', 'purpose', 'process'] as const
+
+const crowd: readonly SceneGuest[] = [
+  { id: 'av05', size: 98, x: -156, y: -12, tilt: -7 }, { id: 'av19', size: 100, x: -78, y: -10, tilt: -3 },
+  { id: 'av38', size: 100, x: 80, y: -10, tilt: 3 }, { id: 'av22', size: 98, x: 158, y: -12, tilt: 7 },
+  { id: 'av36', size: 114, x: 0, y: -10, activity: 'done' },
+]
+
+type Actor = Pick<SceneGuest, 'id' | 'activity'>
+
+const pair = (left: Actor, right: Actor): readonly SceneGuest[] => [
+  { size: 112, x: -62, y: -11, tilt: -3, ...left }, { size: 112, x: 62, y: -11, tilt: 3, ...right },
+]
+
+/** The characters act out the current answer. */
+function cast({ step, purpose, process }: DesktopOnboardingProps['state']['progress']): readonly SceneGuest[] {
+  switch (step) {
+    case 'credit': return pair({ id: 'av38', activity: 'handoff' }, { id: 'av19' })
+    case 'purpose': return pair(
+      { id: 'av36', activity: purpose === 'office' || purpose === 'both' ? 'writing' : 'idle' },
+      { id: 'av22', activity: purpose === 'development' || purpose === 'both' ? 'tool' : 'idle' },
+    )
+    case 'process': return pair(
+      { id: 'av20', activity: process === null ? 'idle' : process === 'detailed' ? 'reading' : 'done' },
+      { id: 'av05', activity: process === null ? 'idle' : process === 'compact' ? 'done' : 'reading' },
+    )
+    case 'welcome':
+    case 'done': return crowd
+  }
+}
 
 /**
  * @param props - durable choices, account state, localized copy and the shared recharge page channel.
@@ -37,7 +67,6 @@ export function DesktopOnboarding({
   useEffect(() => () => { releaseRecharge.current?.(); releaseRecharge.current = undefined }, [])
   const progress = state.progress
   const targetStep = progress.step
-  const [review, setReview] = useState(false)
   const [step, setStep] = useState(targetStep)
   const busy = state.status === 'loading' || state.status === 'saving' || exiting || step !== targetStep
   useEffect(() => {
@@ -53,7 +82,7 @@ export function DesktopOnboarding({
     })
     return () => { animation.cancel() }
   }, [targetStep, step, state.visible])
-  useEffect(() => { heading.current?.focus() }, [step, review])
+  useEffect(() => { heading.current?.focus() }, [step])
   const pageName = onboardingPages[step]
   const shownPage = useRef<string | null>(null)
   useEffect(() => {
@@ -98,59 +127,40 @@ export function DesktopOnboarding({
     if (balance?.status === 'ready' && !hasOnboardingCredit(balance)) setDialog('credit')
     else go('purpose')
   }
-  const stepLabels = [t('onboardingStepWelcome'), t('onboardingStepCredit'), t('onboardingStepPurpose'), t('onboardingStepProcess'), t('onboardingStepReview')]
-  const purposeLabels = { office: t('onboardingOffice'), development: t('onboardingDevelopment'), both: t('onboardingBoth') }
-  const processLabels = { compact: t('onboardingCompact'), standard: t('onboardingStandard'), detailed: t('onboardingDetailed') }
-  const stepNumber = review ? stepLabels.length : ['welcome', 'credit', 'purpose', 'process'].indexOf(step) + 1
-  const purposeNext = () => {
-    if (progress.purpose === 'office') setReview(true)
-    else go('process')
-  }
+  const stepNumber = steps.indexOf(step as (typeof steps)[number]) + 1
+  const finish = () => { void complete('completed') }
+  const answered = step === 'purpose' ? progress.purpose !== null : step === 'process' && progress.process !== null
+  const speech = answered ? 'onboardingSayThanks' : ({
+    welcome: 'onboardingSayWelcome', credit: 'onboardingSayCredit', purpose: 'onboardingSayPurpose', process: 'onboardingSayProcess',
+  } as const)[step as (typeof steps)[number]]
   return <>
     <OnboardingSurface exiting={exiting}>
-      <section className={`${css.page} ${dialog !== null ? css.blurred : ''}`} data-desktop-onboarding={review ? 'review' : step} lang={locale}
+      <section className={`${css.page} ${dialog !== null ? css.blurred : ''}`} data-desktop-onboarding={step} lang={locale}
         aria-labelledby="desktop-onboarding-title" aria-busy={busy}>
-        <aside className={css.stepRail}>
-          <div className={css.mark}><span aria-hidden="true"><OrsusMark size={20} className={css.markIcon} /></span><strong>{t('onboardingBrand')}</strong></div>
-          <ol className={css.steps}>
-            {stepLabels.map((label, index) => <li key={label} aria-current={index + 1 === stepNumber ? 'step' : undefined}>
-              <span aria-hidden="true">{index + 1 < stepNumber ? <IconCheckOutlineRegular size={14} /> : index + 1}</span>{label}
-            </li>)}
-          </ol>
-          <div className={css.pitch}><h2>{t('onboardingPanelTitle')}</h2><p>{t('onboardingPanelDescription')}</p></div>
-        </aside>
-        <div key={step} ref={page} className={css.stepContent}>
-          <progress className={css.progress} value={stepNumber} max={stepLabels.length} aria-labelledby="desktop-onboarding-title" />
-          <header className={css.top}><span>{stepNumber} / {stepLabels.length}</span></header>
-          {review ? <div className={css.content}>
-            <div className={css.copy}>
-              <h1 id="desktop-onboarding-title" ref={heading} tabIndex={-1}>{t('onboardingReviewTitle')}</h1>
-              <p className={css.subtitle}>{t('onboardingReviewDescription')}</p>
-            </div>
-            <dl className={css.review}>
-              {progress.purpose !== null && <div><dt>{t('onboardingReviewPurpose')}</dt><dd>{purposeLabels[progress.purpose]}</dd></div>}
-              <div><dt>{t('onboardingReviewProcess')}</dt><dd>{processLabels[progress.purpose === 'office' ? 'compact' : progress.process ?? 'standard']}</dd></div>
-            </dl>
-            <Button className={css.action} variant="primary" disabled={busy} onClick={() => { void complete('completed') }}>{t('onboardingEnter')}</Button>
-          </div> : <>
+        <CharacterStage view={step} guests={cast({ ...progress, step })} hands speech={t(speech)}
+          header={<div className={css.brand} aria-hidden="true"><OrsusMark size={18} />{t('onboardingBrand')}</div>}
+          footer={<div className={css.dots} role="img" aria-label={t('onboardingProgress').replace('{current}', String(stepNumber)).replace('{total}', String(steps.length))}>
+            {steps.map(value => <i key={value} data-on={value === step} />)}
+          </div>}>
+          <div key={step} ref={page} className={css.body}>
             {step === 'welcome' && <OnboardingWelcomeStep t={t} locale={locale} heading={heading} busy={busy} onStart={() => { click('next'); go('credit') }} />}
             {step === 'credit' && <OnboardingCreditStep t={t} locale={locale} heading={heading} busy={busy}
               funded={state.creditFunded} canRecharge={canRecharge} onContinue={() => { click('continue'); go('purpose') }} onRecharge={() => { click('charge'); recharge() }} onLater={() => { click('later'); later() }} />}
             {step === 'purpose' && <OnboardingPurposeStep t={t} heading={heading} busy={busy} purpose={progress.purpose}
-              onSelect={(purpose) => { void update({ purpose }) }} onContinue={() => { click('next'); purposeNext() }} />}
+              onSelect={(purpose) => { void update({ purpose }) }}
+              onContinue={() => { click('next'); if (progress.purpose === 'office') finish(); else go('process') }} />}
             {step === 'process' && <OnboardingProcessStep t={t} heading={heading} busy={busy} process={progress.process}
-              onSelect={(process) => { void update({ process }) }} onComplete={() => { click('next'); setReview(true) }} />}
-          </>}
-          {state.error !== null && <ErrorBar>{t('onboardingSaveFailed')}<Button variant="secondary" size="sm" disabled={busy} onClick={() => { void retry() }}>{t('onboardingRetry')}</Button></ErrorBar>}
-          {step !== 'welcome' && <footer className={css.navigation}>
-            <Button disabled={busy} onClick={() => {
-              click('back')
-              if (review) setReview(false)
-              else go(step === 'credit' ? 'welcome' : step === 'purpose' ? 'credit' : 'purpose')
-            }}><span className={css.backIcon} style={{ maskImage: `url(${backIcon})` }} aria-hidden="true" />{t('onboardingBack')}</Button>
-            <Button disabled={busy} onClick={() => { click('skip'); setDialog(step === 'credit' ? 'credit-skip' : 'skip') }}>{t('onboardingSkip')}</Button>
-          </footer>}
-        </div>
+              onSelect={(process) => { void update({ process }) }} onComplete={() => { click('next'); finish() }} />}
+            {state.error !== null && <ErrorBar>{t('onboardingSaveFailed')}<Button variant="secondary" size="sm" disabled={busy} onClick={() => { void retry() }}>{t('onboardingRetry')}</Button></ErrorBar>}
+            {step !== 'welcome' && <>
+              <Button className={css.skip} disabled={busy} onClick={() => { click('skip'); setDialog(step === 'credit' ? 'credit-skip' : 'skip') }}>{t('onboardingSkip')}</Button>
+              <span className={css.back}><IconButton icon={IconChevronLeftOutlineRegular} size="md" label={t('onboardingBack')} disabled={busy} onClick={() => {
+                click('back')
+                go(step === 'credit' ? 'welcome' : step === 'purpose' ? 'credit' : 'purpose')
+              }} /></span>
+            </>}
+          </div>
+        </CharacterStage>
       </section>
     </OnboardingSurface>
     {dialog !== null && <OnboardingConfirmation kind={dialog} t={t} busy={busy} canRecharge={canRecharge}

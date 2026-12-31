@@ -78,6 +78,7 @@ describe('shared supervised Chromium reuse and desktop input lease', () => {
       ensureGui: () => Promise.reject(Object.assign(new Error('no on-demand services'), { code: 'ENVIRONMENT_GUI_UNAVAILABLE' })),
       guiStatus: () => ({ running: false, services: [] }),
       touchGui: () => false,
+      holdGui: () => () => {},
       acquireInputLease: (id: EnvironmentId, op: { provider: string; holderId?: string }) =>
         inputLeases.acquireInputLease(id, op),
       beginExclusiveInput: (
@@ -337,6 +338,7 @@ describe('shared supervised Chromium reuse and desktop input lease', () => {
       ensureGui: () => Promise.reject(Object.assign(new Error('no gui'), { code: 'ENVIRONMENT_GUI_UNAVAILABLE' })),
       guiStatus: () => ({ running: false, services: [] }),
       touchGui: () => false,
+      holdGui: () => () => {},
       acquireInputLease: (id: EnvironmentId, op: { provider: string; holderId?: string }) =>
         bareInputLeases.acquireInputLease(id, op),
       getSupervisedBrowser: (id: EnvironmentId, who?: EnvironmentOwner) => bareBrowsers.get(id, who),

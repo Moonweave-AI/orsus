@@ -131,10 +131,9 @@ describe.skipIf(mode === 'record')('web e2e: workspace shortcuts', () => {
     await picker.waitFor()
     await page.keyboard.press('Meta+Shift+Comma')
     expect(await page.getByRole('dialog', { name: 'Select Workspace Directory', exact: true }).count()).toBe(1)
-    await picker.getByRole('button', { name: 'Edit path', exact: true }).click()
     await picker.getByRole('textbox', { name: 'Edit path', exact: true }).fill(join(scaffold.workspaceCwd, 'keyboard-project'))
     await page.keyboard.press('Enter')
-    await picker.getByRole('button', { name: 'Open', exact: true }).click()
+    await picker.getByRole('button', { name: 'Use this folder', exact: true }).click()
     await picker.waitFor({ state: 'hidden' })
     await expect.poll(() => scaffold.ctx.workspaceRegistry.resolveByPath(join(scaffold.workspaceCwd, 'keyboard-project'))).toBeDefined()
     const workspace = (await scaffold.ctx.workspaceRegistry.resolveByPath(join(scaffold.workspaceCwd, 'keyboard-project')))!

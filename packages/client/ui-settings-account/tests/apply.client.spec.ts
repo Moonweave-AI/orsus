@@ -157,6 +157,38 @@ it('shares account actions across seats, publishes dialog ownership, and opens c
   expect(c.ctx.slots.entries('settings.launcher')).toHaveLength(0)
 }, 60_000)
 
+it('returns a browser to the start dialog when the account is left, and asks only then', async ({ start }) => {
+  const c = await start()
+  const account = () => operations(c).hooks.account.getSnapshot()
+  c.mock.streams.push('account/watch', view)
+  await vi.waitFor(() => { expect(account().view).toEqual(view) })
+  expect(account().loginVisible).toBe(false)
+  for (const left of [view, { ...view, expired: true as const }]) {
+    c.mock.streams.push('account/watch', stored)
+    await vi.waitFor(() => { expect(account().view).toEqual(stored) })
+    c.mock.streams.push('account/watch', left)
+    await vi.waitFor(() => { expect(account().loginVisible).toBe(true) })
+    operations(c).showLogin(false)
+  }
+  operations(c).openStart()
+  expect(account().loginVisible).toBe(true)
+}, 60_000)
+
+it('returns the Desktop to its start window instead of a dialog', async ({ start }) => {
+  const openStart = vi.fn(async () => {})
+  vi.stubGlobal('orsusDesktop', { openStart })
+  const c = await start()
+  const account = () => operations(c).hooks.account.getSnapshot()
+  c.mock.streams.push('account/watch', stored)
+  await vi.waitFor(() => { expect(account().view).toEqual(stored) })
+  c.mock.streams.push('account/watch', view)
+  await vi.waitFor(() => { expect(account().view).toEqual(view) })
+  expect(account().loginVisible).toBe(false)
+  operations(c).openStart()
+  expect(openStart).toHaveBeenCalledOnce()
+  expect(account().loginVisible).toBe(false)
+}, 60_000)
+
 it('prefills the native device description from the Desktop bridge on every click', async ({ start }) => {
   const open = vi.spyOn(window, 'open').mockReturnValue(null)
   const deviceInfo = vi.fn(async () => 'platform=darwin; os=15.0; app_arch=arm64; cpu=Apple M3; memory_gib=16.0')

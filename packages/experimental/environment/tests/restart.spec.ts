@@ -70,4 +70,25 @@ describe('environment restart', () => {
     await ctx.environments.suspend(env.id, { hold: { by: 'watchdog', reason: 'runaway cpu' } })
     await expectEnvError(ctx.environments.restart(env.id), 'ENVIRONMENT_INVALID_STATE')
   })
+
+  it('starts a failed environment again with its files, also when stopping it first is not possible', async () => {
+    let broken = false
+    const docker = createFakeProvider({
+      kind: 'docker',
+      start: async () => { if (broken) throw new Error('engine is gone') },
+      stop: async () => { if (broken) throw new Error('engine is gone') },
+    })
+    ctx.environments.registerProvider(docker.provider)
+    const env = await ctx.environments.provision(await ctx.environments.resolve({ provider: 'docker' }), HUMAN_OWNER, HUMAN)
+    broken = true
+    await expect(ctx.environments.startEnv(env.id)).rejects.toThrow('engine is gone')
+    const failed = ctx.environments.get(env.id)
+    expect(failed).toMatchObject({ state: 'failed' })
+    await expect(ctx.environments.restart(env.id)).rejects.toThrow('engine is gone')
+    broken = false
+    const repaired = await ctx.environments.restart(env.id)
+    expect(repaired).toMatchObject({ state: 'running', providerInstanceId: failed?.providerInstanceId })
+    expect(repaired.failureReason).toBeUndefined()
+    expect(docker.calls.create).toBe(1)
+  })
 })

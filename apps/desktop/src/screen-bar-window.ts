@@ -18,6 +18,7 @@ import {
   type ScreenBarSnapPosition,
   type ScreenCommandMessage,
   type ScreenLiveActivityWire,
+  type ScreenReplyWire,
   type ScreenOverlayBounds,
   type ScreenPermissionKind,
   type ScreenPermissionsReport,
@@ -58,6 +59,8 @@ const EXTENDED_BAR_IPC = {
   firstUse: 'orsus-screen-bar:first-use',
   firstUseChanged: 'orsus-screen-bar:first-use-changed',
   voiceEvent: 'orsus-screen-bar:voice-event',
+  reply: 'orsus-screen-bar:reply',
+  answerAction: 'orsus-screen-bar:answer-action',
   audioPort: 'orsus-screen-bar:audio-port',
   focusRequest: 'orsus-screen-bar:focus-request',
   dragMove: 'orsus-screen-bar:drag-move',
@@ -99,7 +102,13 @@ export const DEFAULT_SCREEN_BAR_PILL_WIDTH = 406
 export const DEFAULT_SCREEN_BAR_PILL_HEIGHT = 64
 
 /** Default maximum expandable sheet height below the bar in display points. */
-export const DEFAULT_SCREEN_BAR_MAX_SHEET_HEIGHT = 360
+export const DEFAULT_SCREEN_BAR_MAX_SHEET_HEIGHT = 480
+
+/** Longest time in milliseconds one action of the agent needs to pass through the bar. */
+export const DEFAULT_SCREEN_BAR_INPUT_THROUGH_MS = 2_000
+
+/** Milliseconds in which the system still delivers the events of an action that was sent. */
+const INPUT_DELIVERY_MS = 120
 
 /** Default vertical margin from the display work area top in display points. */
 export const DEFAULT_SCREEN_BAR_TOP_MARGIN = 16
@@ -164,6 +173,8 @@ export interface ScreenBarBrowserWindowLike {
     options?: { readonly visibleOnFullScreen?: boolean; readonly skipTransformProcessType?: boolean },
   ): void
   setContentProtection(enable: boolean): void
+  /** Lets the pointer reach the window below; absent in minimal test doubles. */
+  setIgnoreMouseEvents?(ignore: boolean): void
   loadURL(url: string): Promise<void>
 }
 
@@ -220,6 +231,10 @@ export interface ScreenBarWindowOptions {
   readonly revealApp?: () => void
   /** Quit and reopen Orsus after the user asks, so a Screen Recording grant takes effect. */
   readonly relaunchApp?: () => void
+  /** Put text on the system clipboard. */
+  readonly copyText?: (text: string) => Promise<void>
+  /** Open a validated web or mail address outside Orsus. */
+  readonly openLink?: (url: string) => Promise<void>
   /** Called when the bar window gains focus. */
   readonly onFocus?: () => void
   /** Window trace sink; defaults to the process-wide trace enabled by `ORSUS_SCREEN_WINDOW_TRACE=1`. */
@@ -240,6 +255,8 @@ export interface ScreenBarWindowOptions {
   readonly dockTimers?: ScreenBarDockTimers
   /** Called after the bar opens from or rests as its icon because of the pointer. */
   readonly onPresentationChange?: () => void
+  /** Milliseconds {@link ScreenBarWindow.letInputThrough} lasts; defaults to {@link DEFAULT_SCREEN_BAR_INPUT_THROUGH_MS}. */
+  readonly inputThroughMs?: number
   /** Called when the bar window unexpectedly hides, minimizes, closes, or loses its renderer. */
   readonly onWindowAnomaly?: (reason: 'hide' | 'minimize' | 'close' | 'closed' | 'render-process-gone' | 'unresponsive') => void
 }
@@ -394,6 +411,21 @@ function parseDragPayload(value: unknown): { readonly screenX: number; readonly 
   return { screenX: record.screenX, grabOffsetX: record.grabOffsetX }
 }
 
+const ANSWER_LINK_PROTOCOLS: ReadonlySet<string> = new Set(['http:', 'https:', 'mailto:'])
+
+/** An answer is model text, so only addresses that a browser or a mail program opens are accepted. */
+function parseAnswerAction(value: unknown):
+  | { readonly action: 'copy'; readonly text: string }
+  | { readonly action: 'open'; readonly url: string }
+  | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const record = value as Record<string, unknown>
+  if (record.action === 'copy') return typeof record.text === 'string' ? { action: 'copy', text: record.text } : undefined
+  if (record.action !== 'open' || typeof record.url !== 'string' || !URL.canParse(record.url)) return undefined
+  const url = new URL(record.url)
+  return ANSWER_LINK_PROTOCOLS.has(url.protocol) ? { action: 'open', url: url.href } : undefined
+}
+
 function extractTransferredPort(event: IpcMainEvent): ScreenBarAudioPortLike | undefined {
   const ports = (event as { readonly ports?: readonly unknown[] }).ports
   if (!Array.isArray(ports) || ports.length === 0) return undefined
@@ -413,7 +445,7 @@ const FALLBACK_BAR_HTML = `<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Orsus Screen Bar</title>
 <style>
-  html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: transparent; overflow: clip; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
   #root { width: 100%; height: 100%; display: flex; align-items: flex-start; justify-content: center; box-sizing: border-box; }
   .pill { width: 390px; height: 56px; border-radius: 999px; background: rgba(20, 22, 28, 0.88); color: #f8fafc; display: flex; align-items: center; justify-content: space-between; padding: 0 18px; box-sizing: border-box; border: 1px solid rgba(255, 255, 255, 0.14); }
   .status { font-size: 13px; font-weight: 500; letter-spacing: 0.01em; }
@@ -516,6 +548,8 @@ export class ScreenBarWindow {
   private readonly probePermissionsFn: (options?: ScreenPermissionsProbeOptions) => Promise<ScreenPermissionsReport>
   private readonly revealAppFn: (() => void) | undefined
   private readonly relaunchAppFn: (() => void) | undefined
+  private readonly copyTextFn: ScreenBarWindowOptions['copyText']
+  private readonly openLinkFn: ScreenBarWindowOptions['openLink']
   private readonly windowTrace: ScreenWindowTrace
   private readonly levelController = new ScreenWindowLevelController()
   private readonly openPermissionSettingsFn: (kind: ScreenPermissionKind) => Promise<boolean>
@@ -559,9 +593,12 @@ export class ScreenBarWindow {
   private shortcutLabel: string | undefined
   private voiceProvider: ScreenVoiceProviderWire | undefined
   private live: ScreenLiveActivityWire | undefined
+  private reply: ScreenReplyWire | undefined
   private displayId: number
   private sheetHeight = 0
   private visible = false
+  private readonly inputThroughMs: number
+  private inputThroughTimer: ReturnType<typeof setTimeout> | undefined
   private currentBounds: ScreenOverlayBounds
   private disposed = false
 
@@ -579,6 +616,7 @@ export class ScreenBarWindow {
     this.onAudioFrame = options.onAudioFrame
     this.onVisibilityChange = options.onVisibilityChange
     this.onFocusFn = options.onFocus
+    this.inputThroughMs = options.inputThroughMs ?? DEFAULT_SCREEN_BAR_INPUT_THROUGH_MS
     this.onWindowAnomaly = options.onWindowAnomaly
     const fallbackProbe = new SharedScreenPermissionProbe({
       probe: () => probeScreenPermissions({ platform: this.platform }),
@@ -587,6 +625,8 @@ export class ScreenBarWindow {
     this.probePermissionsFn = options.probePermissions ?? (probeOptions => fallbackProbe.get(probeOptions))
     this.revealAppFn = options.revealApp
     this.relaunchAppFn = options.relaunchApp
+    this.copyTextFn = options.copyText
+    this.openLinkFn = options.openLink
     this.windowTrace = options.windowTrace ?? screenWindowTrace
     this.openPermissionSettingsFn = options.openPermissionSettings
       ?? (kind => openScreenPermissionSettings(kind, { platform: this.platform }))
@@ -630,6 +670,13 @@ export class ScreenBarWindow {
       const command = parseScreenBarCommand(rawCommand)
       if (command === undefined) throw new Error('screen bar: invalid command payload')
       this.applyRendererCommand(command)
+    })
+    this.ipcMainFacade.handle(EXTENDED_BAR_IPC.answerAction, async (event, rawAction: unknown) => {
+      this.assertOwnedSender(event.sender, event.senderFrame)
+      const parsed = parseAnswerAction(rawAction)
+      if (parsed === undefined) throw new Error('screen bar: invalid answer action payload')
+      if (parsed.action === 'copy') await this.copyTextFn?.(parsed.text)
+      else await this.openLinkFn?.(parsed.url)
     })
     this.ipcMainFacade.handle(EXTENDED_BAR_IPC.focusRequest, (event) => {
       this.assertOwnedSender(event.sender, event.senderFrame)
@@ -844,6 +891,7 @@ export class ScreenBarWindow {
       ...(this.voiceProvider === undefined ? {} : { voiceProvider: this.voiceProvider }),
       ...(this.speechReadiness === undefined ? {} : { speechReadiness: this.speechReadiness }),
       ...(this.live === undefined ? {} : { live: this.live }),
+      ...(this.reply === undefined ? {} : { reply: this.reply }),
     }
   }
 
@@ -874,6 +922,7 @@ export class ScreenBarWindow {
     const sessionChanged = options.sessionId !== undefined && options.sessionId !== this.sessionId
     if (options.live !== undefined) this.live = options.live
     else if (nextState.kind === 'idle' || nextState.kind === 'ready' || nextState.kind === 'finished' || sessionChanged) this.live = undefined
+    if (nextState.kind === 'idle' || nextState.kind === 'ready' || sessionChanged) this.reply = undefined
     if (nextState.kind === 'idle' || fresh || options.sessionId !== undefined) this.sessionId = options.sessionId
     if (nextState.kind === 'review' || this.firstUse.show) this.orbMode = false
     else if (options.orbMode !== undefined) this.orbMode = options.orbMode
@@ -1107,6 +1156,17 @@ export class ScreenBarWindow {
   }
 
   /**
+   * Show what the agent says under the bar, while it is written and after the turn ended.
+   * @param sessionId - Work Session the words belong to; another one than the shown is ignored.
+   * @param reply - Current text; an empty one clears the previous answer.
+   */
+  pushReply(sessionId: string, reply: ScreenReplyWire): void {
+    if (sessionId !== this.sessionId) return
+    this.reply = reply.text === '' ? undefined : reply
+    this.liveWindow()?.webContents.send(EXTENDED_BAR_IPC.reply, this.reply)
+  }
+
+  /**
    * Mark first-use onboarding completed and notify the bar renderer.
    * @returns Updated first-use state (`{ completed: true, show: false }`).
    */
@@ -1138,7 +1198,7 @@ export class ScreenBarWindow {
 
   /**
    * Resize the bar window to accommodate the expandable sheet below the bar.
-   * Sheet height is clamped to `[0, layout.maxSheetHeight]` (360 px by default).
+   * Sheet height is clamped to `[0, layout.maxSheetHeight]` (480 px by default).
    * @param sheetHeight - Requested sheet height in display points.
    * @returns Updated window bounds.
    */
@@ -1267,11 +1327,42 @@ export class ScreenBarWindow {
     return this.currentBounds
   }
 
+  /**
+   * Let an action of the agent reach the window below. The bar stays on screen; only the pointer and the keyboard
+   * focus go through it for a moment.
+   */
+  letInputThrough(): void {
+    const window = this.liveWindow()
+    if (window === undefined) return
+    window.setIgnoreMouseEvents?.(true)
+    if (window.isFocused?.() === true) window.blur?.()
+    this.endInputThroughAfter(this.inputThroughMs)
+  }
+
+  /** The action that {@link letInputThrough} made room for was sent: the bar takes the person's clicks again. */
+  inputWasSent(): void {
+    if (this.inputThroughTimer !== undefined) this.endInputThroughAfter(Math.min(INPUT_DELIVERY_MS, this.inputThroughMs))
+  }
+
+  private endInputThroughAfter(ms: number): void {
+    clearTimeout(this.inputThroughTimer)
+    this.inputThroughTimer = setTimeout(() => { this.endInputThrough() }, ms)
+    this.inputThroughTimer.unref()
+  }
+
+  private endInputThrough(): void {
+    if (this.inputThroughTimer === undefined) return
+    clearTimeout(this.inputThroughTimer)
+    this.inputThroughTimer = undefined
+    this.liveWindow()?.setIgnoreMouseEvents?.(false)
+  }
+
   /** Destroy the pre-created bar window and remove all IPC, polling, audio port, and display listeners; idempotent. */
   dispose(): void {
     if (this.disposed) return
     this.disposed = true
     this.visible = false
+    this.endInputThrough()
     this.dock.dispose()
     this.permissionsPoller.dispose()
     this.closeActiveAudioPort()
@@ -1288,6 +1379,7 @@ export class ScreenBarWindow {
     }
     this.ipcMainFacade.removeHandler(SCREEN_BAR_IPC.stateGet)
     this.ipcMainFacade.removeHandler(SCREEN_BAR_IPC.command)
+    this.ipcMainFacade.removeHandler(EXTENDED_BAR_IPC.answerAction)
     this.ipcMainFacade.removeHandler(EXTENDED_BAR_IPC.focusRequest)
     this.ipcMainFacade.removeHandler(EXTENDED_BAR_IPC.permissionsGet)
     this.ipcMainFacade.removeHandler(EXTENDED_BAR_IPC.permissionsAction)

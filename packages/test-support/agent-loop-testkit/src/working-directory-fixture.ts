@@ -13,6 +13,7 @@ export function provideWorkingDirectoryFixture(ctx: Context, defaultDirectory = 
   ctx.provide('workingDirectory', {
     defaultDirectory,
     get,
+    location: () => ({ kind: 'host' as const }),
     ensure: (agent: Agent): Promise<string> => Promise.resolve(get(agent.session)),
   })
 }

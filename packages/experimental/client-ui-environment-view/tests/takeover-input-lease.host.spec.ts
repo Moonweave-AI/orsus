@@ -59,6 +59,7 @@ describe('cross-provider takeover exclusive input lease', () => {
       ensureGui: () => Promise.reject(Object.assign(new Error('no on-demand services'), { code: 'ENVIRONMENT_GUI_UNAVAILABLE' })),
       guiStatus: () => ({ running: false, services: [] }),
       touchGui: () => false,
+      holdGui: () => () => {},
     })
 
     ctx.provide('agents', fakeOf<Context['agents']>({ get: (id: SessionId) => liveAgents.get(id) }))

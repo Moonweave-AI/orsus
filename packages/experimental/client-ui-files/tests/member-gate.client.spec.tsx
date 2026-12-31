@@ -10,18 +10,16 @@ import { apply, inject } from '../src/client/index.ts'
 afterEach(() => { cleanup() })
 
 describe('Files without a Space member identity', () => {
-  it('shows the sign-in gate, and its button opens the Space member sign-in', async () => {
+  it('shows a notice without a sign-in, and its button asks for the member again', async () => {
     const ctx = new Context()
-    const members = vi.fn()
-    const account = vi.fn()
+    const retry = vi.fn()
     ctx.provide('layout', { selectPanel: () => {} } as never)
     ctx.provide('breadcrumbs', { register: () => () => {} } as never)
     ctx.provide('workspaceStore', { view: () => ({ items: [] }), load: () => Promise.resolve() } as never)
     ctx.provide('remote', { $on: () => () => {}, workspace: {} } as never)
     ctx.provide('remote.workspace', {} as never)
     ctx.provide('uiSpaceMemberAccess', { getSnapshot: () => snapshot, subscribe: () => () => {} } as never)
-    ctx.provide('uiSpaceMembers', { openSignIn: members, subscribe: () => () => {}, getSnapshot: () => ({ spaceId: null }) } as never)
-    ctx.provide('uiSettingsAccount', { openSignIn: account } as never)
+    ctx.provide('uiSpaceMembers', { retry, subscribe: () => () => {}, getSnapshot: () => ({ spaceId: null }) } as never)
     ctx.provide('locale', new LocaleRuntime(ctx))
     await ctx.plugin(SlotRegistry).await()
     const pages: ComponentType[] = []
@@ -37,10 +35,9 @@ describe('Files without a Space member identity', () => {
     const Page = pages[0]
     if (Page === undefined) throw new Error('the Files page did not register')
     render(<Page />)
-    expect(screen.getByRole('status').textContent).toContain('Sign in as a Space member first.')
-    fireEvent.click(screen.getByRole('button'))
-    expect(members).toHaveBeenCalledOnce()
-    expect(account).not.toHaveBeenCalled()
+    expect(screen.getByRole('status').textContent).toContain('This Space is not open.')
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(retry).toHaveBeenCalledOnce()
     cleanup()
     const Section = sections[0]
     if (Section === undefined) throw new Error('the Files sidebar section did not register')

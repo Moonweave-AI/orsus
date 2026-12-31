@@ -33,6 +33,7 @@ export const DESKTOP_IPC = {
   browserEvent: 'orsus-desktop:browser-event',
   directoryPick: 'orsus-desktop:directory-pick',
   deviceInfo: 'orsus-desktop:device-info',
+  openStart: 'orsus-desktop:open-start',
   localeBootstrap: 'orsus-desktop:locale-bootstrap',
   localeChanged: 'orsus-desktop:locale-changed',
   updatesStatus: 'orsus-desktop:updates-status',
@@ -130,6 +131,11 @@ export interface OrsusDesktopProductApi {
    * @returns `name=value` fields separated by `; `, with no hostname, user name, or serial number.
    */
   deviceInfo(): Promise<string>
+  /**
+   * Return to the start window, where a person chooses an account or an API key.
+   * @returns once the start window is open; the workspace stays loaded behind it.
+   */
+  openStart(): Promise<void>
   /**
    * OS user idle duration in non-negative whole seconds.
    * @returns Idle time in seconds since the last user input event.

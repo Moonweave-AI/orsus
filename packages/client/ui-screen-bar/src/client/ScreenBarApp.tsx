@@ -62,6 +62,8 @@ export const CLIENT_DEFAULT_SCREEN_BAR_CONFIG: ResolvedScreenBarConfig = {
   audioFrameMs: 20,
   defaultAgentName: 'Orsus',
   liveTextMaxChars: 280,
+  replyMaxChars: 16_000,
+  replyIntervalMs: 80,
   screenReadyWaitMs: 30_000,
   agentReadyWaitMs: 20_000,
   stopWords: DEFAULT_STOP_WORDS,
@@ -87,6 +89,8 @@ export function resolveClientScreenBarConfig(input: ScreenBarConfigInput = {}): 
     audioFrameMs: input.audioFrameMs ?? CLIENT_DEFAULT_SCREEN_BAR_CONFIG.audioFrameMs,
     defaultAgentName: input.defaultAgentName ?? CLIENT_DEFAULT_SCREEN_BAR_CONFIG.defaultAgentName,
     liveTextMaxChars: input.liveTextMaxChars ?? CLIENT_DEFAULT_SCREEN_BAR_CONFIG.liveTextMaxChars,
+    replyMaxChars: input.replyMaxChars ?? CLIENT_DEFAULT_SCREEN_BAR_CONFIG.replyMaxChars,
+    replyIntervalMs: input.replyIntervalMs ?? CLIENT_DEFAULT_SCREEN_BAR_CONFIG.replyIntervalMs,
     screenReadyWaitMs: input.screenReadyWaitMs ?? CLIENT_DEFAULT_SCREEN_BAR_CONFIG.screenReadyWaitMs,
     agentReadyWaitMs: input.agentReadyWaitMs ?? CLIENT_DEFAULT_SCREEN_BAR_CONFIG.agentReadyWaitMs,
     stopWords: input.stopWords ?? CLIENT_DEFAULT_SCREEN_BAR_CONFIG.stopWords,
@@ -451,6 +455,10 @@ export function ScreenBarApp({
       }
     })
 
+    const unsubReply = bridge.screen.state.subscribeReply?.((reply) => {
+      setSnapshot(({ reply: _previous, ...current }) => (reply === undefined ? current : { ...current, reply }))
+    })
+
     const unsubVoice = bridge.screen.state.subscribeVoice?.((event) => {
       if (event.kind === 'readiness') {
         setSpeechReadiness(event)
@@ -527,6 +535,7 @@ export function ScreenBarApp({
     return () => {
       active = false
       unsubState()
+      unsubReply?.()
       unsubVoice?.()
       unsubPerms?.()
       unsubFirstUse?.()
@@ -985,6 +994,11 @@ export function ScreenBarApp({
   return (
     <ScreenBar
       state={snapshot.state}
+      reply={snapshot.reply}
+      onCopyAnswer={async (text) => { await bridge.screen.command.copyText?.(text) }}
+      onOpenLink={(url) => {
+        void bridge.screen.command.openLink?.(url).catch(() => { setCommandError('bar.commandFailed') })
+      }}
       live={snapshot.live}
       earlier={snapshot.steps.filter(step => step !== currentText && step !== currentOperation)}
       taskEpoch={snapshot.taskEpoch}

@@ -4,4 +4,4 @@ Complete sign-in in your browser
 Reopen browser
 Copy sign-in link
 Cancel
-Copy the sign-in link and open it in your browser to sign in.
+We opened a page in your browser. Finish there and Orsus continues by itself.

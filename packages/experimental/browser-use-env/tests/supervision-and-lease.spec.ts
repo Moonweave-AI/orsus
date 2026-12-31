@@ -103,6 +103,7 @@ describe('per-resident browser supervision, persistent profiles, CDP auth, and i
     ctx = new Context()
     ctx.provide('agents', fakeOf<Context['agents']>({ get: (id: SessionId) => agents.get(id) }))
     ctx.provide('environments', fakeOf<Context['environments']>({
+      holdGui: () => () => {},
       acquireInputLease: (id: EnvironmentId, op: { provider: string; holderId?: string }) =>
         inputLeases.acquireInputLease(id, op),
       beginExclusiveInput: (

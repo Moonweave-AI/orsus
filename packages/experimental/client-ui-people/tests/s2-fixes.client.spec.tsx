@@ -12,7 +12,7 @@ import { QuickDialog } from '../src/client/Dialogs.tsx'
 import { Org, type ProfileOpenRequest, type ProfileOpenTrigger } from '../src/client/Org.tsx'
 import { PersonPeek } from '../src/client/Peek.tsx'
 import { AgentProfile } from '../src/client/Profile.tsx'
-import { applied, controller, model, t, useModelOf, useSwitchOfferedOf } from './support.client.tsx'
+import { applied, controller, model, t, useModelOf } from './support.client.tsx'
 
 /** A button name with or without the keyboard hint the Button appends to it. */
 const hinted = (label: string) => new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s*Ctrl\\+Enter|\\s*N)?$`)
@@ -37,7 +37,7 @@ describe('S2 client-ui-people fixes', () => {
     }
     const openMessages = vi.fn()
     render(<Org
-      t={t} useSwitchOffered={useSwitchOfferedOf()} useModel={useModelOf(withDefault)} commands={commands} openMessages={openMessages} />)
+      t={t} useModel={useModelOf(withDefault)} commands={commands} openMessages={openMessages} />)
 
     expect(screen.queryByLabelText('Unassigned')).toBeNull()
     const defaultCol = screen.getByLabelText('Default')
@@ -71,7 +71,7 @@ describe('S2 client-ui-people fixes', () => {
       ],
     }
     render(<Org
-      t={t} useSwitchOffered={useSwitchOfferedOf()} useModel={useModelOf(richModel)} commands={commands} profileTrigger={profileTrigger} />)
+      t={t} useModel={useModelOf(richModel)} commands={commands} profileTrigger={profileTrigger} />)
     act(() => {
       listeners.forEach((fn) => { fn({ agentId: 'scout', tab: 'permissions' }) })
     })

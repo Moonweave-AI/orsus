@@ -39,7 +39,7 @@ kind: "package-reference"
 <details>
 <summary>实现细节 — 点击展开</summary>
 
-`SshRpcPeer` 使用有界长度前缀对 JSON 消息分帧，并为心跳、关闭、进程终止和文本流关闭保留独立容量；在断连或损坏帧时抛出按传输类型标注并声明结果未确认的类型化 `RemoteHelperTransportError`。`authenticateStream` 使用 TLSv1.2 `PSK-AES256-GCM-SHA384` 将每条数据流绑定到管理通道签发的 256 位预共享密钥，且从不以负载字节发送该密钥。
+`SshRpcPeer` 使用有界长度前缀对 JSON 消息分帧，并为心跳、关闭、进程终止和文本流关闭保留独立容量；在断连或损坏帧时抛出按传输类型标注并声明结果未确认的类型化 `RemoteHelperTransportError`。`authenticateStream` 使用 TLSv1.2 `PSK-AES256-GCM-SHA384` 将每条数据流绑定到管理通道签发的 256 位预共享密钥，且从不以负载字节发送该密钥。 `isConnectionLoss(error)` 区分连接丢失与辅助程序的应答，连接丢失作为其他错误的原因时也能识别。电脑休眠的时间不计入租约。
 
 每种载体都保持 `RemoteHelperClient` 的 TLS-PSK 流认证与产物校验不变，因此载体只被信任于搬运字节。`ExecStdioTransport` 与 `hybridVsockDialer` 还会校验宿主套接字与目录的所有权、非组／全局可写权限以及非符号链接套接字条目，并在抛出的错误消息中省略宿主文件系统路径。管理通道自身不带认证：exec-stdio 依赖提供方的 exec 会话，vsock 依赖客户机端口只被辅助程序镜像绑定。每个传输只打开一条通道、绝不重连、以 `requestTimeoutMs` 约束关闭静止，并在意外丢失时报告结果未确认。
 

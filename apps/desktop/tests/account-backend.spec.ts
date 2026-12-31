@@ -118,3 +118,20 @@ it('receives live expiry separately from account snapshots', async () => {
   await vi.waitFor(() => { expect(expired).toHaveBeenCalledOnce() })
   stop()
 })
+
+it('marks only a person this device meets for the first time', () => {
+  const state = { status: 'credential-stored', links: { usageUrl: '', topUpUrl: '' }, attempt: { id: 'a', phase: 'succeeded' } }
+  expect(accountView({ ...state, attempt: { ...state.attempt, created: true } }).attempt).toEqual({ id: 'a', phase: 'succeeded', created: true })
+  expect(accountView({ ...state, attempt: { ...state.attempt, created: false } }).attempt).toEqual({ id: 'a', phase: 'succeeded' })
+})
+
+it('reads the name shown in Orsus together with the picture of the sign-in account', async () => {
+  const answers: unknown[] = [
+    { value: { name: 'Mia', accountAvatarUrl: 'https://example.com/a.png' } }, { value: { name: 'Mia', accountAvatarUrl: '' } }, { value: { name: 'Mia' } },
+  ].map(answer => ({ status: 'ready', ...answer }))
+  const backend = desktopAccountBackend('http://127.0.0.1:1234', () => Promise.resolve(answers.shift()), () => Promise.resolve(''))
+  const client = { version: '1.2.3', locale: 'en', timezoneOffsetSeconds: 0 }
+  await expect(backend.profile(client)).resolves.toEqual({ name: 'Mia', accountPicture: 'https://example.com/a.png' })
+  await expect(backend.profile(client)).resolves.toEqual({ name: 'Mia', accountPicture: null })
+  await expect(backend.profile(client)).resolves.toEqual({ name: 'Mia', accountPicture: null })
+})

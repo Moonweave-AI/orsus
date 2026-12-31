@@ -152,4 +152,23 @@ describe('PageInput', () => {
     send = () => Promise.resolve(true)
     expect(await page.apply(back)).toBe(true)
   })
+
+  it('joins moves and scrolls that wait for a busy page, and keeps presses and their order', async () => {
+    const busy = Promise.withResolvers<boolean>()
+    send = (input) => { sent.push(input); return sent.length === 1 ? busy.promise : Promise.resolve(true) }
+    const pointer = (action: 'move' | 'down' | 'up', x: number): ViewInput => ({ type: 'pointer', action, x, y: 0, button: 'left', clicks: 0, modifiers: 0 })
+    const wheel = (deltaY: number, modifiers = 0): ViewInput => ({ type: 'wheel', x: 1, y: 1, deltaX: 1, deltaY, modifiers })
+    const first = page.apply(pointer('down', 0))
+    const rest = [
+      pointer('move', 1), pointer('move', 2), pointer('move', 3), pointer('up', 4),
+      wheel(10), wheel(20), wheel(5, 2), pointer('move', 5),
+    ].map(input => page.apply(input))
+    await settle()
+    expect(sent).toHaveLength(1)
+    busy.resolve(true)
+    await expect(Promise.all([first, ...rest])).resolves.toEqual(Array.from({ length: 9 }, () => true))
+    expect(sent).toEqual([
+      pointer('down', 0), pointer('move', 3), pointer('up', 4), { ...wheel(30), deltaX: 2 }, wheel(5, 2), pointer('move', 5),
+    ])
+  })
 })

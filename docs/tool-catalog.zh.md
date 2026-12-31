@@ -6922,10 +6922,6 @@ lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，�
       "type": "boolean",
       "description": "Provision an isolated Git worktree for each harness (default true)."
     },
-    "cwd": {
-      "type": "string",
-      "description": "Optional base repository directory override."
-    },
     "budget_usd": {
       "type": "number",
       "description": "Optional per-branch USD budget cap."

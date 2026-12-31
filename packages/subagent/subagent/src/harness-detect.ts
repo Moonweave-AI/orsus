@@ -134,6 +134,7 @@ export function installFolders(at: HarnessPlatform, homeDirs: readonly string[] 
     ...windowsPythonScriptsFolders(at, localAppData, appData),
     path.join(appData, 'Python', 'Scripts'),
     path.join(localAppData, 'Programs'), path.join(localAppData, 'Programs', 'Antigravity', 'bin'),
+    path.join(localAppData, 'agy', 'bin'),
     path.join(localAppData, 'Programs', 'cursor', 'resources', 'app', 'bin'), path.join(localAppData, 'cursor-agent'),
     path.join(localAppData, 'Programs', 'claude'),
     path.join(at.home, 'scoop', 'shims'), path.join(localAppData, 'Microsoft', 'WinGet', 'Links'),

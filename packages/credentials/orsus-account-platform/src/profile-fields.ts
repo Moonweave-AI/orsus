@@ -30,3 +30,12 @@ export function httpsPicture(value: string | undefined): string | undefined {
     return undefined
   }
 }
+
+/**
+ * Ask Google for a picture that stays sharp on a high-density display; its profile links name a size of 96 pixels.
+ * @param url - provider picture link, or an empty string.
+ * @returns the same picture at 256 pixels when the link names a square size, otherwise the unchanged link.
+ */
+export function largerPicture(url: string): string {
+  return /^https:\/\/[a-z0-9-]+\.googleusercontent\.com\//u.test(url) ? url.replace(/=s\d+-c$/u, '=s256-c') : url
+}

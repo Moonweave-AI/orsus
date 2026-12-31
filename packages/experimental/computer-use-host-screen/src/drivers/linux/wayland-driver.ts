@@ -562,15 +562,10 @@ export class LinuxWaylandHostScreenDriver extends LinuxScreenDriverBase<'wayland
     const point = canAttemptAtSpiTier1(action) ? rawPoint : undefined
     let target: WaylandTargetInfo | undefined
     if (point !== undefined) {
-      target = await this.backend.inspectTargetAt(point.x, point.y, display, combined)
-      combined.throwIfAborted()
-      if (this.isOrsusPid(target.app.pid)) {
-        throw new HostScreenDriverError(
-          'ORSUS_WINDOW',
-          'This point is on an Orsus window, which the agent never operates. Work in another window.',
-        )
-      }
-      if (target.app.pid !== undefined) this.hadNonOrsusTarget = true
+      const inspect = async () => await this.backend.inspectTargetAt(point.x, point.y, display, combined)
+      target = await this.inspectWithoutOrsus(inspect, combined)
+      // A click that lands on Orsus makes Orsus the window the agent works in.
+      if (target.app.pid !== undefined) this.hadNonOrsusTarget = !this.isOrsusPid(target.app.pid)
     }
 
     let focused: WaylandTargetInfo | undefined
@@ -580,15 +575,20 @@ export class LinuxWaylandHostScreenDriver extends LinuxScreenDriverBase<'wayland
       }
       focused = await this.backend.inspectFocusedTarget(combined)
       combined.throwIfAborted()
-      if (focused !== undefined && this.isOrsusPid(focused.app.pid)) {
-        throw new HostScreenDriverError(
-          this.hadNonOrsusTarget ? 'WINDOW_CHANGED' : 'ORSUS_WINDOW',
-          this.hadNonOrsusTarget
-            ? 'Focus remained on the Orsus bar, and Wayland does not let applications activate another window directly. Click the target window once, then try again.'
-            : 'Focus is on an Orsus window, which the agent never operates. Select another window first.',
+      if (focused !== undefined && this.hadNonOrsusTarget && this.isOrsusPid(focused.app.pid)) {
+        focused = await this.targetWithoutOrsus(
+          focused,
+          async () => await this.backend.inspectFocusedTarget(combined),
+          combined,
         )
+        if (this.isOrsusPid(focused.app.pid)) {
+          throw new HostScreenDriverError(
+            'WINDOW_CHANGED',
+            'The keyboard is still in the Orsus bar, and Wayland does not let applications activate another window directly. Click the target window once, then try again.',
+          )
+        }
       }
-      if (focused?.app.pid !== undefined) this.hadNonOrsusTarget = true
+      if (focused?.app.pid !== undefined && !this.isOrsusPid(focused.app.pid)) this.hadNonOrsusTarget = true
       if (action.kind === 'typeText' || action.kind === 'setValue') {
         if (focused === undefined) {
           throw new HostScreenDriverError('SECURE_FIELD_REFUSED', 'Wayland cannot verify the focused text field.')

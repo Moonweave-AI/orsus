@@ -613,6 +613,11 @@
   overflow-wrap: anywhere;
 }
 
+/* Placeholder rows have no content of their own, so a centering column would shrink them to nothing. */
+.hierarchyFeedback.loadingRows {
+  align-items: stretch;
+}
+
 .iconButton.iconButton,
 .searchButton.searchButton,
 .clearButton.clearButton {

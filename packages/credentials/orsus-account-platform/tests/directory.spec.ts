@@ -220,3 +220,14 @@ it('writes the record only when something changed, because every write announces
   await directory.noteSession('s2')
   expect(writes).toHaveBeenCalledTimes(settled + 1)
 })
+
+it('tells whether a sign-in added the person to this device', async () => {
+  const directory = new AccountDirectory(memoryStore())
+  await expect(directory.admitProvider('github', 'gh-1', 'mia@example.com', 'Mia')).resolves.toMatchObject({ created: true })
+  await expect(directory.admitProvider('github', 'gh-1', 'mia@example.com', 'Mia')).resolves.toMatchObject({ created: false })
+  // Another account with the same address belongs to the same person.
+  await expect(directory.admitProvider('google', 'g-1', 'mia@example.com', 'Mia')).resolves.toMatchObject({ created: false })
+  const id = '44444444-4444-4444-8444-444444444444'
+  await expect(directory.admitRemote(id, 'remote@example.com', 'R')).resolves.toMatchObject({ created: true })
+  await expect(directory.admitRemote(id, 'remote@example.com', 'R')).resolves.toMatchObject({ created: false })
+})

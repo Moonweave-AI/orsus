@@ -286,12 +286,14 @@ export function withErrorOutput(line: string, output: string | undefined): strin
 /**
  * The words of a failed protocol answer, without secrets.
  * @param error - what the request rejected with.
- * @returns the answer's message, or `undefined` when the program did not answer.
+ * @returns the answer's message with the explanation some programs add to it, or `undefined` when the program did not answer.
  */
 export function answeredError(error: unknown): string | undefined {
   const code: unknown = typeof error === 'object' && error !== null ? Reflect.get(error, 'code') : undefined
   const message = text(error, 'message')
-  return typeof code === 'number' && message !== undefined ? errorOutputTail(message) : undefined
+  if (typeof code !== 'number' || message === undefined) return undefined
+  const explained = text(Reflect.get(Object(error), 'data'), 'message')
+  return errorOutputTail(explained === undefined || explained === message ? message : `${message}\n${explained}`)
 }
 
 /** A signal that also aborts when the start time limit passes. */

@@ -15,6 +15,7 @@ import type {
 const GWL_EXSTYLE = -20
 const WS_EX_TOPMOST = 0x00000008
 const WS_EX_TRANSPARENT = 0x00000020
+const WS_EX_TOOLWINDOW = 0x80
 const WS_EX_LAYERED = 0x00080000
 const WS_EX_NOREDIRECTIONBITMAP = 0x00200000
 const DWMWA_EXTENDED_FRAME_BOUNDS = 9
@@ -208,6 +209,7 @@ export function bindWin32Display(ffi: KoffiModule, log: (message: string) => voi
       seeThrough: (bits & (WS_EX_LAYERED | WS_EX_TRANSPARENT)) !== 0
         || ((bits & WS_EX_TOPMOST) !== 0 && (bits & WS_EX_NOREDIRECTIONBITMAP) !== 0),
       clickThrough: (bits & WS_EX_TRANSPARENT) !== 0,
+      toolWindow: (bits & WS_EX_TOOLWINDOW) !== 0,
     }
   }
 

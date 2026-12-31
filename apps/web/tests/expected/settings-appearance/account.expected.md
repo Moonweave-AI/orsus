@@ -1,7 +1,11 @@
 - region "账号与用量统计":
   - button "修改头像"
   - button "Radius example"
-  - text: "@r*** 0 累计 Token 数 0 Token 使用峰值 0 分钟 最长任务用时 0 天 最长连续天数 0 天 当前连续天数"
+  - text: "@r*** r***@example.com"
+  - button "退出登录"
+  - text: 服务器：https://auth.moonweaveai.org 官方协调服务
+  - button "切换"
+  - text: 0 累计 Token 数 0 Token 使用峰值 0 分钟 最长任务用时 0 天 最长连续天数 0 天 当前连续天数
   - heading "Token 活动" [level=2]
   - button "每天" [pressed]
   - button "每周"
@@ -377,9 +381,7 @@
   - button "2026年9月18日 · 用量等级 0"
   - button "2026年9月19日 · 用量等级 0"
   - button "2026年9月20日 · 用量等级 0"
-  - text: 9月 10月 11月 12月 1月 2月 3月 4月 5月 6月 7月 8月 9月 少 多 登录状态 r***@example.com
-  - button "切换账号"
-  - button "退出登录"
+  - text: 9月 10月 11月 12月 1月 2月 3月 4月 5月 6月 7月 8月 9月 少 多
   - region "余额":
     - heading "余额" [level=3]
     - paragraph: 额度用于支付智能体用量。
@@ -615,4 +617,4 @@
       - listitem: 周报整理 6500
     - heading "使用最多的工具" [level=3]
     - list "使用最多的工具":
-      - listitem: read_file 1
+      - listitem: 工具 read file 1

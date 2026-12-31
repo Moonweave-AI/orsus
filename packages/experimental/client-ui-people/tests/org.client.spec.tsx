@@ -8,7 +8,7 @@ import { brandString } from '@moonweaveai/orsus-brand'
 import type { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import { Org } from '../src/client/Org.tsx'
 import { zh, type PeopleT } from '../src/client/locales.ts'
-import { applied, controller, model, t, detailText, useModelOf, useSwitchOfferedOf } from './support.client.tsx'
+import { applied, controller, model, t, detailText, useModelOf } from './support.client.tsx'
 import type { OrgModel } from '../src/client/controller.ts'
 
 /** A button name with or without the keyboard hint the Button appends to it. */
@@ -28,7 +28,7 @@ beforeEach(() => {
 
 const page = (value: OrgModel = model, commands = controller(), openMessages?: (id?: string) => void) => ({
   commands, ...render(
-    <Org t={t} useSwitchOffered={useSwitchOfferedOf()} useModel={useModelOf(value)} commands={commands} openMessages={openMessages} />,
+    <Org t={t} useModel={useModelOf(value)} commands={commands} openMessages={openMessages} />,
   ),
 })
 
@@ -40,14 +40,9 @@ function assignVacant(): void {
 }
 
 describe('Org', () => {
-  it('offers Switch member only where there is someone to switch between', () => {
-    const openMemberSignIn = vi.fn()
-    const props = { t, commands: controller(), useModel: useModelOf(model), openMemberSignIn }
-    const { rerender } = render(<Org {...props} useSwitchOffered={useSwitchOfferedOf()} />)
-    expect(screen.queryByRole('button', { name: /^(Sign in|Switch member)$/ })).toBeNull()
-    rerender(<Org {...props} useSwitchOffered={useSwitchOfferedOf(true)} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Switch member' }))
-    expect(openMemberSignIn).toHaveBeenCalledTimes(1)
+  it('offers no way to sign in or to act as another member', () => {
+    render(<Org t={t} commands={controller()} useModel={useModelOf(model)} />)
+    expect(screen.queryByRole('button', { name: /sign in|switch member/i })).toBeNull()
   })
 
   it('hides Invite people from non-manager members and renders CliMark logos across Chart, Graph, Roles, and Roster', async () => {
@@ -61,7 +56,7 @@ describe('Org', () => {
       }),
     }
     const view = render(
-      <Org t={t} useSwitchOffered={useSwitchOfferedOf()} useModel={useModelOf(memberSelfModel)} commands={controller()} />,
+      <Org t={t} useModel={useModelOf(memberSelfModel)} commands={controller()} />,
     )
     // Chart view shows CliMark for HeldRoleCard (scout -> codex) and FreeCard (relay -> claude-code)
     expect(view.container.querySelector('[data-cli-mark="codex"]')).not.toBeNull()
@@ -197,7 +192,7 @@ describe('Org', () => {
     const tZh: PeopleT = (key, params) => zh[key].replace(/\{(\w+)\}/g, (_, name: string) => String(params?.[name] ?? ''))
     const people = model.people.filter(person => person.id === 'scout' || person.id === 'yuki')
     const single = { ...model, people, teams: [model.teams[0]!] }
-    const props = { t: tZh, commands: controller(), useSwitchOffered: useSwitchOfferedOf() }
+    const props = { t: tZh, commands: controller() }
     const { rerender } = render(<Org {...props} useModel={useModelOf(single)} />)
     expect(screen.getByText('1 个团队 · 1 个智能体 · 1 位成员 · 1 个空缺 · 0 个未分配')).toBeTruthy()
     rerender(<Org {...props} useModel={useModelOf(model)} />)
@@ -444,7 +439,7 @@ describe('Org', () => {
     expect(screen.getByText('No matching members')).toBeTruthy()
 
     // Remove the currently filtered team to cover teamLabel fallback
-    rerender(<Org t={t} useSwitchOffered={useSwitchOfferedOf()} useModel={useModelOf({ ...rich, teams: [] })} commands={commands} />)
+    rerender(<Org t={t} useModel={useModelOf({ ...rich, teams: [] })} commands={commands} />)
     expect(screen.getByRole('button', { name: 'Team' })).toBeTruthy()
   })
 
@@ -623,7 +618,7 @@ describe('dialogs opened from the page', () => {
 
   it('shows no profile for a requested agent that is not on the roster', () => {
     let request: ((req: { agentId: string }) => void) | undefined
-    render(<Org t={t} useSwitchOffered={useSwitchOfferedOf()} useModel={useModelOf(model)} commands={controller()}
+    render(<Org t={t} useModel={useModelOf(model)} commands={controller()}
       profileTrigger={{ subscribe: (listener) => { request = listener; return () => undefined } }} />)
     act(() => { request!({ agentId: 'gone' }) })
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -637,7 +632,7 @@ describe('dialogs opened from the page', () => {
     let request: ((req: { agentId: string; tab?: never }) => void) | undefined
     const commands = controller()
     const { modelOptions: _options, ...noCatalog } = model
-    render(<Org t={t} useSwitchOffered={useSwitchOfferedOf()} useModel={useModelOf(noCatalog)} commands={commands}
+    render(<Org t={t} useModel={useModelOf(noCatalog)} commands={commands}
       profileTrigger={{ subscribe: (listener) => { request = listener; return () => undefined } }} />)
     const profile = (agentId: string): HTMLElement => {
       act(() => { request!({ agentId }) })
@@ -688,12 +683,12 @@ describe('dialogs opened from the page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit team' }))
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     rerender(
-      <Org t={t} useSwitchOffered={useSwitchOfferedOf()} useModel={useModelOf({ ...model, teams: only, roles: [] })} commands={commands} />,
+      <Org t={t} useModel={useModelOf({ ...model, teams: only, roles: [] })} commands={commands} />,
     )
     fireEvent.click(screen.getByRole('button', { name: 'Delete team' }))
     // A role added by someone else while the confirmation is open blocks the deletion.
     const oneRole = { ...model, teams: only, roles: [model.roles[0]!] }
-    rerender(<Org t={t} useSwitchOffered={useSwitchOfferedOf()} useModel={useModelOf(oneRole)} commands={commands} />)
+    rerender(<Org t={t} useModel={useModelOf(oneRole)} commands={commands} />)
     const dialog = screen.getByRole('dialog', { name: 'Delete team “Product”?' })
     expect(within(dialog).getByRole('alert')).toBeTruthy()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete team' }))
@@ -701,7 +696,7 @@ describe('dialogs opened from the page', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     rerender(
-      <Org t={t} useSwitchOffered={useSwitchOfferedOf()} useModel={useModelOf({ ...model, teams: only, roles: [] })} commands={commands} />,
+      <Org t={t} useModel={useModelOf({ ...model, teams: only, roles: [] })} commands={commands} />,
     )
     fireEvent.click(screen.getByRole('button', { name: 'Delete team' }))
     await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete team' })) })
@@ -714,7 +709,7 @@ describe('dialogs opened from the page', () => {
     const { rerender } = page(only, commands)
     fireEvent.click(screen.getByRole('tab', { name: 'Teams' }))
     fireEvent.click(screen.getByRole('button', { name: 'Delete team' }))
-    rerender(<Org t={t} useSwitchOffered={useSwitchOfferedOf()} useModel={useModelOf(model)} commands={commands} />)
+    rerender(<Org t={t} useModel={useModelOf(model)} commands={commands} />)
     await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete team' })) })
     expect(commands.deleteTeam).toHaveBeenCalledWith('product', 'growth')
   })
@@ -840,7 +835,7 @@ describe('Org Undo and the next action', () => {
 
 describe('bulk retire of selected agents', () => {
   const page = (commands: ReturnType<typeof controller>) => {
-    render(<Org t={t} useSwitchOffered={useSwitchOfferedOf()} useModel={useModelOf(model)} commands={commands} />)
+    render(<Org t={t} useModel={useModelOf(model)} commands={commands} />)
     fireEvent.click(screen.getByRole('tab', { name: 'Roster' }))
     for (const name of ['Scout', 'Relay']) fireEvent.click(screen.getByRole('checkbox', { name: `Select ${name}` }))
     const bar = screen.getByRole('toolbar', { name: '2 selected' })

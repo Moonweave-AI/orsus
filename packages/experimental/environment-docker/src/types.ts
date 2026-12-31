@@ -141,7 +141,7 @@ export interface DockerSpec {
   readonly egressTunnelMaxStreams: number
   /** Bytes of data each side may have outstanding per tunnel connection. */
   readonly egressTunnelWindowBytes: number
-  /** Restarts of an egress relay whose exec ended before the environment stops with a typed failure. */
+  /** Restarts of an egress relay whose exec ended before the environment stops until its next use. */
   readonly egressTunnelRestarts: number
   /** Pause in milliseconds before each egress relay restart. */
   readonly egressTunnelRestartDelayMs: number
@@ -191,6 +191,8 @@ export interface DockerSpec {
   readonly tmpfsSizeMiB: number
   /** Deadline of one Engine API request in milliseconds. */
   readonly requestTimeoutMs: number
+  /** Milliseconds an unused Engine connection stays open for the next request. */
+  readonly connectionIdleMs: number
   /** Deadline of one image pull in milliseconds. */
   readonly pullTimeoutMs: number
   /** Seconds a container gets to stop before it is killed. */

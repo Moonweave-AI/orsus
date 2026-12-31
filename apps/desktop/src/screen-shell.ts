@@ -10,6 +10,7 @@ import type {
   ScreenPermissionsReport,
   ScreenShortcutRegistrationStatus,
   ScreenState,
+  ScreenStepAside,
 } from './host-protocol.ts'
 import { ScreenGlobalShortcuts, type GlobalShortcutBackend } from './global-shortcuts.ts'
 import type { ScreenBarDockConfigInput, ScreenBarDockTimers } from './screen-bar-dock.ts'
@@ -64,7 +65,7 @@ export interface DesktopScreenShellInspection {
 /** Session states in which the agent is on this computer; their bar and border always exist and stay visible. */
 const RUNNING_KINDS: ReadonlySet<ScreenState['kind']> = new Set(['working', 'paused', 'review', 'teaching'])
 
-/** Default running-only slow watchdog cadence in milliseconds. */
+/** Default slow watchdog cadence in milliseconds. */
 export const DEFAULT_SCREEN_WATCHDOG_INTERVAL_MS = 1_000
 
 const REVIEW_DECISION_ACTIONS: ReadonlySet<string> = new Set(['approve', 'deny', 'answerQuestion'])
@@ -85,7 +86,7 @@ export interface DesktopScreenTimingEntry {
   readonly durationMs: number
 }
 
-/** Timer primitives used by the running-only window watchdog; tests may inject fake timers. */
+/** Timer primitives used by the window watchdog; tests may inject fake timers. */
 export interface DesktopScreenWatchdogTimers {
   setInterval(callback: () => void, ms: number): unknown
   clearInterval(handle: unknown): void
@@ -120,9 +121,9 @@ export interface DesktopScreenShellOptions {
   readonly barDock?: ScreenBarDockConfigInput
   /** Timer functions for hover docking; tests inject fake timers. */
   readonly barDockTimers?: ScreenBarDockTimers
-  /** Running-only window watchdog interval in milliseconds; defaults to {@link DEFAULT_SCREEN_WATCHDOG_INTERVAL_MS}. */
+  /** Window watchdog interval in milliseconds; defaults to {@link DEFAULT_SCREEN_WATCHDOG_INTERVAL_MS}. */
   readonly watchdogIntervalMs?: number
-  /** Timer functions for the running-only window watchdog; defaults to an unref'd `setInterval`. */
+  /** Timer functions for the window watchdog; defaults to an unref'd `setInterval`. */
   readonly watchdogTimers?: DesktopScreenWatchdogTimers
   /** Target OS platform; defaults to `process.platform`. */
   readonly platform?: NodeJS.Platform
@@ -149,6 +150,10 @@ export interface DesktopScreenShellOptions {
   readonly permissionIdentity?: CreateMacOSPermissionIdentityOptions
   /** Reveal the running `.app` in Finder; defaults to Electron `shell.showItemInFolder`. */
   readonly revealApp?: (bundlePath: string) => void
+  /** Put text from an answer on the system clipboard. */
+  readonly copyText?: (text: string) => Promise<void>
+  /** Open a validated web or mail address from an answer outside Orsus. */
+  readonly openLink?: (url: string) => Promise<void>
   /** Relaunch Orsus after the user clicks "Quit and reopen"; defaults to no-op when omitted. */
   readonly relaunchApp?: () => void
   /** Initial persisted first-use onboarding completion flag. */
@@ -172,7 +177,7 @@ export interface DesktopScreenShellOptions {
   /** Notified whenever the screen session active status changes (for sidebar/composer indicator dots). */
   readonly onActiveChange?: (active: boolean) => void
   /** The Host is about to take a picture (or act) and one of this process's windows would be in it. */
-  readonly onProtectWindows?: (stepAside: boolean) => void
+  readonly onProtectWindows?: (stepAside: ScreenStepAside) => void
   /** Synchronize tray screen-session controls when session activity or bar visibility changes. */
   readonly onTraySessionChange?: (session: DesktopTrayScreenSession) => void
   /** Receives every change of the status shown inside the Orsus window. */
@@ -193,7 +198,7 @@ const HOST_WAIT_QUEUE = 8
 /**
  * Single lifecycle owner for the Electron full-screen computer-use shell modules.
  * Enforces one reconciliation rule as the sole owner of bar and overlay visibility,
- * backed by window event hooks and a running-only slow watchdog.
+ * backed by window event hooks and a slow watchdog that runs while the bar belongs on screen.
  */
 export class DesktopScreenShell {
   private readonly shortcuts: ScreenGlobalShortcuts
@@ -208,7 +213,7 @@ export class DesktopScreenShell {
   private readonly onRestoreMainWindow: (() => void) | undefined
   private readonly isPrimaryWindowVisible: (() => boolean) | undefined
   private readonly onActiveChange: ((active: boolean) => void) | undefined
-  private readonly onProtectWindows: ((stepAside: boolean) => void) | undefined
+  private readonly onProtectWindows: ((stepAside: ScreenStepAside) => void) | undefined
   private readonly onTraySessionChange: ((session: DesktopTrayScreenSession) => void) | undefined
   private readonly onStatusChange: ((status: DesktopScreenStatus) => void) | undefined
   private lastStatusKey: string | undefined
@@ -307,6 +312,8 @@ export class DesktopScreenShell {
         if (bundlePath !== undefined) (options.revealApp ?? revealAppBundle)(bundlePath)
       },
       relaunchApp: () => { options.relaunchApp?.() },
+      ...(options.copyText === undefined ? {} : { copyText: options.copyText }),
+      ...(options.openLink === undefined ? {} : { openLink: options.openLink }),
       ...(options.permissionsPollIntervalMs === undefined ? {} : { permissionsPollIntervalMs: options.permissionsPollIntervalMs }),
       ...(options.firstUseCompleted === undefined ? {} : { firstUseCompleted: options.firstUseCompleted }),
       onFirstUseChange: (next) => {
@@ -493,7 +500,15 @@ export class DesktopScreenShell {
       case 'screen.voice':
         this.barWindow.pushVoiceEvent(message.event)
         break
+      case 'screen.reply':
+        this.barWindow.pushReply(message.sessionId, message.reply)
+        break
       case 'screen.protect-windows':
+        if (message.stepAside === 'done') {
+          this.barWindow.inputWasSent()
+          break
+        }
+        if (message.stepAside !== 'none') this.barWindow.letInputThrough()
         this.onProtectWindows?.(message.stepAside)
         break
       case 'screen.first-use.reset':
@@ -733,7 +748,7 @@ export class DesktopScreenShell {
   }
 
   /**
-   * Read the live status of shortcuts, bar window, running watchdog, and per-display overlays.
+   * Read the live status of shortcuts, bar window, watchdog, and per-display overlays.
    * @returns Immutable diagnostic inspection record.
    */
   inspect(): DesktopScreenShellInspection {
@@ -775,9 +790,12 @@ export class DesktopScreenShell {
   /**
    * Single reconciliation rule owning every show/hide/recreate/topmost transition of the bar and per-display overlays:
    * - `running` (`working`, `paused`, `review`, `teaching`): bar and target overlay exist, unminimized, visible, topmost;
-   *   1 s watchdog and running shortcuts active.
+   *   running shortcuts active.
    * - `ready` / `finished`: bar visible until closed by the person; no border (except explicit ready marks outside setup).
-   * - `idle`: bar and overlays hidden (unless first-use onboarding was explicitly opened from Settings); watchdog stopped.
+   * - `idle`: bar and overlays hidden (unless first-use onboarding was explicitly opened from Settings).
+   *
+   * The 1 s watchdog runs as long as the bar belongs on screen, so another program that covers or hides it does so
+   * for a moment only.
    */
   private reconcile(options: { readonly force?: boolean; readonly focusInput?: boolean } = {}): void {
     if (this.disposed) return
@@ -785,11 +803,9 @@ export class DesktopScreenShell {
     try {
       const running = this.isRunning
       this.shortcuts.updateScreenState(this.state.kind)
-      this.syncWatchdog(running)
 
-      const showBar = running
-        || ((this.state.kind === 'ready' || this.state.kind === 'finished') && this.barDesiredVisible)
-        || (this.state.kind === 'idle' && this.barDesiredVisible && this.barWindow.firstUseState.show)
+      const showBar = this.wantsBar
+      this.syncWatchdog(showBar)
 
       const overlayState: ScreenState = running
         ? this.state
@@ -808,12 +824,20 @@ export class DesktopScreenShell {
     }
   }
 
-  private syncWatchdog(running: boolean): void {
-    if (running && !this.disposed) {
+  /** Whether the bar belongs on screen now; only the person's own close or hide makes this false after a task. */
+  private get wantsBar(): boolean {
+    return this.isRunning
+      || ((this.state.kind === 'ready' || this.state.kind === 'finished') && this.barDesiredVisible)
+      || (this.state.kind === 'idle' && this.barDesiredVisible && this.barWindow.firstUseState.show)
+  }
+
+  private syncWatchdog(wanted: boolean): void {
+    if (wanted && !this.disposed) {
       if (this.watchdogTimer === undefined) {
         this.watchdogTimer = this.watchdogTimers.setInterval(() => {
-          if (!this.disposed && this.isRunning && !this.reconciling) {
-            this.reconcile({ force: true })
+          if (!this.disposed && this.wantsBar && !this.reconciling) {
+            // A bar with the keyboard is already in front; raising it again would cover the input method's list.
+            this.reconcile({ force: !this.barWindow.isFocused() })
           }
         }, this.watchdogIntervalMs)
       }

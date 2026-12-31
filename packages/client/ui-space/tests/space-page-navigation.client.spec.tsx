@@ -430,6 +430,28 @@ it('opens the found page on Enter but not while an input method is composing', a
   await waitFor(() => { expect(store.getSnapshot().pageId).toBe(target) })
 })
 
+it('opens another Space after archiving the current one, and offers the archived Spaces when none is left', async () => {
+  const { store, mount } = await fixture()
+  const first = store.getSnapshot().spaceId!
+  await store.createSpace('Second')
+  const second = store.getSnapshot().spaceId!
+  await store.setArchived(second, true)
+  expect(store.getSnapshot().spaceId).toBe(first)
+  await store.setArchived(first, true)
+  expect(store.getSnapshot()).toMatchObject({ spaceId: null, noneOpen: true, status: 'ready' })
+  mount()
+  const listShown = () => screen.getByRole('tab', { name: new RegExp(`^${en['space.archivedSpaces']}`) }).getAttribute('aria-selected')
+  expect(listShown()).toBe('true')
+  // The list stays after another read of the Spaces, whichever surface was chosen before.
+  for (const surface of ['home', 'settings', 'page'] as const) {
+    await act(async () => { store.show(surface); await store.refresh() })
+    expect(store.getSnapshot().surface).toBe(surface)
+    expect(listShown()).toBe('true')
+  }
+  await click(screen.getAllByRole('button', { name: en.restore })[0]!)
+  await waitFor(() => { expect(store.getSnapshot().spaceId).not.toBeNull() })
+})
+
 it('restores an archived Space from the Space directory and reports a restore that fails', async () => {
   const { store, actions, mount } = await fixture()
   await store.createSpace('Old research')

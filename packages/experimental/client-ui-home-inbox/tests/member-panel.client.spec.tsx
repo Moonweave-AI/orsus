@@ -28,21 +28,15 @@ describe('memberPanel', () => {
     expect(screen.getByRole('status').textContent).toBe('Please sign in')
   })
 
-  it('offers to set up a Space when none exists', () => {
+  it('offers to create a Space when none exists', () => {
     const snapshot = { signal: undefined, revision: 0 }
     const access: Context['uiSpaceMemberAccess'] = { getSnapshot: () => snapshot, subscribe: () => () => {} }
-    const directory: ReturnType<Context['uiSpaceMembers']['getSnapshot']> = {
-      status: 'ready', spaceId: null, spaceTitle: '', identity: '', signedInName: null, members: [], canInvite: false, invitableRoles: [], error: null,
-    }
-    const spaces = {
-      getSnapshot: () => directory, subscribe: () => () => {}, refresh: vi.fn(async () => {}),
-    } as Partial<Context['uiSpaceMembers']> as Context['uiSpaceMembers']
-    const setup = vi.fn()
+    const create = vi.fn()
     const Panel = memberPanel(() => null)
     render(<Panel memberAccess={access} signInMessage="Please sign in"
-      missingSpace={{ spaces, title: 'No Space', body: 'Create one', action: 'Set up', setup }} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Set up' }))
-    expect(setup).toHaveBeenCalledOnce()
+      help={{ onRetry: vi.fn(), noSpace: { source: { getSnapshot: () => 'none', subscribe: () => () => {} }, create } }} />)
+    fireEvent.click(screen.getByRole('button', { name: kit.en.memberPageCreate }))
+    expect(create).toHaveBeenCalledOnce()
     expect(screen.queryByText('Please sign in')).toBeNull()
   })
 })

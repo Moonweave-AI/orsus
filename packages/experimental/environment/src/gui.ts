@@ -1,6 +1,6 @@
 /**
- * On-demand services of an environment (the display, VNC, and Chromium of `env-gui`): they start on
- * first use through the environment's own process service and stop after `guiIdleStopMinutes` without activity.
+ * On-demand services of an environment (the display, VNC, and Chromium of `env-gui`): they start on first use through the
+ * environment's own process service and stop after `guiIdleStopMinutes` that no one holds or uses them.
  * @module @moonweaveai/orsus-experimental-environment/gui
  */
 
@@ -50,6 +50,11 @@ export interface GuiControllerDeps {
  */
 const SPARE_SERVICES: ReadonlySet<string> = new Set(['browser', 'novnc', 'desktop-web'])
 
+/** What a known service needs before it starts. Any other service starts after everything the image lists before it. */
+const NEEDS: Readonly<Record<string, readonly string[]>> = {
+  display: [], dbus: [], desktop: ['display', 'dbus'], vnc: ['display'], novnc: ['vnc'], browser: ['display', 'dbus'],
+}
+
 const GUI_PROXY_ENV: readonly string[] = [
   'HTTP_PROXY=http://127.0.0.1:3128',
   'HTTPS_PROXY=http://127.0.0.1:3128',
@@ -92,6 +97,8 @@ const STOPPED: EnvironmentGuiStatus = Object.freeze({ running: false, services: 
  */
 export class GuiController {
   private readonly entries = new Map<EnvironmentId, GuiEntry>()
+  /** Number of open views and sessions per environment that need the services to keep running. */
+  private readonly holds = new Map<EnvironmentId, number>()
   private disposed = false
 
   /** @param deps - service-supplied collaborators. */
@@ -160,6 +167,25 @@ export class GuiController {
   }
 
   /**
+   * Keep the services from stopping for lack of activity, also those of a later start.
+   * @param id - environment id.
+   * @returns releases the hold and restarts the idle timer; later calls do nothing.
+   */
+  hold(id: EnvironmentId): () => void {
+    this.holds.set(id, (this.holds.get(id) ?? 0) + 1)
+    this.touch(id)
+    let held = true
+    return () => {
+      if (!held) return
+      held = false
+      const left = (this.holds.get(id) as number) - 1
+      if (left > 0) { this.holds.set(id, left); return }
+      this.holds.delete(id)
+      this.touch(id)
+    }
+  }
+
+  /**
    * Read the current state.
    * @param id - environment id.
    * @returns the state; `running: false` while stopped or starting.
@@ -196,7 +222,8 @@ export class GuiController {
     entry: GuiEntry,
     services: readonly EnvironmentLazyService[],
   ): Promise<EnvironmentGuiStatus> {
-    const signal = entry.abort.signal
+    const failing = new AbortController()
+    const signal = AbortSignal.any([entry.abort.signal, failing.signal])
     try {
       entry.lease = await this.deps.lease(id, { id: `gui:${id}`, kind: 'system', priority: 'work' }, signal)
       const launcher = this.launcherFor(entry.lease)
@@ -207,9 +234,26 @@ export class GuiController {
           { environmentId: id },
         )
       }
-      for (const service of services) await this.launch(id, entry, launcher, service, signal)
+      const started = new Map<string, Promise<void>>()
+      for (const [index, service] of services.entries()) {
+        const needs = NEEDS[service.name] ?? services.slice(0, index).map(earlier => earlier.name)
+        const before = needs.map(name => started.get(name)).filter(each => each !== undefined)
+        started.set(service.name, Promise.all(before).then(async () => {
+          if (signal.aborted) throw abortErrorOf(signal)
+          await this.launch(id, entry, launcher, service, signal)
+        }))
+      }
+      // One failure ends the start; the others must have left before their processes are released.
+      const failures: unknown[] = []
+      await Promise.all([...started.values()].map(service => service.catch((error: unknown) => {
+        failures.push(error)
+        failing.abort()
+      })))
+      if (failures.length > 0) throw failures[0]
+      const order = services.map(service => service.name)
+      entry.launched.sort((left, right) => order.indexOf(left.name) - order.indexOf(right.name))
       // A stop that aborted after the last settle must not be overwritten by `running`.
-      if (signal.aborted) throw abortErrorOf(signal)
+      if (entry.abort.signal.aborted) throw abortErrorOf(entry.abort.signal)
     } catch (error: unknown) {
       await this.release(entry)
       throw error
@@ -304,6 +348,11 @@ export class GuiController {
 
   private armIdle(id: EnvironmentId, entry: GuiEntry): void {
     if (entry.idleTimer !== undefined) this.deps.clock.clearTimeout(entry.idleTimer)
+    if (this.holds.has(id)) {
+      entry.idleTimer = undefined
+      entry.idleStopAt = undefined
+      return
+    }
     const delayMs = entry.idleMinutes * 60_000
     entry.idleStopAt = this.deps.clock.now().getTime() + delayMs
     entry.idleTimer = this.deps.clock.setTimeout(() => {

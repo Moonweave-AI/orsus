@@ -70,6 +70,28 @@ describe('Engine API requests', () => {
     expect((await failure(client.version())).kind).toBe('unreachable')
   })
 
+  it('uses one connection for requests that follow each other, until it is closed', async () => {
+    const before = engine.accepted
+    await client.version()
+    await client.info()
+    await client.listOwned('p')
+    expect(engine.accepted - before).toBeLessThanOrEqual(3)
+    const kept = engine.accepted
+    for (let request = 0; request < 5; request++) await client.version()
+    expect(engine.accepted).toBe(kept)
+    client.close()
+    await client.version()
+    expect(engine.accepted).toBe(kept + 1)
+  })
+
+  it('repeats a request on a new connection when the engine closed the kept one', async () => {
+    await client.version()
+    let closed = 0
+    engine.rules.push({ match: () => closed++ === 0, status: 0, destroy: true })
+    await expect(client.version()).resolves.toMatchObject({ Version: '27.1.0' })
+    expect(closed).toBe(2)
+  })
+
   it('times out a request the engine never answers', async () => {
     const fast = new EngineClient({ socketPath: engine.socketPath, apiVersion: '1.41', requestTimeoutMs: 50 })
     engine.rules.push({ match: () => true, status: 0, hang: true })
@@ -251,6 +273,13 @@ describe('exec', () => {
     header.writeUInt32BE(MAX_STREAM_FRAME_BYTES + 1, 4)
     engine.execOutcome = () => ({ raw: header, exitCode: 0 })
     expect((await failure(client.exec('c', ['x']))).kind).toBe('protocol')
+  })
+
+  it('lets a command run longer than the deadline of one request', async () => {
+    const fast = new EngineClient({ socketPath: engine.socketPath, apiVersion: '1.41', requestTimeoutMs: 150 })
+    engine.execDelayMs = 400
+    engine.execOutcome = () => ({ stdout: 'done', exitCode: 0 })
+    await expect(fast.exec('c', ['sleep'])).resolves.toMatchObject({ exitCode: 0, stdout: 'done' })
   })
 
   it('cancels the exec request with the caller signal', async () => {

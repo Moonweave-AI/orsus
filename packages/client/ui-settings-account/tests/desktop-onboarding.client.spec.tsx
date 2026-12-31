@@ -92,7 +92,8 @@ it('allows both purposes and retains choices across back navigation', async () =
   const next = screen.getByRole<HTMLButtonElement>('button', { name: zh.onboardingContinue })
   expect(next.disabled).toBe(true)
   await act(async () => { fireEvent.click(screen.getByRole('checkbox', { name: zh.onboardingOffice })) })
-  expect(screen.getByRole('button', { name: zh.onboardingContinue })).toBe(next)
+  // Office alone needs no further question, so the same button already opens the app.
+  expect(screen.getByRole('button', { name: zh.onboardingEnter })).toBe(next)
   expect(next.disabled).toBe(false)
   await act(async () => { fireEvent.click(screen.getByRole('checkbox', { name: zh.onboardingDevelopment })) })
   expect(operations.update).toHaveBeenLastCalledWith({ purpose: 'both' })
@@ -106,7 +107,7 @@ it('allows both purposes and retains choices across back navigation', async () =
 it('finishes the office path without asking for process detail', async () => {
   const operations = mount('purpose')
   await act(async () => { fireEvent.click(screen.getByRole('checkbox', { name: zh.onboardingOffice })) })
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: zh.onboardingContinue })) })
+  expect(screen.queryByRole('button', { name: zh.onboardingContinue })).toBeNull()
   expect(operations.complete).not.toHaveBeenCalled()
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: zh.onboardingEnter })) })
   expect(operations.complete).toHaveBeenCalledWith('completed')
@@ -115,10 +116,9 @@ it('finishes the office path without asking for process detail', async () => {
 
 it('supports radio arrow keys and requires a process choice before finishing', async () => {
   const operations = mount('process')
-  expect(screen.queryByRole('button', { name: zh.onboardingContinue })).toBeNull()
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: zh.onboardingEnter }).disabled).toBe(true)
   await act(async () => { fireEvent.keyDown(screen.getAllByRole('radio')[0]!, { key: 'ArrowRight' }) })
   expect(operations.update).toHaveBeenCalledWith({ process: 'standard' })
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: zh.onboardingContinue })) })
   expect(operations.complete).not.toHaveBeenCalled()
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: zh.onboardingEnter })) })
   expect(operations.complete).toHaveBeenCalledWith('completed')
@@ -128,7 +128,7 @@ it.each(['purpose', 'process'] as const)('keeps the %s action mounted without na
   const operations = mount(step)
   const choices = screen.getAllByRole(step === 'purpose' ? 'checkbox' : 'radio')
   await act(async () => { fireEvent.click(choices[0]!) })
-  const button = screen.getByRole('button', { name: zh.onboardingContinue })
+  const button = screen.getByRole('button', { name: zh.onboardingEnter })
   let finish!: (saved: boolean) => void
   operations.update.mockImplementationOnce(() => new Promise<boolean>((resolve) => { finish = resolve }))
   fireEvent.click(choices[1]!)
@@ -385,12 +385,7 @@ it('keeps symmetric bottom spacing and adaptive action wrapping on confirmation 
   expect(cssText).toMatch(/\.confirmationActions\s*\{[^}]*flex-wrap:\s*wrap/)
 })
 
-it('renders the official Orsus SVG mark in the onboarding rail instead of a single letter', () => {
-  mount('welcome')
-  const rail = document.querySelector('aside')
-  expect(rail).not.toBeNull()
-  const svg = rail?.querySelector('svg')
-  expect(svg).not.toBeNull()
-  const brandBadge = svg?.parentElement
-  expect(brandBadge?.textContent).toBe('')
+it.each([['welcome', 1], ['credit', 2], ['purpose', 3], ['process', 4]] as const)('tells assistive technology that %s is step %i', (step, position) => {
+  mount(step, 'positive', 'ready', en)
+  expect(screen.getByRole('img', { name: en.onboardingProgress.replace('{current}', String(position)).replace('{total}', '4') })).toBeTruthy()
 })

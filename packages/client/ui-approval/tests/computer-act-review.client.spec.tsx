@@ -92,7 +92,7 @@ describe('DK-6 computerAct review card in ApprovalPanel', () => {
 
     expect(screen.getByText('Ledger')).toBeTruthy()
     expect(screen.getByText('com.apple.mail')).toBeTruthy()
-    expect(screen.getByText('click in Mail')).toBeTruthy()
+    expect(screen.getByText('Click in Mail')).toBeTruthy()
     expect(screen.getByText('Send', { selector: '[data-computer-act-intent]' })).toBeTruthy()
     expect(screen.getByText('What goes out')).toBeTruthy()
     expect(screen.getByText('Agent summary')).toBeTruthy()
@@ -110,6 +110,21 @@ describe('DK-6 computerAct review card in ApprovalPanel', () => {
       expect(img.getAttribute('src')).toBe('blob:https://orsus.local/crop-1')
     })
     expect(loadCropImage).toHaveBeenCalledWith(SID, 'att-crop-1')
+  })
+
+  it.each([
+    ['typeText', '在 chrome 中输入文字'],
+    ['click', '在 chrome 中点击一处'],
+    ['a-later-verb', '在 chrome 中操作一步'],
+  ])('names the step %s in plain words and shows an app name once', (action, headline) => {
+    const pending = new PendingApproval(SID, {
+      requestId: 'req-cua-words', toolName: 'cua',
+      computerAct: makePayload({ action, app: { name: 'chrome', processName: 'chrome' } }),
+    })
+    render(<ApprovalPanel {...makePanelProps(pending, {}, zh)} />)
+    expect(screen.getByRole('heading', { name: headline })).toBeTruthy()
+    expect(screen.queryByText(action)).toBeNull()
+    expect(screen.getAllByText('chrome')).toHaveLength(1)
   })
 
   it.each<[Exclude<ComputerActDeclaredIntent, 'none'>, string, string]>([

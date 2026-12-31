@@ -36,10 +36,10 @@ async function setup(
   const runtime = await SlotTestRuntime.create()
   runtimes.push(runtime)
   let revision = 0
-  let snapshot = { signal: new AbortController().signal as AbortSignal | undefined, revision }
+  let snapshot: kit.MemberAccessSnapshot = { signal: new AbortController().signal, revision }
   const listeners = new Set<() => void>()
-  const setMemberAccess = (signal: AbortSignal | undefined): void => {
-    snapshot = { signal, revision: ++revision }
+  const setMemberAccess = (signal: AbortSignal | undefined, unbound = false): void => {
+    snapshot = { signal, unbound, revision: ++revision }
     for (const listener of listeners) listener()
   }
   runtime.ctx.provide('uiSpaceMemberAccess', {
@@ -274,6 +274,13 @@ describe('home shell commands', () => {
     stopFocus()
   })
 
+  it('says that no Space is open instead of loading the Inbox while the Host binds no member', async () => {
+    const { runtime, setMemberAccess } = await setup()
+    setMemberAccess(undefined, true)
+    const slot = runtime.renderSlot('main', {}, { entryKey: INBOX_PANEL })
+    expect(slot.view.getByRole('status').textContent).toBe(kit.en.memberPageTitle)
+  })
+
   it('opens any item on the Inbox page through uiCommsOpenInboxItem, holding the focus until the page listens', async () => {
     const shell = shellServices()
     const openChannel = vi.fn()
@@ -317,13 +324,13 @@ describe('home shell commands', () => {
     expect(() => { none.subscribe(() => undefined)() }).not.toThrow()
   })
 
-  it('hands the Home panel a sign-in opener that uses the members service', async () => {
-    const openSignIn = vi.fn()
-    const { runtime } = await setup(false, { uiSpaceMembers: { openSignIn } })
+  it('hands the Home panel a retry that uses the members service', async () => {
+    const retry = vi.fn()
+    const { runtime } = await setup(false, { uiSpaceMembers: { retry } })
     const homeEntry = runtime.slots.entries('main').find(entry => 'key' in entry.options && entry.options.key === PANEL_ID)
-    const props = homeEntry!.inject!() as { onSignIn: () => void }
-    props.onSignIn()
-    expect(openSignIn).toHaveBeenCalledOnce()
+    const props = homeEntry!.inject!() as { help: kit.MemberPageHelp }
+    props.help.onRetry?.()
+    expect(retry).toHaveBeenCalledOnce()
   })
 
   it('ignores openItem when neither uiCommsOpenInboxItem nor inbox panel is available, and handles onboarding with work-projects or without layout', async () => {

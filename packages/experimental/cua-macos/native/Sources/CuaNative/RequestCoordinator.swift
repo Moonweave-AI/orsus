@@ -260,9 +260,10 @@ import Darwin
             let x = params.contains("x") ? try params.number("x") : nil
             let y = params.contains("y") ? try params.number("y") : nil
             let displayId = try params.optionalString("displayId")
+            let excludedPids = try params.optionalInt32Set("excludedPids")
             let input = taggedInput
             return try await Self.runHostInput {
-                try input.inspectTarget(x: x, y: y, displayId: displayId, displays: displays).json
+                try input.inspectTarget(x: x, y: y, displayId: displayId, displays: displays, excludedPids: excludedPids).json
             }
         case "dispatchDisplayInput":
             let meta = DisplayCapture.screenMetadata()

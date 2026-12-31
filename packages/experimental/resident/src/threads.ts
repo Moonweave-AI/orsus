@@ -8,7 +8,7 @@
 import { isResidentAdmissionFrozen } from './controls.ts'
 import { residentBindingForSession, type ResidentBindingService } from './binding.ts'
 import { randomUUID } from 'node:crypto'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import { resolveOrsusHome } from '@moonweaveai/orsus-home-paths'
@@ -526,7 +526,7 @@ export class ResidentThreads {
    * the resident uses the native `'orsus'` runtime).
    * @param residentId - resident whose charter specifies the bound harness.
    * @param prompt - task prompt to execute on the bound harness.
-   * @param options - optional working directory, priority, and permission mode overrides.
+   * @param options - priority and permission mode overrides; a turn of a thread Agent works in the thread's folder.
    * @returns settled harness run record, or `undefined` if the resident is bound to `'orsus'`.
    */
   async delegateExternalHarnessTurn(
@@ -587,7 +587,7 @@ export class ResidentThreads {
       throw new Error(`resident "${residentId}" is bound to harness "${harnessId}", but ctx.harnessScheduler is not mounted`)
     }
     options.signal?.throwIfAborted()
-    const cwd = options.cwd ?? resolveResidentWorkspaceDir(view.charter.personaPage.spaceId)
+    const cwd = options.cwd ?? options.parent?.session.header.cwd ?? this.spaceFolder(view.charter.personaPage.spaceId)
     const dispatched = await scheduler.dispatch({
       prompt,
       label: view.name,
@@ -703,11 +703,28 @@ export class ResidentThreads {
     return handle
   }
 
+  /**
+   * The folder where the conversations of a Space work: its main linked folder, like the Space's other AI members, or
+   * a folder that Orsus keeps for a Space without a linked folder on this computer.
+   */
+  private spaceFolder(spaceId: string): string {
+    const host: { get(key: string): unknown } = this.options.ctx
+    const spaces = host.get('spaceRegistry') as { getSpace?(id: string): { readonly mountWorkspaceId?: string | null } | undefined } | undefined
+    const workspaces = host.get('workspaceRegistry') as {
+      get?(id: string): { readonly path: string; readonly location?: { readonly kind: string } } | undefined
+    } | undefined
+    const linked = spaces?.getSpace?.(spaceId)?.mountWorkspaceId
+    const workspace = linked === undefined || linked === null ? undefined : workspaces?.get?.(linked)
+    return workspace !== undefined && (workspace.location?.kind ?? 'host') === 'host' && isFolder(workspace.path)
+      ? workspace.path
+      : resolveResidentWorkspaceDir(spaceId)
+  }
+
   private async create(
     services: ThreadServices, sessionId: SessionId, spaceId: string, presetId: string | undefined,
     model: AgentOptions, setup: AgentSetup, signal: AbortSignal,
   ): Promise<AgentHandle> {
-    const cwd = resolveResidentWorkspaceDir(spaceId)
+    const cwd = this.spaceFolder(spaceId)
     const handle = await services.agents.create({
       sessionId,
       signal,
@@ -949,7 +966,6 @@ export class ResidentThreads {
         const isAborted = (): boolean => signal.aborted
         try {
           const delegated = await this.delegateExternalHarnessTurn(residentId, promptText, {
-            cwd: session.header.cwd,
             signal,
             parent: agent,
             pendingInput: userMessages,
@@ -1144,6 +1160,14 @@ function agentOptions(services: ThreadServices): AgentOptions {
 function sanitizeSpaceDir(spaceId: string): string {
   const cleaned = spaceId.replace(/[^a-zA-Z0-9._-]+/gu, '_').replace(/^\.+|\.+$/gu, '')
   return cleaned.length > 0 ? cleaned : 'default'
+}
+
+function isFolder(path: string): boolean {
+  try {
+    return statSync(path).isDirectory()
+  } catch (_missingOrUnreachable) {
+    return false
+  }
 }
 
 /** Provision and return a readable per-Space workspace directory for a resident Session. */

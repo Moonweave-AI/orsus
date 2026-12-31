@@ -5,6 +5,7 @@ import { Context } from '@moonweaveai/cordis'
 import type { SubprocessTerminalSpawnSpec } from '@moonweaveai/orsus-subprocess'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
+import { RemoteHelperTransportError } from '@moonweaveai/orsus-remote-helper'
 import { RemoteHelperSubprocessRuntime } from '../src/index.ts'
 
 const id = 'aa910b47-e7d7-467b-8421-3331569dd02b'
@@ -113,6 +114,28 @@ describe('SSH terminal behavior', () => {
     expect(handle.output.readableEnded).toBe(true)
     await test.close()
     expect(test.calls.filter(call => call.method === 'process.terminate')).toHaveLength(1)
+  })
+
+  it('ends a terminal whose connection was lost without closing the connection that others use', async () => {
+    const lost = new RemoteHelperTransportError('gone', 'TRANSPORT_DISCONNECTED')
+    const test = await setup({ terminateFailure: lost })
+    const abort = new AbortController()
+    const handle = await test.runtime.spawnTerminal({ ...spec, signal: abort.signal })
+    const ended = once(handle.output, 'end')
+    handle.output.resume()
+    test.host.destroy()
+    await ended
+    // The terminal can also be ended before its own wait has reported the loss.
+    abort.abort()
+    await handle.terminate()
+    test.finished.reject(lost)
+    await expect(handle.done).rejects.toBe(lost)
+    await test.dispose()
+    expect(test.connection.dispose).not.toHaveBeenCalled()
+
+    const early = await setup({ terminateFailure: lost, connectFailure: lost })
+    await expect(early.runtime.spawnTerminal(spec)).rejects.toBe(lost)
+    expect(early.connection.dispose).not.toHaveBeenCalled()
   })
 
   it('ends terminal output with end before close when terminate finishes before remote stream EOF', async () => {

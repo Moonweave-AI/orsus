@@ -38,7 +38,7 @@ getUnnotifiedBonuses 返回平台尚未记录为已展示的赠金及其所属�
 
 本地成功退出登录后发出 `orsus-account/signed-out`。Platform 提供方安装账号模块的取消监听器，根据运行中 Agent 的 `session.requestContext().provider` 判断账号任务，取消时保留收件箱。账号控制器的确认弹窗复用同一判断，不维护额外 Agent 状态。新轮次绑定首请求前，该判断仍读取上一轮的提供方。
 
-`AccountProfile.avatarUrl` 是可选的账号头像 URL；为空或缺失时表示没有头像。
+`AccountProfile.avatarUrl` 是可选的账号头像 URL；为空或缺失时表示没有头像。 `accountAvatarUrl` 是登录账号自身的头像，`avatarUrl` 显示其他头像时也是如此。此设备首次遇到该用户时，完成的登录尝试带有 `created`。
 
 该服务定义账号操作和可重连的状态快照。平台提供者负责协议和授权记录。凭证仅限 Host；API 控制器只导出状态与操作，不导出 resolveToken。
 

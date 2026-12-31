@@ -79,6 +79,8 @@ export function apply(ctx: Context, rawConfig: ScreenBarPluginConfig = DEFAULT_S
     const bridge = new DesktopScreenHostBridge(ctx, {
       defaultAgentName: resolved.defaultAgentName,
       liveTextMaxChars: resolved.liveTextMaxChars,
+      replyMaxChars: resolved.replyMaxChars,
+      replyIntervalMs: resolved.replyIntervalMs,
       speechProviderId: resolved.speechProviderId,
       screenReadyWaitMs: resolved.screenReadyWaitMs,
       agentReadyWaitMs: resolved.agentReadyWaitMs,

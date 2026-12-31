@@ -159,7 +159,7 @@ export async function syncWithCoordinationHub(
         profile: {
           name: identity.name,
           ...(identity.handle ? { handle: identity.handle } : {}),
-          ...(identity.avatarUrl ? { avatarUrl: identity.avatarUrl } : {}),
+          ...(identity.avatarUrl ? { avatarUrl: hubPicture(identity.avatarUrl, identity.name) } : {}),
           ...(identity.providers ? { providers: identity.providers } : {}),
         },
         spaces: ownedSpaces,
@@ -295,4 +295,21 @@ export async function acceptInvitationOnHub(
   } catch {
     return null
   }
+}
+
+/** Longest picture address the Hub keeps; it cuts longer ones, which would leave a broken image. */
+const HUB_PICTURE_CHARS = 2_000
+
+/**
+ * Picture that other computers show for this person: their own when the Hub can keep it, otherwise their first letter.
+ * @param address - picture chosen on this computer, as an address or an embedded image.
+ * @param name - display name.
+ * @returns an address the Hub keeps whole.
+ */
+export function hubPicture(address: string, name: string): string {
+  if (address.length <= HUB_PICTURE_CHARS) return address
+  const letter = Array.from(name.trim())[0]?.toLocaleUpperCase() ?? ''
+  const drawing = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><rect width="96" height="96" fill="#7559D6"/>'
+    + `<text x="48" y="49" fill="#fff" font-family="system-ui" font-size="40" font-weight="600" text-anchor="middle" dominant-baseline="central">&#${letter.codePointAt(0) ?? 32};</text></svg>`
+  return `data:image/svg+xml,${encodeURIComponent(drawing)}`
 }

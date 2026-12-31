@@ -5,7 +5,7 @@
  */
 
 import { createReadStream } from 'node:fs'
-import { request as httpRequest } from 'node:http'
+import { Agent, request as httpRequest } from 'node:http'
 import type { Socket } from 'node:net'
 import { PassThrough } from 'node:stream'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -97,6 +97,9 @@ export type EngineInfo = z.infer<typeof infoSchema>
 /** Largest multiplexed-stream frame accepted from the Engine, in bytes. */
 export const MAX_STREAM_FRAME_BYTES = 64 * 1024 * 1024
 
+/** First and longest pause between two questions whether an exec has ended, in milliseconds. */
+const EXEC_POLL_MS = { first: 25, longest: 400 } as const
+
 /** Characters of an exec's standard error kept for failure reports. */
 const MAX_DIAGNOSTIC_CHARS = 2048
 
@@ -167,13 +170,29 @@ export interface ContainerUsageMetrics {
 export class EngineClient {
   private negotiated: Promise<string> | undefined
   private activeSocketPath: string
+  /** Requests share connections: on Windows each new one starts a `wsl.exe`. */
+  private agent: Agent
 
   /**
-   * @param spec - socket path, API version, and request deadline. An empty `apiVersion` speaks the Engine's own newest
-   *   version, read from its unversioned `/version` document at the first versioned request.
+   * @param spec - socket path, API version, request deadline, and how long an unused connection stays open (until
+   *   {@link close} when absent). An empty `apiVersion` speaks the Engine's own newest version, read from its
+   *   unversioned `/version` document at the first versioned request.
    */
-  constructor(private readonly spec: Pick<DockerSpec, 'socketPath' | 'apiVersion' | 'requestTimeoutMs'>) {
+  constructor(private readonly spec: Pick<DockerSpec, 'socketPath' | 'apiVersion' | 'requestTimeoutMs'>
+    & Partial<Pick<DockerSpec, 'connectionIdleMs'>>) {
     this.activeSocketPath = spec.socketPath
+    this.agent = this.newAgent()
+  }
+
+  private newAgent(): Agent {
+    const { connectionIdleMs } = this.spec
+    return new Agent({ keepAlive: true, ...(connectionIdleMs === undefined ? {} : { timeout: connectionIdleMs }) })
+  }
+
+  /** Close the connections kept for later requests; a later request opens a new one. */
+  close(): void {
+    this.agent.destroy()
+    this.agent = this.newAgent()
   }
 
   /** Active Engine Unix socket or Windows named pipe path (empty until discovered). */
@@ -189,6 +208,7 @@ export class EngineClient {
     if (this.activeSocketPath === socketPath) return
     this.activeSocketPath = socketPath
     this.negotiated = undefined
+    this.close()
   }
 
   /**
@@ -514,7 +534,8 @@ export class EngineClient {
   }
 
   /**
-   * Run a command to completion inside a running container and capture its output.
+   * Run a command to completion inside a running container and capture its output. The command may take as long as it
+   * needs; only the requests around it have a deadline.
    * @param container - container name.
    * @param command - program and arguments, run without a shell.
    * @param options - user, working directory, environment, and cancellation.
@@ -523,7 +544,7 @@ export class EngineClient {
    */
   async exec(container: string, command: readonly string[], options: ExecOptions = {}): Promise<ExecResult> {
     const id = await this.createExec(container, command, options, false)
-    const response = await this.call('start exec', 'POST', `/exec/${id}/start`, { body: { Detach: false, Tty: false }, signal: options.signal })
+    const response = await this.call('start exec', 'POST', `/exec/${id}/start`, { body: { Detach: false, Tty: false }, signal: options.signal, timeoutMs: 0 })
     const parser = new FrameParser()
     const out: Buffer[] = []
     const err: Buffer[] = []
@@ -618,11 +639,12 @@ export class EngineClient {
 
   private async awaitExecStopped(id: string, timeoutMs: number): Promise<boolean> {
     const deadline = Date.now() + timeoutMs
-    for (;;) {
+    for (let pause: number = EXEC_POLL_MS.first; ; pause = Math.min(2 * pause, EXEC_POLL_MS.longest)) {
       const state = this.parse('inspect exec', await this.call('inspect exec', 'GET', `/exec/${id}/json`, {}), execInspectSchema)
       if (!state.Running) return true
-      if (Date.now() >= deadline) return false
-      await sleep(25)
+      const left = deadline - Date.now()
+      if (left <= 0) return false
+      await sleep(Math.min(pause, left))
     }
   }
 
@@ -643,13 +665,13 @@ export class EngineClient {
   private async awaitExit(id: string, signal: AbortSignal | undefined): Promise<number> {
     const deadline = AbortSignal.timeout(this.spec.requestTimeoutMs)
     const until = signal === undefined ? deadline : AbortSignal.any([signal, deadline])
-    for (;;) {
+    for (let pause: number = EXEC_POLL_MS.first; ; pause = Math.min(2 * pause, EXEC_POLL_MS.longest)) {
       const state = this.parse('inspect exec', await this.call('inspect exec', 'GET', `/exec/${id}/json`, { signal: until }), execInspectSchema)
       if (!state.Running) {
         if (state.ExitCode === null) throw new EngineError('inspect exec', 'protocol')
         return state.ExitCode
       }
-      await sleep(25, undefined, { signal: until })
+      await sleep(pause, undefined, { signal: until })
     }
   }
 
@@ -682,35 +704,47 @@ export class EngineClient {
     if (this.activeSocketPath === '') {
       throw new EngineError(operation, 'unreachable')
     }
-    const timeout = AbortSignal.timeout(options.timeoutMs ?? this.spec.requestTimeoutMs)
+    const limit = options.timeoutMs ?? this.spec.requestTimeoutMs
+    const timeout = limit === 0 ? new AbortController().signal : AbortSignal.timeout(limit)
     const signal = options.signal === undefined ? timeout : AbortSignal.any([options.signal, timeout])
     const payload = options.body === undefined ? undefined : Buffer.from(JSON.stringify(options.body))
-    const version = options.unversioned === true ? undefined : await this.apiVersion(options.signal, options.timeoutMs)
+    const version = options.unversioned === true ? undefined
+      : await this.apiVersion(options.signal, limit === 0 ? undefined : options.timeoutMs)
     let response: RawResponse
     try {
       response = await new Promise<RawResponse>((resolve, reject) => {
-        const request = httpRequest({
-          socketPath: this.activeSocketPath,
-          path: this.path(version, path, options.query),
-          method,
-          signal,
-          agent: false,
-          headers: options.archive !== undefined ? { 'Content-Type': 'application/x-tar' }
-            : payload === undefined ? {} : { 'Content-Type': 'application/json', 'Content-Length': payload.length },
-        }, (incoming) => {
-          const chunks: Buffer[] = []
-          incoming.on('data', (chunk: Buffer) => chunks.push(chunk))
-          incoming.once('end', () => { resolve({ status: Number(incoming.statusCode), body: Buffer.concat(chunks) }) })
-          incoming.once('error', reject)
-        })
-        request.once('error', reject)
-        if (options.archive === undefined) request.end(payload)
-        else {
-          const file = createReadStream(options.archive, { signal })
-          file.once('error', (error) => { request.destroy(error) })
-          request.once('close', () => { file.destroy() })
-          file.pipe(request)
+        const send = (agent: Agent | false): void => {
+          let answered = false
+          const request = httpRequest({
+            socketPath: this.activeSocketPath,
+            path: this.path(version, path, options.query),
+            method,
+            signal,
+            agent,
+            headers: options.archive !== undefined ? { 'Content-Type': 'application/x-tar' }
+              : payload === undefined ? {} : { 'Content-Type': 'application/json', 'Content-Length': payload.length },
+          }, (incoming) => {
+            answered = true
+            const chunks: Buffer[] = []
+            incoming.on('data', (chunk: Buffer) => chunks.push(chunk))
+            incoming.once('end', () => { resolve({ status: Number(incoming.statusCode), body: Buffer.concat(chunks) }) })
+            incoming.once('error', reject)
+          })
+          request.once('error', (error) => {
+            // The Engine may close a kept connection just as it is used again; it has not read the request then.
+            if (request.reusedSocket && !answered && !signal.aborted) send(false)
+            else reject(error)
+          })
+          if (options.archive === undefined) request.end(payload)
+          else {
+            const file = createReadStream(options.archive, { signal })
+            file.once('error', (error) => { request.destroy(error) })
+            request.once('close', () => { file.destroy() })
+            file.pipe(request)
+          }
         }
+        // An upload gets a connection of its own: its stream cannot be sent twice.
+        send(options.archive === undefined ? this.agent : false)
       })
     } catch (error: unknown) {
       if (options.signal?.aborted === true) throw abortErrorOf(options.signal)

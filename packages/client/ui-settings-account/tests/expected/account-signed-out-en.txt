@@ -1,1 +1,1 @@
-You are not signed in to OrsusSign in to Orsus to get your dedicated API KeySign in
+Orsus runs without an account hereIt uses your own API key. You choose an account on the start page.

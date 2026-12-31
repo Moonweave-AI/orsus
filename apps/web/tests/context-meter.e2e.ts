@@ -28,8 +28,8 @@ describe.skipIf(webSnapshotMode() === 'record')('web e2e: context details placem
         const card = page.locator('[data-composer-card]')
         expect(await card.evaluate(element =>
           element.parentElement!.getBoundingClientRect().bottom - element.getBoundingClientRect().bottom,
-        // A blank Session has what a running one has under the card: the 30px status line and the 14px clearance.
-        )).toBe(44)
+        // A blank Session has what a running one has under the card: the 30px status line and the 20px clearance.
+        )).toBe(50)
         const prompts = fixtureUserPrompts(await readFile(fixture, 'utf8'))
         expect(prompts).toHaveLength(1)
         const settled = scaffold.whenTurnSettled()
@@ -47,7 +47,7 @@ describe.skipIf(webSnapshotMode() === 'record')('web e2e: context details placem
             above: getComputedStyle(dock).paddingTop,
             below: getComputedStyle(element.parentElement!).paddingBottom,
           }
-        })).toEqual({ above: '5px', below: '14px' })
+        })).toEqual({ above: '5px', below: '20px' })
         await trigger.click()
         const panel = page.getByRole('dialog', { name: 'Context', exact: true })
         await panel.waitFor()

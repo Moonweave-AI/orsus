@@ -96,13 +96,6 @@
   background: var(--dsw-danger-dot);
 }
 
-.actionTag {
-  color: var(--dsw-text-3);
-  font: var(--dsw-type-caption);
-  font-family: var(--dsw-font-family-code);
-  white-space: nowrap;
-}
-
 .targetRow {
   display: flex;
   flex-wrap: wrap;

@@ -8,10 +8,11 @@
 
 import { symbols, type Context } from '@moonweaveai/cordis'
 import { scopeOf } from '@moonweaveai/orsus-scope'
-import { defineTool } from '@moonweaveai/orsus-tools'
+import { defineTool, type ToolExecution } from '@moonweaveai/orsus-tools'
 import type {} from '@moonweaveai/orsus-working-directory'
-import type {
-  HarnessRunPriority,
+import {
+  cliWorkFolder,
+  type HarnessRunPriority,
 } from '@moonweaveai/orsus-subagent'
 
 /** Agent scopes, or registries for tools registered outside a scope, that already carry the tools. */
@@ -26,6 +27,17 @@ function mountKey(ctx: Context): object {
 }
 
 const PRIORITY_VALUES: readonly HarnessRunPriority[] = ['urgent', 'high', 'normal', 'low']
+
+/**
+ * Check the conversation's folder before workers start in it; the scheduler reads it from the conversation. Orsus's own
+ * agents also work on an SSH host or an agent computer.
+ */
+async function checkFolder(ctx: Context, exec: ToolExecution, harnessIds: readonly string[]): Promise<void> {
+  const directory = ctx.get('workingDirectory')
+  if (exec.agent === undefined || directory === undefined) return
+  if (harnessIds.every(id => id === 'orsus')) await directory.ensure(exec.agent, exec.signal)
+  else await cliWorkFolder(directory, exec.agent, exec.signal)
+}
 
 /**
  * Register `list_harnesses`, `dispatch_harness`, and `fan_out_harnesses` once per
@@ -153,7 +165,7 @@ export function registerHarnessTools(ctx: Context): void {
       },
       isConcurrencySafe: () => true,
       async execute(args, exec) {
-        const directory = scope.get('workingDirectory')
+        await checkFolder(scope, exec, [args.harness])
         // An unchecked CLI reads as missing; the probe cache keeps a second call cheap.
         if (scope.harnessRegistry.getHarness(args.harness) !== undefined)
           await scope.harnessRegistry.probeHarness(args.harness, exec.signal)
@@ -162,7 +174,6 @@ export function registerHarnessTools(ctx: Context): void {
           label: args.description,
           preferredHarness: args.harness,
           ...args.isolate_worktree === undefined ? {} : { isolateWorktree: args.isolate_worktree },
-          ...exec.agent === undefined || directory === undefined ? {} : { cwd: await directory.ensure(exec.agent, exec.signal) },
         }, {
           parent: exec.agent,
         })
@@ -206,10 +217,6 @@ export function registerHarnessTools(ctx: Context): void {
           type: 'boolean',
           description: 'Provision an isolated Git worktree for each harness (default true).',
         },
-        cwd: {
-          type: 'string',
-          description: 'Optional base repository directory override.',
-        },
         budget_usd: {
           type: 'number',
           description: 'Optional per-branch USD budget cap.',
@@ -235,16 +242,13 @@ export function registerHarnessTools(ctx: Context): void {
         // An unchecked CLI would be replaced by another one.
         await Promise.all(args.harnesses.filter(id => scope.harnessRegistry.getHarness(id) !== undefined)
           .map(id => scope.harnessRegistry.probeHarness(id, exec.signal)))
-        const directory = scope.get('workingDirectory')
-        const cwd = args.cwd
-          ?? (exec.agent === undefined || directory === undefined ? undefined : await directory.ensure(exec.agent, exec.signal))
+        await checkFolder(scope, exec, args.harnesses)
         const group = scope.harnessScheduler.fanOut({
           prompt: args.prompt,
           label: args.description,
           harnessIds: args.harnesses,
           ...args.priority === undefined ? {} : { priority: args.priority },
           ...args.isolate_worktree === undefined ? {} : { isolateWorktree: args.isolate_worktree },
-          ...cwd === undefined ? {} : { cwd },
           ...args.budget_usd === undefined ? {} : { budgetUsd: args.budget_usd },
         }, {
           parent: exec.agent,

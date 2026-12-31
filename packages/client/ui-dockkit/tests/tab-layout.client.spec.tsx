@@ -304,6 +304,20 @@ it('links each tab to the panel holding its own body and marks the focused pane 
   expect(h.view.container.querySelector('[data-dockkit-tab-shown]')).toBeNull()
 })
 
+it('never marks a floating panel, whose own position the mark would override', () => {
+  const controller = seededController()
+  controller.setExpanded(true)
+  const file = controller.openContent({ kind: 'file', contentId: 'file:b', title: 'B' })
+  controller.splitPane()
+  controller.floatTab(file)
+  const h = mounted(controller)
+  const { state } = controller.getSnapshot()
+  expect(state.floats).toEqual([state.activePaneId])
+  const float = h.node(`[data-dockkit-float="${state.activePaneId}"]`)
+  expect(dockPaneIds(state)).toHaveLength(2)
+  expect(float.hasAttribute('data-dockkit-pane-marked')).toBe(false)
+})
+
 it('brings the covered pane forward when a maximized layout focuses its tab', () => {
   const controller = seededController()
   controller.setExpanded(true)

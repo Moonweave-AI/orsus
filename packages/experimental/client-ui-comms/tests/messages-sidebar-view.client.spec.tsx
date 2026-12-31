@@ -59,6 +59,24 @@ function makeHooks(railState: ReturnType<typeof createMessagesRailState>, groups
 }
 
 describe('U06 MessagesSidebarView', () => {
+  it('neither loads forever nor offers a new conversation to a window without a member', () => {
+    const railState = createMessagesRailState()
+    const loading = createSnapshotStore<KindView<GroupEntity>>({ ...kindView<GroupEntity>([]), status: 'loading' })
+    const view = (unbound: boolean) => <MessagesSidebarView
+      t={t} self="" activePanelId={HOME_PANEL} panelId={MESSAGES_PANEL} railState={railState} act={vi.fn()} onOpenChannel={vi.fn()}
+      {...makeHooks(railState)} useGroups={bindSnapshotSelector(loading)} useUnbound={select => select(unbound)}
+    />
+    const { rerender } = render(view(false))
+    expect(screen.getByRole('status', { name: en.loadingMessages })).toBeTruthy()
+    expect(screen.getByRole('button', { name: en.newMessage })).toBeTruthy()
+    rerender(view(true))
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByText(en.noConversationsYet)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: en.newMessage })).toBeNull()
+    fireEvent.keyDown(window, { key: 'n', code: 'KeyN', metaKey: true })
+    expect(railState.getSnapshot().newSheetOpen).toBe(false)
+  })
+
   it('highlights threads only when Messages is active, opens channels while keeping rail open, and sums non-trashed unread counts', () => {
     const railState = createMessagesRailState()
     const hooks = makeHooks(railState)

@@ -72,6 +72,20 @@ const INTENT_KEY_MAP: Readonly<Record<Exclude<ComputerActDeclaredIntent, 'none'>
   permission: 'computerAct.intent.permission',
 }
 
+/** Plain names of the steps; the Host can add further action verbs. */
+const ACTION_KEY_MAP: ReadonlyMap<string, ApprovalKey> = new Map([
+  ['click', 'computerAct.action.click'],
+  ['typeText', 'computerAct.action.typeText'],
+  ['pressKey', 'computerAct.action.pressKey'],
+  ['setValue', 'computerAct.action.setValue'],
+  ['paste', 'computerAct.action.paste'],
+  ['drag', 'computerAct.action.drag'],
+  ['performSecondaryAction', 'computerAct.action.performSecondaryAction'],
+  ['scroll', 'computerAct.action.scroll'],
+  ['hover', 'computerAct.action.hover'],
+  ['selectText', 'computerAct.action.selectText'],
+])
+
 const DANGER_INTENTS: ReadonlySet<ComputerActDeclaredIntent> = new Set(['delete', 'purchase', 'pay'])
 
 function directCropSrc(attachmentId: string | undefined): string | undefined {
@@ -171,6 +185,7 @@ export function ComputerActReviewCard({
       aria-labelledby={titleId}
       tabIndex={handleKeys ? 0 : undefined}
       data-computer-act-card=""
+      data-computer-act-action={payload.action}
       data-computer-act-locked={locked ? 'true' : undefined}
       data-untrusted={untrustedRecipient ? 'true' : undefined}
       data-risk={intentTone === 'danger' || untrustedRecipient ? 'high' : 'medium'}
@@ -186,12 +201,12 @@ export function ComputerActReviewCard({
         <div className={css.headerText}>
           <div className={css.actorLine}>
             <span className={css.actorName}>{actorName}</span>
-            {appIdentifier !== undefined && appIdentifier !== '' && (
+            {appIdentifier !== undefined && appIdentifier !== '' && appIdentifier !== payload.app.name && (
               <span className={css.appMeta}>{appIdentifier}</span>
             )}
           </div>
           <h3 id={titleId} className={css.headline}>
-            {t('computerAct.headline', { app: payload.app.name, action: payload.action })}
+            {t('computerAct.headline', { app: payload.app.name, action: t(ACTION_KEY_MAP.get(payload.action) ?? 'computerAct.action.other') })}
           </h3>
         </div>
         <div className={css.badges}>
@@ -204,9 +219,6 @@ export function ComputerActReviewCard({
               {t(intentKey)}
             </span>
           )}
-          <span className={css.actionTag} data-computer-act-action={payload.action}>
-            {payload.action}
-          </span>
         </div>
       </div>
 
