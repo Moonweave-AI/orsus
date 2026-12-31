@@ -58,5 +58,15 @@ jobs:
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.assets[] | "\((.digest // "") | sub("sha256:"; ""))  \(.name)"' | sort > "$RUNNER_TEMP/published.txt"
           sha256sum -- * | sort > "$RUNNER_TEMP/wanted.txt"
           comm -13 "$RUNNER_TEMP/published.txt" "$RUNNER_TEMP/wanted.txt" | sed 's/^[0-9a-f]*  //' > "$RUNNER_TEMP/changed.txt"
-          while IFS= read -r name; do gh release upload "$TAG" "$name" --repo "$GITHUB_REPOSITORY" --clobber; done < "$RUNNER_TEMP/changed.txt"
+          # Replacing a file removes the old one first, so an upload that fails is repeated and never stops the others.
+          failed=0
+          while IFS= read -r name; do
+            for pause in 2 5 15 30 0; do
+              if gh release upload "$TAG" "$name" --repo "$GITHUB_REPOSITORY" --clobber < /dev/null; then continue 2; fi
+              sleep "$pause"
+            done
+            echo "::error::$name could not be uploaded"
+            failed=1
+          done < "$RUNNER_TEMP/changed.txt"
+          if [ "$failed" -ne 0 ]; then exit 1; fi
           echo "$(wc -l < "$RUNNER_TEMP/changed.txt") of $(wc -l < "$RUNNER_TEMP/wanted.txt") pictures uploaded"
